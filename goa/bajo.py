@@ -23,6 +23,7 @@ import math
 import random
 
 from .azar import azar
+from .dejavu import de_config as dejavu_de
 from dataclasses import dataclass, replace
 
 TICKS_POR_PASO = 6
@@ -234,6 +235,12 @@ class Bajo:
         self.frase = max(1, int(cfg.get("frase", 4)))
         self.armonia = cfg.get("armonia", "general")
         self.seed = str(cfg.get("seed", "B-0001"))
+        # Déjà vu (opcional, ver goa/dejavu.py): cada compás repite uno que ya sonó o toca una
+        # variante nueva del patrón; `dejavu_que` traba el ritmo o las notas.
+        self.dejavu = dejavu_de(cfg, f"{self.seed}:bajo")
+        self.dejavu_cambio = _fraccion(cfg.get("dejavu_cambio", 0.4))
+        self.dejavu_que = cfg.get("dejavu_que", "ambos")
+        self._dejavu_cache = (None, None)
         self.tonalidad = tonalidad
         self.disparo = None
         self.base = self._base()
@@ -287,41 +294,68 @@ class Bajo:
         rng = random.Random(f"bajo:{self.seed}:mutar:{compas}")
         if rng.random() >= self.evolucion:
             return
+        self._operacion(self.patron, rng)
+
+    OPERACIONES = {"ambos": ("nota", "nota", "mover", "silencio", "agregar"),
+                   "notas": ("nota",), "ritmo": ("mover", "silencio", "agregar")}
+
+    def _operacion(self, patron, rng, que="ambos"):
+        """Un cambio al patrón (dict lugar -> Golpe), en el lugar: otra nota, mover, callar,
+        agregar o volver a la base. `que` limita a notas o a ritmo (para el Déjà vu)."""
         libres = [l for l in range(PASOS_POR_COMPAS)
-                  if l not in self.patron and not (self.estilo in PSY and l % 4 == 0)]
-        distintos = [l for l in self.patron if self.patron[l] != self.base.get(l)] + \
-                    [l for l in self.base if l not in self.patron]
-        operaciones = ["nota", "nota", "mover", "silencio", "agregar"] + (["volver"] if distintos else [])
+                  if l not in patron and not (self.estilo in PSY and l % 4 == 0)]
+        distintos = [l for l in patron if patron[l] != self.base.get(l)] + \
+                    [l for l in self.base if l not in patron]
+        operaciones = list(self.OPERACIONES.get(que, self.OPERACIONES["ambos"]))
+        if que == "ambos" and distintos:
+            operaciones.append("volver")
         op = rng.choice(operaciones)
-        lugares = sorted(self.patron)
+        lugares = sorted(patron)
         if not lugares or self.estilo == "sub":
             op = "nota" if lugares else "volver"
         # En dub y sub, la nota del uno es el ancla: puede cambiar de altura, pero no se mueve ni se calla.
         movibles = [l for l in lugares if not (l == 0 and self.estilo in ("dub", "sub"))]
         if op == "nota":
             l = rng.choice(lugares)
-            opciones = [g for g in GRADOS_MUTACION if g != self.patron[l].grado]
-            self.patron[l] = replace(self.patron[l], grado=rng.choice(opciones))
+            opciones = [g for g in GRADOS_MUTACION if g != patron[l].grado]
+            patron[l] = replace(patron[l], grado=rng.choice(opciones))
         elif op == "silencio" and len(lugares) > max(1, len(self.base) // 2) and movibles:
-            del self.patron[rng.choice(movibles[1:] or movibles)]
+            del patron[rng.choice(movibles[1:] or movibles)]
         elif op == "agregar" and libres and len(lugares) < len(self.base) + 3:
             dur = 12 if self.estilo == "dub" else 6
-            self.patron[rng.choice(libres)] = Golpe(dur, 0, rng.choice((0, 7, 4)))
+            patron[rng.choice(libres)] = Golpe(dur, 0, rng.choice((0, 7, 4)))
         elif op == "mover" and movibles:
             l = rng.choice(movibles)
             destinos = [d for d in (l - 1, l + 1) if d in libres]
             if destinos:
-                self.patron[rng.choice(destinos)] = replace(self.patron.pop(l), retraso=0)
+                patron[rng.choice(destinos)] = replace(patron.pop(l), retraso=0)
         elif op == "volver" and distintos:
             l = rng.choice(distintos)
             if l in self.base:
-                self.patron[l] = self.base[l]
+                patron[l] = self.base[l]
             else:
-                del self.patron[l]
+                del patron[l]
+
+    def patron_de(self, compas):
+        """El patrón que toca este compás: el propio (con lo que mutó) o, con Déjà vu, su
+        variante para el compás (repetida de uno que ya sonó o nueva)."""
+        if self.dejavu is None or self.dejavu_cambio <= 0:
+            return self.patron
+        k = self.dejavu.variante(max(0, compas))
+        if k == 0:
+            return self.patron
+        clave = (k, tuple(sorted(self.patron.items())))
+        if self._dejavu_cache[0] != clave:
+            rng = random.Random(f"bajo:{self.seed}:dejavu:{k}")
+            variante = dict(self.patron)
+            for _ in range(1 + round(self.dejavu_cambio * 4)):
+                self._operacion(variante, rng, self.dejavu_que)
+            self._dejavu_cache = (clave, variante)
+        return self._dejavu_cache[1]
 
     def golpes(self, compas):
         """Golpes de un compás: el patrón (con lo mutado), la densidad, las notas fantasma y el remate."""
-        golpes = {l: g for i, (l, g) in enumerate(sorted(self.patron.items()))
+        golpes = {l: g for i, (l, g) in enumerate(sorted(self.patron_de(compas).items()))
                   if i == 0 or self._azar("densidad", l) < self.densidad}
         if self.ciclo and self.estilo not in SIN_SUBE:
             golpes = self._ciclar(golpes, compas)

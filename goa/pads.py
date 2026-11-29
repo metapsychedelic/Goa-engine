@@ -19,6 +19,7 @@ import random
 
 from .armonia import Momento
 from .azar import azar as azar_fijo
+from .dejavu import de_config as dejavu_de
 from .escalas import ESCALAS, nombre_midi
 from .secuencia import PREFIJOS_LFO, Lfo
 
@@ -254,6 +255,9 @@ class Pads:
         # Al azar (casilla aparte): parte de la progresión elegida y la va variando.
         self.azar = bool(cfg.get("azar", False)) and not self.aleatoria
         self.azar_cada = max(1, int(cfg.get("azar_cada", 2)))
+        # Déjà vu (opcional, con «al azar»): cada bloque de `azar_cada` vueltas repite una
+        # variación que ya sonó o trae una nueva (ver goa/dejavu.py).
+        self.dejavu = dejavu_de(cfg, f"{self.seed}:pads") if self.azar else None
         self.doblada = False
         if self.azar and len(self.progresion) == 2:
             # i – X se toca como i – X – i – X: así la variación cambia solo el último
@@ -360,6 +364,8 @@ class Pads:
             return self.progresion
         n = len(self.progresion)
         cual = (cambio // n) // self.azar_cada
+        if self.dejavu is not None:
+            cual = self.dejavu.variante(cual)
         if cual == 0:
             return self.progresion
         if cual not in self._variantes:

@@ -36,6 +36,7 @@ from types import SimpleNamespace
 from . import armonia, generador
 from .azar import azar as azar_fijo
 from .config import TOCADO_PATRON
+from .dejavu import de_config as dejavu_de
 from .generador import ESTILOS, FRASEADOS
 from .secuencia import PREFIJOS_LFO, Lfo
 
@@ -95,6 +96,9 @@ class Tocado:
         self.tonalidad = tonalidad
         self.guiada = guiada
         seed = cfg.get("seed", "TC-0001")
+        # Déjà vu (opcional): cada vuelta del loop repite las notas de una vuelta que ya sonó
+        # o sigue avanzando por el estilo (tu ritmo no cambia). Ver goa/dejavu.py.
+        self.dejavu = dejavu_de(cfg, f"{seed}:tocado")
         viejos = {l.prefijo: l.ultimo for l in self.lfos}
         self.lfos = [Lfo(cfg, p, seed) for p in PREFIJOS_LFO]
         for l in self.lfos:
@@ -355,6 +359,8 @@ class Tocado:
         n = len(self.grabadas)
         tramos = -(-self.largo // self.grabado)
         vuelta = (tick - self.inicio) // self.largo
+        if self.dejavu is not None:
+            vuelta = self.dejavu.variante(vuelta)   # las notas de esa vuelta (la misma = se repite)
         seed = self.cfg.get("seed", "TC")
         for i, (inicio, largo, vel, tecla) in enumerate(self.grabadas):
             if inicio != base:
@@ -410,7 +416,8 @@ class Tocado:
         if self.sec.estilo in FRASEADOS:
             self.patron = generador.mutar_clasico(self.patron, seed, compas, mutacion)
         else:
-            self.patron = generador.mutar(self.patron, seed, compas, mutacion, self.sec.pedal)
+            self.patron = generador.mutar(self.patron, seed, compas, mutacion, self.sec.pedal, None,
+                                          self.sec.caracter, self.sec.inercia)
 
     def _empezar(self, tick):
         self.estado, self.inicio = "grabando", tick

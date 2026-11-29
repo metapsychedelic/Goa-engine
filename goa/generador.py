@@ -1182,6 +1182,28 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     return patron
 
 
+QUE_DEJAVU = ("ambos", "notas", "ritmo")
+
+
+def variante_dejavu(base, seed, k, cambio, que="ambos", pedal=0.5, fraseado=False, posicion="todos",
+                    ritmo_base=None, caracter="", inercia=0.0):
+    """La variante número k de un patrón para el Déjà vu (0 = el patrón tal cual).
+    `que` elige qué cambia en el material nuevo: las notas, el ritmo o los dos (lo otro
+    queda trabado). `cambio` = cuánto se aleja del patrón (0-1)."""
+    if k == 0 or cambio <= 0:
+        return base
+    semilla = f"{seed}~dejavu"
+    nuevo = base
+    if que in ("ambos", "notas"):
+        if fraseado:
+            nuevo = mutar_clasico(nuevo, semilla, k, cambio)
+        else:
+            nuevo = mutar(nuevo, semilla, k, cambio, pedal, None, caracter, inercia)
+    if que in ("ambos", "ritmo") and ritmo_base is not None and len(nuevo) == len(ritmo_base):
+        nuevo = mutar_ritmo(nuevo, semilla, k, cambio, posicion, ritmo_base)
+    return nuevo
+
+
 def extras(seed, largo):
     """Valores al azar fijos por paso, uno por cada control de afinación.
 

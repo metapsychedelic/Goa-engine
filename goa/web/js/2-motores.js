@@ -222,6 +222,7 @@ function panelPads() {
         el("span", {textContent: "Suena: "}),
         el("strong", {id: "prog_azar", textContent: (ultimoEstado && ultimoEstado.progresion) || ""}),
         el("span", {textContent: " · " + (AZAR_ESCALA[cfg.musica.escala] || "") + " «Otra variante» (arriba) trae otras variaciones y se oye desde el próximo compás."})]) : null,
+      ...(p.azar ? bloqueDejaVu(p, "variación", "variaciones", false) : []),
       el("label", {className: "campo"}, ["Tipo de acorde", select(ACORDES, "acorde")]),
       pulso,
       campo("Ritmo del pulso", segmentado([["euclides","Parejo (euclidiano)"],["stabs","Stabs psy"]], p.ritmo || "euclides",
@@ -370,6 +371,7 @@ function panelBajo() {
       grupo("g-bajo-var", "Variación", `mutar cada ${b.mutar_cada} · ${armoniaTexto(b)}`, [
         numeroDe(b, "mutar_cada", "Cada (compases, de 1 a 64)", 1, 64, () => renderMotores()),
         ayuda("Cada vez puede cambiar un golpe (otra nota, un silencio, uno nuevo o corrido) y los cambios se acumulan. A veces uno vuelve a como era."),
+        ...bloqueDejaVu(b, "compás", "compases", true),
         armoniaPropia(b, () => renderMotores()),
         ayuda(guiadaDe(b)
           ? "Guiada: sigue cada acorde de los pads" + (cfg.musica.anticipar ? " y antes de cada cambio va una nota que lleva a la raíz que viene." : ".")
@@ -704,8 +706,8 @@ function panelSecuencia(i) {
         moldeEditor(s, "La seed arma las notas y el filtro decide cuáles pasan: ● = pasa, ? = a veces, vacío = bloqueado. Cambiar la seed cambia las notas que pasan.",
           null, "Orden de los pasos", () => s.mutar_cada, () => renderMotores()),
       ]),
-      grupo("sec-mutar", "Que cambie solo", s.bloqueada ? "congelada" : !usaCada ? "fija" :
-        [s.mutacion ? `notas ${porcentaje(s.mutacion)}` : "", s.mutacion_ritmo ? `ritmo ${porcentaje(s.mutacion_ritmo)}` : "", s.molde_muta ? "filtro" : "", `cada ${s.mutar_cada}`].filter(Boolean).join(" · "), [
+      grupo("sec-mutar", "Que cambie solo", s.bloqueada ? "congelada" : !usaCada && !s.dejavu ? "fija" :
+        [s.mutacion ? `notas ${porcentaje(s.mutacion)}` : "", s.mutacion_ritmo ? `ritmo ${porcentaje(s.mutacion_ritmo)}` : "", s.molde_muta ? "filtro" : "", s.dejavu ? "déjà vu" : "", `cada ${s.mutar_cada}`].filter(Boolean).join(" · "), [
         deslizador(s, "mutacion", "Mutación de notas", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "fija" : porcentaje(v), () => renderMotores()),
         deslizador(s, "mutacion_ritmo", "Mutación de ritmo", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "apagada" : porcentaje(v), () => renderMotores()),
         deslizador(s, "respuesta_par", "Respuesta en el compás par", 0, 1, 0.05, (v) => v === 0 ? "apagada" : `${porcentaje(v)} de las notas del tiempo 4`),
@@ -714,6 +716,7 @@ function panelSecuencia(i) {
         usaCada ? numeroDe(s, "mutar_cada", "Cada (compases, de 1 a 64)", 1, 64, () => renderMotores()) : null,
         usaCada && s.molde_muta > 0 ? ayuda("También marca cada cuánto muta el filtro de notas.") : null,
         casilla(s, "bloqueada", "Congelar el patrón", "La mutación no lo cambia (un clip guardado congelado entra congelado)", () => renderMotores()),
+        ...(s.estilo === "roll" ? [] : bloqueDejaVu(s, "vuelta del patrón", "vueltas del patrón", true)),
       ]),
       grupo("sec-groove", "Groove", [`swing ${Math.round(s.swing * 200)} %`, `acentos ${porcentaje(s.acentos)}`, s.repeticion ? `redobles ${porcentaje(s.repeticion)}` : "sin redobles",
         i > 0 && (s.corrimiento || s.complementar || s.separar) ? "con la otra voz" : ""].filter(Boolean).join(" · "), [
@@ -1010,6 +1013,30 @@ const CARACTER_TEXTO = {
   dark: "Oscuro: mucho ♭2 y séptima abajo, poco apoyo en el acorde.",
   progresivo: "Minimal: casi por grado y muy repetitivo, sin saltos grandes.",
 };
+// Déjà vu (goa/dejavu.py): el mismo bloque en secuencias, bajo, pads y Tocado.
+// o = la sección; ciclo = qué es un ciclo en ese motor; completo = muestra cuánto cambia y qué se traba.
+function dejavuTexto(v) {
+  if (v === 0) return "siempre nuevo";
+  if (v < 0.5) return `${porcentaje(v)} · repite cada vez más`;
+  if (v === 0.5) return "50 % · loop fijo";
+  return `${porcentaje(v)} · loop con saltos`;
+}
+function bloqueDejaVu(o, ciclo, plural, completo) {
+  return [
+    el("span", {className: "familia-nombre", textContent: "Déjà vu"}),
+    casilla(o, "dejavu", "Déjà vu", `Recuerda cada ${ciclo} que sonó: repite lo que ya sonó o trae material nuevo, con una sola perilla`, () => renderMotores()),
+    ...(o.dejavu ? [
+      deslizador(o, "dejavu_valor", "Repetir o nuevo", 0, 1, 0.05, dejavuTexto),
+      ayuda("0 %: cada vez nuevo. Hasta 50 %: repite cada vez más lo que sonó. 50 %: loop fijo. Sobre 50 %: el mismo loop, saltando en otro orden."),
+      deslizador(o, "dejavu_largo", "Largo del loop", 1, 16, 1, (v) => `${v} ${v > 1 ? plural : ciclo}`),
+      ...(completo ? [
+        deslizador(o, "dejavu_cambio", "Cuánto cambia lo nuevo", 0, 1, 0.05, (v) => v === 0 ? "nada (siempre el de siempre)" : porcentaje(v)),
+        campo("Qué cambia en lo nuevo", segmentado([["ambos", "Notas y ritmo"], ["notas", "Solo notas"], ["ritmo", "Solo ritmo"]], o.dejavu_que || "ambos", (v) => { o.dejavu_que = v; guardar(); }, 3)),
+        ayuda("Lo que no cambia queda trabado: con «Solo notas» el ritmo es siempre el mismo y la melodía va y vuelve."),
+      ] : []),
+    ] : []),
+  ];
+}
 // Carácter e inercia de la melodía: los mismos controles en la secuencia y en el Tocado.
 function controlesCaracter(o) {
   if (!ESTILOS_CARACTER.includes(o.estilo)) return [];
@@ -1762,6 +1789,7 @@ function panelTocado() {
         numeroDe(x, "mutar_cada", "Mutar cada (compases)", 1, 64, () => renderMotores()),
         casilla(x, "bloqueada", "Congelar", "La mutación no cambia las notas", () => renderMotores()),
         ayuda("Cambia de a poco las notas que el estilo elige. Tu ritmo no se toca."),
+        ...bloqueDejaVu(x, "vuelta del loop", "vueltas del loop", false),
         armoniaPropia(x, () => renderMotores()),
         ayuda("Guiada: en los tiempos fuertes, nota del acorde que suena. Libre: solo la escala (nunca desafina, pero puede chocar con el acorde)."),
       ]),

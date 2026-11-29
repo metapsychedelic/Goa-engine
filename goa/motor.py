@@ -156,7 +156,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             return None
         s = self.secuencias[fila]
         return copy.deepcopy({"firma": s.firma(), "patron": s.patron, "ritmo_base": s.ritmo_base,
-                              "molde_vivo": s.molde_vivo, "director": getattr(s, "_director_patron", None)})
+                              "molde_vivo": s.molde_vivo, "director": getattr(s, "_director_patron", None),
+                              "dejavu_base": s.dejavu_base})
 
     def volver_estado_secuencia(self, fila, estado):
         """Devuelve la foto de estado_secuencia, si el patrón de base es el mismo."""
@@ -167,6 +168,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             return
         foto = copy.deepcopy(estado)
         s.patron, s.ritmo_base, s._director_patron = foto["patron"], foto["ritmo_base"], foto["director"]
+        s.dejavu_base = foto.get("dejavu_base")
         if len(foto["molde_vivo"]) == len(s.molde_vivo):
             s.molde_vivo = foto["molde_vivo"]
 
@@ -274,6 +276,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     # control de la app devolvía la secuencia a su patrón original.
                     s.patron = vieja.patron
                     s.ritmo_base = vieja.ritmo_base
+                    s.continuar_dejavu(vieja)
                 if vieja.molde == s.molde and s.molde_muta > 0:
                     s.molde_vivo = vieja.molde_vivo  # el molde mutado sigue su camino
                     s._director_patron = getattr(vieja, "_director_patron", None)  # un cambio del director viaja con su patrón

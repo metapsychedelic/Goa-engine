@@ -563,6 +563,14 @@ ESQUEMA_CLIP_DIALOGO = dict(
     con_variante=(bool, True, None, None),
 )
 
+# Déjà vu (goa/dejavu.py), igual en secuencias, bajo, pads y Tocado: apagado, la perilla
+# (0 = siempre nuevo, 50 % = loop fijo, más = saltos dentro del loop) y el largo del loop.
+ESQUEMA_DEJAVU = {
+    "dejavu": (bool, False, None, None),
+    "dejavu_valor": (float, 0.5, 0.0, 1.0),
+    "dejavu_largo": (int, 4, 1, 16),
+}
+
 ESQUEMA_SECUENCIA = {
     "nombre": (str, "A", None, None),
     "disparo": (int, 0, 0, 16),
@@ -620,6 +628,9 @@ ESQUEMA_SECUENCIA = {
     "mutar_cada": (int, 8, 1, 64),
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
     "mutacion_ritmo": (float, 0.0, 0.0, 1.0),
+    **ESQUEMA_DEJAVU,
+    "dejavu_cambio": (float, 0.4, 0.0, 1.0),  # Déjà vu: cuánto se aleja el material nuevo
+    "dejavu_que": (str, "ambos", None, generador.QUE_DEJAVU),   # qué cambia en lo nuevo (lo otro queda trabado)
     "caracter": (str, "", None, generador.CARACTERES),   # carácter de la melodía ("" = el de siempre)
     "inercia": (float, 0.0, 0.0, 1.0),        # Narmour: tras un salto vuelve en contra (0 = apagada)
     "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
@@ -693,6 +704,12 @@ for _clave in ("lfo", "lfo_cc", "lfo_forma", "lfo_compases", "lfo_min", "lfo_max
     ESQUEMA_SECCIONES["pads"][_clave] = ESQUEMA_SECUENCIA[_clave]
 # Largo de cada nota del loop: el tuyo (como lo tocaste) o el del estilo (su gate).
 ESQUEMA_SECCIONES["tocado"]["largo_nota"] = (str, "tuyo", None, ("tuyo", "estilo"))
+# Déjà vu, igual en todos: el bajo también elige cuánto cambia lo nuevo y qué queda trabado;
+# en los pads (variación de la progresión) y el Tocado (tu ritmo) solo perilla y largo.
+for _m in ("bajo", "pads", "tocado"):
+    ESQUEMA_SECCIONES[_m].update(ESQUEMA_DEJAVU)
+ESQUEMA_SECCIONES["bajo"]["dejavu_cambio"] = ESQUEMA_SECUENCIA["dejavu_cambio"]
+ESQUEMA_SECCIONES["bajo"]["dejavu_que"] = ESQUEMA_SECUENCIA["dejavu_que"]
 
 
 # Un clip guarda el carácter musical de una secuencia; el destino lo pone la fila

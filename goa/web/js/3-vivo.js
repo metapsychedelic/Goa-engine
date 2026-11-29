@@ -213,15 +213,15 @@ function pintarTeclado(d) {
 // --- nanoKONTROL2 (goa/control.py) ---
 // = control.OPCIONES y control.DEFECTO: qué puede mover el fader y la perilla de cada motor.
 const OPCIONES_NANO = {
-  secuencia: [["densidad", "densidad"], ["mutacion", "mutación"], ["gate", "largo de nota (gate)"], ["swing", "swing"], ["huecos", "huecos (psytrance)"], ["slide", "slide"], ["acentos", "acentos"], ["largas", "notas largas"], ["repeticion", "repetición"], ["filtro_reposo", "filtro en reposo"], ["piano_melancolia", "melancolía (piano)"], ["piano_psy", "psy (piano)"]],
-  pads: [["voces", "voces del acorde"], ["variacion", "variación"], ["rasgueo", "rasgueo"], ["pulso", "pulso"], ["suspensiones", "suspensiones"], ["velocidad", "fuerza"]],
-  bajo: [["densidad", "densidad"], ["filtro_max", "filtro (apertura)"], ["filtro_min", "filtro (cierre)"], ["swing", "swing"], ["slide", "slide"], ["acentos", "acentos"], ["gate", "largo de nota (gate)"], ["evolucion", "evolución"]],
+  secuencia: [["densidad", "densidad"], ["mutacion", "mutación"], ["gate", "largo de nota (gate)"], ["swing", "swing"], ["huecos", "huecos (psytrance)"], ["slide", "slide"], ["acentos", "acentos"], ["largas", "notas largas"], ["repeticion", "repetición"], ["filtro_reposo", "filtro en reposo"], ["piano_melancolia", "melancolía (piano)"], ["piano_psy", "psy (piano)"], ["dejavu_valor", "déjà vu (repetir o nuevo)"]],
+  pads: [["voces", "voces del acorde"], ["variacion", "variación"], ["rasgueo", "rasgueo"], ["pulso", "pulso"], ["suspensiones", "suspensiones"], ["velocidad", "fuerza"], ["dejavu_valor", "déjà vu (repetir o nuevo)"]],
+  bajo: [["densidad", "densidad"], ["filtro_max", "filtro (apertura)"], ["filtro_min", "filtro (cierre)"], ["swing", "swing"], ["slide", "slide"], ["acentos", "acentos"], ["gate", "largo de nota (gate)"], ["evolucion", "evolución"], ["dejavu_valor", "déjà vu (repetir o nuevo)"]],
   dialogo: [["densidad", "densidad"], ["oscuridad", "oscuridad"], ["espacio", "espacio"], ["evolucion", "evolución"]],
   fx: [["filtro_reposo", "filtro en reposo"], ["locura", "locura"], ["caos", "caos"], ["repetir", "repetir"], ["movimiento", "movimiento"]],
   texturas: [["densidad", "densidad"], ["profundidad", "profundidad"], ["largas", "notas largas"], ["registro", "registro"]],
   looper: [["cc74", "filtro (CC 74)"], ["cc71", "resonancia (CC 71)"], ["nivel", "nivel"]],
   obertura: [["densidad_cuerdas", "intensidad (densidad de cuerdas)"], ["viva", "desarrollo (orquestación viva)"], ["humanizar", "humanizar"], ["swing", "swing"], ["nivel_cuerdas", "nivel de cuerdas"], ["nivel_cuernos", "nivel de cuernos"], ["nivel_coro", "nivel del coro"]],
-  tocado: [["densidad", "densidad"], ["mutacion", "mutación"], ["gate", "largo de nota (gate)"], ["huecos", "huecos"]],
+  tocado: [["densidad", "densidad"], ["mutacion", "mutación"], ["gate", "largo de nota (gate)"], ["huecos", "huecos"], ["dejavu_valor", "déjà vu (repetir o nuevo)"]],
   circuit: [["cc74", "filtro maestro (CC 74)"], ["reverb_s1", "reverb Synth 1"], ["reverb_s2", "reverb Synth 2"], ["delay_s1", "delay Synth 1"], ["delay_s2", "delay Synth 2"]]};
 const DEFECTO_NANO = {"secuencia": ["densidad", "mutacion"], "pads": ["voces", "variacion"], "bajo": ["densidad", "filtro_max"], "dialogo": ["densidad", "oscuridad"], "fx": ["filtro_reposo", "locura"], "texturas": ["densidad", "profundidad"], "looper": ["cc74", "cc71"], "obertura": ["densidad_cuerdas", "viva"], "tocado": ["densidad", "mutacion"], "circuit": ["cc74", "reverb_s1"]};
 const FABRICA_NANO = ["pads", "bajo", "sec:A", "sec:B", "dialogo", "fx", "texturas", "looper"];

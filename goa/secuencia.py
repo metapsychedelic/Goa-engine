@@ -8,6 +8,7 @@ import random
 
 from . import generador
 from .azar import azar as azar_fijo
+from .dejavu import de_config as dejavu_de
 
 TICKS_POR_PASO = 6  # 24 pulsos por negra -> 6 por semicorchea
 PASOS_POR_COMPAS = 16
@@ -97,6 +98,11 @@ class Secuencia:
         # un paso sigue para el mismo lado.
         self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
         self.bloqueada = bool(cfg.get("bloqueada", False))
+        # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
+        # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.
+        self.dejavu = dejavu_de(cfg, f"{cfg.get('seed', 'goa')}:sec")
+        self.dejavu_cambio = max(0.0, min(1.0, float(cfg.get("dejavu_cambio", 0.4))))
+        self.dejavu_que = cfg.get("dejavu_que", "ambos")
         self.velocidad = int(cfg.get("velocidad", 100))
         self.acento = int(cfg.get("acento", 120))
         # Afinación
@@ -155,6 +161,7 @@ class Secuencia:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
         self.extra = generador.extras(self.seed, self.largo)
+        self.dejavu_base = None   # con Déjà vu: el patrón propio (el que muta); self.patron es su variante
 
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""
@@ -196,6 +203,34 @@ class Secuencia:
             self.patron = generador.roll_patron(self.roll)[0] if k == 0 else [dict(p) for p in todas[k]]
 
     def evolucionar(self, compas):
+        """Al empezar cada compás. Con Déjà vu, la evolución de siempre trabaja sobre el
+        patrón propio y lo que suena es su variante para esta vuelta."""
+        dv = self.dejavu if self.estilo != "roll" and not self.bloqueada else None
+        if dv is None or getattr(self, "_director_patron", None) is not None:
+            if dv is None and self.dejavu_base is not None:
+                self.patron, self.dejavu_base = self.dejavu_base, None   # se apagó: vuelve el propio
+            return self._evolucionar(compas)
+        if self.dejavu_base is not None:
+            self.patron = self.dejavu_base
+        self._evolucionar(compas)
+        self.dejavu_base = self.patron
+        compases = max(1, -(-self.largo // PASOS_POR_COMPAS))   # compases que dura una vuelta
+        vuelta = max(0, compas) // compases
+        k = dv.variante(vuelta)
+        clave = (id(self.dejavu_base), k)
+        if getattr(self, "_dejavu_cache", (None,))[0] != clave:
+            variante = generador.variante_dejavu(
+                self.dejavu_base, self.seed, k, self.dejavu_cambio, self.dejavu_que, self.pedal,
+                self.estilo in generador.FRASEADOS, self.posicion, self.ritmo_base, self.caracter, self.inercia)
+            self._dejavu_cache = (clave, variante)
+        self.patron = self._dejavu_cache[1]
+
+    def continuar_dejavu(self, vieja):
+        """Al cambiar la config en vivo con el mismo patrón: sigue con el patrón propio de antes."""
+        if vieja.dejavu_base is not None and self.firma() == vieja.firma():
+            self.dejavu_base = vieja.dejavu_base
+
+    def _evolucionar(self, compas):
         if compas > 0:
             self._variar_roll(compas)
         if self.bloqueada or compas <= 0:
