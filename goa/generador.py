@@ -1239,6 +1239,24 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     return patron
 
 
+# Operadores de variación del motivo (Phosphene, desde la «variación en desarrollo» de
+# Schoenberg): se aplican al tocar, en el último compás de cada frase.
+OPERADORES = ("corrido", "abierto", "octavas")
+
+
+def operar(op, p, paso, azar):
+    """El paso `p` transformado por el operador. «corrido» ya llega con el paso anterior del
+    patrón (el motivo entra una semicorchea tarde); «abierto» abre los intervalos desde la
+    raíz sin cambiar el contorno (función creciente); «octavas» sube una octava la mitad de
+    las semicorcheas débiles que suenan."""
+    if op == "abierto" and p.get("grado"):
+        g = p["grado"]
+        return dict(p, grado=g + (g // 2 if g > 0 else -((-g) // 2)))
+    if op == "octavas" and paso % 2 == 1 and p.get("suena") and azar < 0.5:
+        return dict(p, octava=p.get("octava", 0) + 1)
+    return p
+
+
 QUE_DEJAVU = ("ambos", "notas", "ritmo")
 
 

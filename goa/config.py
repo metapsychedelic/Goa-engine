@@ -632,6 +632,8 @@ ESQUEMA_SECUENCIA = {
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
+    "operadores": (float, 0.0, 0.0, 1.0),     # variación del motivo al final de la frase (0 = apagada)
+    "operador_frase": (int, 4, 1, 16),        # compases de la frase (el último lleva la variación)
     "mutacion_ritmo": (float, 0.0, 0.0, 1.0),
     **ESQUEMA_DEJAVU,
     "dejavu_cambio": (float, 0.4, 0.0, 1.0),  # Déjà vu: cuánto se aleja el material nuevo

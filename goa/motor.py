@@ -942,6 +942,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if azar_fijo(f"{s.seed}:par:{vuelta}:{paso % 16}") < s.respuesta_par:
                     grados = GRADOS_PAR
                     p = dict(p, grado=grados[int(azar_fijo(f"{s.seed}:par-g:{vuelta}:{paso % 16}") * len(grados))])
+            if s.operadores and s.estilo != "roll" and (paso // 16) % s.operador_frase == s.operador_frase - 1:
+                # Variación del motivo (de Phosphene): el último compás de cada frase lleva, en
+                # esa proporción de frases, una transformación: corrido una semicorchea, abierto
+                # (mismo contorno, intervalos más anchos) u octavas en las semicorcheas débiles.
+                frase = paso // (16 * s.operador_frase)
+                if azar_fijo(f"{s.seed}:op:{frase}") < s.operadores:
+                    op = generador.OPERADORES[int(azar_fijo(f"{s.seed}:op-cual:{frase}") * len(generador.OPERADORES))]
+                    if op == "corrido":
+                        i = _indice(s, fuente - 1)
+                        p = s.patron[i]
+                        x = s.extra[p.get("fuente", i) % len(s.extra)]
+                    p = generador.operar(op, p, paso, azar_fijo(f"{s.seed}:op-oct:{frase}:{paso % 16}"))
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso, s.filtro)
             if (raiz is None or not s.activa or celda == "-" or not generador.pasa_posicion(s.posicion, fuente)

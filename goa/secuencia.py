@@ -92,6 +92,10 @@ class Secuencia:
         # par y sobre todo en el tiempo 4): esa proporción de notas del último tiempo cambia.
         self.respuesta_par = max(0.0, min(1.0, float(cfg.get("respuesta_par", 0.0))))
         self.mutacion_ritmo = float(cfg.get("mutacion_ritmo", 0.0))
+        # Variación del motivo al final de la frase (opcional): proporción de frases cuyo último
+        # compás lleva un operador (corrido, abierto u octavas) y largo de la frase.
+        self.operadores = max(0.0, min(1.0, float(cfg.get("operadores", 0.0))))
+        self.operador_frase = max(1, int(cfg.get("operador_frase", 4)))
         # Carácter de la melodía (rolling, galope, psy chill, euclidiano): "" = el de siempre.
         self.caracter = cfg.get("caracter", "") or ""
         # Inercia melódica (Narmour, opcional): después de un salto vuelve en contra; después de
