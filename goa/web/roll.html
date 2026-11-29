@@ -153,7 +153,8 @@ details.card summary::-webkit-details-marker{display:none}
     <div class="row"><button class="pill main" id="explore">Explorar 6 nuevas</button><button class="pill main" id="breedCur">Criar desde la actual</button></div></div>
   <div class="row" style="gap:16px">
     <button class="pill" id="keepArch">Mantener arquetipo</button>
-    <button class="pill" id="reglas" title="La ♭2 y las notas de color solo como nota vecina que vuelve a la tónica, y la melodía sin dispararse de registro: las reglas del género mandan sobre lo aprendido de tus MIDIs">Reglas del género</button>
+    <label class="fld" style="flex:1 1 220px" title="Corrige la ♭2 y las notas de color que se quedan pegadas (sobre un tiempo, seguidas o sin resolver). La que cae fuera de los tiempos y resuelve a la tónica, la 3.ª o la 5.ª se queda">Cuánto mandan las reglas · <span id="reglasTxt"></span><input type="range" id="reglasF" min="0" max="100" step="5" value="0"></label>
+    <button class="pill" id="registro" title="La melodía (no el pedal) no se aleja más de 9 semitonos de su nota central">Registro</button>
     <label class="fld" style="flex:1 1 220px">Parecido de las hijas · <span id="parTxt"></span><input type="range" id="par" min="0" max="100" step="5" value="65"></label>
   </div>
   <div class="sub" style="margin-top:6px">Las candidatas conservan tus notas fijadas y tus ajustes de clip. «Escuchar» la muestra en la grilla; «Usar» la vuelve tu figura; «Criar» genera 6 hijas.</div>
@@ -335,25 +336,31 @@ function computeRaw(c){const prog=PROGS[S.prog],raw=[],A=ARCH[c.arch],M=Object.a
    let midi=goaBase()+semi(cl(deg+prog[b],-12,16));const g=b*16+i;
    if(c.cmode==='nota'&&c.contour&&c.contour[g]!=null&&role!=='P'&&c.follow>0)midi=nearScale(midi*(1-c.follow)+c.contour[g]*c.follow);
    raw.push({step:g,len,midi,role,art:ar});}}
- if(S.reglas)reglasGenero(raw);
+ if(S.reglasF>0||S.registro)reglasGenero(raw,c.seed);
  return{raw,src:SRC};}
 
-/* ---------- reglas del género por encima de lo aprendido (de Phosphene) ----------
-   Los MIDIs pueden traer cualquier cosa: lo aprendido propone y estas reglas mandan.
-   1) Notas de color (la ♭2 y la nota alta de una segunda aumentada de la escala) solo como
-      nota vecina: en semicorchea débil, de una semicorchea, y la que sigue es la tónica.
-      Si no, va a la nota de la escala más cercana que no sea de color.
-   2) Registro: la melodía (no el pedal) queda a lo más 9 semitonos de su nota central. */
+/* ---------- reglas del género por encima de lo aprendido (idea de Phosphene) ----------
+   Los MIDIs pueden traer cualquier cosa: lo aprendido propone y las reglas corrigen, en la
+   medida que elijas (S.reglasF, 0-1).
+   1) Notas de color (la ♭2 y la nota alta de cada segunda aumentada de la escala): se queda la
+      que cae fuera de los tiempos y resuelve a una nota estable (tónica, 3.ª o 5.ª), aunque dure
+      más. Se corrige, con probabilidad S.reglasF (repetible con la seed), la que se queda pegada:
+      sobre un tiempo, seguida de otra nota de color, o que no resuelve. Va a la nota de la escala
+      más cercana sin color (prefiere tónica y quinta). La tensión sigue decidiendo cuánta hay.
+   2) Registro (S.registro): la melodía (no el pedal) queda a lo más 9 semitonos de su nota
+      central, plegando por octavas. */
 function coloresEscala(){const sc=scale(),c=new Set([1]);for(let i=0;i<7;i++){const a=sc[i],b=i<6?sc[i+1]:12;if(b-a===3)c.add(b%12);}return c;}
-function reglasGenero(raw){const base=goaBase(),rel=m=>((m-base)%12+12)%12,color=coloresEscala(),sc=scale();
+function reglasGenero(raw,seed){const base=goaBase(),rel=m=>((m-base)%12+12)%12,color=coloresEscala(),sc=scale(),f=S.reglasF||0;
  const ord=raw.slice().sort((x,y)=>x.step-y.step);
  const sinColor=m=>{let best=m,bd=99;for(let d=-3;d<=3;d++){const t=m+d,r=rel(t);if(!sc.includes(r)||color.has(r))continue;
    const pref=Math.abs(d)+(r===0||r===7?0:.5);if(pref<bd){bd=pref;best=t;}}return best;};
- ord.forEach((r,k)=>{if(r.role==='P'||!color.has(rel(r.midi)))return;const sig=ord[k+1]||ord[0];
-  if(!(r.step%2===1&&r.len<=1&&rel(sig.midi)===0))r.midi=sinColor(r.midi);});
- const mel=ord.filter(r=>r.role!=='P');
- for(let vuelta=0;vuelta<4&&mel.length>2;vuelta++){const v=mel.map(r=>r.midi).sort((a,b)=>a-b),med=v[Math.floor(v.length/2)];let movio=false;
-  mel.forEach(r=>{while(r.midi>med+9){r.midi-=12;movio=true;}while(r.midi<med-9){r.midi+=12;movio=true;}});if(!movio)break;}
+ if(f>0){const eraColor=ord.map(r=>r.role!=='P'&&color.has(rel(r.midi)));
+  ord.forEach((r,k)=>{if(!eraColor[k])return;const sig=ord[k+1]||ord[0];
+   const pegada=r.step%4===0||(k>0&&eraColor[k-1])||![0,3,4,7].includes(rel(sig.midi));
+   if(pegada&&N(seed||1,r.step,91)<f)r.midi=sinColor(r.midi);});}
+ if(S.registro){const mel=ord.filter(r=>r.role!=='P');
+  for(let vuelta=0;vuelta<4&&mel.length>2;vuelta++){const v=mel.map(r=>r.midi).sort((a,b)=>a-b),med=v[Math.floor(v.length/2)];let movio=false;
+   mel.forEach(r=>{while(r.midi>med+9){r.midi-=12;movio=true;}while(r.midi<med-9){r.midi+=12;movio=true;}});if(!movio)break;}}
  return raw;}
 
 /* ---------- estado ---------- */
@@ -368,7 +375,7 @@ const mk=(arch,seed,M,layers,ext)=>({arch,seed,M:Object.assign({},M),layers:laye
 const cloneC=c=>mk(c.arch,c.seed,c.M,c.layers,c);
 const S={root:6,mode:'Frigio',prog:'i · i · i · i',bpm:145,cut:2200,gate:55,echo:false,drums:true,hat:true,
  cur:mk('Goa (tus MIDIs)',412,{char:.65,ped:.5,dens:.7,move:.35,tens:.45,acid:.15,evo:.4}),listen:null,gallery:[],favs:[],keepArch:false,par:.65,
- evoLoop:false,pass:0,reglas:true,loopN:0,fill:false,packs:PACKSETS['Goa + moderno'].slice(),edit:'Editar',wlen:1,view:{bars:window.innerWidth<700?1:4,start:0},sel:null};
+ evoLoop:false,pass:0,reglasF:0,registro:true,loopN:0,fill:false,packs:PACKSETS['Goa + moderno'].slice(),edit:'Editar',wlen:1,view:{bars:window.innerWidth<700?1:4,start:0},sel:null};
 const hist=[];const snap=()=>{hist.push(JSON.stringify(S.cur));if(hist.length>120)hist.shift();};
 
 /* grados absolutos de la grilla (0 = tónica en 48+tónica) */
@@ -596,7 +603,8 @@ function renderGal(){const el=$('gal');el.innerHTML='';
 function renderFavs(){const el=$('favs');el.innerHTML='';if(!S.favs.length){el.innerHTML='<span class="sub">Todavía no guardas ninguna.</span>';return;}
  S.favs.forEach((c,i)=>{const b=document.createElement('button');b.className='pill';b.textContent=`${i+1} · ${c.arch} · ${c.seed}`;b.onclick=()=>useCand(c);el.appendChild(b);});}
 function update(){refresh();renderCur();drawGrid();renderInsp();renderGal();renderFavs();
- $('keepArch').className='pill'+(S.keepArch?' on':'');$('reglas').className='pill'+(S.reglas?' on':'');$('parTxt').textContent=Math.round(S.par*100)+' %';
+ $('keepArch').className='pill'+(S.keepArch?' on':'');$('registro').className='pill'+(S.registro?' on':'');$('reglasF').value=Math.round((S.reglasF||0)*100);
+ $('reglasTxt').textContent=S.reglasF?Math.round(S.reglasF*100)+' %':'apagadas';$('parTxt').textContent=Math.round(S.par*100)+' %';
  $('echo').className='pill'+(S.echo?' on':'');$('drums').className='pill'+(S.drums?' on':'');$('hatBtn').className='pill'+(S.hat?' on':'');$('cutTxt').textContent=S.cut+' Hz';$('gateTxt').textContent=S.gate+' %';}
 
 /* ---------- audio ---------- */
@@ -679,7 +687,9 @@ wireSlider($('follow'),v=>{S.cur.follow=v/100;});
 wireSlider($('loop'),v=>{S.cur.clip.loop=v;});wireSlider($('rot'),v=>{S.cur.clip.rot=v;});
 $('explore').onclick=explore;$('breedCur').onclick=()=>{S.gallery=children(S.cur);S.listen=null;update();};
 $('keepArch').onclick=()=>{S.keepArch=!S.keepArch;update();};
-$('reglas').onclick=()=>{S.reglas=!S.reglas;update();explore();};
+$('reglasF').oninput=()=>{S.reglasF=+$('reglasF').value/100;update();};
+$('reglasF').onchange=()=>explore();
+$('registro').onclick=()=>{S.registro=!S.registro;update();explore();};
 $('par').oninput=e=>{S.par=+e.target.value/100;$('parTxt').textContent=e.target.value+' %';};
 const DEFM={char:.65,ped:.5,dens:.7,move:.35,tens:.45,acid:.15,evo:.4};
 $('reset').onclick=()=>{snap();S.cur=mk('Goa (tus MIDIs)',rint(),DEFM);S.listen=null;S.sel=null;S.pass=0;S.fill=false;S.view.start=0;S.gallery=[];update();};
@@ -712,7 +722,7 @@ function yExportar(){const c=S.cur,k=c.clip;const notas=compute(c).raw.map(yNota
   S.evoLoop=ev;S.pass=pa;const base=JSON.stringify(notas);
   if(vs.some(v=>JSON.stringify(v)!==base)){out.variantes=vs;out.cada=k.mut;}}
  return out;}
-function yEstado(){return JSON.stringify({v:1,cur:S.cur,packs:S.packs,favs:S.favs.slice(-12),wlen:S.wlen,keepArch:S.keepArch,par:S.par,reglas:S.reglas});}
+function yEstado(){return JSON.stringify({v:1,cur:S.cur,packs:S.packs,favs:S.favs.slice(-12),wlen:S.wlen,keepArch:S.keepArch,par:S.par,reglasF:S.reglasF,registro:S.registro});}
 function yAviso(t,mal){const e=$('yestado');e.textContent=t;e.style.color=mal?'#FF9A9A':'';}
 async function yGuardar(){if(!Y.listo||Y.enviando||DRAG)return;
  if(Y.modo&&S.mode!==Y.modo){S.mode=Y.modo;$('mode').value=Y.modo;update();}   // la escala es la de Música
@@ -741,7 +751,9 @@ async function yCargar(){let cfg;
   if(e&&Array.isArray(e.packs)&&e.packs.length){S.packs=e.packs;buildGOA(S.packs);}
   if(e&&Array.isArray(e.favs))S.favs=e.favs.map(cloneC);
   if(e&&e.wlen)S.wlen=e.wlen;if(e&&e.keepArch!=null)S.keepArch=e.keepArch;if(e&&e.par!=null)S.par=e.par;
-  S.reglas=!!(e&&e.reglas);   // una figura guardada antes de las reglas sigue igual
+  // Una figura guardada antes de las reglas sigue igual; la de 0.117.0 (botón) pasa al deslizador.
+  S.reglasF=e&&e.reglasF!=null?+e.reglasF:(e&&e.reglas?1:0);
+  S.registro=e&&e.registro!=null?!!e.registro:!!(e&&e.reglas);
  }catch(err){}}
  Y.enviado=nueva?null:yEstado();Y.listo=true;
  yAviso(nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);

@@ -1,8 +1,7 @@
 """Reglas del género sobre lo aprendido (0.117.0), en el editor del piano roll.
 
-La comprobación completa (1 320 figuras en 4 escalas y todos los arquetipos: ninguna nota
-de color fuera de la regla de nota vecina y la melodía dentro de su registro) se hizo en un
-navegador. Aquí se revisa que el editor traiga las reglas, que las figuras nuevas las usen y
+Medido en un navegador (660 figuras, todos los arquetipos): con las reglas en 0 % nada cambia;
+en 50 % cambia 9 % de las notas y las de color bajan de 25 % a 15 %; en 100 %, 18 % y 7 %. Aquí se revisa que el editor traiga las reglas, que las figuras nuevas las usen y
 que una figura guardada antes siga igual.
 
   python3 -m pruebas.reglas
@@ -15,12 +14,13 @@ ROLL = Path(__file__).resolve().parent.parent / "goa" / "web" / "roll.html"
 
 def main():
     html = ROLL.read_text(encoding="utf-8")
-    assert "function reglasGenero(raw)" in html and "if(S.reglas)reglasGenero(raw);" in html
-    assert "evoLoop:false,pass:0,reglas:true," in html            # figura nueva: con reglas
-    assert "S.reglas=!!(e&&e.reglas);" in html                     # guardada antes: sin reglas
-    assert "reglas:S.reglas}" in html                              # se guarda con el estado
-    assert 'id="reglas"' in html and "$('reglas').onclick" in html
-    print("OK    el editor trae las reglas; nuevas con reglas, las de antes quedan igual")
+    assert "function reglasGenero(raw,seed)" in html and "if(S.reglasF>0||S.registro)reglasGenero(raw,c.seed);" in html
+    assert "evoLoop:false,pass:0,reglasF:0,registro:true," in html    # nueva: reglas apagadas, registro sí
+    assert "S.reglasF=e&&e.reglasF!=null?+e.reglasF:(e&&e.reglas?1:0);" in html   # guardada antes: igual
+    assert "reglasF:S.reglasF,registro:S.registro}" in html            # se guarda con el estado
+    assert 'id="reglasF"' in html and 'id="registro"' in html
+    assert "![0,3,4,7].includes(rel(sig.midi))" in html               # resuelve a tónica, 3.ª o 5.ª
+    print("OK    deslizador de reglas (apagado de fábrica) y registro aparte; lo guardado sigue igual")
     print("\nTodo bien")
 
 
