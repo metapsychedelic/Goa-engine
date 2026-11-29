@@ -83,10 +83,67 @@ def _elegir(rng, pesos):
     return next(iter(pesos))
 
 
-def _siguiente_grado(rng, anterior, pedal):
+# Carácter de la melodía (opcional; "" = el de siempre). Idea tomada de PsyMelody (EDEN, AGPLv3):
+# cada subgénero mueve la melodía con otros intervalos y se apoya más o menos en el acorde.
+# Reescrito sobre los grados de este motor (no copia sus tablas): multiplica los pesos de
+# TRANSICIONES según el tamaño del movimiento y si el grado de llegada es del acorde.
+CARACTERES = ("", "goa", "fullon", "dark", "progresivo")
+GRADOS_ACORDE = (0, 2, 4, 7)
+PESOS_CARACTER = {
+    # (mismo grado, paso de 1, salto de 2-3, salto de 4 o más, ♭2 y -1, llegar al acorde)
+    "goa": (1.0, 1.5, 1.0, 0.9, 1.6, 1.3),        # frigio: mucho ♭2 y vuelta a la raíz
+    "fullon": (1.6, 0.8, 1.1, 1.8, 0.5, 1.5),     # repite y salta a 5.ª y octava: ganchos
+    "dark": (0.8, 1.4, 1.0, 0.6, 2.4, 0.8),       # cromático y frigio, poco apoyo en el acorde
+    "progresivo": (2.5, 1.6, 0.6, 0.35, 1.0, 1.2),  # casi por grado y muy repetitivo
+}
+
+
+def _pesos_caracter(anterior, caracter):
+    base = TRANSICIONES.get(anterior, TRANSICIONES[0])
+    k = PESOS_CARACTER.get(caracter)
+    if not k:
+        return base
+    mismo, paso, medio, salto, frigio, acorde = k
+    pesos = {}
+    for g, w in base.items():
+        d = abs(g - anterior)
+        w *= mismo if d == 0 else paso if d == 1 else medio if d <= 3 else salto
+        if g in (1, -1):
+            w *= frigio
+        if g in GRADOS_ACORDE:
+            w *= acorde
+        pesos[g] = w
+    return pesos
+
+
+def _con_inercia(pesos, anterior, previo, inercia):
+    """Inercia melódica (Narmour, implicación-realización): después de un salto grande
+    (3 grados o más) la melodía tiende a volver en dirección contraria y por paso; después
+    de un paso chico tiende a seguir para el mismo lado."""
+    salto = anterior - previo
+    nuevos = {}
+    for g, w in pesos.items():
+        d = g - anterior
+        if abs(salto) >= 3:
+            if d and (d > 0) != (salto > 0):
+                w *= 1 + 2.0 * inercia * (1.5 if abs(d) <= 2 else 1.0)
+            elif d and (d > 0) == (salto > 0):
+                w *= 1 - 0.7 * inercia
+        elif salto and d and (d > 0) == (salto > 0) and abs(d) <= 2:
+            w *= 1 + inercia
+        nuevos[g] = w
+    return nuevos
+
+
+def _siguiente_grado(rng, anterior, pedal, caracter="", previo=None, inercia=0.0):
     if rng.random() < pedal:
         return 0
-    return _elegir(rng, TRANSICIONES.get(anterior, TRANSICIONES[0]))
+    if not caracter and not (inercia and previo is not None):
+        return _elegir(rng, TRANSICIONES.get(anterior, TRANSICIONES[0]))
+    pesos = _pesos_caracter(anterior, caracter)
+    if inercia and previo is not None:
+        pesos = _con_inercia(pesos, anterior, previo, inercia)
+    return _elegir(rng, pesos)
 
 
 # Células rítmicas de un tiempo (4 semicorcheas) para líneas ácidas, con su peso.
@@ -1087,7 +1144,7 @@ def _orden_azar(seed, vuelta, largo):
     return tuple(orden)
 
 
-def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None):
+def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0):
     """Devuelve una lista de pasos: dict(suena, grado, acento).
 
     La posición rítmica (onbeat, offbeat...) no se aplica aquí sino al tocar,
@@ -1107,6 +1164,7 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None):
     arpegio = [0, 2, 4] if rng.random() < 0.5 else [0, 4, 7]
     patron = []
     anterior = 0
+    previo = None   # la nota antes de `anterior` (para la inercia)
     for i, (suena, acento) in enumerate(ritmo):
         if estilo == "arpegio3":
             grado = arpegio[i % 3]
@@ -1115,8 +1173,10 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None):
         elif i == 0:
             grado = 0
         else:
-            grado = _siguiente_grado(rng, anterior, pedal)
+            grado = _siguiente_grado(rng, anterior, pedal, caracter, previo, inercia)
         if suena:
+            if i:
+                previo = anterior
             anterior = grado
         patron.append({"suena": suena, "grado": grado, "acento": acento, "slide": False, "octava": 0})
     return patron
@@ -1200,7 +1260,7 @@ def mutar_ritmo(patron, seed, compas, probabilidad, posicion, ritmo_base):
     return nuevo
 
 
-def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None):
+def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None, caracter="", inercia=0.0):
     """Evolución tipo Turing Machine, determinista para cada seed y compás. `audibles`
     (opcional): los pasos que deja pasar el filtro de notas; el cambio garantizado cae
     en uno de ellos, para que la mutación se oiga."""
@@ -1211,7 +1271,8 @@ def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None):
     for i, paso in enumerate(nuevo):
         if paso["suena"] and rng.random() < probabilidad:
             anterior = nuevo[i - 1]["grado"] if i > 0 else 0
-            paso["grado"] = _siguiente_grado(rng, anterior, pedal)
+            previo = nuevo[i - 2]["grado"] if i > 1 else None
+            paso["grado"] = _siguiente_grado(rng, anterior, pedal, caracter, previo, inercia)
     sonando = [i for i, p in enumerate(nuevo) if p["suena"]]
     if audibles:
         sonando = [i for i in sonando if i in audibles] or sonando
@@ -1222,7 +1283,8 @@ def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None):
         actual = nuevo[i]["grado"]
         anterior = nuevo[i - 1]["grado"] if i > 0 else 0
         for _ in range(12):
-            g = _siguiente_grado(rng, anterior, pedal if actual != 0 else 0.0)
+            g = _siguiente_grado(rng, anterior, pedal if actual != 0 else 0.0, caracter,
+                                 nuevo[i - 2]["grado"] if i > 1 else None, inercia)
             if g != actual:
                 nuevo[i]["grado"] = g
                 break

@@ -733,7 +733,9 @@ function panelSecuencia(i) {
           casilla(s, "separar", "Separar las notas", "Arregla los choques con el lead. En las notas: si choca de cerca (segunda, séptima o tritono a menos de una octava, o la misma nota), va a la nota consonante más cercana, primero del acorde; la ♭9 del frigio (raíz abajo, ♭2 arriba) se respeta, y si el lead ataca encima de una nota larga que choca, esa nota se corta. En el ritmo: las notas corridas (tresillos, swing) que caerían pegadas a un golpe del lead se alinean con él, para que no suenen como flam", () => renderMotores()),
         ] : []),
       ]),
-      grupo("sec-altura", "Altura", [octavaTexto(s.octava), `desde ${rel}`, `slides ${porcentaje(s.slide)}`, s.raga ? `raga ${s.raga}` : "", s.escala_color ? "color" : ""].filter(Boolean).join(" · "), [
+      grupo("sec-altura", "Altura", [octavaTexto(s.octava), `desde ${rel}`, `slides ${porcentaje(s.slide)}`, s.raga ? `raga ${s.raga}` : "", s.escala_color ? "color" : "",
+        s.caracter && ESTILOS_CARACTER.includes(s.estilo) ? CARACTERES.find((x) => x[0] === s.caracter)[1].toLowerCase() : "",
+        s.inercia && ESTILOS_CARACTER.includes(s.estilo) ? "inercia" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "octava", "Octava (brillo)", -3, 3, 1, octavaTexto),
         campo("Parte desde", segmentado(RELACIONES, s.relacion, (v) => { s.relacion = v; renderMotores(); guardar(); }, 2)),
         deslizador(s, "saltos", "Saltos de octava", 0, 1, 0.05, porcentaje),
@@ -741,14 +743,16 @@ function panelSecuencia(i) {
         ayuda("Para que los slides deslicen, pon el sinte en mono o legato con glide."),
         deslizador(s, "pedal", "Vuelve a la nota larga", 0, 1, 0.05, porcentaje),
         ayuda("Cuánto regresa a la nota base entre las demás: más alto, más hipnótico."),
+        ...controlesCaracter(s),
         deslizador(s, "deslices", "Deslices de notas", 0, 1, 0.05, (v) => v === 0 ? "apagado" : porcentaje(v)),
         ayuda("Opcional. Notas que respiran (se sostienen sobre la raíz que sigue), notas llenas y aproximaciones por grado al adorno que viene, todo en la rejilla y sin pisarse. No cambia la escala."),
         campo("Voz doble", segmentado([["","No"],["tercera","3.ª"],["cuarta","4.ª"],["quinta","5.ª"],["sexta","6.ª"],["octava","8.ª"]], s.doble || "", (v) => { s.doble = v; guardar(); }, 6)),
         ayuda("Una segunda voz paralela por grados de la escala, un poco más suave (como los stabs de dos notas de los packs). Necesita un sinte polifónico."),
         deslizador(s, "techo", "Techo (nota más alta)", 36, 127, 1, (v) => v >= 127 ? "sin techo" : `${nombreMidi(v)} · lo de arriba baja una octava`),
         ayuda("Si una seed o el director la llevan muy aguda, lo que pasa del techo vuelve a sonar una octava abajo: misma nota, mismo ritmo."),
-        deslizador(s, "semitono", "♭2 (medio tono sobre la raíz)", 0, 1, 0.05, (v) => v === 0 ? "como sale" : porcentaje(v)),
+        deslizador(s, "semitono", "♭2 (medio tono sobre la raíz)", 0, 1, 0.05, (v) => v === 0 ? "como sale" : porcentaje(v), () => renderMotores()),
         ayuda("Cambia notas de los pasos débiles por el medio tono sobre la raíz: la tensión hipnótica del psytrance. Los tiempos fuertes quedan firmes."),
+        casillaVecina(s),
         campo("Escala de color", segmentado(ESCALAS_COLOR, s.escala_color || "", (v) => { s.escala_color = v; renderMotores(); guardar(); }, 2)),
         ayuda(COLOR_TEXTO[s.escala_color || ""]),
         campo("Raga", segmentado(RAGAS, s.raga || "", (v) => { s.raga = v; renderMotores(); guardar(); }, 3)),
@@ -996,6 +1000,30 @@ function panelPsy(s) {
 }
 
 // Goa clásico: figura, frase y respuesta (solo con ese estilo).
+// Carácter de la melodía (generador.CARACTERES): solo en los estilos que caminan por grados.
+const ESTILOS_CARACTER = ["rolling", "galope", "psy_chill", "euclidiano"];
+const CARACTERES = [["", "De siempre"], ["goa", "Goa"], ["fullon", "Full-On"], ["dark", "Dark"], ["progresivo", "Progresivo"]];
+const CARACTER_TEXTO = {
+  "": "La melodía como siempre la armó la seed.",
+  goa: "Frigio: más ♭2 que vuelve a la raíz y apoyo en el acorde.",
+  fullon: "Ganchos: repite notas y salta a la 5.ª y la octava.",
+  dark: "Oscuro: mucho ♭2 y séptima abajo, poco apoyo en el acorde.",
+  progresivo: "Minimal: casi por grado y muy repetitivo, sin saltos grandes.",
+};
+// Carácter e inercia de la melodía: los mismos controles en la secuencia y en el Tocado.
+function controlesCaracter(o) {
+  if (!ESTILOS_CARACTER.includes(o.estilo)) return [];
+  return [
+    campo("Carácter de la melodía", segmentado(CARACTERES, o.caracter || "", (v) => { o.caracter = v; renderMotores(); guardar(); }, 3)),
+    ayuda(CARACTER_TEXTO[o.caracter || ""]),
+    deslizador(o, "inercia", "Inercia melódica", 0, 1, 0.05, (v) => v === 0 ? "apagada" : porcentaje(v)),
+    ayuda("Como canta la gente: después de un salto grande la melodía vuelve para el otro lado y por paso; después de un paso chico sigue para el mismo lado."),
+  ];
+}
+function casillaVecina(o) {
+  return o.semitono > 0 ? casilla(o, "semitono_vecina", "Solo como nota vecina",
+    "La ♭2 entra solo si la nota siguiente es la raíz, dura una semicorchea y no liga: la línea no se queda pegada en la ♭2") : null;
+}
 const FIGURAS = [["auto","Auto (seed)"],["pedal","Pedal"],["ciclo","Ciclo"],["acordes","Acordes"]];
 const FIGURA_TEXTO = {
   auto: "La seed elige la figura: cambia la seed para pasar por las tres.",
@@ -1712,7 +1740,9 @@ function panelTocado() {
         ...campoLargo(x),
         deslizador(x, "pedal", "Vuelve a la nota larga", 0, 1, 0.05, porcentaje),
         deslizador(x, "saltos", "Saltos de octava", 0, 1, 0.05, porcentaje),
-        deslizador(x, "semitono", "♭2 (medio tono sobre la raíz)", 0, 1, 0.05, (v) => v === 0 ? "como sale" : porcentaje(v)),
+        deslizador(x, "semitono", "♭2 (medio tono sobre la raíz)", 0, 1, 0.05, (v) => v === 0 ? "como sale" : porcentaje(v), () => renderMotores()),
+        casillaVecina(x),
+        ...controlesCaracter(x),
         campo("Raga", segmentado(RAGAS, x.raga || "", (v) => { x.raga = v; renderMotores(); guardar(); }, 3)),
         ayuda(RAGA_TEXTO[x.raga || ""]),
         campo("Escala de color", segmentado(ESCALAS_COLOR, x.escala_color || "", (v) => { x.escala_color = v; renderMotores(); guardar(); }, 2)),

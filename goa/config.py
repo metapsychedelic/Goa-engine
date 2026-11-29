@@ -620,6 +620,9 @@ ESQUEMA_SECUENCIA = {
     "mutar_cada": (int, 8, 1, 64),
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
     "mutacion_ritmo": (float, 0.0, 0.0, 1.0),
+    "caracter": (str, "", None, generador.CARACTERES),   # carácter de la melodía ("" = el de siempre)
+    "inercia": (float, 0.0, 0.0, 1.0),        # Narmour: tras un salto vuelve en contra (0 = apagada)
+    "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
     "bloqueada": (bool, False, None, None),
     "velocidad": (int, 96, 1, 127),
     "acento": (int, 124, 1, 127),
@@ -670,7 +673,8 @@ ESQUEMA_SECUENCIA = {
 TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "registro", "huecos", "pedal",
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
-                 "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo")
+                 "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
+                 "caracter", "inercia", "semitono_vecina")
 # Ajustes de una secuencia que el Tocado usa sin tocar el ritmo que grabaste: cómo toma
 # la armonía, techo, voz doble, slide, mutación de notas, recorrido, fuerza al azar,
 # filtro en la subida, FX y los dos LFO de filtro. Más los adaptados al loop (gate,

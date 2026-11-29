@@ -91,6 +91,11 @@ class Secuencia:
         # par y sobre todo en el tiempo 4): esa proporción de notas del último tiempo cambia.
         self.respuesta_par = max(0.0, min(1.0, float(cfg.get("respuesta_par", 0.0))))
         self.mutacion_ritmo = float(cfg.get("mutacion_ritmo", 0.0))
+        # Carácter de la melodía (rolling, galope, psy chill, euclidiano): "" = el de siempre.
+        self.caracter = cfg.get("caracter", "") or ""
+        # Inercia melódica (Narmour, opcional): después de un salto vuelve en contra; después de
+        # un paso sigue para el mismo lado.
+        self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
         self.bloqueada = bool(cfg.get("bloqueada", False))
         self.velocidad = int(cfg.get("velocidad", 100))
         self.acento = int(cfg.get("acento", 120))
@@ -114,6 +119,7 @@ class Secuencia:
         self.molde_estilo = cfg.get("molde_estilo", "goa")
         self.molde_vivo = self.molde   # el que suena: la mutación del molde lo va cambiando
         self.semitono = float(cfg.get("semitono", 0.0))
+        self.semitono_vecina = bool(cfg.get("semitono_vecina", False))   # la ♭2 solo como nota vecina
         self.fx = bool(cfg.get("fx", False))            # el motor de FX la interviene
         self.cc_filtro = int(cfg.get("cc_filtro", 74))
         # Filtro en las subidas (opcional, sin el motor de FX): se abre de «desde» a «hasta»
@@ -143,7 +149,8 @@ class Secuencia:
             self.roll_vuelta = 0
             self.largo = len(self.patron)
         else:
-            self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico)
+            self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico,
+                                             self.caracter, self.inercia)
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
@@ -155,7 +162,7 @@ class Secuencia:
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
         if self.estilo == "roll":
             return (self.seed, self.estilo, self.roll)
-        return (self.seed, self.estilo, self.largo, self.pedal) + extra
+        return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia) + extra
 
     def vueltas_respuesta(self):
         return 1 + round(self.variar * 3) if self.estilo in generador.FRASEADOS and self.variar > 0 else 1
@@ -218,7 +225,8 @@ class Secuencia:
         if self.estilo in generador.FRASEADOS:
             nuevo = generador.mutar_clasico(patron, self.seed, compas, self.mutacion, audibles)
         else:
-            nuevo = generador.mutar(patron, self.seed, compas, self.mutacion, self.pedal, audibles)
+            nuevo = generador.mutar(patron, self.seed, compas, self.mutacion, self.pedal, audibles,
+                                    self.caracter, self.inercia)
         if self.mutacion_ritmo > 0 and len(nuevo) == len(self.ritmo_base):
             nuevo = generador.mutar_ritmo(nuevo, self.seed, compas, self.mutacion_ritmo, self.posicion, self.ritmo_base)
         return nuevo

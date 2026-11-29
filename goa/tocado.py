@@ -184,7 +184,11 @@ class Tocado:
             escala = (sec.tonalidad if sec is not None and sec.tonalidad is not None else t)
             nota = escala.nota(ancla, p["grado"] + (sec.relacion if sec else 0), "escala") + 12 * octava
             if sec is not None and sec.semitono and not fuerte and x.get("semitono", azar_fijo(f"{sec.seed}:semitono:{i}")) < sec.semitono:
-                nota = _cerca((raiz + 1) % 12, nota)   # el ♭2 en los pasos débiles
+                # El ♭2 en los pasos débiles; como nota vecina, solo si la nota que sigue en el
+                # estilo es la raíz (tu ritmo decide cuándo llega).
+                sig = self.patron[suenan[(k + 1) % len(suenan)]]
+                if not sec.semitono_vecina or sig.get("grado", 0) % 7 == 0:
+                    nota = _cerca((raiz + 1) % 12, nota)
             if "pref_acento" in p:
                 self.acento = x.get("acento", 1) < (sec.acentos if sec else 0) * p["pref_acento"]
             else:

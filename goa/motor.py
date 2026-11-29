@@ -977,9 +977,14 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(s, paso, momento.falta)
                 nota = armonia.ajustar(nota, momento, self.tonalidad, fuerte, ultima,
                                        self.tension, self.anticipar, azar_arm)
+            vecina = False
             if s.semitono and not fuerte and azar_fijo(f"{s.seed}:semitono:{i}") < s.semitono:
                 # El ♭2: medio tono sobre la raíz que suena, en los pasos débiles (el fuerte queda firme).
-                nota = _cerca((raiz + 1) % 12, nota)
+                # Como nota vecina (opcional, de Phosphene): solo si la nota siguiente es la raíz,
+                # dura una semicorchea y no liga; así la línea no se estaciona en la ♭2.
+                if not s.semitono_vecina or (_vuelve_a_raiz(s, paso) and not _b2_crudo(s, paso - 1)):
+                    nota = _cerca((raiz + 1) % 12, nota)
+                    vecina = s.semitono_vecina
             if p.get("semi"):
                 # Figura piano con psy: la ♭2 frigia del acorde que suena (sobre su raíz).
                 nota = _cerca((raiz + 1) % 12, nota)
@@ -999,6 +1004,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             else:
                 acento = p["acento"] or x["acento"] < s.acentos
                 slide = p.get("slide", False) or x["slide"] < s.slide
+            if vecina:
+                slide = False
             azar = random.Random(f"{s.seed}:{paso}")  # determinista: misma seed, mismo resultado
             velocidad = (s.acento if acento else s.velocidad) + round(s.vel_random * 30 * azar.uniform(-1, 1))
             if "vel_mult" in p:
@@ -1032,6 +1039,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     silencios += 1
                 if silencios:
                     duracion = (silencios + 1) * TICKS_POR_PASO - 1
+            if vecina:
+                duracion = min(duracion, TICKS_POR_PASO - 1)
             ornamento = None
             if s.raga and s.ornamentos > 0 and not slide:
                 ornamento = self._ornamento_raga(s, nota, i, duracion)
@@ -1321,6 +1330,21 @@ VOZ_DOBLE = {"tercera": 2, "cuarta": 3, "quinta": 4, "sexta": 5, "octava": 7}
 def _desfase(s, paso, p):
     """Ticks tarde dentro del paso: swing (pasos impares) más el retraso del patrón."""
     return (round(s.swing * TICKS_POR_PASO) if paso % 2 == 1 else 0) + p.get("retraso", 0)
+
+
+def _vuelve_a_raiz(s, paso):
+    """Si la nota siguiente de la secuencia suena y es la raíz (grado 0)."""
+    sig = s.patron[_indice(s, paso + 1)]
+    return bool(sig["suena"]) and sig["grado"] % 7 == 0
+
+
+def _b2_crudo(s, paso):
+    """Si este paso pediría la ♭2 vecina (sin mirar el anterior): así nunca van dos seguidas
+    y la raíz que sigue a la ♭2 suena como raíz."""
+    if paso < 0 or generador.es_fuerte(s.posicion, paso):
+        return False
+    i = _indice(s, paso)
+    return s.patron[i]["suena"] and azar_fijo(f"{s.seed}:semitono:{i}") < s.semitono and _vuelve_a_raiz(s, paso)
 
 
 def _anotar_huella(s, paso):
