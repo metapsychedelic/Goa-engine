@@ -36,7 +36,7 @@ def anotar(pasos, antes, despues, origen, estado=None):
     """Suma un paso. Cambios seguidos de controles (menos de JUNTAR s) se juntan en uno."""
     ahora = time.monotonic()
     ultimo = pasos[-1] if pasos else None
-    if (origen == "config" and ultimo and ultimo["origen"] == "config" and ultimo["despues"] is antes
+    if (origen in ("config", "roll") and ultimo and ultimo["origen"] == origen and ultimo["despues"] is antes
             and ahora - ultimo["t"] < JUNTAR):
         ultimo["despues"], ultimo["t"] = despues, ahora
         return

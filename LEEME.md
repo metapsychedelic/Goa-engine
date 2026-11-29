@@ -402,6 +402,37 @@ filtro 70, posición de wavetable 20 y 21 (osc A y B), nivel 24 y 25, detune 28 
 78, release 72; envolvente 2: 81, 82, 83, 85 (cantidad al filtro 80); velocidades
 de los LFO 76, 77, 86 y 87.
 
+## Secuencia «Piano roll»
+
+Un estilo de secuencia más (familia *Escrita*): la figura la escribes o la generas
+en un editor de piano roll. En Motores › la secuencia › Estilo elige **Piano roll** y
+toca **Escribir la figura en el piano roll** (o **Abrir el piano roll**). El editor
+se abre en el celular como página aparte; **← Yantra** vuelve a la secuencia.
+
+- **Escribir a mano**: toca una celda vacía para poner una nota, tócala para quitarla,
+  arrástrala para moverla o desde su borde para alargarla; mantén presionada para su
+  panel: largo, gate, fuerza, probabilidad, condición (siempre, 1:2, 1:4, primera,
+  no primera, Fill = solo en la subida), repeticiones dentro del paso, adorno
+  (mordente, trino, desliz abajo, gracia), articulación (corta, larga, slide, acento)
+  y tipo (motor, fija o aleatoria dentro de la escala, sorteada cada vez o cada vuelta).
+- **Generar**: el motor aprendido de tu colección de MIDIs (elige qué packs), los
+  arquetipos, pinceles de ritmo y articulación con seed (tocar de nuevo = otra versión),
+  macros (carácter, pedal, densidad, movimiento, tensión, ácido, evolución), largo
+  mínimo y máximo de nota, dibujo de contorno, desarrollo (invertir, retrogradar, rotar,
+  transponer), explorar y criar candidatas, favoritas. **Fijar todo** deja las notas
+  como tuyas; **Partir de cero** empieza otra figura (con Deshacer).
+- **Clip**: orden de reproducción (adelante, atrás, ping-pong, ping-pong con extremos,
+  al azar, caminata, barajado), largo del loop, rotación, velocidad (½, ×1, ×2), mutar
+  cada N vueltas (el editor guarda tres variantes que Yantra va alternando) y una
+  curva de filtro por paso que sale por el CC del filtro de la secuencia.
+- Cada cambio queda guardado en la secuencia y Yantra lo toca al tiro. Las notas son
+  grados sobre la nota larga: siguen la tónica, la escala, la progresión y la armonía
+  guiada de Yantra. La línea vertical muestra el paso que toca Yantra. El ▶ del editor
+  la toca en el celular con un sinte de prueba (en «Oír en el celular»).
+- Lo demás de la secuencia se aplica encima como en cualquier estilo: densidad,
+  octava, techo, swing, acentos, mutación, LFO, filtro en las subidas, clips y escenas
+  (que guardan la figura).
+
 ## Mutación de las secuencias
 
 Cada secuencia evoluciona cada *Mutar cada* compases (en Motores › Variación):

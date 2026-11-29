@@ -659,6 +659,10 @@ ESQUEMA_SECUENCIA = {
     "lfo2_min": (int, 20, 0, 127),
     "lfo2_max": (int, 80, 0, 127),
     "filtro_reposo": (int, 110, 0, 127),     # dónde vuelve el filtro después de la subida
+    # Piano roll (estilo «roll»): las notas que toca (JSON, ver generador.roll_patron) y el
+    # estado del editor (macros, notas fijas, pinceles) para volver a abrirlo igual.
+    "roll": (str, "", None, 60000),
+    "roll_estado": (str, "", None, 120000),
 }
 
 # El Tocado arma su melodía con una secuencia del estilo elegido: lleva los mismos

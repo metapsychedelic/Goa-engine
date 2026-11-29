@@ -277,7 +277,12 @@ $("panico").onclick = async () => {
 mostrar(["tocar", "cancion", "armonia", "ajustes"].includes(vista) ? vista : "cancion");
 (async () => {
   try { cfg = await (await fetch("/api/config")).json(); render(); pintarTemaCab();
-    if (!cfg.app.proyecto && leerLocal("bienvenida", null) === null) bienvenida(true); }
+    // De vuelta del piano roll («← Yantra»): abre otra vez la secuencia que editabas.
+    const vuelta = leerLocal("volver_roll", "");
+    if (vuelta) {
+      escribirLocal("volver_roll", "");
+      if (motores().some((m) => m[0] === vuelta)) { motorSel = vuelta; escribirLocal("motor", vuelta); mostrar("motores"); renderMotores(); }
+    } else if (!cfg.app.proyecto && leerLocal("bienvenida", null) === null) bienvenida(true); }
   catch (e) { aviso("No pude cargar la configuración", true); }
   estado(); setInterval(estado, 1000);
 })();

@@ -44,6 +44,8 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
+        if cfg.get("estilo") == "roll":
+            self.posicion = "todos"   # el piano roll ya dice en qué paso va cada nota
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0))
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
@@ -81,6 +83,8 @@ class Secuencia:
         # vuelve a la primera después de 1 + round(variar * 3) vueltas. El A no cambia.
         self.variar = float(cfg.get("variar", 0.0))
         self.seed = str(cfg.get("seed", "goa"))
+        self.roll = cfg.get("roll", "") or ""   # piano roll: sus notas (JSON)
+        self.roll_variantes, self.roll_cada, self.roll_vuelta = [], 0, 0
         self.mutacion = float(cfg.get("mutacion", 0.0))
         self.mutar_cada = max(1, int(cfg.get("mutar_cada", 8)))
         # Respuesta en el compás par (de los packs: la variación cae en el 2.º compás de cada
@@ -134,7 +138,12 @@ class Secuencia:
     def reiniciar(self):
         if self.posicion not in generador.POSICIONES:
             raise ValueError(f"Posición desconocida: {self.posicion!r}. Opciones: {', '.join(generador.POSICIONES)}")
-        self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico)
+        if self.estilo == "roll":
+            self.patron, self.roll_variantes, self.roll_cada = generador.roll_patron(self.roll)
+            self.roll_vuelta = 0
+            self.largo = len(self.patron)
+        else:
+            self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico)
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
@@ -144,6 +153,8 @@ class Secuencia:
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""
         extra = tuple(sorted((k, tuple(sorted(v.items())) if isinstance(v, dict) else v)
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
+        if self.estilo == "roll":
+            return (self.seed, self.estilo, self.roll)
         return (self.seed, self.estilo, self.largo, self.pedal) + extra
 
     def vueltas_respuesta(self):
@@ -163,7 +174,23 @@ class Secuencia:
             clave, propio = guardado
             self._director_patron = (clave, generador.con_respuesta(propio, otra, frase))
 
+    def _variar_roll(self, compas):
+        """Piano roll con evolución: cada `roll_cada` vueltas toca la variante siguiente
+        (la vuelta 0 es la original). Cambia en el compás donde empieza una vuelta."""
+        if self.estilo != "roll" or not self.roll_variantes or self.roll_cada <= 0:
+            return
+        pasos = compas * PASOS_POR_COMPAS
+        if pasos % self.largo:
+            return
+        todas = [None] + self.roll_variantes
+        k = (pasos // self.largo // self.roll_cada) % len(todas)
+        if k != self.roll_vuelta:
+            self.roll_vuelta = k
+            self.patron = generador.roll_patron(self.roll)[0] if k == 0 else [dict(p) for p in todas[k]]
+
     def evolucionar(self, compas):
+        if compas > 0:
+            self._variar_roll(compas)
         if self.bloqueada or compas <= 0:
             return
         self._variar_respuesta(compas)

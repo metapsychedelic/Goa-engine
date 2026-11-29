@@ -390,9 +390,10 @@ function panelBajo() {
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
 const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
-  ["Con aire", ["psy_chill","euclidiano"]], ["Lentos", ["largas","ambient"]]];
+  ["Con aire", ["psy_chill","euclidiano"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]]];
+const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll"));   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
-const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos"};  // = generos.POSICION_NECESARIA
+const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos"};  // = generos.POSICION_NECESARIA
 const nombreEstilo = (v) => (ESTILOS.find((x) => x[0] === v) || [, v])[1];
 const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
@@ -436,7 +437,29 @@ function bloqueEstilo(obj, o) {
 // Estilos de secuencia (también los del tocado).
 function estiloDeSecuencia(s, clave) {
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: figuraTexto(s), elegir: (v) => elegirEstilo(s, v),
-    opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : []});
+    opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s) : []});
+}
+// Piano roll: las notas las escribes o generas en su editor (página /roll), que las guarda en la secuencia.
+function resumenRoll(s) {
+  let d = {};
+  try { d = JSON.parse(s.roll || "{}") || {}; } catch (e) { d = {}; }
+  const n = (d.notas || []).length;
+  if (!n) return "todavía sin notas";
+  const vel = {"½": " · a media velocidad", x2: " · al doble"}[d.vel] || "";
+  return `${n} nota${n === 1 ? "" : "s"} · loop de ${d.largo} pasos${vel}${d.variantes ? ` · cambia cada ${d.cada} vuelta${d.cada === 1 ? "" : "s"}` : ""}`;
+}
+function abrirRoll(s) {
+  const i = cfg.secuencia.indexOf(s);
+  // Al volver con «← Yantra», la app abre otra vez esta secuencia.
+  motorSel = "sec" + i; escribirLocal("motor", motorSel); escribirLocal("volver_roll", motorSel);
+  intentar(async () => { await aplicarAntes(); location.href = `/roll?sec=${i}`; });
+}
+function panelRoll(s) {
+  return [
+    ayuda(`Piano roll: ${resumenRoll(s)}.`),
+    el("button", {type: "button", className: "prim", textContent: s.roll ? "Abrir el piano roll" : "Escribir la figura en el piano roll", onclick: () => abrirRoll(s)}),
+    ayuda("Escribe notas a mano o genéralas con el motor aprendido de tus MIDIs: arquetipos, pinceles con seed, macros, dibujo de contorno y desarrollo. Cada nota tiene largo, gate, fuerza, probabilidad, condición, repeticiones y adorno; también hay notas aleatorias dentro de la escala, curva de filtro por paso y orden de reproducción. Las notas son grados sobre la nota larga: siguen la armonía, la progresión y la tónica de Yantra. Densidad, octava, techo, swing, mutación y lo demás de abajo se aplican encima, como en cualquier secuencia."),
+  ];
 }
 const FAMILIAS_BAJO = [["Rodantes", ["rolling","fullon","galope","tresillo"]], ["Con aire", ["offbeat","saltado","sincopado","trote","chillgressive"]], ["Largas", ["zenon"]],
   ["Lentos", ["dub","sub"]]];
@@ -643,6 +666,7 @@ function pintarFila(caja, f) {
 
 // Largo del patrón (secuencia y tocado): atajos y cualquier número de 2 a 64.
 function campoLargo(s) {
+  if (s.estilo === "roll") return [ayuda("Con Piano roll el largo es el «Largo del loop» del editor.")];
   if (FRASEADOS.includes(s.estilo)) return [ayuda(`Con ${nombreEstilo(s.estilo)} el largo lo da la frase (en Estilo).`)];
   return [
     campo("Largo del patrón · de 2 a 64 pasos", segmentado([["16","16"],["13","13"],["11","11"],["7","7"]], String(s.largo), (v) => { s.largo = parseInt(v); renderMotores(); guardar(); }, 4)),
@@ -670,8 +694,8 @@ function panelSecuencia(i) {
     el("div", {className: "grupos"}, [
       grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "densidad", "Densidad", 0, 1, 0.05, (v) => v === 1 ? "todas las notas" : porcentaje(v)),
-        campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
-        ayuda(POS_TEXTO[s.posicion]),
+        s.estilo === "roll" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
+        s.estilo === "roll" ? null : ayuda(POS_TEXTO[s.posicion]),
         ...campoLargo(s),
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),
@@ -1042,7 +1066,8 @@ const CERRADO = "----------------";
 const MOLDES = [["xxxxxxxxxxxxxxxx", "Abrir todo"], ["x---x---x---x---", "Tiempos"], ["--x---x---x---x-", "Contras"],
   ["-xxx-xxx-xxx-xxx", "Sin bombo"], ["xxxxxxxx--------", "Inicio"], ["--------xxxxxxxx", "Final"], [CERRADO, "Cerrar todo"]];
 
-const RECORRIDOS = [["adelante","Adelante"],["atras","Atrás"],["pendulo","Péndulo"],["azar","Al azar"]];
+const RECORRIDOS = [["adelante","Adelante"],["atras","Atrás"],["pendulo","Péndulo"],["azar","Al azar"],
+  ["pendulo_ext","Péndulo con extremos"],["caminata","Caminata"],["azar_paso","Cada paso al azar"]];
 const PINCELES = [["x","● Pasa"],["?","? A veces"]];
 
 function moldeLimpio(m) {
@@ -1652,7 +1677,7 @@ function panelTocado() {
     ayuda(x.modo === "contorno" ? "La tecla cuenta: más agudo, la nota sube. Cae siempre en la escala, y en los tiempos fuertes en una nota del acorde."
       : "Da lo mismo qué tecla aprietes: cada nota que tocas toma la nota siguiente de una secuencia del estilo (la de la variante). Tú pones el ritmo; el estilo, la melodía."),
     ...(x.modo === "contorno" ? [] : [
-      bloqueEstilo(x, {familias: FAMILIAS, nombre: nombreEstilo, clave: "tocado-estilo", detalle: figuraTexto(x),
+      bloqueEstilo(x, {familias: FAMILIAS_TOCADO, nombre: nombreEstilo, clave: "tocado-estilo", detalle: figuraTexto(x),
         ayuda: "El mismo de las secuencias, con sus ajustes.", elegir: (v) => { x.estilo = v; guardar(); renderMotores(); },
         opciones: x.estilo === "clasico" ? panelClasico(x) : x.estilo === "psytrance" ? panelPsy(x) : []}),
     ]),

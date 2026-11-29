@@ -918,7 +918,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 forzar = glitch[1]
             i = _indice(s, fuente)
             p = s.patron[i]
-            x = s.extra[p.get("fuente", i)]
+            x = s.extra[p.get("fuente", i) % len(s.extra)]
+            if "cc" in p and s.activa and p["cc"] != getattr(s, "roll_cc", None):
+                # Piano roll: la curva de filtro dibujada, paso a paso por el CC del filtro.
+                s.roll_cc = p["cc"]
+                self.enviar(s.salida, "control_change", s.canal, s.cc_filtro, p["cc"])
             if s.respuesta_par and (paso // 16) % 2 == 1 and paso % 16 >= 12 and p["suena"]:
                 # Respuesta en el compás par: el último tiempo del 2.º compás de cada par toma
                 # otras notas (♭7, 5.ª, ♭3, octava, ♭2), distintas cada par y repetibles.
@@ -932,6 +936,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     or not p["suena"] or x["densidad"] >= s.densidad):
                 s.slide_previo = False
                 continue
+            if "roll" in p:
+                # Piano roll: probabilidad, condición y nota aleatoria de cada nota.
+                vuelta = paso // max(1, s.largo)
+                if not self._roll_suena(s, p, i, vuelta):
+                    s.slide_previo = False
+                    continue
+                if p.get("al"):
+                    clave = f"{s.seed}:roll-al:{i}:{vuelta}" if p.get("dw") == "vuelta" else f"{s.seed}:roll-al:{paso}"
+                    p = dict(p, grado=p["al"][int(azar_fijo(clave) * len(p["al"])) % len(p["al"])])
             if self._respira(s, paso, i):
                 continue  # deslices: la nota anterior se sostiene sobre esta raíz
             if s.complementar > 0 and referencia is not None and referencia.toco is not None:
@@ -997,7 +1010,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             gate = s.gate * p.get("gate_mult", 1.0)
             gate = max(0.05, min(1.0, gate * (1 + s.gate_random * azar.uniform(-1, 1))))
             duracion = max(1, round(TICKS_POR_PASO * gate))
-            if p.get("sostener") and not slide:
+            if "roll" in p:
+                # Piano roll: el largo que dibujaste; con slide, hasta pisar la siguiente.
+                largo_t = p["roll"] * TICKS_POR_PASO
+                if slide:
+                    duracion = largo_t + 2
+                else:
+                    g = p["roll_gate"] if p.get("roll_gate") is not None else gate
+                    duracion = max(1, round(largo_t * g) - (1 if g >= 0.98 else 0))
+            elif p.get("sostener") and not slide:
                 # Nota sostenida del patrón (pulsos del psytrance): dura varios pasos.
                 duracion = max(1, round(p["sostener"] * TICKS_POR_PASO) - 1)
             elif slide:
@@ -1048,6 +1069,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if s.slide_previo and nota in s.sonando:
                 # Tie: misma nota después de un slide, se prolonga sin volver a tocarla.
                 s.sonando[nota] = max(s.sonando[nota], inicio + duracion)
+            elif "roll" in p and not slide and (p.get("ratchet", 1) > 1 or p.get("orn")):
+                self._tocar_roll(s, p, inicio, nota, velocidad, duracion, tonalidad)
             elif not slide and (forzar or x["repeticion"] < s.repeticion):
                 # Repetición (ratchet): dos golpes de fusa en el mismo paso.
                 mitad = TICKS_POR_PASO // 2
@@ -1064,6 +1087,46 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if segunda != nota and segunda <= 127:   # arriba de todo, la voz doble no cabe
                     self._programar(s, inicio, segunda, max(1, velocidad - 12), duracion)
             s.slide_previo = slide
+
+    def _roll_suena(self, s, p, i, vuelta):
+        """Si la nota del piano roll suena en esta vuelta: su condición y su probabilidad."""
+        cond = p.get("cond")
+        if cond == "1:2" and vuelta % 2 or cond == "1:4" and vuelta % 4:
+            return False
+        if cond == "Primera" and vuelta or cond == "No primera" and not vuelta:
+            return False
+        if cond == "Fill" and self.subida is None:
+            return False   # «Fill»: solo en la subida
+        return "prob" not in p or azar_fijo(f"{s.seed}:roll-p:{i}:{vuelta}") < p["prob"]
+
+    def _tocar_roll(self, s, p, inicio, nota, velocidad, duracion, tonalidad):
+        """Repeticiones dentro del paso (ratchet) u ornamento de una nota del piano roll."""
+        n = p.get("ratchet", 1)
+        if n > 1:
+            for k in range(n):
+                t0 = inicio + round(k * TICKS_POR_PASO / n)
+                t1 = inicio + round((k + 1) * TICKS_POR_PASO / n)
+                self._programar(s, t0, nota, velocidad if k == 0 else max(1, velocidad - 10), max(1, t1 - t0 - 1))
+            return
+        arriba = _vecina(tonalidad, nota, True) or nota + 2
+        abajo = _vecina(tonalidad, nota, False) or nota - 2
+        orn = p.get("orn")
+        if orn == "Gracia" and duracion > 1:
+            self._programar(s, inicio, arriba, max(1, velocidad - 10), 1)
+            self._programar(s, inicio + 1, nota, velocidad, duracion - 1)
+        elif orn == "Desliz abajo" and duracion > 1:
+            self._programar(s, inicio, abajo, max(1, velocidad - 10), 1)
+            self._programar(s, inicio + 1, nota, velocidad, duracion - 1)
+        elif orn == "Mordente" and duracion > 2:
+            self._programar(s, inicio, nota, velocidad, 1)
+            self._programar(s, inicio + 1, arriba, max(1, velocidad - 10), 1)
+            self._programar(s, inicio + 2, nota, velocidad, duracion - 2)
+        elif orn == "Trino" and duracion > 2:
+            for k, t in enumerate(range(0, duracion, 2)):
+                self._programar(s, inicio + t, arriba if k % 2 else nota, velocidad if k == 0 else max(1, velocidad - 15),
+                                max(1, min(2, duracion - t) - 1) if t + 2 < duracion else max(1, duracion - t))
+        else:
+            self._programar(s, inicio, nota, velocidad, duracion)
 
     def _suenan(self, r):
         """Notas de la secuencia `r` que suenan en este paso (las que siguen y las que atacó)."""

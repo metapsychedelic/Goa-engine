@@ -312,6 +312,9 @@ def crear_servidor(ctx, puerto):
                 html = PAGINA.read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/roll", "/roll.html"):
+                # El editor del piano roll (una secuencia de estilo «roll»): página aparte.
+                self._estatico((PAGINA.parent / "roll.html").read_bytes(), "text/html; charset=utf-8", False)
             elif self.path.startswith("/app/"):
                 # Los archivos de la app (estilo.css y js/*.js), solo de goa/web y sin salir de ahí.
                 ruta = (PAGINA.parent / self.path[len("/app/"):].split("?")[0]).resolve()
@@ -415,6 +418,7 @@ def crear_servidor(ctx, puerto):
             rutas = {
                 "/api/panico": self._panico,
                 "/api/config": self._config,
+                "/api/roll": self._roll,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
                 "/api/limpiar": self._limpiar,
@@ -559,6 +563,36 @@ def crear_servidor(ctx, puerto):
             Motor(nueva, lambda *a: None)  # valida antes de tocar nada
             with ctx.candado:
                 aviso = self._aplicar(nueva, "config")
+            self._responder(aviso)
+
+        def _roll(self, datos):
+            """El editor del piano roll guarda sus notas (y su estado) en una secuencia, sin
+            mandar toda la configuración: así no pisa lo que cambió en otro lado."""
+            try:
+                fila = int(datos.get("sec", -1))
+            except (TypeError, ValueError):
+                fila = -1
+            with ctx.candado:
+                ctx.sincronizar()
+                actual = ctx.config
+                if not 0 <= fila < len(actual.get("secuencia", [])):
+                    raise ValueError("Esa secuencia ya no existe")
+                nueva = dict(actual, secuencia=[dict(s) for s in actual["secuencia"]])
+            s = nueva["secuencia"][fila]
+            s["estilo"] = "roll"
+            for k in ("roll", "roll_estado", "recorrido"):
+                if k in datos:
+                    s[k] = datos[k] if isinstance(datos[k], str) else json.dumps(datos[k], separators=(",", ":"))
+            nueva = normalizar(nueva)
+            Motor(nueva, lambda *a: None)  # valida antes de tocar nada
+            with ctx.candado:
+                if fila >= len(ctx.config.get("secuencia", [])):
+                    raise ValueError("Esa secuencia ya no existe")
+                # Lo demás como está ahora (pudo cambiar mientras validaba): solo cambia esta secuencia.
+                final = dict(ctx.config, secuencia=list(ctx.config["secuencia"]))
+                final["secuencia"][fila] = dict(final["secuencia"][fila], **{k: nueva["secuencia"][fila][k]
+                                                                             for k in ("estilo", "roll", "roll_estado", "recorrido")})
+                aviso = self._aplicar(final, "roll")
             self._responder(aviso)
 
         def _genero(self, datos):

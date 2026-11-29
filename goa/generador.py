@@ -11,8 +11,11 @@ Todo sale de un random.Random con la seed, así la misma seed da
 siempre el mismo patrón y la misma evolución.
 """
 
+import json
 import random
 from functools import lru_cache
+
+from .azar import azar as azar_fijo
 
 # Grados de la escala relativos a la raíz: 0 raíz, 1 segunda (♭2 en frigio),
 # 2 tercera, 3 cuarta, 4 quinta, 6 séptima, 7 octava, -1 séptima abajo.
@@ -39,7 +42,7 @@ TRANSICIONES_ACIDO = {
 }
 
 ESTILOS = ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "clasico",
-           "psytrance")
+           "psytrance", "roll")
 
 # Estilos que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_POR_GENERO = {
@@ -982,7 +985,7 @@ def es_fuerte(posicion, i):
     return i % 4 == FUERTE[posicion]
 
 
-RECORRIDOS = ("adelante", "atras", "pendulo", "azar")
+RECORRIDOS = ("adelante", "atras", "pendulo", "azar", "pendulo_ext", "caminata", "azar_paso")
 
 # Pesos para armar o mutar un molde (filtro: x pasa, ? a veces, - bloquea), por lugar
 # del tiempo: (tiempo, contratiempo, semicorchea débil). Goa: rolling lleno, casi todo
@@ -1052,7 +1055,29 @@ def recorrer(recorrido, k, largo, seed):
     if recorrido == "azar":
         vuelta, j = divmod(k, largo)
         return _orden_azar(str(seed), vuelta, largo)[j]
+    if recorrido == "pendulo_ext":   # va y vuelve repitiendo los extremos
+        n = 2 * largo
+        j = k % n
+        return j if j < largo else n - 1 - j
+    if recorrido == "azar_paso":     # cada paso al azar (puede repetir)
+        return int(azar_fijo(f"{seed}:paso-azar:{k}") * largo) % largo
+    if recorrido == "caminata":      # caminata: cada paso avanza, retrocede o se queda
+        vuelta, j = divmod(k, largo)
+        return _caminata(str(seed), vuelta, largo)[j]
     return k % largo
+
+
+@lru_cache(maxsize=512)
+def _caminata(seed, vuelta, largo):
+    """Una vuelta de la caminata (largo pasos) que parte donde terminó la anterior."""
+    pos = 0 if vuelta == 0 else (_caminata(seed, vuelta - 1, largo)[-1] if vuelta < 64 else 0)
+    out = []
+    for j in range(largo):
+        if vuelta or j:
+            u = azar_fijo(f"{seed}:caminata:{vuelta}:{j}")
+            pos = (pos + (1 if u < 0.6 else -1 if u < 0.9 else 0)) % largo
+        out.append(pos)
+    return tuple(out)
 
 
 @lru_cache(maxsize=4096)
@@ -1069,6 +1094,8 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None):
     con el paso global, para que un patrón de 13 pasos siga en la grilla.
     «clasico» ignora `largo`: dura su frase (32 o 64 pasos).
     """
+    if estilo == "roll":
+        return roll_patron((clasico_opciones or {}).get("roll", ""))[0]
     if estilo in FRASEADOS:
         opciones = dict(clasico_opciones or {})
         opciones["familia"] = estilo
@@ -1200,3 +1227,87 @@ def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None):
                 nuevo[i]["grado"] = g
                 break
     return nuevo
+
+
+# --- Piano roll (estilo «roll»): las notas que escribiste o generaste en el editor ---------
+# La app guarda en la secuencia `roll` (JSON): {"largo": pasos, "notas": [...], "variantes":
+# [[...], ...], "cada": vueltas entre variante y variante, "lane": [64 valores 0-1 o None],
+# "rot": rotación, "vel": "½", "x1" o "x2"}. Cada nota: p = paso, g = grado sobre la nota
+# larga (0 = la raíz), l = largo en pasos, gt = largo dentro de su espacio (0-1, None = el gate
+# de la secuencia), art = "" / "C" corta / "L" larga / "S" slide / "A" acento, v = fuerza (%),
+# pr = probabilidad (%), cd = condición, ra = repeticiones dentro del paso, orn = ornamento,
+# al = grados posibles (nota aleatoria), dw = "vez" o "vuelta" (cuándo se sortea).
+CONDICIONES_ROLL = ("Siempre", "1:2", "1:4", "Primera", "No primera", "Fill")
+ORNAMENTOS_ROLL = ("Ninguno", "Mordente", "Gracia", "Desliz abajo", "Trino")
+LARGO_ROLL_MAX = 128
+
+
+def _roll_pasos(notas, largo, rot, vel, lane):
+    largo = max(1, int(largo))
+    f = 2 if vel == "½" else 0.5 if vel == "x2" else 1
+    total = max(1, min(LARGO_ROLL_MAX, round(largo * f)))
+    patron = [_paso(0, suena=False) for _ in range(total)]
+    if lane:
+        for i in range(total):
+            v = lane[int(i / f) % len(lane)] if int(i / f) < len(lane) else None
+            if v is not None and (f >= 1 or i == int(i / f) * f):
+                patron[i]["cc"] = max(0, min(127, round(float(v) * 127)))
+    for n in sorted(notas or [], key=lambda n: n.get("p", 0)):
+        try:
+            p0 = int(n.get("p", 0))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= p0 < largo:
+            continue
+        if f < 1 and p0 % 2:
+            continue   # al doble de velocidad, los pasos impares no caben en la rejilla
+        i = (int(round(p0 * f)) - int(round(int(rot or 0) * f))) % total   # como el prototipo: el loop parte en el paso «rot»
+        art = n.get("art", "") or ""
+        g = int(n.get("g", 0))
+        paso = {"suena": True, "grado": g, "acento": art == "A", "slide": art == "S", "octava": 0,
+                "roll": max(1, round(float(n.get("l", 1)) * f))}
+        gt = n.get("gt")
+        paso["roll_gate"] = 0.28 if art == "C" else 0.98 if art == "L" else (None if gt is None else max(0.05, min(1.0, float(gt))))
+        v = float(n.get("v", 100))
+        if v != 100:
+            paso["vel_mult"] = max(0.05, min(1.6, v / 100))
+        pr = float(n.get("pr", 100))
+        if pr < 100:
+            paso["prob"] = max(0.0, pr) / 100
+        cd = n.get("cd", "Siempre")
+        if cd in CONDICIONES_ROLL and cd != "Siempre":
+            paso["cond"] = cd
+        ra = int(n.get("ra", 1) or 1)
+        if ra > 1:
+            paso["ratchet"] = max(1, min(4, ra))
+        orn = n.get("orn", "Ninguno")
+        if orn in ORNAMENTOS_ROLL and orn != "Ninguno":
+            paso["orn"] = orn
+        al = n.get("al")
+        if al:
+            paso["al"] = [int(x) for x in al][:16]
+            paso["dw"] = "vuelta" if n.get("dw") == "vuelta" else "vez"
+        if "cc" in patron[i]:
+            paso["cc"] = patron[i]["cc"]
+        patron[i] = paso
+    # El largo de cada nota no pisa la siguiente.
+    sonando = [k for k, q in enumerate(patron) if q["suena"]]
+    for a, b in zip(sonando, sonando[1:] + [sonando[0] + total if sonando else 0]):
+        patron[a]["roll"] = max(1, min(patron[a]["roll"], b - a))
+    return patron
+
+
+def roll_patron(texto):
+    """El patrón del piano roll y sus variantes (cada `cada` vueltas suena la siguiente).
+    Devuelve (patron, variantes, cada). Sin datos: un compás en silencio."""
+    try:
+        d = json.loads(texto) if texto else {}
+    except (TypeError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    largo = max(1, min(64, int(d.get("largo", 16) or 16)))
+    rot, vel, lane = d.get("rot", 0), d.get("vel", "x1"), d.get("lane")
+    patron = _roll_pasos(d.get("notas", []), largo, rot, vel, lane)
+    variantes = [_roll_pasos(v, largo, rot, vel, lane) for v in (d.get("variantes") or [])[:8] if isinstance(v, list)]
+    return patron, variantes, max(0, int(d.get("cada", 0) or 0))
