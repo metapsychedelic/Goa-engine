@@ -156,7 +156,61 @@ CELULAS_ACIDO = {
 CELULAS_FINAL = dict(CELULAS_ACIDO, **{"x...": 3.0, "xx..": 2.0, "....": 1.5})
 
 
-def _acido(rng, largo, pedal):
+# Ácido estricto (opcional; reglas del género medidas por Phosphene, reescritas): casi todas
+# las semicorcheas suenan (13-14 de 16; los silencios en los bombos de los tiempos 2 y 4 y a
+# veces al final del motivo), 3 a 5 notas distintas alrededor de 1, 5, ♭3 y ♭7, ninguna nota
+# tres veces seguidas en la misma octava (la octava cuenta como cambio), acentos solo en la
+# «e» y la «a» y más slides.
+GRADOS_ACIDO_ESTRICTO = (0, 4, 2, 6, 1)   # 1, 5, ♭3, ♭7 y la ♭2 de color, en ese orden
+
+
+def _acido_estricto(compas, rng):
+    """Ajusta un compás de _acido a las reglas del ácido estricto (en el lugar)."""
+    silencios = {4, 12} | ({rng.choice((7, 15))} if rng.random() < 0.5 else set())
+    cuantas = rng.choice((3, 4, 4, 5))
+    pool = GRADOS_ACIDO_ESTRICTO[:cuantas]
+    orden = {g: i for i, g in enumerate(GRADOS_ACIDO_ESTRICTO)}
+
+    def al_pool(g):
+        if g in pool:
+            return g
+        return min(pool, key=lambda x: (abs(x - g), orden[x]))
+
+    for i, p in enumerate(compas):
+        p["suena"] = i not in silencios
+        if p["grado"] == 7:   # la octava: raíz una octava arriba
+            p["grado"], p["octava"] = 0, min(1, p["octava"] + 1)
+        p["grado"] = al_pool(p["grado"] % 7 if p["grado"] >= 0 else 6)
+        p["pref_acento"] = 2.0 if i % 2 == 1 else 0.0
+        p["pref_slide"] = p["pref_slide"] * 1.6
+    # Menos de 3 notas: algunas semicorcheas débiles toman las del grupo que faltan (en el
+    # motivo y en su repetición, para que se repita igual), sin borrar la única de otra nota.
+    debiles = [i for i in range(1, 8, 2) if compas[i]["suena"]]
+    rng.shuffle(debiles)
+    for g in pool:
+        usadas = [p["grado"] for p in compas if p["suena"]]
+        if len(set(usadas)) >= 3:
+            break
+        if g in usadas:
+            continue
+        for i in debiles:
+            lugares = (i, i + 8) if i + 8 < 12 else (i,)
+            if usadas.count(compas[i]["grado"]) > len(lugares):
+                for j in lugares:
+                    compas[j]["grado"] = g
+                debiles.remove(i)
+                break
+    sonando = [p for p in compas if p["suena"]]
+    for a, b, c in zip(sonando, sonando[1:], sonando[2:]):
+        if a["grado"] == b["grado"] == c["grado"] and a["octava"] == b["octava"] == c["octava"]:
+            c["octava"] = 1 if c["octava"] <= 0 else 0   # la tercera salta de octava
+    for i, p in enumerate(compas):
+        if i in silencios and p.get("fuente", i) != i:
+            p["fuente"] = i   # el silencio no copia la articulación de otro paso
+    return compas
+
+
+def _acido(rng, largo, pedal, estricto=False):
     """Línea estilo 303 con estructura musical.
 
     Un compás se arma como A B A C: un motivo de dos tiempos que se repite
@@ -211,6 +265,8 @@ def _acido(rng, largo, pedal):
         if fuente[i] != i:
             compas[i]["octava"] = compas[fuente[i]]["octava"]
             compas[i]["gate_mult"] = compas[fuente[i]]["gate_mult"]
+    if estricto:
+        _acido_estricto(compas, random.Random(f"acido-estricto:{rng.random()}"))
     return [dict(compas[i % 16]) for i in range(largo)]
 
 
@@ -1144,7 +1200,8 @@ def _orden_azar(seed, vuelta, largo):
     return tuple(orden)
 
 
-def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0):
+def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0,
+            estricto=False):
     """Devuelve una lista de pasos: dict(suena, grado, acento).
 
     La posición rítmica (onbeat, offbeat...) no se aplica aquí sino al tocar,
@@ -1159,7 +1216,7 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
         return clasico(seed, pedal=pedal, **opciones)
     rng = random.Random(f"patron:{seed}")
     if estilo == "acido":
-        return _acido(rng, largo, pedal)
+        return _acido(rng, largo, pedal, estricto)
     ritmo = _ritmo(estilo, largo, rng)
     arpegio = [0, 2, 4] if rng.random() < 0.5 else [0, 4, 7]
     patron = []

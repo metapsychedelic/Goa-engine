@@ -97,6 +97,7 @@ class Secuencia:
         # Inercia melódica (Narmour, opcional): después de un salto vuelve en contra; después de
         # un paso sigue para el mismo lado.
         self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
+        self.acido_estricto = bool(cfg.get("acido_estricto", False))   # Ácido 303 con las reglas del género
         self.bloqueada = bool(cfg.get("bloqueada", False))
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.
@@ -156,7 +157,7 @@ class Secuencia:
             self.largo = len(self.patron)
         else:
             self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico,
-                                             self.caracter, self.inercia)
+                                             self.caracter, self.inercia, self.acido_estricto)
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
@@ -169,7 +170,8 @@ class Secuencia:
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
         if self.estilo == "roll":
             return (self.seed, self.estilo, self.roll)
-        return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia) + extra
+        return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia,
+                self.acido_estricto) + extra
 
     def vueltas_respuesta(self):
         return 1 + round(self.variar * 3) if self.estilo in generador.FRASEADOS and self.variar > 0 else 1

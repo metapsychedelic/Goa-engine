@@ -439,7 +439,14 @@ function bloqueEstilo(obj, o) {
 // Estilos de secuencia (también los del tocado).
 function estiloDeSecuencia(s, clave) {
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: figuraTexto(s), elegir: (v) => elegirEstilo(s, v),
-    opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s) : []});
+    opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
+      : s.estilo === "acido" ? panelAcido(s) : []});
+}
+// Ácido 303: la opción «estricto» (igual en la secuencia y en el Tocado).
+function panelAcido(o) {
+  return [casilla(o, "acido_estricto", "Ácido estricto",
+    "Reglas del género: 13-14 notas de 16 (los silencios en los bombos), 3 a 5 notas alrededor de 1, 5, ♭3 y ♭7, nunca la misma nota tres veces seguidas (salta de octava), acentos en la «e» y la «a» y más slides",
+    () => renderMotores())];
 }
 // Piano roll: las notas las escribes o generas en su editor (página /roll), que las guarda en la secuencia.
 function resumenRoll(s) {
@@ -1734,7 +1741,7 @@ function panelTocado() {
     ...(x.modo === "contorno" ? [] : [
       bloqueEstilo(x, {familias: FAMILIAS_TOCADO, nombre: nombreEstilo, clave: "tocado-estilo", detalle: figuraTexto(x),
         ayuda: "El mismo de las secuencias, con sus ajustes.", elegir: (v) => { x.estilo = v; guardar(); renderMotores(); },
-        opciones: x.estilo === "clasico" ? panelClasico(x) : x.estilo === "psytrance" ? panelPsy(x) : []}),
+        opciones: x.estilo === "clasico" ? panelClasico(x) : x.estilo === "psytrance" ? panelPsy(x) : x.estilo === "acido" ? panelAcido(x) : []}),
     ]),
     el("div", {className: "card principales"}, [
       deslizador(x, "octava", "Octava", -2, 2, 1, octavaTexto, () => renderMotores()),
