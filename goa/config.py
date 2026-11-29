@@ -186,6 +186,11 @@ ESQUEMA_SECCIONES["forma"] = {
     "periodo": (int, 16, 8, 32),             # compases de cada período del director
     "un_cambio": (bool, False, None, None),  # el director cambia una sola cosa por período (zenonesque)
     "pads_por_energia": (bool, False, None, None),  # con mucha energía los pads solo guían; con poca suenan
+    # Modo según la energía: la melodía cambia de escala (el bajo no): calma ≤ 35 %, pico ≥ 75 %.
+    "modo_energia": (bool, False, None, None),
+    "modo_calma": (str, "", None, ("",) + tuple(ESCALAS)),
+    "modo_medio": (str, "", None, ("",) + tuple(ESCALAS)),
+    "modo_pico": (str, "frigio_dominante", None, ("",) + tuple(ESCALAS)),
     "espacio_bombo": (float, 0.0, 0.0, 1.0), # bajo y secuencias se cortan antes de cada bombo (0 = no)
     "piloto": (bool, False, None, None),     # piloto automático: intro, build, clímax, break, drop
     "duracion": (str, "normal", None, tuple(forma.DURACIONES)),

@@ -237,7 +237,7 @@ def euclides(golpes, lugares):
 
 
 class Pads:
-    def __init__(self, cfg, tonalidad, desplazamiento=0.0):
+    def __init__(self, cfg, tonalidad, desplazamiento=0.0, tonalidad_voces=None):
         self.cfg = dict(cfg)
         self.desplazamiento_cfg = desplazamiento
         self.transicion = False  # el próximo cambio de acorde viene de un cambio de configuración
@@ -295,6 +295,9 @@ class Pads:
             if valor not in opciones:
                 raise ValueError(f"{nombre} debe ser una de: {', '.join(opciones)}")
         self.tonalidad = tonalidad
+        # Modo según la energía: las raíces de los acordes siguen en la escala de Música (la
+        # progresión y el bajo no se mueven) y las voces toman la escala de la melodía.
+        self.tonalidad_voces = tonalidad_voces or tonalidad
         self.sonando = set()        # notas del acorde que están sonando
         self.nota_drone = None
         self.pendientes = []        # (tick, nota) por el rasgueo o el pulso
@@ -451,7 +454,7 @@ class Pads:
         pasos = list(self.acorde)
         while len(pasos) < voces:  # dobla raíz y quinta una octava arriba
             pasos.append(pasos[len(pasos) - len(self.acorde)] + 7)
-        notas = [self.tonalidad.nota(raiz_acorde, p, "escala") for p in pasos[:voces]]
+        notas = [self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") for p in pasos[:voces]]
         # La segunda o novena de la escala a veces es ♭9 (en frigio, o sobre el v en
         # menor): medio tono contra la raíz, áspero en un pad. Se cambia por la raíz.
         notas = sorted({n - 1 if (n - raiz_acorde) % 12 == 1 else n for n in notas})
@@ -500,12 +503,17 @@ class Pads:
         else:
             cambio = (paso // 16 - self.origen) // self.cambia_cada
             raiz_acorde = self.tonalidad.nota(base, self._grado(cambio, base), "escala")
-        clases = {self.tonalidad.nota(raiz_acorde, p, "escala") % 12 for p in self.acorde}
+        clases = {self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") % 12 for p in self.acorde}
         return raiz_acorde, clases
 
     def _clases(self, raiz_acorde):
         """Notas del acorde para guiar a los otros motores (sin la novena ni dobles)."""
-        return frozenset(self.tonalidad.nota(raiz_acorde, p, "escala") % 12 for p in self.acorde if p < 7)
+        return frozenset(self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") % 12 for p in self.acorde if p < 7)
+
+    def _voces(self, raiz_acorde):
+        """La escala de las voces del acorde: la de la melodía si la raíz está en ella."""
+        t = self.tonalidad_voces
+        return t if (raiz_acorde - t.tonica) % 12 in t.intervalos else self.tonalidad
 
     def momento(self, paso, raiz):
         """Momento armónico en `paso`: acorde actual, el que viene y cuántos pasos faltan."""

@@ -179,6 +179,24 @@ def armonia_por_energia(cfg, energia):
     return c
 
 
+# Modo según la energía (idea de Phosphene, René Weller: intercambio modal sobre un pedal).
+# La capa melódica (secuencias, pads, diálogo, texturas, FX, Tocado) cambia de escala con la
+# energía; el bajo sigue en la escala de Música, así el piso no se mueve. Se decide en el
+# borde de cada frase de 4 compases, para que no titile cerca de un umbral.
+FRASE_MODO = 4
+
+
+def escala_por_energia(forma_cfg, escala_base, energia):
+    """La escala de la melodía para esta energía ("" en un nivel = la de Música)."""
+    if energia >= ENERGIA_DROP:
+        nivel = forma_cfg.get("modo_pico", "")
+    elif energia <= ENERGIA_CALMA:
+        nivel = forma_cfg.get("modo_calma", "")
+    else:
+        nivel = forma_cfg.get("modo_medio", "")
+    return nivel or escala_base
+
+
 # --- Transiciones ---
 
 def _mezcla(seccion, k, a, b, t):
@@ -448,8 +466,10 @@ class Conductor:
         self.piloto = None   # {"i": índice en PLAN, "inicio": compás} o None
         self.saltar_a = None  # sección pedida desde la app
         self.cancion = None   # {"origen": compás donde empezó, "lanzada": compás de la última parte lanzada}
+        self.modo = None      # (frase, escala de la melodía) del modo según la energía
 
     def reiniciar(self):
+        self.modo = None
         self.transicion = None
         self.energia = None
         self.piloto = None
@@ -543,6 +563,18 @@ class Conductor:
         else:
             self.energia = round(self.energia + max(-PASO_ENERGIA, min(PASO_ENERGIA, meta - self.energia)), 4)
 
+    def _con_modo(self, cfg, forma_cfg, energia, compas):
+        """La escala de la melodía según la energía, decidida al empezar cada frase."""
+        frase = max(0, compas) // FRASE_MODO
+        if self.modo is None or self.modo[0] != frase:
+            self.modo = (frase, escala_por_energia(forma_cfg, cfg["musica"]["escala"], energia))
+        escala = self.modo[1]
+        if escala == cfg["musica"]["escala"]:
+            return cfg
+        c = copia.config(cfg)
+        c["musica"]["escala_melodia"] = escala
+        return c
+
     def terminar_si_corresponde(self, compas):
         if self.transicion is not None and self.transicion.terminada(compas):
             self.transicion = None
@@ -556,6 +588,8 @@ class Conductor:
         cfg = energizar(cfg, energia)
         if base.get("forma", {}).get("pads_por_energia") and cfg["pads"]["activo"]:
             cfg = armonia_por_energia(cfg, energia)
+        if base.get("forma", {}).get("modo_energia"):
+            cfg = self._con_modo(cfg, base["forma"], energia, compas)
         parte = self.parte(base, compas)
         if parte is not None:
             p = base["parte"][parte["i"]]

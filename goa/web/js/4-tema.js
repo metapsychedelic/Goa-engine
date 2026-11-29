@@ -958,6 +958,12 @@ function bloquePiloto() {
   ]);
 }
 
+function selectorModo(f, k, etiqueta) {
+  const s = el("select", {"aria-label": etiqueta, onchange: () => { f[k] = s.value; guardar(); }},
+    [["", "La de Música"], ...ESCALAS].map(([v, t]) => el("option", {value: v, textContent: t, selected: (f[k] || "") === v})));
+  return el("label", {className: "campo"}, [etiqueta, s]);
+}
+
 function bloqueForma() {
   const f = cfg.forma;
   const chips = el("div", {className: "chips", role: "group", "aria-label": "Compases de cada período"});
@@ -969,6 +975,14 @@ function bloqueForma() {
     el("span", {className: "mut", id: "director_linea", textContent: ""}),
     casilla(f, "un_cambio", "Un cambio a la vez", "Zenonesque: en cada período cambia una sola cosa (y puede tocar el arco o el filtro del bajo)"),
     casilla(f, "pads_por_energia", "Armonía según la energía", "Con mucha energía (drop) los pads se callan y la armonía la lleva el bajo; con poca (breakdown) los acordes suenan"),
+    casilla(f, "modo_energia", "Modo según la energía", "La melodía cambia de escala con la energía (el bajo se queda en la de Música): por ejemplo, frigio dominante solo en el pico", () => renderTocar()),
+    ...(f.modo_energia ? [
+      selectorModo(f, "modo_calma", "Con poca energía (35 % o menos)"),
+      selectorModo(f, "modo_medio", "En el medio"),
+      selectorModo(f, "modo_pico", "En el pico (75 % o más)"),
+      el("span", {className: "mut", id: "modo_linea", textContent: ""}),
+      ayuda("Cambia al empezar cada frase de 4 compases. Secuencias, pads, diálogo, texturas, FX y Tocado van en la escala del momento; las secuencias con escala de color o raga siguen en la suya."),
+    ] : []),
     deslizador(f, "espacio_bombo", "Espacio para el bombo", 0, 1, 0.05, (x) => x === 0 ? "apagado" : `se cortan ${Math.max(1, Math.round(x * 6))}/6 de semicorchea antes`),
     ayuda("Como en los temas de Dekel: el bajo y las secuencias se cortan justo antes de cada bombo y vuelven después, un sidechain hecho con las notas."),
   ]);
@@ -1001,6 +1015,10 @@ function pintarTocar(d) {
   if (dl && d.forma) dl.textContent = !cfg.forma.variacion ? "Sin variación larga: todo suena tal como lo armaste."
     : d.forma.director && d.forma.director.length ? "Este período: " + d.forma.director.join(" · ")
     : "Este período: tal como lo armaste. Variantes hermanas, motivos que vuelven, octavas, cambio de roles y pads que solo guían entran al empezar cada período.";
+  const ml = $("modo_linea");
+  if (ml) ml.textContent = "Ahora la melodía va en: " + (d.escala_melodia
+    ? (ESCALAS.find((x) => x[0] === d.escala_melodia) || [0, d.escala_melodia])[1]
+    : "la escala de Música");
   const f = d.forma;
   if (!f || !cfg) return;
   const tr = f.transicion;

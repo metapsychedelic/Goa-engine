@@ -190,7 +190,12 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.config = config
         musica = config.get("musica", {})
         entrada = config.get("entrada", {})
-        tonalidad = Tonalidad(musica.get("tonica", "F"), musica.get("escala", "frigio"))
+        # El bajo (y la obertura) van siempre en la escala de Música; la capa melódica puede ir
+        # en otra según la energía (forma.modo_energia: la elige el conductor, `escala_melodia`).
+        tonalidad_bajo = Tonalidad(musica.get("tonica", "F"), musica.get("escala", "frigio"))
+        escala_mel = musica.get("escala_melodia") or musica.get("escala", "frigio")
+        tonalidad = (tonalidad_bajo if escala_mel == musica.get("escala", "frigio")
+                     else Tonalidad(musica.get("tonica", "F"), escala_mel))
         secuencias = [Secuencia(c) for c in config.get("secuencia", [])]
         for s in secuencias:
             color = f"raga:{s.raga}" if s.raga else s.escala_color  # la raga manda sobre la escala de color
@@ -203,17 +208,19 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         # moverlos (la energía lo hace) no rehace los pads ni el bajo.
         sin_tension = lambda c: {k: v for k, v in c.get("musica", {}).items() if k not in ("tension", "anticipar")}  # noqa: E731
         musica_igual = sin_tension(anterior) == sin_tension(config)
+        sin_melodia = lambda c: {k: v for k, v in sin_tension(c).items() if k != "escala_melodia"}  # noqa: E731
+        musica_bajo_igual = sin_melodia(anterior) == sin_melodia(config)   # el modo de la melodía no toca el bajo
         self.musica = musica
         self.canal_disparo = int(entrada.get("canal_disparo", 2)) - 1
         if self.pads is not None and mismo("pads", "entrada") and musica_igual:
             pads = self.pads  # nada de los pads cambió: siguen exactamente igual
         else:
-            pads = Pads(config.get("pads", {}), tonalidad, desplazamiento)
+            pads = Pads(config.get("pads", {}), tonalidad_bajo, desplazamiento, tonalidad)
             pads.continuar_de(self.pads, self.enviar)  # en ligado, sin volver a atacar
-        if self.bajo is not None and mismo("bajo", "entrada") and musica_igual:
+        if self.bajo is not None and mismo("bajo", "entrada") and musica_bajo_igual:
             bajo = self.cola_bajo or self.bajo
         else:
-            bajo = Bajo(config.get("bajo", {}), tonalidad)
+            bajo = Bajo(config.get("bajo", {}), tonalidad_bajo)
         if self.dialogo is not None and mismo("dialogo", "llamada", "respuesta", "entrada") and musica_igual:
             dialogo = self.dialogo
         else:
@@ -236,10 +243,10 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             nuevas_texturas = Texturas(tx_cfg, tonalidad)
             nuevas_texturas.continuar_de(self.texturas, self.enviar)
         ob_cfg = config.get("obertura", {})
-        if self.obertura is not None and mismo("obertura") and musica_igual:
+        if self.obertura is not None and mismo("obertura") and musica_bajo_igual:
             nueva_obertura = self.obertura
         else:
-            nueva_obertura = Obertura(ob_cfg, tonalidad)
+            nueva_obertura = Obertura(ob_cfg, tonalidad_bajo)
             nueva_obertura.continuar_de(self.obertura, self.enviar)
         self.obertura = nueva_obertura
         self.config_aplicada = config
@@ -359,7 +366,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _crear_dialogo(self, dialogo, llamada, respuesta):
         m = self.musica
-        nuevo = Dialogo(dialogo, llamada, respuesta, m.get("tonica", "F"), m.get("escala", "frigio"),
+        nuevo = Dialogo(dialogo, llamada, respuesta, m.get("tonica", "F"), m.get("escala_melodia") or m.get("escala", "frigio"),
                         m.get("adaptacion", "escala"), m.get("desplazamiento", 0.0))
         nuevo.disparo = self._canal_de(dialogo)
         nuevo.guiada = self._modo_armonia(dialogo.get("armonia", "general")) == "guiada"
@@ -427,6 +434,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             "compas": paso // PASOS_POR_COMPAS + 1 if self.corriendo else None,
             "acorde": self._acorde_estado(paso),
             "progresion": self.pads.texto_progresion() if self.pads else None,
+            # Modo según la energía: la escala en que va la melodía (None = la de Música).
+            "escala_melodia": (self.config or {}).get("musica", {}).get("escala_melodia"),
             "dialogo": self.dialogo.fase if self.dialogo and self.dialogo.activo and self.corriendo else None,
             "filas": [{"clip": s.clip, "activa": s.activa,
                        "cola": (None if i not in self.cola else
