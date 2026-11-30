@@ -144,6 +144,7 @@ async function cargarPlantilla() {
   const f = fotoPartes();
   await accionParte("/api/cancion/plantilla", {clave: p.clave}, `${p.nombre} cargada: elige qué suena en cada parte`);
   if (f.parte.length) avisoDeshacer(`${p.nombre} cargada`, () => volverPartes(f));
+  if (cfg.parte.length && confirm(`${p.nombre} cargada. ¿Le pones un mapa (armonía, qué suena y estilos en cada parte)?`)) hojaMapas();
 }
 
 async function actualizarConPlantilla() {
@@ -1054,21 +1055,27 @@ async function api(ruta, datos) {
 
 
 // --- Mapas: el tema armado desde lo armónico (goa/mapas.py) ---
-let MAPAS = null, MAPAS_EN_PARTES = {};
+let MAPAS = null, MAPAS_EN_PARTES = {}, MAPAS_TIPOS = [], MAPAS_TIPOS_MIOS = [];
 async function cargarMapas() {
   try {
     const j = await (await fetch("/api/mapas")).json();
-    MAPAS = j.mapas; MAPAS_EN_PARTES = j.en_mis_partes || {};
+    MAPAS = j.mapas; MAPAS_EN_PARTES = j.en_mis_partes || {}; MAPAS_TIPOS = j.tipos || []; MAPAS_TIPOS_MIOS = j.tipos_mios || [];
   } catch (e) { MAPAS = MAPAS || []; }
   return MAPAS;
 }
 const SUENA_TXT = {pads: "pads", bajo: "bajo", a: "A", b: "B"};
-function tablaMapa(partes) {
+const TIPO_TXT = {intro: "Intro", groove: "Groove", break: "Break", rise: "Rise", climax: "Clímax", outro: "Outro"};
+function tablaMapa(partes, tipos, alCambiar) {
   return el("div", {style: "max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:10px"}, [
     el("table", {className: "tabla-mapa", style: "width:100%;border-collapse:collapse;font-size:13px"}, [
       el("thead", {}, [el("tr", {}, ["Parte", "Armonía", "Suena"].map((t) => el("th", {textContent: t, style: "text-align:left;padding:6px 8px;color:var(--txt3)"})))]),
-      el("tbody", {}, partes.map((p) => el("tr", {style: "border-top:1px solid var(--line)"}, [
-        el("td", {style: "padding:6px 8px"}, [p.nombre, el("br"), el("span", {className: "mut", style: "font-size:11px", textContent: `${p.compases} compases · ${p.tipo}`})]),
+      el("tbody", {}, partes.map((p, i) => el("tr", {style: "border-top:1px solid var(--line)"}, [
+        el("td", {style: "padding:6px 8px"}, [p.nombre, el("br"), tipos
+          ? (() => { const sel = el("select", {"aria-label": `Tipo de ${p.nombre}`, style: "font-size:12px;padding:2px 4px;margin-top:2px",
+              onchange: () => { tipos[i] = sel.value; alCambiar(); }});
+            MAPAS_TIPOS.forEach((t) => sel.append(el("option", {value: t, textContent: TIPO_TXT[t] || t, selected: t === p.tipo})));
+            return el("span", {className: "mut", style: "font-size:11px"}, [`${p.compases} c · `, sel]); })()
+          : el("span", {className: "mut", style: "font-size:11px", textContent: `${p.compases} compases · ${TIPO_TXT[p.tipo] || p.tipo}`})]),
         el("td", {style: "padding:6px 8px", textContent: p.armonia}),
         el("td", {style: "padding:6px 8px", textContent: p.suenan.map((x) => SUENA_TXT[x] || x).join(", ")}),
       ]))),
@@ -1091,21 +1098,28 @@ async function hojaMapas() {
 }
 function hojaMapa(m) {
   const enMias = cfg.parte.length ? MAPAS_EN_PARTES[m.clave] : null;
+  const tipos = enMias ? enMias.map((p) => p.tipo) : null;
+  const caja = el("div");
+  const pintar = (partes) => { caja.replaceChildren(tablaMapa(partes, tipos, rehacer)); };
+  const rehacer = async () => {
+    try { pintar((await api("/api/mapa/vista", {clave: m.clave, tipos})).partes); } catch (e) { aviso(e.message, true); }
+  };
+  pintar(enMias || m.partes);
   let d;
   const poner = async (usar) => {
     if (usar && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman las escenas del mapa ${m.nombre}: lo que guardaste en ellas se reemplaza. ¿Seguir?`)) return;
     if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave); return; }
     try {
       await enviarPendiente();
-      await api("/api/mapa", {clave: m.clave, usar_partes: true});
+      await api("/api/mapa", {clave: m.clave, usar_partes: true, tipos});
       await recargar(); d.close(); mostrar("cancion");
       aviso(`${m.nombre}: listo. Escucha cada parte y busca tus seeds.`);
     } catch (e) { aviso(e.message, true); }
   };
   d = hoja(`Mapa · ${m.nombre}`, m.descripcion, [
     h3(enMias ? `En tus partes (${cfg.parte.length})` : "Su estructura"),
-    tablaMapa(enMias || m.partes),
-    enMias ? ayuda("Reconoce el tipo de cada parte por su nombre (intro, groove, break, rise, clímax, outro); lo que no reconoce lo toma como groove. Tus partes conservan sus nombres, largos y energía.") : null,
+    caja,
+    enMias ? ayuda("Yantra reconoce el tipo de cada parte por su nombre, su energía y su largo; si alguno no te calza, cámbialo aquí. Tus partes conservan sus nombres, largos y energía.") : null,
     el("div", {className: "acciones"}, [
       enMias ? el("button", {type: "button", className: "ancho", textContent: "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
       el("button", {type: "button", className: enMias ? "" : "ancho", textContent: "Tema nuevo con su estructura", onclick: () => poner(false)}),

@@ -345,7 +345,8 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] == "/api/mapas":
                 with ctx.candado:
                     partes = [dict(p) for p in ctx.config.get("parte", [])]
-                self._json({"mapas": mapas.lista(), "moods": list(mapas.MOODS),
+                self._json({"mapas": mapas.lista(), "moods": list(mapas.MOODS), "tipos": list(mapas.TIPOS),
+                            "tipos_mios": mapas.tipos_de(partes),
                             "en_mis_partes": {k: mapas.vista(k, partes) for k in mapas.MAPAS} if partes else {}})
             elif self.path.split("?")[0] == "/api/conjuntos":
                 self._json({"presets": conjunto.PRESETS, "papeles": list(conjunto.PAPELES), "sigue": list(conjunto.SIGUE),
@@ -521,6 +522,7 @@ def crear_servidor(ctx, puerto):
                 "/api/cancion": self._cancion,
                 "/api/cancion/plantilla": self._cancion_plantilla,
                 "/api/mapa": self._mapa,
+                "/api/mapa/vista": self._mapa_vista,
                 "/api/cancion/actualizar": self._cancion_actualizar,
                 "/api/parte/nueva": self._parte_nueva,
                 "/api/parte/guardar": self._parte_guardar,
@@ -1282,6 +1284,15 @@ def crear_servidor(ctx, puerto):
                 aviso = self._guardar_activa()
             self._responder(aviso)
 
+        def _mapa_vista(self, datos):
+            clave = str(datos.get("clave", ""))
+            if clave not in mapas.MAPAS:
+                raise ValueError("Ese mapa no existe")
+            with ctx.candado:
+                partes = [dict(p) for p in ctx.config.get("parte", [])]
+            tipos = datos.get("tipos") if isinstance(datos.get("tipos"), list) else None
+            self._json({"ok": True, "partes": mapas.vista(clave, partes, tipos)})
+
         def _mapa(self, datos):
             """Pone un mapa: cada parte recibe su escena (armonía, qué suena, estilos). Con
             `usar_partes`, sobre las partes que ya hay; si no, con la estructura del mapa (tema nuevo)."""
@@ -1290,7 +1301,8 @@ def crear_servidor(ctx, puerto):
                 raise ValueError("Ese mapa no existe")
             usar = bool(datos.get("usar_partes", True)) and bool(ctx.config.get("parte"))
             with ctx.candado:
-                partes, escenas, tema = mapas.aplicar(ctx.config, clave, usar_partes=usar)
+                tipos = datos.get("tipos") if isinstance(datos.get("tipos"), list) else None
+                partes, escenas, tema = mapas.aplicar(ctx.config, clave, usar_partes=usar, tipos=tipos)
                 ctx.editando = None
                 ctx.config["parte"] = partes
                 ctx.config["escena"] = escenas

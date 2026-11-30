@@ -40,16 +40,53 @@ ESTRUCTURA = [
 ]
 
 
+_POR_NOMBRE = [(r"intro|inicio|comienzo|amanecer|llamado", "intro"), (r"outro|final|cierre|fin\b|despedida|ocaso", "outro"),
+               (r"rise|subida|tensi|ascenso|fuego|vuelta", "rise"), (r"break|puente|respiro|pausa|valle|c[ií]rculo|ceremonia", "break"),
+               (r"cl[ií]max|drop|pico|peak|cumbre", "climax")]
+
+
 def tipo_de(nombre):
-    """El tipo de una parte por su nombre («Groove B» → groove, «Drop» → climax)."""
-    n = nombre.lower()
-    reglas = [(r"intro|inicio|comienzo", "intro"), (r"outro|final|cierre|fin\b", "outro"), (r"rise|subida|tensi", "rise"),
-              (r"break|puente|respiro|pausa", "break"), (r"cl[ií]max|climax|drop|pico|peak", "climax"),
-              (r"groove|pulso|ritmo|desarrollo|tema|build", "groove")]
-    for patron, tipo in reglas:
-        if re.search(patron, n):
+    """El tipo de una parte solo por su nombre («Groove B» → groove, «Drop» → climax)."""
+    for patron, tipo in _POR_NOMBRE:
+        if re.search(patron, nombre.lower()):
             return tipo
     return "groove"
+
+
+def tipos_de(partes):
+    """El tipo de cada parte con su contexto: nombre, energía (relativa a la más alta del tema)
+    y largo. Una parte corta que lleva a otra más fuerte es una subida; la más intensa, clímax
+    («Drive», «Trance», «Viaje»…); un bajón de energía, break; un «final» con toda la energía
+    («Cumbre final») es clímax, no outro."""
+    if not partes:
+        return []
+    e = [float(p.get("energia", 0.5)) for p in partes]
+    tope = max(e) or 1.0
+    res = []
+    for i, p in enumerate(partes):
+        rel, n = e[i] / tope, p["nombre"].lower()
+        siguiente = e[i + 1] if i + 1 < len(partes) else 0.0
+        anterior = e[i - 1] if i else e[i]
+        tipo = tipo_de(p["nombre"])
+        if tipo == "outro" and rel >= 0.8:
+            tipo = "climax"
+        elif tipo == "intro" and rel >= 0.6:
+            tipo = "groove"
+        elif tipo == "groove" and not re.search(r"groove|pulso|ritmo|tema|build|bombo|beat|tambor|toms", n) or tipo == "groove" and rel >= 0.88:
+            if p.get("compases", 16) <= 8 and siguiente > e[i]:
+                tipo = "rise"
+            elif rel >= 0.88:
+                tipo = "climax"
+            elif i <= 1 and rel < 0.4:
+                tipo = "intro"
+            elif i >= len(partes) - 2 and e[i] < anterior:
+                tipo = "outro"
+            elif e[i] < anterior - 0.2:
+                tipo = "break"
+        if tipo == "rise" and siguiente <= e[i] and i + 1 < len(partes):
+            tipo = "break"    # una «vuelta» que no sube a nada
+        res.append(tipo)
+    return res
 
 
 def _p(armonia, suenan, a=None, b=None, bajo=None, pads=None, **parte):
@@ -250,14 +287,19 @@ def _variante(mapa, tipo, n):
     return lista[min(n, len(lista) - 1)]
 
 
-def plan(clave, partes=None):
-    """Qué va en cada parte: [(parte, tipo, variante, índice de variante)]. Sin `partes`, la estructura del mapa."""
+def plan(clave, partes=None, tipos=None):
+    """Qué va en cada parte: [(parte, tipo, variante, índice de variante)]. Sin `partes`, la
+    estructura del mapa; `tipos` (uno por parte) corrige lo que se reconoce solo."""
     mapa = MAPAS[clave]
     if partes is None:
         partes = [{"nombre": n, "compases": c, "energia": a, "energia_fin": b, "entrada": e} for n, _t, c, a, b, e in ESTRUCTURA]
+        solos = [t for _n, t, *_r in ESTRUCTURA]
+    else:
+        solos = tipos_de(partes)
+    if tipos:
+        solos = [t if t in TIPOS else solos[i] for i, t in enumerate(list(tipos)[:len(partes)])] + solos[len(tipos):]
     vistos, res = {}, []
-    for p in partes:
-        tipo = tipo_de(p["nombre"])
+    for p, tipo in zip(partes, solos):
         n = vistos.get(tipo, 0)
         vistos[tipo] = n + 1
         k = min(n, len(mapa["tipos"].get(tipo) or mapa["tipos"]["groove"]) - 1)
@@ -279,10 +321,10 @@ def lista():
     return res
 
 
-def vista(clave, partes):
+def vista(clave, partes, tipos=None):
     """Vista previa del mapa sobre tus partes."""
     return [{"nombre": p["nombre"], "compases": p["compases"], "tipo": t, "armonia": nombre_armonia(v["armonia"]),
-             "suenan": _orden(v["suenan"])} for p, t, v, _k in plan(clave, partes)]
+             "suenan": _orden(v["suenan"])} for p, t, v, _k in plan(clave, partes, tipos)]
 
 
 # --- Aplicar ---
@@ -314,7 +356,7 @@ def _config_de_parte(cfg, mapa, var, energia, seeds):
     return c
 
 
-def aplicar(cfg, clave, usar_partes=True):
+def aplicar(cfg, clave, usar_partes=True, tipos=None):
     """Devuelve (partes, escenas, armonia_tema) del tema con el mapa puesto. Con `usar_partes`
     (y si hay partes), las conserva (nombres, compases, energía, entrada) y les cambia la escena;
     si no, arma la estructura del mapa. Las variantes iguales comparten escena (máximo 16)."""
@@ -322,11 +364,18 @@ def aplicar(cfg, clave, usar_partes=True):
     propias = usar_partes and cfg.get("parte")
     base = [dict(p) for p in cfg["parte"]] if propias else None
     escenas, por_variante, partes = [], {}, []
-    for p, tipo, var, k in plan(clave, base):
+    for p, tipo, var, k in plan(clave, base, tipos if propias else None):
         parte = dict(p) if propias else {"nombre": p["nombre"], "compases": p["compases"], "escena": -1, "energia": p["energia"],
                                          "energia_fin": p["energia_fin"], "entrada": p["entrada"]}
-        for bandera in ("riser", "hueco"):
-            parte[bandera] = bool(var["parte"].get(bandera, False))
+        # El final de la parte: las subidas van con «rise» (si ya tienen uno, se queda el suyo);
+        # las demás conservan el que trae tu plantilla. Sin «final», normalizar crea la
+        # transición «Subida» desde riser/hueco.
+        if tipo == "rise" and not (parte.get("final") == "rise" and parte.get("final_rise")):
+            for clave_final in ("final", "final_rise", "final_fill", "final_break"):
+                parte.pop(clave_final, None)
+            parte.update(riser=True, hueco=True)
+        elif not propias:
+            parte.update(riser=False, hueco=False)
         llave = (tipo, k)
         if llave not in por_variante and len(escenas) < forma.MAX_ESCENAS:
             c = _config_de_parte(cfg, mapa, var, parte.get("energia", 0.5), mapa["seeds"])
