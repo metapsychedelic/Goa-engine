@@ -122,7 +122,8 @@ def main():
     cfg = normalizar(cfg)
     s0 = cfg["secuencia"][0]
     todo &= ok(all(s0[k] == v for k, v in propia.items()) and s0["activa"], "conserva salida, canal, programa, nota larga, nombre, seed, CC y género")
-    fabrica = {k: v[1] for k, v in ESQUEMA_SECUENCIA.items()}
+    from goa.config import PURA_SECUENCIA
+    fabrica = dict({k: v[1] for k, v in ESQUEMA_SECUENCIA.items()}, **PURA_SECUENCIA)
     distintos = [k for k in fabrica if k not in propia and k != "activa" and s0[k] != fabrica[k]]
     todo &= ok(not distintos, f"todo lo demás queda de fábrica {distintos or ''}")
     todo &= ok(cfg["secuencia"][1] == normalizar({"secuencia": [otra]})["secuencia"][0] or cfg["secuencia"][1] == otra,

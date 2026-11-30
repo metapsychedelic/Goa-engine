@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__, actualizar, arranque, copia, forma, fuentes, generador, generos, historia, plantillas
-from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, guardar, normalizar, salidas,
+from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
 
@@ -342,6 +342,11 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] in ("/rescate", "/rescate.html"):
                 # Página de rescate: HTML simple, sin el JavaScript de la app ni el candado del motor.
                 self._estatico(PAGINA_RESCATE.read_bytes(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/secuencia/nueva":
+                # Los ajustes de una secuencia nueva (pura), para el botón «+» de la app.
+                with ctx.candado:
+                    ultima = (ctx.config.get("secuencia") or [{}])[-1]
+                self._json(secuencia_nueva(ultima))
             elif self.path.split("?")[0] == "/api/rescate":
                 self._json(self._estado_rescate())
             elif self.path.split("?")[0] in ("/roll", "/roll.html"):

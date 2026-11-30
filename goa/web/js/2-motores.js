@@ -100,7 +100,7 @@ function renderSelector() {
       className: (obj[k] ? "" : "apagado") + (motorCambiado(clave) ? " cambiado" : ""), "data-motor": clave, onclick: () => { motorSel = clave; escribirLocal("motor", clave); renderMotores(); }}));
   }
   if (cfg.secuencia.length < 8) {
-    sel.append(el("button", {type: "button", className: "mas", textContent: "+", "aria-label": "Añadir secuencia", title: "Añadir secuencia", onclick: agregarSecuencia}));
+    sel.append(el("button", {type: "button", className: "mas", textContent: "+", "aria-label": "Añadir secuencia", title: "Añadir secuencia", onclick: () => agregarSecuencia()}));
   }
 }
 
@@ -142,7 +142,7 @@ function cabMotor(titulo, sub, obj, k, extra, accion) {
 const ICONO_FABRICA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-1.5 0a1.5 1.5 0 1 1 3 0a3.5 3.5 0 1 1 -7 0a5.5 5.5 0 1 1 11 0a7.5 7.5 0 1 1 -15 0"/><polyline points="1.6 9.5 1.5 12.2 4 11"/></svg>';
 function botonFabrica(i, s) {
   return botonRestaurar(`la secuencia ${s.nombre}`, `Secuencia ${s.nombre}`, {motor: "secuencia", fila: i},
-    "Se mantienen su salida MIDI, canal, nombre y seed, y las otras secuencias no cambian.");
+    "Queda pura: el patrón de su seed tal cual, en las 16 semicorcheas y sin armonía guiada. Se mantienen su salida MIDI, canal, nombre y seed, y las otras secuencias no cambian.");
 }
 const FABRICA = {
   pads: ["los pads", "Pads", "Se mantienen su salida MIDI, canal, programa, nota larga, género, seed y si suenan."],
@@ -752,7 +752,8 @@ function panelSecuencia(i) {
   const pos = POSICIONES.find((x) => x[0] === s.posicion)[1].toLowerCase();
   const rel = RELACIONES.find((x) => x[0] === s.relacion)[1].toLowerCase();
   return [
-    cabMotor(`Secuencia ${s.nombre}`, `${s.salida} · canal ${s.canal} · ${armoniaTexto(s)}`, s, "activa", null, botonFabrica(i, s)),
+    cabMotor(`Secuencia ${s.nombre}`, `${s.salida} · canal ${s.canal} · ${armoniaTexto(s)}`, s, "activa", null,
+      el("span", {style: "display:flex;gap:4px"}, [botonDuplicar(s), botonFabrica(i, s)].filter(Boolean))),
     franjaPatron(i),
     estiloDeSecuencia(s, "sec-estilo"),
     bloqueVariante(s, `sec-${s.nombre}`, `sec${i}`),
@@ -1158,15 +1159,33 @@ function nombreMidi(n) {
 
 function h3(texto) { return el("h3", {textContent: texto}); }
 
-function agregarSecuencia() {
-  const base = cfg.secuencia[cfg.secuencia.length - 1] || {salida: "FM-1", canal: 2, estilo: "rolling", posicion: "offbeat", relacion: "unisono",
-    octava: 0, largo: 16, gate: 0.55, pedal: 0.5, mutacion: 0, mutar_cada: 8, mutacion_ritmo: 0, bloqueada: false, programa: 0, velocidad: 96, acento: 124, genero: cfg.musica.genero};
+// «+»: una secuencia nueva y pura (de fábrica, sin armonía guiada, en las 16 semicorcheas),
+// en la misma salida y canal que la última. «Duplicar» (en la cabecera) copia una tal cual.
+async function agregarSecuencia(copiar) {
   const usadas = new Set(cfg.secuencia.map((s) => s.nombre));
   let letra = "A";
   for (let k = 0; k < 26; k++) { letra = String.fromCharCode(65 + k); if (!usadas.has(letra)) break; }
-  cfg.secuencia.push(Object.assign({}, base, {nombre: letra, seed: seedNueva(), activa: true}));
+  let base;
+  if (copiar) {
+    base = JSON.parse(JSON.stringify(copiar));
+  } else {
+    try {
+      base = await (await fetch("/api/secuencia/nueva")).json();
+    } catch (e) { aviso("No pude pedir una secuencia nueva al motor", true); return; }
+  }
+  cfg.secuencia.push(Object.assign(base, {nombre: letra, seed: copiar ? copiar.seed : seedNueva(), activa: true}));
   motorSel = "sec" + (cfg.secuencia.length - 1); escribirLocal("motor", motorSel);
   render(); guardar();
+  if (copiar) aviso(`Secuencia ${letra}: copia de la ${copiar.nombre}`);
+}
+
+const ICONO_DUPLICAR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+function botonDuplicar(s) {
+  if (cfg.secuencia.length >= 8) return null;
+  const b = el("button", {type: "button", className: "icono-mini", title: "Duplicar esta secuencia",
+    "aria-label": `Duplicar la secuencia ${s.nombre}`, onclick: () => agregarSecuencia(s)});
+  b.innerHTML = ICONO_DUPLICAR;
+  return b;
 }
 
 // --- Diálogo ---

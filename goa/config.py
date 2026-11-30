@@ -1219,10 +1219,29 @@ CONSERVAR_EN_FABRICA = ("nombre", "disparo", "activa", "salida", "canal", "progr
                         "cc_filtro", "lfo_cc", "lfo2_cc")
 
 
+# Una secuencia nueva o restaurada suena «pura»: el patrón de su seed tal cual, en las 16
+# semicorcheas. Sin esto la armonía guiada (la de fábrica de la pestaña Armonía) cambiaba
+# un tercio de las notas (casi todas las ♭7 pasaban a la raíz) y en offbeat callaba el uno.
+# Lo demás de fábrica ya no toca las notas (medido: pads, bajo, seguir pads, modo según
+# energía). Las secuencias que ya existen no cambian: esto es solo para las nuevas y al
+# restaurar.
+PURA_SECUENCIA = {"armonia": "libre", "posicion": "todos"}
+
+
 def fabrica_secuencia(secuencia):
-    """La secuencia con todos sus ajustes musicales en los valores de fábrica."""
+    """La secuencia con todos sus ajustes musicales en los valores de fábrica (pura)."""
     nueva = {clave: valor for clave, (_, valor, _, _) in ESQUEMA_SECUENCIA.items()}
+    nueva.update(PURA_SECUENCIA)
     nueva.update({k: secuencia[k] for k in CONSERVAR_EN_FABRICA if k in secuencia})
+    return nueva
+
+
+def secuencia_nueva(anterior=None):
+    """Una secuencia nueva, pura: de fábrica, con la salida MIDI, el canal, el programa y la
+    nota larga de la última (para que suene en el mismo sinte sin configurar nada)."""
+    anterior = anterior or {}
+    nueva = fabrica_secuencia({k: anterior[k] for k in ("salida", "canal", "programa", "disparo", "genero") if k in anterior})
+    nueva["activa"] = True
     return nueva
 
 
