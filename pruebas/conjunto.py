@@ -131,9 +131,35 @@ def probar_viaje():
         if k % 2:
             continue
         rb = t.nota(41, grados[(k // 16) % 4], "escala")
-        clases = {t.nota(rb, f, "escala") % 12 for f in (0, 4, 7)} | {rb % 12}
+        clases = conjunto.estables(t, rb, (0, 4, 7)) | {rb % 12}   # lo que tocan los pads (sin quintas falsas)
         malas += any((n - c) % 12 in (1, 11) and not ((n - rb) % 12 == 1 and c == rb % 12) for c in clases)
     bien &= ok(malas == 0, "en las corcheas no hay choques de medio tono con el acorde ni el bajo")
+    # Pads sin quintas falsas: en frigio dominante (♭VI y v) ningún acorde de los pads lleva
+    # tritono ni quinta aumentada sobre su raíz, ni medio tono dentro del acorde.
+    cfg5 = viaje_cfg("quinta:bajo:0:0", viaje="0 -1 -3 -2 -1 0 2 4", escala="frigio_dominante", pads="sus2")
+    ev5 = correr(cfg5, 8)
+    lugar = (cfg5["pads"]["salida"], cfg5["pads"]["canal"] - 1)
+    sonando, malos = {}, 0
+    tf = Tonalidad("F", "frigio_dominante")
+    camino = [0, -1, -3, -2, -1, 0, 2, 4]
+    muestras = iter(range(48, 8 * 96, 96))   # a mitad de cada compás (no en el cambio, donde se ligan)
+    proxima = next(muestras)
+    for tt, sal, tipo, ch, n, v in ev5 + [[10 ** 9, None, None, None, None, None]]:
+        while proxima is not None and tt > proxima:
+            raiz = tf.nota(41, camino[(proxima // 96) % 8], "escala") % 12
+            suenan = sorted(sonando)
+            malos += any((x - raiz) % 12 in (6, 8) for x in suenan) or any((b - a) % 12 in (1, 11) for i, a in enumerate(suenan) for b in suenan[i + 1:])
+            proxima = next(muestras, None)
+        if (sal, ch) != lugar:
+            continue
+        if tipo == "note_on" and v > 0:
+            sonando[n] = tt
+        else:
+            sonando.pop(n, None)
+    bien &= ok(malos == 0, "los pads del viaje no tocan quintas falsas ni medio tono (frigio dominante, con sus2)")
+    a5 = {tt // 6: n for tt, n in notas(cfg5, ev5, "secuencia", 0)}
+    tritonos = sum(1 for k, n in a5.items() if k % 4 == 0 and (n - tf.nota(41, camino[(k // 16) % 8], "escala")) % 12 == 6)
+    bien &= ok(tritonos == 0, "en los tiempos, las secuencias no quedan a un tritono del bajo")
     return bien
 
 

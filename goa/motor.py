@@ -44,6 +44,7 @@ def _pads_del_viaje(pads, viaje):
     pads.dejavu = None
     pads.variacion = 0.0
     pads.acorde = ACORDES.get(viaje.pads, ACORDES["quintas"])
+    pads.quintas_justas = True
     if viaje.pads == "mudos":
         pads.suenan = False
 
@@ -884,7 +885,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         v, t, o = self.viaje, self.tonalidad_bajo, self.origen_progresion
         falta = v.falta(paso, o)
         actual, siguiente = t.nota(raiz, v.grado(paso, o), "escala"), t.nota(raiz, v.grado(paso + falta, o), "escala")
-        clases = lambda r: frozenset(t.nota(r, f, "escala") % 12 for f in v.forma if f < 7)  # noqa: E731
+        clases = lambda r: frozenset(conjunto.estables(t, r, [f for f in v.forma if f < 7]))  # noqa: E731
         return armonia.Momento(actual, clases(actual), siguiente, clases(siguiente), falta)
 
     def _contra_viaje(self, paso, raiz):
@@ -892,7 +893,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         v, t = self.viaje, self.tonalidad_bajo
         bajo = t.nota(raiz, v.grado(paso, self.origen_progresion), "escala")
         base = raiz if v.pads == "drone" else bajo
-        return {t.nota(base, f, "escala") % 12 for f in v.forma} | {bajo % 12}, bajo
+        return conjunto.estables(t, base, v.forma) | {bajo % 12}, bajo
 
     def _paso_bajo(self, paso):
         """El bajo toca la raíz del acorde (guiada) o la de su nota larga (libre)."""
@@ -1075,7 +1076,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 grado = (-p["grado"] if voz.contrario else p["grado"]) + conjunto.PAPELES[voz.papel]
                 nota = tonalidad.nota(raiz, grado + s.relacion, "escala") + 12 * octava
                 if paso % 2 == 0:
-                    nota = conjunto.sin_choque(nota, contra, tonalidad, raiz_bajo)
+                    nota = conjunto.sin_choque(nota, contra, tonalidad, raiz_bajo, fuerte=paso % 4 == 0)
             else:
                 nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)

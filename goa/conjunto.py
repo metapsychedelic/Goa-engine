@@ -149,10 +149,23 @@ class Viaje:
         return self.voces[indice] if 0 <= indice < len(self.voces) else Voz()
 
 
-def sin_choque(nota, clases, tonalidad, raiz_bajo):
+def estables(tonalidad, raiz, forma):
+    """Clases de altura del acorde sin las «quintas» que no son justas (tritono o aumentada):
+    lo que suenan los pads del viaje (ver pads._voicing_acorde)."""
+    clases = set()
+    for f in forma:
+        n = tonalidad.nota(raiz, f, "escala")
+        clases.add((raiz if (n - raiz) % 12 in (6, 8) else n) % 12)
+    return clases
+
+
+def sin_choque(nota, clases, tonalidad, raiz_bajo, fuerte=False):
     """En la corchea: si la nota queda a medio tono de una nota del acorde o del bajo (salvo la
-    ♭2 sobre el bajo), va a la nota de la escala más cercana que no choca. Si no hay, se queda."""
+    ♭2 sobre el bajo), o en el tiempo (`fuerte`) a un tritono del bajo, va a la nota de la
+    escala más cercana que no choca. Si no hay, se queda."""
     def choca(n):
+        if fuerte and (n - raiz_bajo) % 12 == 6:
+            return True   # en el tiempo: un tritono contra el bajo suena desafinado
         return any((n - c) % 12 in (1, 11) and not ((n - raiz_bajo) % 12 == 1 and c == raiz_bajo % 12) for c in clases)
     if not choca(nota):
         return nota

@@ -531,6 +531,11 @@ class Pads:
         # La segunda o novena de la escala a veces es ♭9 (en frigio, o sobre el v en
         # menor): medio tono contra la raíz, áspero en un pad. Se cambia por la raíz.
         notas = sorted({n - 1 if (n - raiz_acorde) % 12 == 1 else n for n in notas})
+        if getattr(self, "quintas_justas", False):
+            # Viaje (conjunto): una «quinta» de la escala que no es justa (tritono o aumentada,
+            # p. ej. sobre el v de frigio o el ♭VI de frigio dominante) suena desafinada en un
+            # pad: se cambia por la raíz (raíz y octava, sin quinta).
+            notas = sorted({n - (n - raiz_acorde) % 12 if (n - raiz_acorde) % 12 in (6, 8) else n for n in notas})
         if self.apertura in ("abierta", "amplia"):
             notas = [n + 12 if i % 2 == 1 else n for i, n in enumerate(notas)]
         if self.apertura == "amplia" and len(notas) > 3:
