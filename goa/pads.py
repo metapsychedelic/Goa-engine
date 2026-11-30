@@ -75,7 +75,7 @@ def _grafo_acordes():
 
 
 GRAFO_ACORDES = _grafo_acordes()
-MODOS_AZAR = ("cambiar", "caminar")
+MODOS_AZAR = ("cambiar", "caminar", "una_nota")
 
 
 # --- Progresión al azar ---
@@ -406,7 +406,7 @@ class Pads:
         Nunca cambia la i del principio. Prefiere los acordes con el color de la escala
         y los que comparten notas con el que reemplazan (suena emparentado); evita
         repetir el acorde de al lado y los disminuidos o aumentados."""
-        if self.azar_modo == "caminar":
+        if self.azar_modo in ("caminar", "una_nota"):
             return self._caminar(cual)
         iv = self.tonalidad.intervalos
         base = list(self.progresion)
@@ -455,6 +455,12 @@ class Pads:
             siguiente_es_i = p == n - 1 or base[(p + 1) % n] % n_grados == 0
             cerca = p / max(1, n - 1)
             opciones = [g for g in limpios if g != previo]
+            if self.azar_modo == "una_nota":
+                # Neo-riemanniano dentro de la escala: solo acordes que comparten dos notas con
+                # el anterior (las relaciones R y L), así cada cambio mueve una sola voz.
+                parsimoniosos = [g for g in opciones
+                                 if len(set(_triada(iv, g)) & set(_triada(iv, previo))) == 2]
+                opciones = parsimoniosos or opciones
             if not opciones:
                 lista.append(base[p] % n_grados)
                 continue

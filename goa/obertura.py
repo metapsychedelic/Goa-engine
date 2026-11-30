@@ -167,6 +167,89 @@ RITMOS_TEMA = (((0, 2), (2, 1), (3, 1)), ((0, 3), (3, 1)), ((0, 1.5), (1.5, 0.5)
 ESCALA_TEMA = (0, 2, 3, 5, 7, 8, 10)
 
 
+# --- Neo-Riemann (P, L, R) ---
+# Acordes que se mueven cambiando una sola nota y conservando dos (la teoría neo-riemanniana,
+# Cohn 1998; el sonido de las mediantes cromáticas de Vangelis). Un acorde es (raíz en
+# semitonos desde la tónica, mayor o menor); su nombre en el plan, "plr:<raíz>:<M|m>".
+def _plr(acorde, t):
+    raiz, mayor = acorde
+    if t == "P":
+        return raiz, not mayor
+    if t == "R":
+        return ((raiz + 9) % 12, False) if mayor else ((raiz + 3) % 12, True)
+    if t == "L":
+        return ((raiz + 4) % 12, False) if mayor else ((raiz + 8) % 12, True)
+    return acorde
+
+
+def _plr_compuesta(acorde, ts):
+    for t in ts:
+        acorde = _plr(acorde, t)
+    return acorde
+
+
+def _nombre_plr(acorde):
+    return f"plr:{acorde[0]}:{'M' if acorde[1] else 'm'}"
+
+
+def _acorde_de(nombre):
+    """(raíz con signo, tercera) de un nombre del plan: los de siempre o los neo-riemannianos."""
+    if nombre.startswith("plr:"):
+        _, r, q = nombre.split(":")
+        r = int(r)
+        return (r - 12 if r > 6 else r), (4 if q == "M" else 3)
+    return RAIZ[nombre], TERCERA[nombre]
+
+
+def _raiz(nombre):
+    return _acorde_de(nombre)[0]
+
+
+def _tercera(nombre):
+    return _acorde_de(nombre)[1]
+
+
+def _color_cine(nombre):
+    if nombre.startswith("plr:"):
+        return (0, _tercera(nombre), 7, 14)
+    return COLOR_CINE[nombre]
+
+
+def _escala_plr(nombre):
+    """Las notas seguras sobre un acorde neo-riemanniano (su pentatónica), en semitonos desde
+    la tónica; None si el acorde es de los de siempre."""
+    if not nombre.startswith("plr:"):
+        return None
+    raiz, tercera = _raiz(nombre), _tercera(nombre)
+    penta = (0, 2, 4, 7, 9) if tercera == 4 else (0, 3, 5, 7, 10)
+    return frozenset((raiz + x) % 12 for x in penta)
+
+
+def plr_camino(rng, audacia):
+    """Cuatro acordes desde la i caminando por P, L y R. Con poca audacia casi solo R y L
+    (quedan cerca de la escala); con más, P y las compuestas LP y PL (mediantes cromáticas).
+    El último queda a una transformación de volver a la i: se prueban caminos (siempre los
+    mismos con la misma seed) hasta dar con uno que cierre; si no, cierra en el ♭III."""
+    pesos = {("R",): 1.0, ("L",): 1.0, ("P",): 1.5 * audacia, ("L", "P"): audacia, ("P", "L"): audacia,
+             ("R", "P"): 0.6 * audacia}
+    i = (0, False)
+    vuelta = {_plr(i, t) for t in "PLR"}
+    camino = [i]
+    for _ in range(40):
+        camino = [i]
+        for _paso in range(3):
+            opciones = [(a, w) for a, w in ((_plr_compuesta(camino[-1], ts), w) for ts, w in pesos.items())
+                        if w > 0 and a not in camino]
+            if not opciones:
+                break
+            camino.append(rng.choices([a for a, _ in opciones], [w for _, w in opciones])[0])
+        if len(camino) == 4 and camino[-1] in vuelta:
+            break
+    else:
+        camino = camino[:3] + [next((a for a in ((3, True), (8, True), (0, True)) if a not in camino[:3]), (3, True))]
+    return ["i"] + [_nombre_plr(a) for a in camino[1:]]
+
+
 def _f(x):
     return max(0.0, min(1.0, float(x)))
 
@@ -185,6 +268,10 @@ class Obertura:
         self.caracter = cfg.get("caracter") if cfg.get("caracter") in propios else propios[0]
         self.forma = cfg.get("forma", "crece") if cfg.get("forma", "crece") in FORMAS else "crece"
         self.tema_track = bool(cfg.get("tema_track", False))   # el tema sale de la 1.ª secuencia
+        # Desarrollo neo-riemanniano (0 = apagado): la sección B camina por P, L y R desde la i;
+        # el valor es la audacia (más P y mediantes cromáticas).
+        self.neo_riemann = _f(cfg.get("neo_riemann", 0.0))
+        self._plr_notas = None   # la pentatónica del acorde neo-riemanniano que suena (o None)
         self.bend_rango = max(0, min(24, int(cfg.get("bend_rango", 2))))   # semitonos del bend del lead (cine)
         self.motivo = None        # semitonos sobre la tónica, tomados del patrón al empezar
         self.repetir = bool(cfg.get("repetir", False))   # en loop: después de la intro vuelve a la etapa 2, sin final
@@ -259,6 +346,9 @@ class Obertura:
         variantes = (PLANES_CINE[self.caracter] if self.modo == "cine" else
                      PERFILES[self.caracter]["plan"] if self.caracter in PERFILES else PLANES[self.caracter])
         i = int(self._rng("plan").random() * len(variantes))
+        if seccion == "B" and self.neo_riemann > 0:
+            cuatro = plr_camino(self._rng("plr"), self.neo_riemann)
+            return [a for a in cuatro for _ in (0, 1)]
         if seccion == "B":
             i = (i + 1) % len(variantes)
         cuatro = variantes[i]
@@ -493,6 +583,12 @@ class Obertura:
         canal = self.canales[capa]
         if canal < 0 or capa in self._mudas:
             return
+        if capa == "cuernos" and self._plr_notas:
+            # Sobre un acorde neo-riemanniano el lead va a la nota más cercana de su pentatónica.
+            ton = self.tonica_grave()
+            rel = (nota - ton) % 12
+            if rel not in self._plr_notas:
+                nota += min((d for d in (-1, 1, -2, 2, -3, 3) if (rel + d) % 12 in self._plr_notas), key=abs)
         pos = (inicio - self._t0) % TICKS_POR_COMPAS
         if capa == "percusion":
             d = self.densidades["percusion"]
@@ -531,7 +627,8 @@ class Obertura:
         ton = self.tonica_grave()
         plan = self.plan(self._seccion)
         nombre = plan[c % 8]
-        raiz = ton + RAIZ[nombre]
+        raiz = ton + _raiz(nombre)
+        self._plr_notas = _escala_plr(nombre)
         final = c == self.largo - 1 and not self.continua
         falso = self.falso_final(c)
         hasta = 2 * NEGRA if final or falso else TICKS_POR_COMPAS   # el último compás corta en el golpe (tiempo 3)
@@ -566,7 +663,7 @@ class Obertura:
                     s = self.motivo[j % len(self.motivo)]
                 self._nota("cuernos", t0 + round(ini * NEGRA), dur * NEGRA * 0.95, ton + 12 + s, v(0.75))
         if etapa >= 2 and c % 2 == 0 and not (final or falso):
-            sumas = (0, 7, 12) + ((TERCERA[nombre],) if self.caracter == "tragica" else ())
+            sumas = (0, 7, 12) + ((_tercera(nombre),) if self.caracter == "tragica" else ())
             dura = 2 * TICKS_POR_COMPAS - 4 if not self.falso_final(c + 1) else TICKS_POR_COMPAS + 2 * NEGRA - 4
             for s in sumas:
                 self._nota("cuernos", t0, dura, raiz + 12 + s, v(0.6 + 0.35 * crece))
@@ -647,7 +744,8 @@ class Obertura:
         ton = self.tonica_grave()
         car = self.caracter
         nombre = self.plan(self._seccion)[c % 8]
-        r = RAIZ[nombre]
+        r = _raiz(nombre)
+        self._plr_notas = _escala_plr(nombre)
         i1 = self._inicio_etapa(1)
         if self.expresion:
             nivel = lambda k: 40 + 70 * min(1.0, self.crece(k) * 4 / 3)  # noqa: E731
@@ -667,7 +765,7 @@ class Obertura:
             raiz = ton + 12 + r
             if raiz > ton + 18:
                 raiz -= 12
-            acorde = [raiz, raiz + 7] if car == "ritual" else [raiz, raiz + TERCERA[nombre], raiz + 7]
+            acorde = [raiz, raiz + 7] if car == "ritual" else [raiz, raiz + _tercera(nombre), raiz + 7]
             if car == "etereo":
                 acorde.append(raiz + 14)
             notas = self._voicing(acorde, ton) + ([raiz - 12] if etapa >= 2 else [])
@@ -727,8 +825,9 @@ class Obertura:
         ton = self.tonica_grave()
         car = self.caracter
         nombre = self.plan(self._seccion)[c % 8]
-        r = RAIZ[nombre]
-        color = COLOR_CINE[nombre]
+        r = _raiz(nombre)
+        color = _color_cine(nombre)
+        self._plr_notas = _escala_plr(nombre)
         i1 = self._inicio_etapa(1)
         if self.expresion:
             cola = not self.continua and c >= self.largo - 2 and car != "titulos"
@@ -862,7 +961,7 @@ class Obertura:
     # --- Espacial y fantasía (perfiles) ---
 
     def _acorde_color(self, raiz, nombre, color):
-        t = TERCERA[nombre]
+        t = _tercera(nombre)
         if color == "quintas":
             return [raiz, raiz + 7, raiz + 12]
         if color == "add9":
@@ -883,7 +982,8 @@ class Obertura:
         ton = self.tonica_grave()
         car = self.caracter
         nombre = self.plan(self._seccion)[(c // (pf["cada"] // 2)) % 8] if pf["cada"] > 2 else self.plan(self._seccion)[c % 8]
-        raiz = ton + 12 + RAIZ[nombre]
+        raiz = ton + 12 + _raiz(nombre)
+        self._plr_notas = _escala_plr(nombre)
         if raiz > ton + 18:
             raiz -= 12
         acorde = self._acorde_color(raiz, nombre, pf["color"])

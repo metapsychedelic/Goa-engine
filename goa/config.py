@@ -280,6 +280,7 @@ ESQUEMA_SECCIONES["obertura"] = {
     "largo_parte": (bool, False, None, None), # en canción: el arco dura lo que su parte
     "enlazar": (bool, False, None, None),     # partes seguidas con la obertura: un solo arco, sin final ni intro entre ellas
     "secciones": (bool, True, None, None),    # más de 32 compases o en loop: secciones A/B/C
+    "neo_riemann": (float, 0.0, 0.0, 1.0),   # sección B por P, L, R desde la i (0 = apagado; más = más audaz)
     "viva": (float, 0.0, 0.0, 1.0),           # orquestación viva: capas que entran y salen cada 16 compases
     # Respiración por CC (en la MC-101 74 = cutoff, 71 = resonancia; relativos: 64 = sin cambio)
     "respira_cc": (int, 0, 0, 119),           # 0 = no respira

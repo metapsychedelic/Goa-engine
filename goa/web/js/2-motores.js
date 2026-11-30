@@ -218,8 +218,9 @@ function panelPads() {
         s.addEventListener("change", () => renderMotores()); return s; })()]),
       casilla(p, "azar", "Al azar", "Parte de la progresión elegida y la va variando: la primera vuelta suena tal cual y después cambia uno o dos acordes por otros de la escala.", () => renderMotores()),
       p.azar ? campo("Nueva variación cada (vueltas de la progresión)", segmentado([["1","1"],["2","2"],["4","4"]], String(p.azar_cada || 2), (v) => { p.azar_cada = parseInt(v); guardar(); }, 3)) : null,
-      p.azar ? campo("Cómo varía", segmentado([["cambiar", "Cambia 1 o 2 acordes"], ["caminar", "Camina por el grafo"]], p.azar_modo || "cambiar", (v) => { p.azar_modo = v; renderMotores(); guardar(); }, 2)) : null,
-      p.azar && p.azar_modo === "caminar" ? deslizador(p, "atraccion", "Atracción a la i", 0, 1, 0.05, (v) => v === 0 ? "libre" : porcentaje(v)) : null,
+      p.azar ? campo("Cómo varía", segmentado([["cambiar", "Cambia 1 o 2 acordes"], ["caminar", "Camina por el grafo"], ["una_nota", "Una nota por vez"]], p.azar_modo || "cambiar", (v) => { p.azar_modo = v; renderMotores(); guardar(); }, 3)) : null,
+      p.azar && p.azar_modo === "una_nota" ? ayuda("Neo-riemanniano dentro de la escala: cada acorde comparte dos notas con el anterior y mueve una sola voz (las relaciones R y L). Muy ligado, ideal para psy chill y ambient. Usa el grafo y la atracción para elegir entre ellos.") : null,
+      p.azar && ["caminar", "una_nota"].includes(p.azar_modo) ? deslizador(p, "atraccion", "Atracción a la i", 0, 1, 0.05, (v) => v === 0 ? "libre" : porcentaje(v)) : null,
       p.azar && p.azar_modo === "caminar" ? ayuda("Arma cada variación caminando de acorde en acorde por las transiciones de tus progresiones (varias sacadas de tus packs). Las i de la progresión elegida quedan en su lugar; con más atracción, el acorde antes de la i es uno que vuelve bien a casa.") : null,
       p.azar ? el("p", {className: "ayuda"}, [
         el("span", {textContent: "Suena: "}),
@@ -1683,8 +1684,10 @@ function panelObertura() {
       ...CAPAS_OB.map((capa, i) => grupoCapa(x, capa, i)),
     ]),
     el("div", {className: "grupos"}, [
-      grupo("g-ob-larga", "Forma larga", `${x.secciones ? "secciones A/B/C" : "una sola progresión"}${x.viva ? ` · viva ${pct(x.viva)}` : ""}`, [
+      grupo("g-ob-larga", "Forma larga", `${x.secciones ? "secciones A/B/C" : "una sola progresión"}${x.secciones && x.neo_riemann ? " · neo-riemann" : ""}${x.viva ? ` · viva ${pct(x.viva)}` : ""}`, [
         casilla(x, "secciones", "Secciones", "Pasados los 32 compases (o en cada vuelta del loop) la armonía cambia: A, B (la otra progresión) y C (un tono arriba, el clímax); termina en A", () => renderMotores()),
+        x.secciones ? deslizador(x, "neo_riemann", "Desarrollo neo-riemanniano", 0, 1, 0.05, (v) => v === 0 ? "apagado" : v < 0.35 ? `${pct(v)} · suave` : v < 0.7 ? `${pct(v)} · cinematográfico` : `${pct(v)} · audaz`, renderMotores) : null,
+        x.secciones && x.neo_riemann > 0 ? ayuda("La sección B deja la escala: desde la i, cada acorde cambia una sola nota (P, L, R), como las bandas sonoras de Vangelis. Suave: casi en la escala. Más alto: saltos a acordes de terceras lejanas. El último acorde vuelve a la i con un paso; el lead se ajusta a cada acorde.") : null,
         deslizador(x, "viva", "Orquestación viva", 0, 1, 0.05, (v) => v ? pct(v) : "apagada", renderMotores),
         ayuda("Cada 16 compases algunas capas salen y otras vuelven (el colchón casi nunca). Nunca quedan menos de dos, y el comienzo y el cierre suenan completos."),
       ]),

@@ -41,3 +41,5 @@ THE SOFTWARE.
 - **Phosphene** (René Weller, AGPLv3) — la ♭2 como nota vecina, modo según la energía,
   ácido estricto, operadores de variación del motivo, reglas del género sobre lo aprendido.
 - **Subsequence** (AGPLv3) — inercia melódica de Narmour; grafo de acordes con atracción.
+- **Modelos de orden variable** (IDyOM, Pearce) — memoria del modelo del piano roll (PPM).
+- **Teoría neo-riemanniana** (Cohn 1998) — P, L, R en la Obertura y «una nota por vez» en los pads.
