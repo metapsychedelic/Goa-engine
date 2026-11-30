@@ -161,7 +161,7 @@ async function hojaTemas() {
     ]),
   ]);
 }
-async function nuevoTema(clave, nombreSugerido) {
+async function nuevoTema(clave, nombreSugerido, mapa) {
   const nombre = prompt("Nombre del tema nuevo", nombreSugerido);
   if (!nombre || !nombre.trim()) return false;
   await enviarPendiente();
@@ -175,6 +175,8 @@ async function nuevoTema(clave, nombreSugerido) {
       r = await api("/api/proyecto/guardar", {nombre: nombre.trim(), nuevo: true, sobrescribir: true});
     }
     await api("/api/cancion/plantilla", {clave, nuevo: true});
+    // Con un mapa: sobre las partes de la plantilla, o con la estructura del mapa si es en blanco.
+    if (mapa) await api("/api/mapa", {clave: mapa, usar_partes: clave !== "blanco"});
     await recargar(); escribirLocal("bienvenida", 1);
     mostrar("cancion"); aviso(`${nombre.trim()}: listo para armar`);
     return true;
@@ -192,13 +194,30 @@ async function bienvenida(primeraVez) {
     el("span", {style: "flex:1;min-width:0"}, [nombre, el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: info})])]);
   let d;
   const limpio = (n) => n.split(" · slot")[0];
+  // Mapa (opcional): armonía, qué suena y estilos de cada parte, listo para buscar tus seeds.
+  let mapaElegido = "";
+  const selMapa = el("select", {"aria-label": "Mapa del tema", onchange: () => { mapaElegido = selMapa.value; infoMapa.textContent = textoMapa(); }});
+  selMapa.append(el("option", {value: "", textContent: "Sin mapa (lo que suena ahora)"}));
+  const infoMapa = el("div", {className: "mut", style: "font-size:12px"});
+  const textoMapa = () => { const m = (MAPAS || []).find((x) => x.clave === mapaElegido); return m ? m.descripcion : "Con un mapa, cada parte recibe su armonía, qué suena y los estilos; después buscas tus seeds."; };
+  cargarMapas().then(() => {
+    for (const mood of [...new Set(MAPAS.map((m) => m.mood))]) {
+      const g = el("optgroup", {label: mood});
+      MAPAS.filter((m) => m.mood === mood).forEach((m) => g.append(el("option", {value: m.clave, textContent: m.nombre})));
+      selMapa.append(g);
+    }
+    infoMapa.textContent = textoMapa();
+  });
   d = hoja(primeraVez ? "Bienvenido a Yantra" : "Nuevo tema", null, [
     el("div", {className: "bienvenida"}, [el("p", {className: "lema", textContent: "Arma un tema por partes. Yantra lo toca con tus máquinas, siguiendo a la Circuit."})]),
+    h3("Mapa"),
+    selMapa, infoMapa,
     h3("Empezar desde"),
     el("div", {className: "motores-lista", style: "max-height:52vh;overflow:auto;margin-bottom:12px"}, [
       ...plantillas.map((p) => opcion(limpio(p.nombre), `${p.bpm} BPM · ${p.partes} partes · ${duracionTexto(p.compases, p.bpm)}`, mini(p.energias || []),
-        async () => { if (await nuevoTema(p.clave, limpio(p.nombre))) d.close(); })),
-      opcion("En blanco", "Una parte de 16 compases y lo que suena ahora", null, async () => { if (await nuevoTema("blanco", "Tema nuevo")) d.close(); }),
+        async () => { if (await nuevoTema(p.clave, limpio(p.nombre), mapaElegido)) d.close(); })),
+      opcion("En blanco", "Una parte de 16 compases y lo que suena ahora; con un mapa, la estructura del mapa (12 partes, unos 5:30)", null,
+        async () => { if (await nuevoTema("blanco", mapaElegido ? (MAPAS.find((m) => m.clave === mapaElegido) || {}).nombre || "Tema nuevo" : "Tema nuevo", mapaElegido)) d.close(); }),
     ]),
     el("div", {className: "acciones"}, [
       el("button", {type: "button", textContent: "Abrir un tema guardado", onclick: () => { d.close(); escribirLocal("bienvenida", 1); hojaTemas(); }}),

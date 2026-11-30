@@ -839,6 +839,7 @@ function renderCancion() {
     ]),
     el("div", {style: "display:flex;flex-direction:column;gap:8px"}, [
       cfg.parte.length < 32 ? el("button", {type: "button", textContent: "+ Parte con lo que suena", onclick: nuevaParte}) : null,
+      el("button", {type: "button", textContent: "Poner un mapa…", onclick: () => hojaMapas()}),
       el("button", {type: "button", textContent: "Cargar plantilla…", onclick: cargarPlantilla}),
       el("button", {type: "button", textContent: "Actualizar con la plantilla…", onclick: actualizarConPlantilla}),
       cfg.parte.some((p) => p.escena < 0) ? ayuda("Las partes sin escena siguen lo que suena. Para elegir qué suena en una: arma el sonido en modo libre y toca «Guardar lo que suena» en esa parte.") : null,
@@ -1050,3 +1051,65 @@ async function api(ruta, datos) {
   return d;
 }
 
+
+
+// --- Mapas: el tema armado desde lo armónico (goa/mapas.py) ---
+let MAPAS = null, MAPAS_EN_PARTES = {};
+async function cargarMapas() {
+  try {
+    const j = await (await fetch("/api/mapas")).json();
+    MAPAS = j.mapas; MAPAS_EN_PARTES = j.en_mis_partes || {};
+  } catch (e) { MAPAS = MAPAS || []; }
+  return MAPAS;
+}
+const SUENA_TXT = {pads: "pads", bajo: "bajo", a: "A", b: "B"};
+function tablaMapa(partes) {
+  return el("div", {style: "max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:10px"}, [
+    el("table", {className: "tabla-mapa", style: "width:100%;border-collapse:collapse;font-size:13px"}, [
+      el("thead", {}, [el("tr", {}, ["Parte", "Armonía", "Suena"].map((t) => el("th", {textContent: t, style: "text-align:left;padding:6px 8px;color:var(--txt3)"})))]),
+      el("tbody", {}, partes.map((p) => el("tr", {style: "border-top:1px solid var(--line)"}, [
+        el("td", {style: "padding:6px 8px"}, [p.nombre, el("br"), el("span", {className: "mut", style: "font-size:11px", textContent: `${p.compases} compases · ${p.tipo}`})]),
+        el("td", {style: "padding:6px 8px", textContent: p.armonia}),
+        el("td", {style: "padding:6px 8px", textContent: p.suenan.map((x) => SUENA_TXT[x] || x).join(", ")}),
+      ]))),
+    ]),
+  ]);
+}
+async function hojaMapas() {
+  await cargarMapas();
+  if (!MAPAS.length) { aviso("Sin conexión con la Pi", true); return; }
+  let d;
+  const grupos = [...new Set(MAPAS.map((m) => m.mood))].flatMap((mood) => [
+    h3(mood),
+    ...MAPAS.filter((m) => m.mood === mood).map((m) => el("button", {type: "button", onclick: () => { d.close(); hojaMapa(m); }}, [
+      el("span", {style: "flex:1;min-width:0"}, [m.nombre, el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: m.descripcion})])])),
+  ]);
+  d = hoja("Poner un mapa", "Cada parte recibe su armonía, qué suena y los estilos. Después buscas tus seeds parte por parte.", [
+    el("div", {className: "motores-lista", style: "max-height:62vh;overflow:auto;margin-bottom:12px"}, grupos),
+    el("div", {className: "acciones"}, [el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()})]),
+  ]);
+}
+function hojaMapa(m) {
+  const enMias = cfg.parte.length ? MAPAS_EN_PARTES[m.clave] : null;
+  let d;
+  const poner = async (usar) => {
+    if (usar && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman las escenas del mapa ${m.nombre}: lo que guardaste en ellas se reemplaza. ¿Seguir?`)) return;
+    if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave); return; }
+    try {
+      await enviarPendiente();
+      await api("/api/mapa", {clave: m.clave, usar_partes: true});
+      await recargar(); d.close(); mostrar("cancion");
+      aviso(`${m.nombre}: listo. Escucha cada parte y busca tus seeds.`);
+    } catch (e) { aviso(e.message, true); }
+  };
+  d = hoja(`Mapa · ${m.nombre}`, m.descripcion, [
+    h3(enMias ? `En tus partes (${cfg.parte.length})` : "Su estructura"),
+    tablaMapa(enMias || m.partes),
+    enMias ? ayuda("Reconoce el tipo de cada parte por su nombre (intro, groove, break, rise, clímax, outro); lo que no reconoce lo toma como groove. Tus partes conservan sus nombres, largos y energía.") : null,
+    el("div", {className: "acciones"}, [
+      enMias ? el("button", {type: "button", className: "ancho", textContent: "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
+      el("button", {type: "button", className: enMias ? "" : "ancho", textContent: "Tema nuevo con su estructura", onclick: () => poner(false)}),
+      el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()}),
+    ].filter(Boolean)),
+  ].filter(Boolean));
+}
