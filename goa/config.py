@@ -62,6 +62,8 @@ ESQUEMA_SECCIONES = {
         "progresion": (str, "i_bII", None, tuple(pads.PROGRESIONES)),
         "azar": (bool, False, None, None),      # parte de la progresión elegida y la va variando
         "azar_cada": (int, 2, 1, 8),             # vueltas de la progresión entre una variación y otra
+        "azar_modo": (str, "cambiar", None, pads.MODOS_AZAR),   # cambiar 1-2 acordes o caminar por el grafo
+        "atraccion": (float, 0.5, 0.0, 1.0),     # caminar: cuánto vuelve a la i al final de la vuelta
         "acorde": (str, "menor_add9", None, tuple(pads.ACORDES)),
         "cambia_cada": (int, 16, 1, 64),
         "voces": (int, 4, 2, 6),

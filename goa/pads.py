@@ -56,6 +56,28 @@ PROGRESIONES = {
     "aleatoria": [0],                # se arma al azar con la seed y la escala (ver progresion_aleatoria)
 }
 
+# --- Grafo de acordes (idea de Subsequence, reescrita) ---
+#
+# Las transiciones entre grados que usan las progresiones de arriba (varias sacadas de los
+# packs de MIDIs del usuario), en ciclo: de cada acorde, a cuál suele ir. «Al azar» en modo
+# «caminar» arma la variación caminando por este grafo; la atracción empuja hacia acordes que
+# vuelven bien a la i a medida que se acerca el final de la vuelta.
+def _grafo_acordes():
+    grafo = {}
+    for nombre, prog in PROGRESIONES.items():
+        if nombre == "aleatoria" or len(prog) < 2:
+            continue
+        for a, b in zip(prog, prog[1:] + prog[:1]):
+            if a != b:
+                grafo.setdefault(a, {}).setdefault(b, 0)
+                grafo[a][b] += 1
+    return grafo
+
+
+GRAFO_ACORDES = _grafo_acordes()
+MODOS_AZAR = ("cambiar", "caminar")
+
+
 # --- Progresión al azar ---
 #
 # Solo usa acordes con quinta justa y tercera mayor o menor: en cada escala quedan
@@ -255,6 +277,10 @@ class Pads:
         # Al azar (casilla aparte): parte de la progresión elegida y la va variando.
         self.azar = bool(cfg.get("azar", False)) and not self.aleatoria
         self.azar_cada = max(1, int(cfg.get("azar_cada", 2)))
+        # Cómo varía «al azar»: cambiando 1 o 2 acordes, o caminando por el grafo de acordes
+        # con una atracción ajustable hacia la i al final de la vuelta.
+        self.azar_modo = cfg.get("azar_modo", "cambiar")
+        self.atraccion = max(0.0, min(1.0, float(cfg.get("atraccion", 0.5))))
         # Déjà vu (opcional, con «al azar»): cada bloque de `azar_cada` vueltas repite una
         # variación que ya sonó o trae una nueva (ver goa/dejavu.py).
         self.dejavu = dejavu_de(cfg, f"{self.seed}:pads") if self.azar else None
@@ -380,6 +406,8 @@ class Pads:
         Nunca cambia la i del principio. Prefiere los acordes con el color de la escala
         y los que comparten notas con el que reemplazan (suena emparentado); evita
         repetir el acorde de al lado y los disminuidos o aumentados."""
+        if self.azar_modo == "caminar":
+            return self._caminar(cual)
         iv = self.tonalidad.intervalos
         base = list(self.progresion)
         n = len(base)
@@ -400,6 +428,44 @@ class Pads:
             pesos = [color.get(g, 0.6) * (1 + 0.4 * len(set(_triada(iv, g)) & set(_triada(iv, orig))))
                      for g in opciones]
             lista[p] = rng.choices(opciones, pesos)[0]
+        return lista
+
+    def _caminar(self, cual):
+        """La variación como un camino por el grafo de acordes. Las i de la progresión elegida
+        quedan donde están (el ancla); en los otros lugares, de cada acorde se pasa a uno al
+        que suele ir (GRAFO_ACORDES), con el color de la escala y las notas en común. Cuanto
+        más cerca del final de la vuelta y más atracción, más pesan los que vuelven a la i."""
+        iv = self.tonalidad.intervalos
+        n_grados = len(iv)
+        base = list(self.progresion)
+        n = len(base)
+        rng = random.Random(f"pads-caminar:{self.seed}:{cual}:{tuple(base)}")
+        color = COLOR.get(nombre_escala(iv), {})
+        limpios = [g for g in range(1, n_grados) if consonante(iv, g)]
+        if not limpios:
+            return base
+        a_la_i = {g: GRAFO_ACORDES.get(g, {}).get(0, 0) for g in limpios}
+        maximo_i = max(a_la_i.values()) or 1
+        lista = [base[0] % n_grados]
+        for p in range(1, n):
+            if base[p] % n_grados == 0:
+                lista.append(0)
+                continue
+            previo = lista[-1]
+            siguiente_es_i = p == n - 1 or base[(p + 1) % n] % n_grados == 0
+            cerca = p / max(1, n - 1)
+            opciones = [g for g in limpios if g != previo]
+            if not opciones:
+                lista.append(base[p] % n_grados)
+                continue
+            pesos = []
+            for g in opciones:
+                w = (GRAFO_ACORDES.get(previo, {}).get(g, 0) + 0.3) * color.get(g, 0.6)
+                w *= 1 + 0.4 * len(set(_triada(iv, g)) & set(_triada(iv, previo)))
+                if siguiente_es_i:   # el que va antes de la i: que vuelva bien a casa
+                    w *= 1 + 4 * self.atraccion * cerca * a_la_i[g] / maximo_i
+                pesos.append(w)
+            lista.append(rng.choices(opciones, pesos)[0])
         return lista
 
     def texto_progresion(self):

@@ -218,6 +218,9 @@ function panelPads() {
         s.addEventListener("change", () => renderMotores()); return s; })()]),
       casilla(p, "azar", "Al azar", "Parte de la progresión elegida y la va variando: la primera vuelta suena tal cual y después cambia uno o dos acordes por otros de la escala.", () => renderMotores()),
       p.azar ? campo("Nueva variación cada (vueltas de la progresión)", segmentado([["1","1"],["2","2"],["4","4"]], String(p.azar_cada || 2), (v) => { p.azar_cada = parseInt(v); guardar(); }, 3)) : null,
+      p.azar ? campo("Cómo varía", segmentado([["cambiar", "Cambia 1 o 2 acordes"], ["caminar", "Camina por el grafo"]], p.azar_modo || "cambiar", (v) => { p.azar_modo = v; renderMotores(); guardar(); }, 2)) : null,
+      p.azar && p.azar_modo === "caminar" ? deslizador(p, "atraccion", "Atracción a la i", 0, 1, 0.05, (v) => v === 0 ? "libre" : porcentaje(v)) : null,
+      p.azar && p.azar_modo === "caminar" ? ayuda("Arma cada variación caminando de acorde en acorde por las transiciones de tus progresiones (varias sacadas de tus packs). Las i de la progresión elegida quedan en su lugar; con más atracción, el acorde antes de la i es uno que vuelve bien a casa.") : null,
       p.azar ? el("p", {className: "ayuda"}, [
         el("span", {textContent: "Suena: "}),
         el("strong", {id: "prog_azar", textContent: (ultimoEstado && ultimoEstado.progresion) || ""}),
