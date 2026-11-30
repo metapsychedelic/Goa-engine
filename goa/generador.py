@@ -1220,16 +1220,24 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
         return _acido(rng, largo, pedal, estricto)
     if estilo == "marbles":
         return _marbles(rng, largo, marbles or dict(MARBLES_DEFECTO))
+    if estilo in ("rolling", "galope", "psy_chill"):
+        return _motivo(rng, estilo, largo, pedal, caracter, inercia)
+    if estilo == "arpegio3":
+        return _arpegio(rng, largo)
     ritmo = _ritmo(estilo, largo, rng)
-    arpegio = [0, 2, 4] if rng.random() < 0.5 else [0, 4, 7]
+    if estilo == "largas":
+        ritmo = _ritmo_largas(rng, largo)
+    color = _color(rng) if estilo in ("largas", "ambient") else None
     patron = []
     anterior = 0
     previo = None   # la nota antes de `anterior` (para la inercia)
     for i, (suena, acento) in enumerate(ritmo):
-        if estilo == "arpegio3":
-            grado = arpegio[i % 3]
-        elif estilo in ("largas", "ambient"):
-            grado = 0 if i == 0 else _elegir(rng, PESOS_AMBIENT if estilo == "ambient" else PESOS_LARGAS)
+        if estilo in ("largas", "ambient"):
+            pesos = PESOS_AMBIENT if estilo == "ambient" else PESOS_LARGAS
+            grado = 0 if i == 0 else _elegir(rng, {g: w * color.get(g, 1.0) for g, w in pesos.items()})
+            if i and suena and grado not in (0, 7) and rng.random() < 0.3:
+                patron.append({"suena": suena, "grado": grado, "acento": acento, "slide": False, "octava": 1})
+                continue
         elif i == 0:
             grado = 0
         else:
@@ -1239,7 +1247,137 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
                 previo = anterior
             anterior = grado
         patron.append({"suena": suena, "grado": grado, "acento": acento, "slide": False, "octava": 0})
+    if color:
+        suenan = [p for p in patron if p["suena"]]
+        if len(suenan) > 1 and all(p["grado"] == 0 and not p["octava"] for p in suenan):
+            suenan[-1]["grado"] = max(color, key=color.get)   # nunca solo raíz: el color de esta seed
     return patron
+
+
+# --- La seed arma un motivo (0.125.0) ---
+# Antes, en rolling, galope y psy chill la seed solo cambiaba notas sueltas sobre un ritmo
+# fijo: con el pedal, la mitad volvía a la raíz y las seeds sonaban parecidas. Ahora la seed
+# elige un motivo corto (3 a 8 notas) que se repite sobre el ritmo del estilo (con 3 o 5 notas
+# sobre un ritmo de 4 se corre y hace un gancho largo), su registro (octavas), su contorno,
+# dónde cae el acento, algún silencio y una respuesta al final del compás. El ritmo base
+# del estilo no cambia: rolling sigue siendo rolling.
+LARGOS_MOTIVO = {3: 3.0, 4: 2.0, 5: 2.5, 6: 2.0, 8: 1.5}
+CONTORNOS = ("libre", "sube", "baja", "ola")
+# Cuánto sube cada grado en el contorno (para «sube», «baja» y «ola»).
+_ALTURA = {-1: -1, 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 6: 6, 7: 7}
+
+
+def _motivo_notas(rng, n, pedal, caracter, inercia, contorno):
+    notas, anterior, previo = [0], 0, None
+    for k in range(1, n):
+        pedal_k = pedal * (0.35 if contorno != "libre" else 0.5)   # el motivo ya empieza y vuelve a la raíz al repetirse
+        if contorno == "libre":
+            g = _siguiente_grado(rng, anterior, pedal_k, caracter, previo, inercia)
+        else:
+            # Varias candidatas y se queda con la que mejor sigue el contorno.
+            cand = [_siguiente_grado(rng, anterior, pedal_k, caracter, previo, inercia) for _ in range(3)]
+            fase = k / max(1, n - 1)
+            if contorno == "sube":
+                meta = 7 * fase
+            elif contorno == "baja":
+                meta = 7 * (1 - fase)
+            else:
+                meta = 3.5 - 3.5 * math.cos(fase * 2 * math.pi)
+            g = min(cand, key=lambda c: abs(_ALTURA.get(c, c) - meta))
+        previo, anterior = anterior, g
+        notas.append(g)
+    return notas
+
+
+def _motivo(rng, estilo, largo, pedal, caracter, inercia):
+    ritmo = _ritmo(estilo, largo, rng)
+    n = _elegir(rng, LARGOS_MOTIVO)
+    contorno = rng.choice(CONTORNOS)
+    # Un motivo con al menos dos notas que no son la raíz (si el pedal no pide casi todo raíz):
+    # si no, todas las seeds suenan a «raíz, raíz, ♭2, raíz».
+    for _ in range(8):
+        notas = _motivo_notas(rng, n, pedal, caracter, inercia, contorno)
+        if pedal >= 0.8 or len({g for g in notas if g != 0}) >= 2:
+            break
+    saltos = rng.choice((0.0, 0.0, 0.2, 0.35))           # octavas arriba en el motivo
+    octavas = [1 if g not in (0, -1) and rng.random() < saltos else 0 for g in notas]
+    if rng.random() < 0.3:                                  # o la raíz de arriba como respuesta
+        k = rng.randrange(1, n)
+        notas[k], octavas[k] = 0, 1
+    # Respuesta: el final del compás con otras notas (la mitad de las seeds).
+    respuesta = None
+    if rng.random() < 0.5:
+        for _ in range(8):
+            respuesta = _motivo_notas(rng, 3, pedal, caracter, inercia, rng.choice(CONTORNOS))
+            if any(g != 0 for g in respuesta[1:]):
+                break
+        respuesta = respuesta[1:] + respuesta[:1]   # la respuesta no empieza en la raíz
+    # Acento: el del estilo o en el comienzo del motivo.
+    acento_motivo = rng.random() < 0.4
+    # Silencios: hasta 2 pasos que no son tiempo fuerte (no en psy chill: es su ritmo).
+    callar = set()
+    if estilo != "psy_chill" and largo >= 8:
+        for _ in range(rng.choice((0, 0, 1, 2))):
+            callar.add(rng.choice([i for i in range(largo) if i % 4]))
+    patron, k = [], 0
+    inicio_respuesta = largo - 4 if largo >= 12 else largo
+    for i, (suena, acento) in enumerate(ritmo):
+        suena = suena and i not in callar
+        if i >= inicio_respuesta and respuesta:
+            j = k % 3
+            grado, octava = respuesta[j], 0
+        else:
+            grado, octava = notas[k % n], octavas[k % n]
+        if acento_motivo:
+            acento = suena and k % n == 0
+        patron.append({"suena": suena, "grado": grado, "acento": acento, "slide": False, "octava": octava})
+        if suena:
+            k += 1
+    return patron
+
+
+# Arpegios: la seed elige la forma del acorde, cuántas notas, la dirección y la octava.
+FORMAS_ARPEGIO = ((0, 2, 4), (0, 4, 7), (0, 2, 4, 7), (0, 4, 6), (0, 1, 4), (0, 3, 4), (0, 2, 6), (-1, 0, 4))
+
+
+def _arpegio(rng, largo):
+    forma = list(rng.choice(FORMAS_ARPEGIO))
+    direccion = rng.choice(("sube", "sube", "baja", "va_y_vuelve", "salta"))
+    if direccion == "baja":
+        forma = forma[::-1]
+    elif direccion == "va_y_vuelve" and len(forma) > 2:
+        forma = forma + forma[-2:0:-1]
+    elif direccion == "salta":
+        forma = forma[::2] + forma[1::2]
+    octava_arriba = rng.random() < 0.35           # la última nota del ciclo, una octava arriba
+    ciclo = len(forma)
+    acento_cada = rng.choice((ciclo, 3, 4))
+    patron = []
+    for i in range(largo):
+        k = i % ciclo
+        grado = forma[k]
+        octava = 1 if octava_arriba and k == ciclo - 1 and grado not in (7,) else 0
+        patron.append({"suena": True, "grado": grado, "acento": i % acento_cada == 0, "slide": False, "octava": octava})
+    return patron
+
+
+def _ritmo_largas(rng, largo):
+    """Notas largas: de 2 a 4 golpes desde el uno, repartidos según la seed."""
+    golpes = max(1, round(largo * rng.choice((2, 3, 3, 4)) / 16))
+    patron = euclidiano(golpes, largo, 0)
+    if golpes > 1 and rng.random() < 0.5:   # corre los de después del uno un paso
+        resto = [i for i, x in enumerate(patron) if x and i]
+        patron = [False] * largo
+        patron[0] = True
+        for i in resto:
+            patron[min(largo - 1, i + rng.choice((-1, 1)))] = True
+    primero = patron.index(True)
+    return [(x, i == primero) for i, x in enumerate(patron)]
+
+
+def _color(rng):
+    """Qué colores prefiere esta seed en las notas largas: tercera, ♭2, séptima o cuarta."""
+    return {rng.choice((2, 1, 6, 3)): 5.0, rng.choice((4, 7)): 2.0, 0: rng.choice((0.8, 0.3))}
 
 
 # Operadores de variación del motivo (Phosphene, desde la «variación en desarrollo» de

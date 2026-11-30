@@ -107,7 +107,7 @@ def main():
 
     print("\nLos ajustes del estilo se notan")
     def melodia(**k):
-        s = Sesion(base(**dict({"estilo": "arpegio3"}, **k)))
+        s = Sesion(base(**dict({"estilo": "arpegio3", "seed": "TC-0003"}, **k)))   # un arpegio con tercera (la raga la cambia)
         s.pulsos(COMPAS)
         desde = s.m.tick
         s.pulsos(2 * COMPAS, {k * 24 + 6: [(60, 90, 8)] for k in range(8)})   # una nota por tiempo, en el contratiempo

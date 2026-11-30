@@ -26,7 +26,7 @@ def motor():
     c = ejemplo()
     for i, s in enumerate(c["secuencia"]):
         s["activa"] = i == 0
-    c["secuencia"][0].update(estilo="rolling", seed="poli", posicion="todos", mutacion=0, pedal=0.2, densidad=1.0,
+    c["secuencia"][0].update(estilo="rolling", seed="poli2", posicion="todos", mutacion=0, pedal=0.2, densidad=1.0,
                              poli=True, poli_ritmo=16, poli_notas=5, poli_avance="nota")
     cfg = normalizar(c)
     s = cfg["secuencia"][0]

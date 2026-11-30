@@ -941,6 +941,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     if clave in pm:
                         p[clave] = pm[clave]
                 x = s.extra[pr.get("fuente", ir) % len(s.extra)]
+            de_canon, j_canon = None, None   # la secuencia que lee el canon (sus notas deciden como en la original)
             if s.canon and 0 <= s.canon_de < len(self.secuencias) and self.secuencias[s.canon_de] is not s:
                 # Canon: lee la otra secuencia (su patrón vivo, aunque esté muda) con retraso,
                 # velocidad y dirección; las notas pasan por el transporte y la inversión.
@@ -953,6 +954,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                         k = len(src.patron) - 1 - (k % len(src.patron))
                     j = _indice(src, k)
                     p = generador.nota_canon(src.patron[j], s.canon_transporte, s.canon_inversion)
+                    de_canon, j_canon = src, j
                     x = src.extra[p.get("fuente", j) % len(src.extra)]
                     pasa = generador.pasa_posicion(src.posicion, k)   # suena donde sonaba el original
             if "cc" in p and s.activa and p["cc"] != getattr(s, "roll_cc", None):
@@ -1011,7 +1013,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             elif not guiada and self.seguir_pads and self.pads.activo and self.pads.raiz_acorde is not None:
                 # Toma como base la raíz del acorde que suena, cerca de su nota larga.
                 raiz = _cerca(self.pads.raiz_acorde % 12, raiz)
-            ornado = self._en_rejilla(s, paso, p)
+            # El canon no se adorna con las notas vecinas de su propio patrón (no son las que toca).
+            ornado = None if de_canon is not None else self._en_rejilla(s, paso, p)
             if ornado is not None:
                 # Ornamento en la rejilla: este paso de pedal toma la nota del adorno (kan,
                 # trino del gamak o aproximación de los deslices). Mismo ritmo, nunca fusas.
@@ -1021,8 +1024,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)
             if momento is not None:
-                azar_arm = azar_fijo(f"{s.seed}:armonia:{i}")
-                ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(s, paso, momento.falta)
+                quien = de_canon or s   # el canon se ajusta a la armonía igual que la original
+                azar_arm = azar_fijo(f"{quien.seed}:armonia:{j_canon if de_canon else i}")
+                ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(quien, paso, momento.falta)
                 nota = armonia.ajustar(nota, momento, self.tonalidad, fuerte, ultima,
                                        self.tension, self.anticipar, azar_arm)
             vecina = False
