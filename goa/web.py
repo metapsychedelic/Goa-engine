@@ -1097,6 +1097,12 @@ def crear_servidor(ctx, puerto):
                 with ctx.candado:
                     actual = ctx.config
                 nueva = normalizar(forma.mezclar(actual, actual["escena"][indice]))
+                if datos.get("editar") and forma.solo_armonia(actual["escena"][indice]):
+                    # Entrar a una parte de solo armonía (mapa): arranca con lo que venía sonando,
+                    # con su armonía, y desde ahí la vas evolucionando.
+                    lista = list(nueva["escena"])
+                    lista[indice] = forma.escena_de(nueva, lista[indice]["nombre"], lista[indice])
+                    nueva["escena"] = lista
                 nueva["forma"]["escena"] = indice
                 compases = int(datos.get("compases") or nueva["forma"]["transicion"])
                 Motor(nueva, lambda *a: None)  # valida antes de tocar nada
@@ -1302,7 +1308,7 @@ def crear_servidor(ctx, puerto):
             usar = bool(datos.get("usar_partes", True)) and bool(ctx.config.get("parte"))
             with ctx.candado:
                 tipos = datos.get("tipos") if isinstance(datos.get("tipos"), list) else None
-                partes, escenas, tema = mapas.aplicar(ctx.config, clave, usar_partes=usar, tipos=tipos)
+                partes, escenas, tema = mapas.aplicar(ctx.config, clave, usar_partes=usar, tipos=tipos, sintes=datos.get("sintes") if isinstance(datos.get("sintes"), list) else bool(datos.get("sintes")))
                 ctx.editando = None
                 ctx.config["parte"] = partes
                 ctx.config["escena"] = escenas

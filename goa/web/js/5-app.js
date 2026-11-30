@@ -161,7 +161,7 @@ async function hojaTemas() {
     ]),
   ]);
 }
-async function nuevoTema(clave, nombreSugerido, mapa) {
+async function nuevoTema(clave, nombreSugerido, mapa, sintes) {
   const nombre = prompt("Nombre del tema nuevo", nombreSugerido);
   if (!nombre || !nombre.trim()) return false;
   await enviarPendiente();
@@ -176,7 +176,7 @@ async function nuevoTema(clave, nombreSugerido, mapa) {
     }
     await api("/api/cancion/plantilla", {clave, nuevo: true});
     // Con un mapa: sobre las partes de la plantilla, o con la estructura del mapa si es en blanco.
-    if (mapa) await api("/api/mapa", {clave: mapa, usar_partes: clave !== "blanco"});
+    if (mapa) await api("/api/mapa", {clave: mapa, usar_partes: clave !== "blanco", sintes: sintes || false});
     await recargar(); escribirLocal("bienvenida", 1);
     mostrar("cancion"); aviso(`${nombre.trim()}: listo para armar`);
     return true;
@@ -199,7 +199,7 @@ async function bienvenida(primeraVez) {
   const selMapa = el("select", {"aria-label": "Mapa del tema", onchange: () => { mapaElegido = selMapa.value; infoMapa.textContent = textoMapa(); }});
   selMapa.append(el("option", {value: "", textContent: "Sin mapa (lo que suena ahora)"}));
   const infoMapa = el("div", {className: "mut", style: "font-size:12px"});
-  const textoMapa = () => { const m = (MAPAS || []).find((x) => x.clave === mapaElegido); return m ? m.descripcion : "Con un mapa, cada parte recibe su armonía, qué suena y los estilos; después buscas tus seeds."; };
+  const textoMapa = () => { const m = (MAPAS || []).find((x) => x.clave === mapaElegido); return m ? m.descripcion : "Con un mapa, cada parte recibe su armonía; los sintes los vas armando tú (o, en Tema → «Poner un mapa…», pre-armados donde quieras)."; };
   cargarMapas().then(() => {
     for (const mood of [...new Set(MAPAS.map((m) => m.mood))]) {
       const g = el("optgroup", {label: mood});

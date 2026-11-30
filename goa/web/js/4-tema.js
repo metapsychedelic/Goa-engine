@@ -1065,19 +1065,32 @@ async function cargarMapas() {
 }
 const SUENA_TXT = {pads: "pads", bajo: "bajo", a: "A", b: "B"};
 const TIPO_TXT = {intro: "Intro", groove: "Groove", break: "Break", rise: "Rise", climax: "Clímax", outro: "Outro"};
-function tablaMapa(partes, tipos, alCambiar) {
+// modos[i]: "hereda" (sigue con lo que venía sonando, solo cambia la armonía), "armado"
+// (sintes y bajo del mapa) o el índice de una parte pre-armada que copia.
+function tablaMapa(partes, tipos, modos, alCambiar, alCambiarModo) {
+  const celda = "padding:6px 8px;vertical-align:top";
+  const selModo = (p, i) => {
+    const sel = el("select", {"aria-label": `Sintes de ${p.nombre}`, style: "font-size:12px;padding:2px 4px;max-width:150px",
+      onchange: () => { modos[i] = /^\d+$/.test(sel.value) ? parseInt(sel.value) : sel.value; alCambiarModo(); }});
+    sel.append(el("option", {value: "hereda", textContent: "Hereda", selected: modos[i] === "hereda"}));
+    sel.append(el("option", {value: "armado", textContent: "Pre-armado", selected: modos[i] === "armado"}));
+    partes.forEach((q, k) => { if (k !== i && modos[k] === "armado") sel.append(el("option", {value: String(k), textContent: `Copia: ${q.nombre}`, selected: modos[i] === k})); });
+    const nota = modos[i] === "armado" ? p.suenan.map((x) => SUENA_TXT[x] || x).join(", ")
+      : modos[i] === "hereda" ? "sigue con lo de la parte anterior" : "lo de esa parte, con esta armonía";
+    return [sel, el("br"), el("span", {className: "mut", style: "font-size:11px", textContent: nota})];
+  };
   return el("div", {style: "max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:10px"}, [
     el("table", {className: "tabla-mapa", style: "width:100%;border-collapse:collapse;font-size:13px"}, [
-      el("thead", {}, [el("tr", {}, ["Parte", "Armonía", "Suena"].map((t) => el("th", {textContent: t, style: "text-align:left;padding:6px 8px;color:var(--txt3)"})))]),
+      el("thead", {}, [el("tr", {}, ["Parte", "Armonía", "Sintes y bajo"].map((t) => el("th", {textContent: t, style: "text-align:left;padding:6px 8px;color:var(--txt3)"})))]),
       el("tbody", {}, partes.map((p, i) => el("tr", {style: "border-top:1px solid var(--line)"}, [
-        el("td", {style: "padding:6px 8px"}, [p.nombre, el("br"), tipos
+        el("td", {style: celda}, [p.nombre, el("br"), tipos
           ? (() => { const sel = el("select", {"aria-label": `Tipo de ${p.nombre}`, style: "font-size:12px;padding:2px 4px;margin-top:2px",
               onchange: () => { tipos[i] = sel.value; alCambiar(); }});
             MAPAS_TIPOS.forEach((t) => sel.append(el("option", {value: t, textContent: TIPO_TXT[t] || t, selected: t === p.tipo})));
             return el("span", {className: "mut", style: "font-size:11px"}, [`${p.compases} c · `, sel]); })()
           : el("span", {className: "mut", style: "font-size:11px", textContent: `${p.compases} compases · ${TIPO_TXT[p.tipo] || p.tipo}`})]),
-        el("td", {style: "padding:6px 8px", textContent: p.armonia}),
-        el("td", {style: "padding:6px 8px", textContent: p.suenan.map((x) => SUENA_TXT[x] || x).join(", ")}),
+        el("td", {style: celda, textContent: p.armonia}),
+        el("td", {style: celda}, selModo(p, i)),
       ]))),
     ]),
   ]);
@@ -1091,7 +1104,7 @@ async function hojaMapas() {
     ...MAPAS.filter((m) => m.mood === mood).map((m) => el("button", {type: "button", onclick: () => { d.close(); hojaMapa(m); }}, [
       el("span", {style: "flex:1;min-width:0"}, [m.nombre, el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: m.descripcion})])])),
   ]);
-  d = hoja("Poner un mapa", "Cada parte recibe su armonía, qué suena y los estilos. Después buscas tus seeds parte por parte.", [
+  d = hoja("Poner un mapa", "La armonía de cada parte. Los sintes los heredas de la parte anterior, o vienen pre-armados donde quieras.", [
     el("div", {className: "motores-lista", style: "max-height:62vh;overflow:auto;margin-bottom:12px"}, grupos),
     el("div", {className: "acciones"}, [el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()})]),
   ]);
@@ -1099,27 +1112,43 @@ async function hojaMapas() {
 function hojaMapa(m) {
   const enMias = cfg.parte.length ? MAPAS_EN_PARTES[m.clave] : null;
   const tipos = enMias ? enMias.map((p) => p.tipo) : null;
+  let ultimas = enMias || m.partes;
+  const modos = ultimas.map(() => "hereda");
   const caja = el("div");
-  const pintar = (partes) => { caja.replaceChildren(tablaMapa(partes, tipos, rehacer)); };
+  const limpiar = () => modos.forEach((x, i) => { if (typeof x === "number" && modos[x] !== "armado") modos[i] = "hereda"; });
+  const pintar = (partes) => { ultimas = partes; limpiar(); caja.replaceChildren(tablaMapa(partes, tipos, modos, rehacer, () => pintar(ultimas))); };
   const rehacer = async () => {
     try { pintar((await api("/api/mapa/vista", {clave: m.clave, tipos})).partes); } catch (e) { aviso(e.message, true); }
   };
-  pintar(enMias || m.partes);
+  const todos = (f) => { ultimas.forEach((p, i) => { modos[i] = f(p, i); }); pintar(ultimas); };
+  const rapidos = el("div", {className: "fila", style: "flex-wrap:wrap;gap:6px;margin-bottom:8px"}, [
+    el("button", {type: "button", textContent: "Todo hereda", onclick: () => todos(() => "hereda")}),
+    el("button", {type: "button", textContent: "Todo pre-armado", onclick: () => todos(() => "armado")}),
+    el("button", {type: "button", textContent: "Clímax pre-armado, lo de antes lo copia", onclick: () => {
+      const cl = ultimas.findIndex((p) => p.tipo === "climax");
+      if (cl < 0) { aviso("Este tema no tiene clímax: marca una parte como Clímax", true); return; }
+      todos((p, i) => (p.tipo === "climax" ? "armado" : i < cl && p.tipo !== "intro" ? cl : "hereda"));
+    }}),
+  ]);
+  pintar(ultimas);
   let d;
   const poner = async (usar) => {
-    if (usar && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman las escenas del mapa ${m.nombre}: lo que guardaste en ellas se reemplaza. ¿Seguir?`)) return;
-    if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave); return; }
+    const reemplaza = modos.some((x) => x !== "hereda");
+    if (usar && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman la armonía del mapa ${m.nombre}.${reemplaza ? " En las pre-armadas y las copias, lo que guardaste se reemplaza." : " Tus secuencias se quedan como están."} ¿Seguir?`)) return;
+    if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave, modos); return; }
     try {
       await enviarPendiente();
-      await api("/api/mapa", {clave: m.clave, usar_partes: true, tipos});
+      await api("/api/mapa", {clave: m.clave, usar_partes: true, tipos, sintes: modos});
       await recargar(); d.close(); mostrar("cancion");
-      aviso(`${m.nombre}: listo. Escucha cada parte y busca tus seeds.`);
+      aviso(`${m.nombre}: listo. Entra a cada parte y ve armándola.`);
     } catch (e) { aviso(e.message, true); }
   };
   d = hoja(`Mapa · ${m.nombre}`, m.descripcion, [
     h3(enMias ? `En tus partes (${cfg.parte.length})` : "Su estructura"),
+    rapidos,
     caja,
-    enMias ? ayuda("Yantra reconoce el tipo de cada parte por su nombre, su energía y su largo; si alguno no te calza, cámbialo aquí. Tus partes conservan sus nombres, largos y energía.") : null,
+    ayuda("«Hereda»: la parte sigue con lo que venía sonando y solo cambia la armonía; al entrar a editarla arranca así y desde ahí la evolucionas. «Pre-armado»: trae sintes y bajo del mapa. «Copia: …»: arranca con lo de esa parte pre-armada (por ejemplo, el clímax) y le vas sacando cosas."
+      + (enMias ? " El tipo de cada parte lo reconoce Yantra por su nombre, energía y largo; si no te calza, cámbialo." : "")),
     el("div", {className: "acciones"}, [
       enMias ? el("button", {type: "button", className: "ancho", textContent: "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
       el("button", {type: "button", className: enMias ? "" : "ancho", textContent: "Tema nuevo con su estructura", onclick: () => poner(false)}),

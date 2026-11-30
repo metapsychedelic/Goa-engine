@@ -356,39 +356,127 @@ def _config_de_parte(cfg, mapa, var, energia, seeds):
     return c
 
 
-def aplicar(cfg, clave, usar_partes=True, tipos=None):
-    """Devuelve (partes, escenas, armonia_tema) del tema con el mapa puesto. Con `usar_partes`
-    (y si hay partes), las conserva (nombres, compases, energía, entrada) y les cambia la escena;
-    si no, arma la estructura del mapa. Cada parte tiene su escena, con su nombre (máximo 16;
-    después comparten la de su tipo)."""
+def _modo(sintes, i, n):
+    """Qué hace la parte i: "hereda", "armado" o el índice de la parte pre-armada que copia."""
+    if isinstance(sintes, (list, tuple)):
+        m = sintes[i] if i < len(sintes) else "hereda"
+    else:
+        m = "armado" if sintes else "hereda"
+    if m is True or m == "armado":
+        return "armado"
+    if isinstance(m, int) and not isinstance(m, bool) and 0 <= m < n and m != i:
+        return m
+    return "hereda"
+
+
+def aplicar(cfg, clave, usar_partes=True, tipos=None, sintes=False):
+    """Devuelve (partes, escenas, armonia_tema) del tema con el mapa puesto.
+
+    `sintes` dice qué hace cada parte con sus sintes: para todas (False = heredan, True =
+    pre-armadas) o una lista con, por parte, "hereda", "armado" o el índice de una parte
+    pre-armada a copiar:
+    - "hereda" (por defecto): el mapa pone solo la armonía; la parte sigue con lo que venía
+      sonando (tus secuencias, bajo y pads evolucionan de una parte a la siguiente). Si ya
+      tiene escena la conserva, con la armonía del mapa; si no, recibe una escena de solo
+      armonía con su nombre. Su final no se toca.
+    - "armado": además, qué suena y los estilos del mapa (una escena completa con el nombre
+      de la parte; si es una subida, su final pasa a «rise»).
+    - un índice: arranca con lo de esa parte pre-armada (por ejemplo, el clímax) y su propia
+      armonía, para construir hacia atrás sacándole cosas.
+
+    Con `usar_partes` (y si hay partes) conserva las tuyas (nombres, compases, energía,
+    entrada); si no, arma la estructura del mapa. Máximo 16 escenas."""
     mapa = MAPAS[clave]
     propias = usar_partes and cfg.get("parte")
     base = [dict(p) for p in cfg["parte"]] if propias else None
-    escenas, por_variante, partes = [], {}, []
-    for p, tipo, var, k in plan(clave, base, tipos if propias else None):
-        parte = dict(p) if propias else {"nombre": p["nombre"], "compases": p["compases"], "escena": -1, "energia": p["energia"],
-                                         "energia_fin": p["energia_fin"], "entrada": p["entrada"]}
-        # El final de la parte: las subidas van con «rise» (si ya tienen uno, se queda el suyo);
-        # las demás conservan el que trae tu plantilla. Sin «final», normalizar crea la
-        # transición «Subida» desde riser/hueco.
+    plano = plan(clave, base, tipos if propias else None)
+    n = len(plano)
+    modos = [_modo(sintes, i, n) for i in range(n)]
+    modos = [m if not isinstance(m, int) or modos[m] == "armado" else "hereda" for m in modos]   # solo se copia una pre-armada
+    escenas = [dict(e) for e in cfg.get("escena", [])] if propias else []
+    usos = {}
+    if propias:
+        for p, *_r in plano:
+            usos[p.get("escena", -1)] = usos.get(p.get("escena", -1), 0) + 1
+    partes = [dict(p) if propias else _parte_nueva(p) for p, *_r in plano]
+    musicas = [_musica(var["armonia"], mapa["escala"]) for _p0, _t, var, _k in plano]
+    dueno, por_variante = {}, {}
+
+    def poner(idx, escena):
+        """La escena de la parte idx: en su lugar si era solo suya, si no al final (si cabe)."""
+        parte = partes[idx]
+        i = parte.get("escena", -1) if propias else -1
+        if 0 <= i < len(escenas) and usos.get(i, 0) == 1:
+            escenas[i] = escena
+        elif len(escenas) < forma.MAX_ESCENAS:
+            escenas.append(escena)
+            parte["escena"] = len(escenas) - 1
+        else:
+            return False
+        dueno[parte["escena"]] = musicas[idx]
+        return True
+
+    # 1) Pre-armadas
+    for idx, ((_p0, tipo, var, k), modo) in enumerate(zip(plano, modos)):
+        if modo != "armado":
+            continue
+        parte = partes[idx]
         if tipo == "rise" and not (parte.get("final") == "rise" and parte.get("final_rise")):
             for clave_final in ("final", "final_rise", "final_fill", "final_break"):
                 parte.pop(clave_final, None)
             parte.update(riser=True, hueco=True)
-        elif not propias:
-            parte.update(riser=False, hueco=False)
-        # Cada parte con su escena, con el nombre de la parte (así buscas seeds en cada una sin
-        # tocar las demás). Si ya no caben (más de 16 partes), comparte la de su mismo tipo.
-        llave = (tipo, k)
-        if len(escenas) < forma.MAX_ESCENAS:
-            c = _config_de_parte(cfg, mapa, var, parte.get("energia", 0.5), mapa["seeds"])
-            escena = forma.escena_de(c, parte["nombre"])
-            escena["armonia_propia"] = True
-            escenas.append(escena)
-            por_variante.setdefault(llave, len(escenas) - 1)
+        c = _config_de_parte(cfg, mapa, var, parte.get("energia", 0.5), mapa["seeds"])
+        if not poner(idx, dict(forma.escena_de(c, parte["nombre"]), armonia_propia=True)) and (tipo, k) in por_variante:
+            parte["escena"] = por_variante[(tipo, k)]
+        por_variante.setdefault((tipo, k), parte["escena"])
+    # 2) Copias de una pre-armada, con su propia armonía
+    for idx, modo in enumerate(modos):
+        if isinstance(modo, int) and 0 <= partes[modo]["escena"] < len(escenas):
+            origen = escenas[partes[modo]["escena"]]
+            poner(idx, dict(_con_armonia(origen, musicas[idx]), nombre=partes[idx]["nombre"][:24],
+                            energia=partes[idx].get("energia", 0.5)))
+    # 3) Las que heredan: solo la armonía
+    for idx, modo in enumerate(modos):
+        if modo != "hereda":
+            continue
+        parte, musica = partes[idx], musicas[idx]
+        i = parte.get("escena", -1) if propias else -1
+        if 0 <= i < len(escenas) and dueno.get(i) in (None, musica):
+            escenas[i] = _con_armonia(escenas[i], musica)    # su escena (con tus secuencias), con la armonía del mapa
+            dueno[i] = musica
+        elif len(escenas) < forma.MAX_ESCENAS:
+            if 0 <= i < len(escenas):   # escena compartida con otra armonía: una copia para esta parte
+                nueva = dict(_con_armonia(escenas[i], musica), nombre=parte["nombre"][:24])
+            else:
+                nueva = {"nombre": parte["nombre"][:24], "energia": parte.get("energia", 0.5), "armonia_propia": True,
+                         "datos": json.dumps({"musica": musica}, ensure_ascii=False, separators=(",", ":"))}
+            escenas.append(nueva)
             parte["escena"] = len(escenas) - 1
-        else:
-            parte["escena"] = por_variante.get(llave, por_variante.get((tipo, 0), 0))
-        partes.append(parte)
-    primera = json.loads(escenas[0]["datos"])
-    return partes, escenas, dict(cfg["musica"], **primera.get("musica", {}))
+            dueno[parte["escena"]] = musica
+    if not propias:
+        for parte, modo in zip(partes, modos):
+            if modo != "armado":
+                parte.update(riser=False, hueco=False)
+    # Las escenas en el orden de las partes (las que ninguna parte usa, al final).
+    orden = []
+    for parte in partes:
+        if 0 <= parte["escena"] < len(escenas) and parte["escena"] not in orden:
+            orden.append(parte["escena"])
+    orden += [i for i in range(len(escenas)) if i not in orden]
+    nuevo = {viejo: k for k, viejo in enumerate(orden)}
+    for parte in partes:
+        if parte["escena"] in nuevo:
+            parte["escena"] = nuevo[parte["escena"]]
+    escenas = [escenas[i] for i in orden]
+    return partes, escenas, dict(cfg["musica"], **musicas[0]) if musicas else dict(cfg["musica"])
+
+
+def _con_armonia(escena, musica):
+    datos = json.loads(escena["datos"]) if isinstance(escena["datos"], str) else dict(escena["datos"])
+    datos["musica"] = dict(datos.get("musica", {}), **musica)
+    return dict(escena, armonia_propia=True, datos=json.dumps(datos, ensure_ascii=False, separators=(",", ":")))
+
+
+def _parte_nueva(p):
+    return {"nombre": p["nombre"], "compases": p["compases"], "escena": -1, "energia": p["energia"],
+            "energia_fin": p["energia_fin"], "entrada": p["entrada"]}

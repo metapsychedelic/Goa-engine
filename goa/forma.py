@@ -60,6 +60,13 @@ def escena_de(cfg, nombre, antes=None):
             "datos": json.dumps(foto(cfg), ensure_ascii=False, separators=(",", ":"))}
 
 
+def solo_armonia(escena):
+    """¿Es una escena de solo armonía? (la pone un mapa: la parte sigue con lo que venía sonando
+    —secuencias, bajo, pads— y cambia solo la armonía)."""
+    datos = json.loads(escena["datos"]) if isinstance(escena["datos"], str) else escena["datos"]
+    return "secuencia" not in datos
+
+
 def sigue_tema(cfg, escena):
     """¿Esta escena usa la armonía del tema?"""
     return "armonia_tema" in cfg and not escena.get("armonia_propia", True)
@@ -73,14 +80,15 @@ def mezclar(cfg, escena):
         nueva[s].update({k: v for k, v in (datos.get(s) or {}).items() if k not in ENRUTAMIENTO})
     if sigue_tema(cfg, escena):
         nueva["musica"].update(cfg["armonia_tema"])
-    secuencias = datos.get("secuencia") or []
-    for i, s in enumerate(secuencias):
-        if i < len(nueva["secuencia"]):
-            nueva["secuencia"][i].update({k: v for k, v in s.items() if k not in ENRUTAMIENTO})
-        else:
-            nueva["secuencia"].append(dict(s))  # con los destinos que tenía al guardarla
-    for s in nueva["secuencia"][len(secuencias):]:
-        s["activa"] = False  # secuencias que la escena no tenía: calladas
+    if "secuencia" in datos:   # una escena de solo armonía (mapas) deja las secuencias como vienen
+        secuencias = datos["secuencia"] or []
+        for i, s in enumerate(secuencias):
+            if i < len(nueva["secuencia"]):
+                nueva["secuencia"][i].update({k: v for k, v in s.items() if k not in ENRUTAMIENTO})
+            else:
+                nueva["secuencia"].append(dict(s))  # con los destinos que tenía al guardarla
+        for s in nueva["secuencia"][len(secuencias):]:
+            s["activa"] = False  # secuencias que la escena no tenía: calladas
     nueva["forma"]["energia"] = escena.get("energia", nueva["forma"]["energia"])
     return nueva
 
@@ -88,6 +96,8 @@ def mezclar(cfg, escena):
 def resumen(escena):
     """Texto corto de una escena para la app: género y qué suena."""
     d = json.loads(escena["datos"]) if isinstance(escena["datos"], str) else escena["datos"]
+    if "secuencia" not in d:
+        return "Solo armonía · sigue con lo de la parte anterior"
     suenan = []
     if d.get("pads", {}).get("activo"):
         suenan.append("pads")
