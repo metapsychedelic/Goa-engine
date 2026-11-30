@@ -474,6 +474,19 @@ function bloqueCanon(s, i) {
     ] : []),
   ]);
 }
+// Polimetría por parámetro (idea de Kria): ritmo y melodía con largos propios.
+function bloquePoli(s) {
+  const resumen = s.poli ? `ritmo ${s.poli_ritmo} · melodía ${s.poli_notas} ${s.poli_avance === "paso" ? "pasos" : "notas"}` : "apagada";
+  return grupo("sec-poli", "Polimetría", resumen, [
+    casilla(s, "poli", "Polimetría", "El ritmo y la melodía del patrón dan la vuelta cada uno con su largo y se van corriendo uno contra otro: la misma figura se reacomoda sola durante muchos compases.", () => renderMotores()),
+    ...(s.poli ? [
+      deslizador(s, "poli_ritmo", "Largo del ritmo", 1, 64, 1, (v) => `${v} semicorcheas`),
+      deslizador(s, "poli_notas", "Largo de la melodía", 1, 32, 1, (v) => `${v} ${s.poli_avance === "paso" ? "pasos" : "notas"}`),
+      campo("La melodía avanza", segmentado([["nota", "Con cada nota"], ["paso", "Con cada paso"]], s.poli_avance || "nota", (v) => { s.poli_avance = v; renderMotores(); guardar(); }, 2)),
+      ayuda("Con cada nota: una melodía de 5 notas sobre un ritmo de 16 cae distinta en cada vuelta y se repite recién a los 5 compases (muy Goa). Largos que no se dividen entre sí (5, 7, 13 contra 16) tardan más en volver a coincidir."),
+    ] : []),
+  ]);
+}
 // Marbles (sección X de Marbles, Mutable Instruments): igual en la secuencia y en el Tocado.
 function panelMarbles(o) {
   const pasosTexto = (v) => v < 0.5 ? `${porcentaje(v)} · todas las notas, con deslices` : v >= 0.99 ? "solo la tónica" : `${porcentaje(v)} · las notas más importantes`;
@@ -757,6 +770,7 @@ function panelSecuencia(i) {
           null, "Orden de los pasos", () => s.mutar_cada, () => renderMotores()),
       ]),
       bloqueCanon(s, i),
+      s.estilo === "roll" ? null : bloquePoli(s),
       grupo("sec-mutar", "Que cambie solo", s.bloqueada ? "congelada" : !usaCada && !s.dejavu ? "fija" :
         [s.mutacion ? `notas ${porcentaje(s.mutacion)}` : "", s.mutacion_ritmo ? `ritmo ${porcentaje(s.mutacion_ritmo)}` : "", s.molde_muta ? "filtro" : "", s.dejavu ? "déjà vu" : "", `cada ${s.mutar_cada}`].filter(Boolean).join(" · "), [
         deslizador(s, "mutacion", "Mutación de notas", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "fija" : porcentaje(v), () => renderMotores()),

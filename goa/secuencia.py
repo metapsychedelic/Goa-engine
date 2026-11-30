@@ -112,6 +112,11 @@ class Secuencia:
         self.canon_atras = cfg.get("canon_direccion", "adelante") == "atras"
         self.canon_transporte = int(cfg.get("canon_transporte", 0))
         self.canon_inversion = bool(cfg.get("canon_inversion", False))
+        # Polimetría (opcional): el ritmo y la melodía del patrón con largos propios.
+        self.poli = bool(cfg.get("poli", False))
+        self.poli_ritmo = max(1, int(cfg.get("poli_ritmo", 16)))
+        self.poli_notas = max(1, int(cfg.get("poli_notas", 5)))
+        self.poli_avance = cfg.get("poli_avance", "nota")
         self.bloqueada = bool(cfg.get("bloqueada", False))
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.

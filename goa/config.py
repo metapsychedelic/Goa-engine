@@ -657,6 +657,11 @@ ESQUEMA_SECUENCIA = {
     "canon_direccion": (str, "adelante", None, ("adelante", "atras")),
     "canon_transporte": (int, 0, -14, 14),    # grados de la escala (7 = una octava)
     "canon_inversion": (bool, False, None, None),
+    # Polimetría por parámetro (idea de Kria): ritmo y melodía con largos propios.
+    "poli": (bool, False, None, None),
+    "poli_ritmo": (int, 16, 1, 64),
+    "poli_notas": (int, 5, 1, 32),
+    "poli_avance": (str, "nota", None, generador.AVANCES_POLI),
     "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
     "bloqueada": (bool, False, None, None),
     "velocidad": (int, 96, 1, 127),

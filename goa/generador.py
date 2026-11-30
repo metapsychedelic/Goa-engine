@@ -1379,6 +1379,29 @@ def nota_canon(p, transporte=0, inversion=False):
     return dict(p, grado=g % 7, octava=g // 7)
 
 
+# --- Polimetría por parámetro (idea de Kria, monome) ---
+# El ritmo (qué pasos suenan) y la melodía (qué notas) del patrón con largos propios, que se
+# corren uno contra otro. La melodía puede avanzar con cada nota que suena (como la opción de
+# Kria «el reloj avanza la nota solo cuando hay golpe») o con cada paso.
+AVANCES_POLI = ("nota", "paso")
+
+
+def paso_poli(patron, paso, largo_ritmo, largo_notas, avance="nota"):
+    """(paso del ritmo, paso de la melodía) del patrón que mandan en este paso."""
+    n = len(patron)
+    largo_ritmo = max(1, largo_ritmo)
+    largo_notas = max(1, largo_notas)
+    r = paso % largo_ritmo
+    if avance == "paso":
+        return r % n, (paso % largo_notas) % n
+    suenan_vuelta = [k for k in range(largo_ritmo) if patron[k % n]["suena"]]
+    if not suenan_vuelta:
+        return r % n, r % n
+    antes = (paso // largo_ritmo) * len(suenan_vuelta) + sum(1 for k in suenan_vuelta if k < r)
+    melodia = [k for k in range(n) if patron[k]["suena"]] or list(range(n))
+    return r % n, melodia[(antes % largo_notas) % len(melodia)]
+
+
 QUE_DEJAVU = ("ambos", "notas", "ritmo")
 
 

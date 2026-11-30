@@ -932,6 +932,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
             pasa = generador.pasa_posicion(s.posicion, fuente)
+            if s.poli and s.estilo != "roll" and not s.canon:
+                # Polimetría: el ritmo manda con su largo y la melodía con el suyo.
+                ir, im = generador.paso_poli(s.patron, fuente, s.poli_ritmo, s.poli_notas, s.poli_avance)
+                pr, pm = s.patron[ir], s.patron[im]
+                p = dict(pr, grado=pm["grado"], octava=pm.get("octava", 0))
+                for clave in ("semi", "deslice"):
+                    if clave in pm:
+                        p[clave] = pm[clave]
+                x = s.extra[pr.get("fuente", ir) % len(s.extra)]
             if s.canon and 0 <= s.canon_de < len(self.secuencias) and self.secuencias[s.canon_de] is not s:
                 # Canon: lee la otra secuencia (su patrón vivo, aunque esté muda) con retraso,
                 # velocidad y dirección; las notas pasan por el transporte y la inversión.
