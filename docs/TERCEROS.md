@@ -43,3 +43,5 @@ THE SOFTWARE.
 - **Subsequence** (AGPLv3) — inercia melódica de Narmour; grafo de acordes con atracción.
 - **Modelos de orden variable** (IDyOM, Pearce) — memoria del modelo del piano roll (PPM).
 - **Teoría neo-riemanniana** (Cohn 1998) — P, L, R en la Obertura y «una nota por vez» en los pads.
+- **Fugue Machine** (Alexandernaut, comercial) — varios cabezales sobre una melodía → «Canon».
+- **Kria** (monome) — polimetría por parámetro.

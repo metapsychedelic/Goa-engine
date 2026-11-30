@@ -931,6 +931,21 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             i = _indice(s, fuente)
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
+            pasa = generador.pasa_posicion(s.posicion, fuente)
+            if s.canon and 0 <= s.canon_de < len(self.secuencias) and self.secuencias[s.canon_de] is not s:
+                # Canon: lee la otra secuencia (su patrón vivo, aunque esté muda) con retraso,
+                # velocidad y dirección; las notas pasan por el transporte y la inversión.
+                src = self.secuencias[s.canon_de]
+                k = generador.paso_canon(fuente, s.canon_retraso, s.canon_velocidad)
+                if k is None or not src.patron:
+                    p = dict(p, suena=False)
+                else:
+                    if s.canon_atras:
+                        k = len(src.patron) - 1 - (k % len(src.patron))
+                    j = _indice(src, k)
+                    p = generador.nota_canon(src.patron[j], s.canon_transporte, s.canon_inversion)
+                    x = src.extra[p.get("fuente", j) % len(src.extra)]
+                    pasa = generador.pasa_posicion(src.posicion, k)   # suena donde sonaba el original
             if "cc" in p and s.activa and p["cc"] != getattr(s, "roll_cc", None):
                 # Piano roll: la curva de filtro dibujada, paso a paso por el CC del filtro.
                 s.roll_cc = p["cc"]
@@ -956,7 +971,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     p = generador.operar(op, p, paso, azar_fijo(f"{s.seed}:op-oct:{frase}:{paso % 16}"))
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso, s.filtro)
-            if (raiz is None or not s.activa or celda == "-" or not generador.pasa_posicion(s.posicion, fuente)
+            if (raiz is None or not s.activa or celda == "-" or not pasa
                     or not p["suena"] or x["densidad"] >= s.densidad):
                 s.slide_previo = False
                 continue

@@ -103,6 +103,15 @@ class Secuencia:
         self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
         self.acido_estricto = bool(cfg.get("acido_estricto", False))   # Ácido 303 con las reglas del género
         self.marbles = generador.marbles_opciones(cfg)   # estilo Marbles: dispersión, sesgo, pasos, notas
+        # Canon (opcional): en vez de su propio patrón, lee el de otra secuencia (índice
+        # `canon_de`) con retraso, velocidad, dirección, transporte en grados e inversión.
+        self.canon = bool(cfg.get("canon", False))
+        self.canon_de = int(cfg.get("canon_de", 0))
+        self.canon_retraso = max(0, int(cfg.get("canon_retraso", 4)))
+        self.canon_velocidad = cfg.get("canon_velocidad", "igual")
+        self.canon_atras = cfg.get("canon_direccion", "adelante") == "atras"
+        self.canon_transporte = int(cfg.get("canon_transporte", 0))
+        self.canon_inversion = bool(cfg.get("canon_inversion", False))
         self.bloqueada = bool(cfg.get("bloqueada", False))
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.

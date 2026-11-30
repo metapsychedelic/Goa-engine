@@ -446,6 +446,34 @@ function estiloDeSecuencia(s, clave) {
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
       : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : []});
 }
+// Canon (idea de Fugue Machine): la secuencia lee a otra con retraso, velocidad, dirección,
+// transporte e inversión.
+const INTERVALOS_CANON = {0: "unísono", 1: "2.ª", 2: "3.ª", 3: "4.ª", 4: "5.ª", 5: "6.ª", 6: "7.ª", 7: "octava"};
+function textoTransporte(v) {
+  if (v === 0) return "unísono";
+  const a = Math.abs(v), nombre = a >= 7 ? (a === 7 ? "octava" : a === 14 ? "dos octavas" : `${INTERVALOS_CANON[a - 7]} + octava`) : INTERVALOS_CANON[a];
+  return `${v > 0 ? "+" : "−"}${a} grados (${nombre} ${v > 0 ? "arriba" : "abajo"})`;
+}
+function bloqueCanon(s, i) {
+  const otras = cfg.secuencia.map((q, k) => [String(k), `Secuencia ${q.nombre || String.fromCharCode(65 + k)}`]).filter(([k]) => +k !== i);
+  if (!otras.length) return null;
+  if (s.canon && +s.canon_de === i) s.canon_de = +otras[0][0];
+  const resumen = s.canon ? [`lee la ${(cfg.secuencia[s.canon_de] || {}).nombre || "A"}`, `${s.canon_retraso} pasos`,
+    {media: "mitad de velocidad", doble: "doble velocidad"}[s.canon_velocidad] || "", s.canon_direccion === "atras" ? "al revés" : "",
+    s.canon_transporte ? textoTransporte(s.canon_transporte).split(" (")[0] : "", s.canon_inversion ? "invertida" : ""].filter(Boolean).join(" · ") : "apagado";
+  return grupo("sec-canon", "Canon", resumen, [
+    casilla(s, "canon", "Canon", "En vez de su propio patrón, esta secuencia lee la melodía de otra (como un eco o un canon a dos voces). La otra puede estar muda: sirve de partitura.", () => renderMotores()),
+    ...(s.canon ? [
+      campo("Lee a", segmentado(otras, String(s.canon_de), (v) => { s.canon_de = +v; renderMotores(); guardar(); }, Math.min(3, otras.length))),
+      deslizador(s, "canon_retraso", "Retraso", 0, 64, 1, (v) => v === 0 ? "al mismo tiempo" : v % 16 === 0 ? `${v / 16} compás${v > 16 ? "es" : ""}` : `${v} semicorcheas`),
+      campo("Velocidad", segmentado([["media", "Mitad"], ["igual", "Igual"], ["doble", "Doble"]], s.canon_velocidad || "igual", (v) => { s.canon_velocidad = v; guardar(); }, 3)),
+      campo("Dirección", segmentado([["adelante", "Adelante"], ["atras", "Al revés"]], s.canon_direccion || "adelante", (v) => { s.canon_direccion = v; guardar(); }, 2)),
+      deslizador(s, "canon_transporte", "Transporte", -14, 14, 1, textoTransporte),
+      casilla(s, "canon_inversion", "Invertida", "La melodía en espejo desde la raíz: lo que sube baja"),
+      ayuda("Las notas siguen la armonía y la escala de esta secuencia (sonido, octava, largo y groove también son los suyos). Una 5.ª (+4 grados) o una 3.ª (+2) a media velocidad suena a segunda voz; la misma melodía 3 pasos atrás, a eco psy."),
+    ] : []),
+  ]);
+}
 // Marbles (sección X de Marbles, Mutable Instruments): igual en la secuencia y en el Tocado.
 function panelMarbles(o) {
   const pasosTexto = (v) => v < 0.5 ? `${porcentaje(v)} · todas las notas, con deslices` : v >= 0.99 ? "solo la tónica" : `${porcentaje(v)} · las notas más importantes`;
@@ -728,6 +756,7 @@ function panelSecuencia(i) {
         moldeEditor(s, "La seed arma las notas y el filtro decide cuáles pasan: ● = pasa, ? = a veces, vacío = bloqueado. Cambiar la seed cambia las notas que pasan.",
           null, "Orden de los pasos", () => s.mutar_cada, () => renderMotores()),
       ]),
+      bloqueCanon(s, i),
       grupo("sec-mutar", "Que cambie solo", s.bloqueada ? "congelada" : !usaCada && !s.dejavu ? "fija" :
         [s.mutacion ? `notas ${porcentaje(s.mutacion)}` : "", s.mutacion_ritmo ? `ritmo ${porcentaje(s.mutacion_ritmo)}` : "", s.molde_muta ? "filtro" : "", s.dejavu ? "déjà vu" : "", `cada ${s.mutar_cada}`].filter(Boolean).join(" · "), [
         deslizador(s, "mutacion", "Mutación de notas", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "fija" : porcentaje(v), () => renderMotores()),

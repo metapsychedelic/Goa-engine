@@ -649,6 +649,14 @@ ESQUEMA_SECUENCIA = {
     "marbles_sesgo": (float, 0.5, 0.0, 1.0),
     "marbles_pasos": (float, 0.6, 0.0, 1.0),
     "marbles_notas": (float, 0.7, 0.0, 1.0),
+    # Canon: la secuencia lee a otra (idea de Fugue Machine).
+    "canon": (bool, False, None, None),
+    "canon_de": (int, 0, 0, 7),               # índice de la secuencia que lee (0 = A)
+    "canon_retraso": (int, 4, 0, 64),         # semicorcheas de atraso
+    "canon_velocidad": (str, "igual", None, generador.VELOCIDADES_CANON),
+    "canon_direccion": (str, "adelante", None, ("adelante", "atras")),
+    "canon_transporte": (int, 0, -14, 14),    # grados de la escala (7 = una octava)
+    "canon_inversion": (bool, False, None, None),
     "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
     "bloqueada": (bool, False, None, None),
     "velocidad": (int, 96, 1, 127),

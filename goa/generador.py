@@ -1353,6 +1353,32 @@ def mutar_marbles(patron, seed, compas, probabilidad, op, audibles=None):
     return nuevo
 
 
+# --- Canon (idea de Fugue Machine: varios cabezales leyendo la misma melodía) ---
+VELOCIDADES_CANON = ("media", "igual", "doble")
+
+
+def paso_canon(paso, retraso, velocidad):
+    """El paso de la secuencia original que lee el canon en este paso (o None: silencio).
+    Media velocidad: cada nota dura el doble (lee en los pasos pares); doble: salta una."""
+    k = paso - retraso
+    if k < 0:
+        return None
+    if velocidad == "media":
+        return k // 2 if k % 2 == 0 else None
+    if velocidad == "doble":
+        return 2 * k
+    return k
+
+
+def nota_canon(p, transporte=0, inversion=False):
+    """La nota del original, invertida desde la raíz (espejo) y corrida en grados."""
+    if not p.get("suena"):
+        return p
+    g = p.get("grado", 0) + 7 * p.get("octava", 0)
+    g = (-g if inversion else g) + transporte
+    return dict(p, grado=g % 7, octava=g // 7)
+
+
 QUE_DEJAVU = ("ambos", "notas", "ritmo")
 
 
