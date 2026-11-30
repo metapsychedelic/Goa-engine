@@ -57,6 +57,8 @@ for clave in mapas.MAPAS:
     partes, escenas, _ = mapas.aplicar(c, clave, usar_partes=True)
     if [(p["nombre"], p["compases"]) for p in partes] != [(p["nombre"], p["compases"]) for p in propias]:
         fallas.append(f"{clave}: cambió las partes propias")
+    if [e["nombre"] for e in escenas] != [p["nombre"] for p in propias] or [p["escena"] for p in partes] != list(range(16)):
+        fallas.append(f"{clave}: cada parte con su escena y su nombre")
     nc = normalizar(dict(c, parte=partes, escena=escenas))
     for p0, p1, t in zip(propias, nc["parte"], mapas.tipos_de(propias)):
         if t == "rise" and not p1["riser"]:
@@ -72,6 +74,12 @@ intro = json.loads(esc[0]["datos"])
 assert intro["musica"]["conjunto"] == "solo_pad"
 assert intro["secuencia"][0]["activa"] and not intro["secuencia"][1]["activa"]
 assert intro["secuencia"][0]["estilo"] == "arpegio3"
+
+# Más de 16 partes: las que no caben comparten la escena de su tipo
+_l = plantillas.partes_de("template1") + [dict(p, nombre=p["nombre"] + " bis") for p in plantillas.partes_de("template1")]
+_p, _e, _ = mapas.aplicar(dict(normalizar(ejemplo(True)), parte=_l), "misterioso", True)
+assert len(_e) == 16 and all(0 <= p["escena"] < 16 for p in _p) and len(_p) == 32
+assert _p[16 + 7]["escena"] == 7   # «Rise bis» usa la escena de «Rise»
 
 print("fallas:", fallas if fallas else "ninguna")
 assert not fallas

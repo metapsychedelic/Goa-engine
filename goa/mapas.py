@@ -359,7 +359,8 @@ def _config_de_parte(cfg, mapa, var, energia, seeds):
 def aplicar(cfg, clave, usar_partes=True, tipos=None):
     """Devuelve (partes, escenas, armonia_tema) del tema con el mapa puesto. Con `usar_partes`
     (y si hay partes), las conserva (nombres, compases, energía, entrada) y les cambia la escena;
-    si no, arma la estructura del mapa. Las variantes iguales comparten escena (máximo 16)."""
+    si no, arma la estructura del mapa. Cada parte tiene su escena, con su nombre (máximo 16;
+    después comparten la de su tipo)."""
     mapa = MAPAS[clave]
     propias = usar_partes and cfg.get("parte")
     base = [dict(p) for p in cfg["parte"]] if propias else None
@@ -376,14 +377,18 @@ def aplicar(cfg, clave, usar_partes=True, tipos=None):
             parte.update(riser=True, hueco=True)
         elif not propias:
             parte.update(riser=False, hueco=False)
+        # Cada parte con su escena, con el nombre de la parte (así buscas seeds en cada una sin
+        # tocar las demás). Si ya no caben (más de 16 partes), comparte la de su mismo tipo.
         llave = (tipo, k)
-        if llave not in por_variante and len(escenas) < forma.MAX_ESCENAS:
+        if len(escenas) < forma.MAX_ESCENAS:
             c = _config_de_parte(cfg, mapa, var, parte.get("energia", 0.5), mapa["seeds"])
-            escena = forma.escena_de(c, f"{mapa['nombre'][:12]} · {tipo}{' ' + str(k + 1) if k else ''}")
+            escena = forma.escena_de(c, parte["nombre"])
             escena["armonia_propia"] = True
             escenas.append(escena)
-            por_variante[llave] = len(escenas) - 1
-        parte["escena"] = por_variante.get(llave, por_variante.get((tipo, 0), 0))
+            por_variante.setdefault(llave, len(escenas) - 1)
+            parte["escena"] = len(escenas) - 1
+        else:
+            parte["escena"] = por_variante.get(llave, por_variante.get((tipo, 0), 0))
         partes.append(parte)
     primera = json.loads(escenas[0]["datos"])
     return partes, escenas, dict(cfg["musica"], **primera.get("musica", {}))
