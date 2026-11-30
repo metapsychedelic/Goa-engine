@@ -414,7 +414,7 @@ ESQUEMA_SECCIONES["tocado"] = {
     "programa": (int, 0, 0, 128),
     "modo": (str, "una_tecla", None, ("una_tecla", "contorno")),
     "estilo": (str, "rolling", None, ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano",
-                                      "largas", "ambient", "clasico", "psytrance")),   # los de las secuencias
+                                      "largas", "ambient", "clasico", "psytrance", "marbles")),   # los de las secuencias
     "octava": (int, 0, -2, 2),
     "pasos": (int, 16, 1, 128),              # largo de la grabación que queda en loop (semicorcheas, hasta 8 compases)
     "cuantizar": (str, "estricta", None, ("estricta", "suave", "swing", "libre")),
@@ -641,6 +641,11 @@ ESQUEMA_SECUENCIA = {
     "caracter": (str, "", None, generador.CARACTERES),   # carácter de la melodía ("" = el de siempre)
     "inercia": (float, 0.0, 0.0, 1.0),        # Narmour: tras un salto vuelve en contra (0 = apagada)
     "acido_estricto": (bool, False, None, None),  # Ácido 303 con las reglas del género (13-14 notas, 1-5-♭3-♭7)
+    # Estilo Marbles (sección X de Marbles): forma de la nube de notas y cuántas suenan.
+    "marbles_dispersion": (float, 0.5, 0.0, 1.0),
+    "marbles_sesgo": (float, 0.5, 0.0, 1.0),
+    "marbles_pasos": (float, 0.6, 0.0, 1.0),
+    "marbles_notas": (float, 0.7, 0.0, 1.0),
     "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
     "bloqueada": (bool, False, None, None),
     "velocidad": (int, 96, 1, 127),
@@ -693,7 +698,8 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
-                 "caracter", "inercia", "semitono_vecina", "acido_estricto")
+                 "caracter", "inercia", "semitono_vecina", "acido_estricto",
+                 "marbles_dispersion", "marbles_sesgo", "marbles_pasos", "marbles_notas")
 # Ajustes de una secuencia que el Tocado usa sin tocar el ritmo que grabaste: cómo toma
 # la armonía, techo, voz doble, slide, mutación de notas, recorrido, fuerza al azar,
 # filtro en la subida, FX y los dos LFO de filtro. Más los adaptados al loop (gate,

@@ -12,6 +12,7 @@ siempre el mismo patrón y la misma evolución.
 """
 
 import json
+import math
 import random
 from functools import lru_cache
 
@@ -42,7 +43,7 @@ TRANSICIONES_ACIDO = {
 }
 
 ESTILOS = ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "clasico",
-           "psytrance", "roll")
+           "psytrance", "roll", "marbles")
 
 # Estilos que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_POR_GENERO = {
@@ -1201,7 +1202,7 @@ def _orden_azar(seed, vuelta, largo):
 
 
 def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0,
-            estricto=False):
+            estricto=False, marbles=None):
     """Devuelve una lista de pasos: dict(suena, grado, acento).
 
     La posición rítmica (onbeat, offbeat...) no se aplica aquí sino al tocar,
@@ -1217,6 +1218,8 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     rng = random.Random(f"patron:{seed}")
     if estilo == "acido":
         return _acido(rng, largo, pedal, estricto)
+    if estilo == "marbles":
+        return _marbles(rng, largo, marbles or dict(MARBLES_DEFECTO))
     ritmo = _ritmo(estilo, largo, rng)
     arpegio = [0, 2, 4] if rng.random() < 0.5 else [0, 4, 7]
     patron = []
@@ -1257,11 +1260,104 @@ def operar(op, p, paso, azar):
     return p
 
 
+# --- Marbles (Mutable Instruments, Émilie Gillet; MIT, ver docs/TERCEROS.md) ---
+# La sección X de Marbles: cada nota es un valor al azar con forma de distribución beta
+# (DISPERSIÓN = qué tan ancha, SESGO = hacia el grave o el agudo; en los extremos, una nota fija
+# o dos notas que se turnan) pasado por un cuantizador que, al subir PASOS, deja solo las notas
+# más importantes de la escala. Marbles interpola tablas de la beta inversa; aquí se interpolan
+# sus mismos parámetros (ν y μ) y se toma la beta de random (mismo resultado con la misma seed).
+MARBLES_NU = tuple(2 ** e for e in (9, 5, 3, 2.5, 2, 1.5, 1, 0.5, -1))   # de angosta a ancha
+MARBLES_MU = (0.05, 0.125, 0.25, 0.375, 0.5)                              # sesgo (hasta el medio)
+MARBLES_UMBRALES = (0, 16, 32, 64, 128, 192, 255)
+# Peso de cada grado de la escala (como los pesos de las escalas de Marbles, con el ♭2 del psy
+# más alto que en su menor): tónica, 5.ª, 3.ª y 7.ª, ♭2, 4.ª y 6.ª.
+MARBLES_PESOS = {0: 255, 4: 192, 2: 128, 6: 128, 1: 96, 3: 64, 5: 32}
+MARBLES_RANGO = 7          # grados hacia cada lado de la raíz (una octava)
+MARBLES_DEFECTO = {"dispersion": 0.5, "sesgo": 0.5, "pasos": 0.6, "notas": 0.7}
+
+
+def marbles_parametros(dispersion, sesgo):
+    """(α, β, dar vuelta) de la beta, con el mismo mapa de Marbles (lookup_tables.py)."""
+    vuelta = sesgo > 0.5
+    b = 1.0 - sesgo if vuelta else sesgo
+    xs = max(0.0, min(1.0, dispersion)) * (len(MARBLES_NU) - 1)
+    i = min(int(xs), len(MARBLES_NU) - 2)
+    f = xs - i
+    nu = 2 ** (math.log2(MARBLES_NU[i]) * (1 - f) + math.log2(MARBLES_NU[i + 1]) * f)
+    xm = b * 2 * (len(MARBLES_MU) - 1)
+    j = min(int(xm), len(MARBLES_MU) - 2)
+    g = xm - j
+    mu = MARBLES_MU[j] * (1 - g) + MARBLES_MU[j + 1] * g
+    error = math.exp(-(math.log2(nu) - 1) ** 2 / 20.0)
+    mu_c = 0.5 * (2 * mu) ** (1 / (1 + 3.0 * error))
+    return mu_c * nu, (1 - mu_c) * nu, vuelta
+
+
+def marbles_valor(rng, dispersion, sesgo):
+    """Un valor entre 0 y 1 como la salida X de Marbles (output_channel.cc)."""
+    u = rng.random()
+    alfa, beta, vuelta = marbles_parametros(dispersion, sesgo)
+    valor = rng.betavariate(max(alfa, 1e-3), max(beta, 1e-3))
+    if vuelta:
+        valor = 1.0 - valor
+    degenerada = max(0.0, min(1.0, 1.25 - dispersion * 25.0))      # casi cero: una nota fija
+    bernoulli = max(0.0, min(1.0, dispersion * 25.0 - 23.75))      # al máximo: dos notas
+    valor += degenerada * (sesgo - valor)
+    valor += bernoulli * ((0.999999 if u >= 1.0 - sesgo else 0.0) - valor)
+    return valor
+
+
+def marbles_grados(pasos):
+    """Los grados que deja el cuantizador: de 50 % para abajo, todos (con más deslices);
+    de ahí para arriba cada vez menos, hasta quedar solo la tónica (quantizer.cc)."""
+    if pasos <= 0.5:
+        return sorted(MARBLES_PESOS)
+    nivel = min(len(MARBLES_UMBRALES) - 1, int((pasos - 0.5) * 2 * len(MARBLES_UMBRALES)))
+    return sorted(g for g, w in MARBLES_PESOS.items() if w >= MARBLES_UMBRALES[nivel])
+
+
+def marbles_grado(rng, op):
+    """(grado, octava) de una nota nueva."""
+    x = (marbles_valor(rng, op["dispersion"], op["sesgo"]) - 0.5) * 2 * MARBLES_RANGO
+    permitidos = marbles_grados(op["pasos"])
+    candidatos = [g + 7 * o for o in (-2, -1, 0, 1, 2) for g in permitidos]
+    elegido = min(candidatos, key=lambda c: (abs(c - x), c))
+    return elegido % 7, elegido // 7
+
+
+def marbles_opciones(cfg):
+    return {k: max(0.0, min(1.0, float(cfg.get(f"marbles_{k}", v)))) for k, v in MARBLES_DEFECTO.items()}
+
+
+def _marbles(rng, largo, op):
+    """Patrón del estilo Marbles: cada semicorchea suena con probabilidad «notas» (la sección T
+    en modo moneda) y lleva una nota de la sección X. Con PASOS bajo, más deslices."""
+    slide = 1.0 + max(0.0, 0.5 - op["pasos"]) * 6.0
+    patron = []
+    for i in range(largo):
+        grado, octava = marbles_grado(rng, op)
+        suena = rng.random() < op["notas"] or i == 0
+        p = _paso(grado, octava, suena)
+        p["pref_acento"], p["pref_slide"] = 1.0, slide
+        patron.append(p)
+    return patron
+
+
+def mutar_marbles(patron, seed, compas, probabilidad, op, audibles=None):
+    """Mutación del estilo Marbles: las notas que cambian sacan otra de la misma distribución."""
+    rng = random.Random(f"{seed}:marbles-mutar:{compas}")
+    nuevo = [dict(p) for p in patron]
+    for i, p in enumerate(nuevo):
+        if p["suena"] and (audibles is None or i in audibles) and rng.random() < probabilidad:
+            p["grado"], p["octava"] = marbles_grado(rng, op)
+    return nuevo
+
+
 QUE_DEJAVU = ("ambos", "notas", "ritmo")
 
 
 def variante_dejavu(base, seed, k, cambio, que="ambos", pedal=0.5, fraseado=False, posicion="todos",
-                    ritmo_base=None, caracter="", inercia=0.0):
+                    ritmo_base=None, caracter="", inercia=0.0, marbles=None):
     """La variante número k de un patrón para el Déjà vu (0 = el patrón tal cual).
     `que` elige qué cambia en el material nuevo: las notas, el ritmo o los dos (lo otro
     queda trabado). `cambio` = cuánto se aleja del patrón (0-1)."""
@@ -1272,6 +1368,8 @@ def variante_dejavu(base, seed, k, cambio, que="ambos", pedal=0.5, fraseado=Fals
     if que in ("ambos", "notas"):
         if fraseado:
             nuevo = mutar_clasico(nuevo, semilla, k, cambio)
+        elif marbles is not None:
+            nuevo = mutar_marbles(nuevo, semilla, k, cambio, marbles)
         else:
             nuevo = mutar(nuevo, semilla, k, cambio, pedal, None, caracter, inercia)
     if que in ("ambos", "ritmo") and ritmo_base is not None and len(nuevo) == len(ritmo_base):
@@ -1323,6 +1421,9 @@ def mutar_ritmo(patron, seed, compas, probabilidad, posicion, ritmo_base):
             ops += ["agregar"] * 2
         if len(notas) > max(1, originales * 0.5):
             ops += ["quitar"] * 2
+        # «Volver» que quitaría una nota respeta el mismo piso que «quitar» (con un ritmo libre,
+        # como el de Marbles, podía dejar la secuencia muda).
+        distintos = [i for i in distintos if ritmo_base[i] or len(notas) > max(1, originales * 0.5)]
         if distintos:
             ops += ["volver"]
         if not ops:

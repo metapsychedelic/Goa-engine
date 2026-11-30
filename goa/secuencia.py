@@ -102,6 +102,7 @@ class Secuencia:
         # un paso sigue para el mismo lado.
         self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
         self.acido_estricto = bool(cfg.get("acido_estricto", False))   # Ácido 303 con las reglas del género
+        self.marbles = generador.marbles_opciones(cfg)   # estilo Marbles: dispersión, sesgo, pasos, notas
         self.bloqueada = bool(cfg.get("bloqueada", False))
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.
@@ -161,7 +162,7 @@ class Secuencia:
             self.largo = len(self.patron)
         else:
             self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico,
-                                             self.caracter, self.inercia, self.acido_estricto)
+                                             self.caracter, self.inercia, self.acido_estricto, self.marbles)
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
@@ -174,6 +175,8 @@ class Secuencia:
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
         if self.estilo == "roll":
             return (self.seed, self.estilo, self.roll)
+        if self.estilo == "marbles":
+            extra = tuple(sorted(self.marbles.items()))
         return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia,
                 self.acido_estricto) + extra
 
@@ -227,7 +230,8 @@ class Secuencia:
         if getattr(self, "_dejavu_cache", (None,))[0] != clave:
             variante = generador.variante_dejavu(
                 self.dejavu_base, self.seed, k, self.dejavu_cambio, self.dejavu_que, self.pedal,
-                self.estilo in generador.FRASEADOS, self.posicion, self.ritmo_base, self.caracter, self.inercia)
+                self.estilo in generador.FRASEADOS, self.posicion, self.ritmo_base, self.caracter, self.inercia,
+                self.marbles if self.estilo == "marbles" else None)
             self._dejavu_cache = (clave, variante)
         self.patron = self._dejavu_cache[1]
 
@@ -265,6 +269,8 @@ class Secuencia:
                         for p in range(16) if molde[p] != "-"}
         if self.estilo in generador.FRASEADOS:
             nuevo = generador.mutar_clasico(patron, self.seed, compas, self.mutacion, audibles)
+        elif self.estilo == "marbles":
+            nuevo = generador.mutar_marbles(patron, self.seed, compas, self.mutacion, self.marbles, audibles)
         else:
             nuevo = generador.mutar(patron, self.seed, compas, self.mutacion, self.pedal, audibles,
                                     self.caracter, self.inercia)

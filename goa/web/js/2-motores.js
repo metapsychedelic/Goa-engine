@@ -392,7 +392,7 @@ function panelBajo() {
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
 const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
-  ["Con aire", ["psy_chill","euclidiano"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]]];
+  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]]];
 const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll"));   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
 const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos"};  // = generos.POSICION_NECESARIA
@@ -440,7 +440,18 @@ function bloqueEstilo(obj, o) {
 function estiloDeSecuencia(s, clave) {
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: figuraTexto(s), elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
-      : s.estilo === "acido" ? panelAcido(s) : []});
+      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : []});
+}
+// Marbles (sección X de Marbles, Mutable Instruments): igual en la secuencia y en el Tocado.
+function panelMarbles(o) {
+  const pasosTexto = (v) => v < 0.5 ? `${porcentaje(v)} · todas las notas, con deslices` : v >= 0.99 ? "solo la tónica" : `${porcentaje(v)} · las notas más importantes`;
+  return [
+    deslizador(o, "marbles_dispersion", "Dispersión", 0, 1, 0.01, (v) => v < 0.05 ? "una nota fija" : v > 0.95 ? "dos notas que se turnan" : porcentaje(v)),
+    deslizador(o, "marbles_sesgo", "Sesgo", 0, 1, 0.01, (v) => v < 0.45 ? `${porcentaje(v)} · hacia el grave` : v > 0.55 ? `${porcentaje(v)} · hacia el agudo` : "centrado en la raíz"),
+    deslizador(o, "marbles_pasos", "Pasos", 0, 1, 0.01, pasosTexto),
+    deslizador(o, "marbles_notas", "Notas", 0, 1, 0.01, (v) => `${porcentaje(v)} de las semicorcheas`),
+    ayuda("Como el módulo Marbles: cada nota sale de una nube con forma (Dispersión, Sesgo) y el cuantizador decide cuántas notas de la escala valen (Pasos: al subirlo quedan la tónica, la 5.ª, la 3.ª y la ♭7). Con Déjà vu en «Que cambie solo» repite o renueva, como en el módulo."),
+  ];
 }
 // Ácido 303: la opción «estricto» (igual en la secuencia y en el Tocado).
 function panelAcido(o) {
@@ -1744,7 +1755,7 @@ function panelTocado() {
     ...(x.modo === "contorno" ? [] : [
       bloqueEstilo(x, {familias: FAMILIAS_TOCADO, nombre: nombreEstilo, clave: "tocado-estilo", detalle: figuraTexto(x),
         ayuda: "El mismo de las secuencias, con sus ajustes.", elegir: (v) => { x.estilo = v; guardar(); renderMotores(); },
-        opciones: x.estilo === "clasico" ? panelClasico(x) : x.estilo === "psytrance" ? panelPsy(x) : x.estilo === "acido" ? panelAcido(x) : []}),
+        opciones: x.estilo === "clasico" ? panelClasico(x) : x.estilo === "psytrance" ? panelPsy(x) : x.estilo === "acido" ? panelAcido(x) : x.estilo === "marbles" ? panelMarbles(x) : []}),
     ]),
     el("div", {className: "card principales"}, [
       deslizador(x, "octava", "Octava", -2, 2, 1, octavaTexto, () => renderMotores()),
