@@ -185,6 +185,9 @@ ESQUEMA_SECCIONES["bajo"] = {
     "gate": (float, 0.6, 0.05, 1.0),
     "velocidad": (int, 100, 1, 127),
     "vel_random": (float, 0.1, 0.0, 1.0),
+    # Del hilo de Gearspace (X-Dream): el bajo en semicorcheas con acentos que siguen el ritmo del
+    # lead (la primera secuencia activa): más fuerte donde ella ataca, más suave donde calla.
+    "sigue_lead": (float, 0.0, 0.0, 1.0),
     "seed": (str, "B-0001", None, None),
 }
 
@@ -645,6 +648,16 @@ ESQUEMA_SECUENCIA = {
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
     "operadores": (float, 0.0, 0.0, 1.0),     # variación del motivo al final de la frase (0 = apagada)
     "operador_frase": (int, 4, 1, 16),        # compases de la frase (el último lleva la variación)
+    # Eco MIDI (del hilo de Gearspace: el delay de 3/16 es el efecto n.º 1 del Goa): repite cada
+    # nota más suave, en los huecos del patrón. Sirve para los sintes sin delay propio.
+    "eco": (str, "no", None, ("no", "3/16", "1/8", "1/4", "3/8")),
+    "eco_repeticiones": (int, 2, 1, 4),
+    "eco_caida": (float, 0.4, 0.1, 0.9),      # cuánto baja la velocidad en cada repetición
+    "eco_huecos": (bool, True, None, None),   # solo donde el patrón no toca (como se oye un delay en el mix)
+    # Tresillo (el truco de Posford): 3 notas por tiempo que van de tresillos (1) a semicorcheas (0);
+    # con «en la subida», el morph se hace solo: tresillos al empezar la subida, semicorcheas en el drop.
+    "tresillo": (float, 0.0, 0.0, 1.0),
+    "tresillo_subida": (bool, False, None, None),
     "mutacion_ritmo": (float, 0.0, 0.0, 1.0),
     **ESQUEMA_DEJAVU,
     "dejavu_cambio": (float, 0.4, 0.0, 1.0),  # Déjà vu: cuánto se aleja el material nuevo

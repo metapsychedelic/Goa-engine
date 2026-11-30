@@ -900,6 +900,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _paso_bajo(self, paso):
         """El bajo toca la raíz del acorde (guiada) o la de su nota larga (libre)."""
+        if self.bajo.sigue_lead > 0:
+            lead = next((s for s in self.secuencias if s.activa), None)
+            self.bajo.lead_toca = None if lead is None else (lead.toco is not None and lead.toco[0] == paso)
         raiz = self.disparos[self.bajo.disparo].raiz
         if raiz is None:
             return
@@ -979,6 +982,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
             pasa = generador.pasa_posicion(s.posicion, fuente)
+            tresillo = self._tresillo(s, paso)
+            if tresillo is not None and paso % 4 == 3:
+                pasa = False   # tresillo: 3 notas por tiempo (el cuarto paso calla)
             if s.poli and s.estilo != "roll" and not s.canon:
                 # Polimetría: el ritmo manda con su largo y la melodía con el suyo.
                 ir, im = generador.paso_poli(s.patron, fuente, s.poli_ritmo, s.poli_notas, s.poli_avance)
@@ -1187,6 +1193,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     s.toco = None
                     continue
                 s.toco = s.toco[:3] + (desfase,)
+            if tresillo:
+                # La 2.ª y 3.ª nota del tiempo se corren hacia el tresillo (1/12 de tiempo = 2 ticks por grado).
+                desfase += round((paso % 4) * 2 * tresillo)
             inicio = self.tick + desfase
             if ornamento is not None and not (s.slide_previo and nota in s.sonando):
                 self._tocar_ornamento(s, ornamento, inicio, nota, velocidad, duracion)
@@ -1212,7 +1221,31 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     segunda -= 12
                 if segunda != nota and segunda <= 127:   # arriba de todo, la voz doble no cabe
                     self._programar(s, inicio, segunda, max(1, velocidad - 12), duracion)
+            if s.eco and not slide:
+                self._eco(s, paso, inicio, nota, velocidad, duracion)
             s.slide_previo = slide
+
+    def _tresillo(self, s, paso):
+        """Cuánto tresillo tiene la secuencia en este paso (0 = semicorcheas, 1 = tresillos) o None.
+        Con «en la subida», va de tresillos a semicorcheas a lo largo de la subida (el truco de Posford)."""
+        if s.tresillo_subida and self.subida is not None:
+            return 1.0 - fx.avance(self.subida, paso)
+        return s.tresillo if s.tresillo > 0 else None
+
+    def _eco(self, s, paso, inicio, nota, velocidad, duracion):
+        """Eco MIDI: repite la nota cada `s.eco` ticks, más suave, en los huecos del patrón."""
+        vel = velocidad
+        for r in range(1, s.eco_repeticiones + 1):
+            vel = round(vel * (1 - s.eco_caida))
+            if vel < 6:
+                break
+            destino = inicio + r * s.eco
+            if s.eco_huecos:
+                # Si el patrón toca en el paso del eco, el eco no se oiría (la nota nueva lo pisa).
+                p_eco = paso + round((destino - self.tick) / TICKS_POR_PASO)
+                if s.patron[_indice(s, p_eco)]["suena"]:
+                    continue
+            self._programar(s, destino, nota, vel, max(1, min(duracion, s.eco - 1)))
 
     def _roll_suena(self, s, p, i, vuelta):
         """Si la nota del piano roll suena en esta vuelta: su condición y su probabilidad."""

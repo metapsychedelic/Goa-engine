@@ -96,6 +96,14 @@ class Secuencia:
         # compás lleva un operador (corrido, abierto u octavas) y largo de la frase.
         self.operadores = max(0.0, min(1.0, float(cfg.get("operadores", 0.0))))
         self.operador_frase = max(1, int(cfg.get("operador_frase", 4)))
+        # Eco MIDI (3/16, 1/8…): repeticiones más suaves, en los huecos del patrón.
+        self.eco = {"3/16": 18, "1/8": 12, "1/4": 24, "3/8": 36}.get(cfg.get("eco", "no"), 0)
+        self.eco_repeticiones = max(1, min(4, int(cfg.get("eco_repeticiones", 2))))
+        self.eco_caida = max(0.1, min(0.9, float(cfg.get("eco_caida", 0.4))))
+        self.eco_huecos = bool(cfg.get("eco_huecos", True))
+        # Tresillo: 3 notas por tiempo, de tresillos (1) a semicorcheas (0); en la subida, morph solo.
+        self.tresillo = max(0.0, min(1.0, float(cfg.get("tresillo", 0.0))))
+        self.tresillo_subida = bool(cfg.get("tresillo_subida", False))
         # Carácter de la melodía (rolling, galope, psy chill, euclidiano): "" = el de siempre.
         self.caracter = cfg.get("caracter", "") or ""
         # Inercia melódica (Narmour, opcional): después de un salto vuelve en contra; después de

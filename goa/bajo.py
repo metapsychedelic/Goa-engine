@@ -179,6 +179,8 @@ class Bajo:
         self.gate = max(0.05, min(1.0, float(cfg.get("gate", 0.6))))
         self.velocidad = int(cfg.get("velocidad", 100))
         self.vel_random = float(cfg.get("vel_random", 0.1))
+        self.sigue_lead = max(0.0, min(1.0, float(cfg.get("sigue_lead", 0.0))))
+        self.lead_toca = None   # lo pone el motor en cada paso: si el lead atacó en este paso
         self.movimiento = _fraccion(cfg.get("movimiento", 0.3))
         self.sube = _fraccion(cfg.get("sube", 0.0))
         self.evolucion = _fraccion(cfg.get("evolucion", 0.0))
@@ -524,6 +526,9 @@ class Bajo:
         elif self.estilo in ("dub", "sub") and lugar == 0:
             vel += 6
         azar = random.Random(f"bajo:{self.seed}:vel:{lugar}").uniform(-1, 1)
+        if self.sigue_lead > 0 and self.lead_toca is not None:
+            # Acentos que siguen al lead: fuerte donde ataca, suave donde calla (luego, la compresión).
+            vel += round(14 * self.sigue_lead) if self.lead_toca else -round(30 * self.sigue_lead)
         return max(1, min(127, vel + round(self.vel_random * 25 * azar)))
 
     def _nota(self, raiz, grado, momento, ultima, anticipar):
