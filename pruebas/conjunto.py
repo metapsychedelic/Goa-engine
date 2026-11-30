@@ -163,16 +163,61 @@ def probar_viaje():
     return bien
 
 
+def probar_contracanto():
+    bien = True
+    t = Tonalidad("F", "frigio")
+    v = conjunto.Viaje({"viaje": "0 2 3 4", "viaje_cada": 1, "voces": "quinta:contra:0:0:0;decima:contra:0:0:0"})
+    a = [v._ancla(0, k, t) for k in range(8)]
+    b = [v._ancla(1, k, t) for k in range(8)]
+    bien &= ok(a == [4, 4, 3, 4, 4, 4, 3, 4] and b[:4] == [9, 9, 7, 6],
+               "contracanto quieto: el de la demo elegida (A Do–Do–Si♭–Do…, B baja mientras el bajo sube)")
+    m = conjunto.Viaje({"viaje": "0 2 3 4", "viaje_cada": 1, "voces": "quinta:contra:0:0:1"})
+    am = [m._ancla(0, k, t) for k in range(16)]
+    bien &= ok(sum(1 for x, y in zip(am, am[1:]) if x != y) > sum(1 for x, y in zip(a, a[1:]) if x != y) and max(am) - min(am) <= 7,
+               "contracanto melódico: se mueve más, sin alejarse más de una octava de su registro")
+    estables = lambda r: {r % 7, (r + 2) % 7, (r + 4) % 7}   # noqa: E731
+    bien &= ok(all(x % 7 in estables([0, 2, 3, 4][k % 4]) for k, x in enumerate(am)), "cada ancla es una nota del acorde del bajo")
+    # En el motor: las notas de A cambian solo donde cambia su ancla.
+    cfg = viaje_cfg("quinta:contra:0:0:0")
+    por_compas = {}
+    for tt, n in notas(cfg, correr(cfg, 8), "secuencia", 0):
+        por_compas.setdefault(tt // 96, []).append(n)
+    iguales = [por_compas[k] == por_compas[k + 1] for k in range(6)]
+    esperado = [a[k] == a[k + 1] for k in range(6)]
+    bien &= ok(iguales == esperado, "en el motor, la secuencia en contracanto sigue sus anclas (no las del bajo)")
+    # Camino propio: cambia cada 2 compases con su camino aunque el bajo cambie cada compás.
+    cfg2 = viaje_cfg("quinta:propio:0:0:0 1@2")
+    pc = {}
+    for tt, n in notas(cfg2, correr(cfg2, 6), "secuencia", 0):
+        pc.setdefault(tt // 96, []).append(n)
+    bien &= ok(pc[0] == pc[1] and pc[2] != pc[1] and pc[2] == pc[3], "camino propio: su progresión y su ritmo armónico")
+    # Bajo cromático: la nota antes de cada cambio queda a un semitono de la raíz que viene.
+    cfg3 = viaje_cfg("raiz:bajo:0:0", viaje="0 -2")
+    cfg3["musica"]["viaje_cromatico"] = True
+    cfg3["musica"]["viaje_cada"] = 2
+    cfg3 = normalizar(cfg3)
+    ev3 = notas(cfg3, correr(cfg3, 8), "bajo")
+    raices = {k: t.nota(41, [0, -2][(k // 32) % 2], "escala") % 12 for k in range(8 * 16)}
+    ultimas = [max(((tt, n) for tt, n in ev3 if (k + 1) * 192 - 48 <= tt < (k + 1) * 192), default=None) for k in range(3)]
+    bien &= ok(all(u is not None and (u[1] - raices[(k + 1) * 32]) % 12 in (1, 11) for k, u in enumerate(ultimas)),
+               "con acercamiento cromático, el bajo llega a cada acorde por semitono")
+    return bien
+
+
 def probar_presets_y_parte():
     bien = True
     for p in conjunto.PRESETS:
-        c = base(conjunto="viaje", viaje=p["viaje"], viaje_cada=p["cada"], viaje_pads=p["pads"], voces=p["voces"], escala=p["escala"])
+        c = base(conjunto="viaje", viaje=p["viaje"], viaje_cada=p["cada"], viaje_pads=p["pads"], voces=p["voces"], escala=p["escala"],
+                 viaje_cromatico=bool(p.get("cromatico")))
+        for k, sg in enumerate(p.get("sugeridos", [])):
+            if k < len(c["secuencia"]):
+                c["secuencia"][k].update(sg)
         c = normalizar(c)
         try:
             correr(c, 2)
         except Exception as e:  # noqa: BLE001
             bien &= ok(False, f"{p['nombre']}: {e}")
-    bien &= ok(len(conjunto.PRESETS) >= 12, f"{len(conjunto.PRESETS)} presets de fábrica (Oscuro y Misterioso) suenan sin errores")
+    bien &= ok(len(conjunto.PRESETS) >= 20, f"{len(conjunto.PRESETS)} presets de fábrica (Oscuro, Misterioso y Clásicos) suenan sin errores")
     # Una parte con su propio conjunto y el tema en «motores».
     c = normalizar(base())
     tema = dict(c["musica"])
@@ -192,6 +237,7 @@ def probar_presets_y_parte():
 def main():
     bien = probar_solo_pad()
     bien &= probar_viaje()
+    bien &= probar_contracanto()
     bien &= probar_presets_y_parte()
     print("\nTodo bien" if bien else "\nHAY FALLAS")
     sys.exit(0 if bien else 1)

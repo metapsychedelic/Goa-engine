@@ -532,7 +532,10 @@ class Bajo:
             # Aproximación: un paso de escala junto a la raíz que viene, desde donde viene la línea.
             meta = _cerca(momento.siguiente % 12, nota)
             if meta != nota:
-                nota = self.tonalidad.nota(meta, -1 if meta > nota else 1, "escala")
+                if getattr(self, "cromatico", False):
+                    nota = meta + (-1 if meta > nota else 1)   # viaje con acercamiento cromático
+                else:
+                    nota = self.tonalidad.nota(meta, -1 if meta > nota else 1, "escala")
         return max(0, min(127, nota))
 
     # --- Tiempo ---

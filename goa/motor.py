@@ -344,6 +344,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._indices = {id(sec): k for k, sec in enumerate(self.secuencias)}
         if self.conjunto != "motores":
             self.seguir_pads = False   # el conjunto decide quién sigue a quién
+        for b in (self.bajo, self.cola_bajo):
+            if b is not None:
+                b.cromatico = bool(self.viaje and self.viaje.acercamiento)   # llega a cada acorde por semitono
         self.tension = float(musica.get("tension", 0.3))
         self.anticipar = bool(musica.get("anticipar", True))
         self.dialogo.tension, self.dialogo.anticipar = self.tension, self.anticipar
@@ -1052,10 +1055,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             voz = None
             if self.viaje is not None:
                 # Viaje: el motivo entero sobre la nota de su papel en el acorde que le toca.
-                voz = self.viaje.voz(self._indices.get(id(s), 0))
+                k_voz = self._indices.get(id(s), 0)
+                voz = self.viaje.voz(k_voz)
                 contra, raiz_bajo = self._contra_viaje(paso, raiz)
-                g = self.viaje.grado(paso, self.origen_progresion, voz.sigue, voz.desfase)
-                raiz = _cerca(self.tonalidad_bajo.nota(raiz, g, "escala") % 12, raiz)
+                g, ancla = self.viaje.grado_voz(paso, self.origen_progresion, k_voz, self.tonalidad_bajo)
+                if ancla:
+                    # Contracanto: el ancla ya es la nota (desde la tónica de su nota larga, con su papel).
+                    raiz = self.tonalidad_bajo.nota(raiz, g, "escala")
+                else:
+                    raiz = _cerca(self.tonalidad_bajo.nota(raiz, g, "escala") % 12, raiz)
             guiada = self.conjunto == "motores" and self._modo_armonia(s.armonia) == "guiada"
             momento = self._momento(paso, raiz) if guiada else None
             if momento is not None and momento.siguiente is not None:
@@ -1073,7 +1081,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             octava = s.octava + p.get("octava", 0) + (x["direccion"] if x["salto"] < s.saltos else 0)
             tonalidad = s.tonalidad or self.tonalidad
             if voz is not None:
-                grado = (-p["grado"] if voz.contrario else p["grado"]) + conjunto.PAPELES[voz.papel]
+                grado = (-p["grado"] if voz.contrario else p["grado"]) + (0 if ancla else conjunto.PAPELES[voz.papel])
                 nota = tonalidad.nota(raiz, grado + s.relacion, "escala") + 12 * octava
                 if paso % 2 == 0:
                     nota = conjunto.sin_choque(nota, contra, tonalidad, raiz_bajo, fuerte=paso % 4 == 0)

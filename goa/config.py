@@ -59,6 +59,7 @@ ESQUEMA_SECCIONES = {
         "viaje_pads": (str, "quintas", None, conjunto.PADS),
         "voces": (str, "", None, None),                  # papel:sigue:desfase:contrario por secuencia
         "viaje_preset": (str, "", None, None),           # nombre del preset (solo para mostrar)
+        "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
     "pads": {
         "activo": (bool, False, None, None),
