@@ -14,7 +14,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import __version__, actualizar, copia, forma, fuentes, generador, generos, historia, plantillas
+from . import __version__, actualizar, arranque, copia, forma, fuentes, generador, generos, historia, plantillas
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -46,6 +46,33 @@ MAX_CUERPO = 1024 * 1024  # la configuración trae las escenas
 
 INICIO = time.time()   # cuándo arrancó este proceso: la app nota así que el motor se reinició
 _CAMBIANDO = threading.Lock()   # una sola actualización a la vez
+
+
+# --- Rescate: lo que muestra /rescate aunque la app no funcione ---
+class _Ultimos(logging.Handler):
+    """Los últimos avisos y errores del motor (con su traceback), para la página de rescate."""
+
+    def __init__(self, cuantos=60):
+        super().__init__(logging.WARNING)
+        self.lista = []
+        self.cuantos = cuantos
+
+    def emit(self, registro):
+        try:
+            texto = registro.getMessage()
+            if registro.exc_info:
+                texto += "\n" + logging.Formatter().formatException(registro.exc_info)
+            self.lista.append({"hora": time.strftime("%H:%M:%S", time.localtime(registro.created)),
+                               "nivel": registro.levelname, "texto": texto[-2000:]})
+            del self.lista[:-self.cuantos]
+        except Exception:  # noqa: BLE001
+            pass
+
+
+ULTIMOS = _Ultimos()
+log.addHandler(ULTIMOS)
+ERRORES_APP = []   # errores de JavaScript que mandó el teléfono (/api/app_error)
+PAGINA_RESCATE = Path(__file__).parent / "web" / "rescate.html"
 
 
 GUARDAR_JUNTA = 0.3  # segundos que espera el guardado para juntar cambios seguidos
@@ -312,6 +339,11 @@ def crear_servidor(ctx, puerto):
                 html = PAGINA.read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/rescate", "/rescate.html"):
+                # Página de rescate: HTML simple, sin el JavaScript de la app ni el candado del motor.
+                self._estatico(PAGINA_RESCATE.read_bytes(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/rescate":
+                self._json(self._estado_rescate())
             elif self.path.split("?")[0] in ("/roll", "/roll.html"):
                 # El editor del piano roll (una secuencia de estilo «roll»): página aparte.
                 self._estatico((PAGINA.parent / "roll.html").read_bytes(), "text/html; charset=utf-8", False)
@@ -342,6 +374,7 @@ def crear_servidor(ctx, puerto):
                     estado = ctx.motor.estado()
                     estado["version"] = __version__
                     estado["inicio"] = INICIO
+                    estado["rescate_aviso"] = arranque.aviso()
                     estado["deshacer"] = len(ctx.historia)
                     estado["proyecto_al_dia"] = ctx.proyecto_al_dia
                     estado["editando"] = ctx.estado_edicion()
@@ -414,6 +447,21 @@ def crear_servidor(ctx, puerto):
                 datos = json.loads(self.rfile.read(largo) or b"{}") if largo else {}
             except ValueError:
                 self._json({"error": "JSON inválido"}, 400)
+                return
+            rescate = {
+                "/api/app_ok": self._app_ok,
+                "/api/app_error": self._app_error,
+                "/api/rescate/version": self._rescate_version,
+                "/api/rescate/reiniciar": self._rescate_reiniciar,
+                "/api/rescate/panico": self._rescate_panico,
+                "/api/rescate/olvidar": self._rescate_olvidar,
+            }
+            if self.path in rescate:
+                # Sin el candado del motor: tienen que funcionar aunque el motor esté trabado.
+                try:
+                    rescate[self.path](datos)
+                except (ValueError, OSError) as e:
+                    self._json({"error": str(e)}, 400)
                 return
             rutas = {
                 "/api/panico": self._panico,
@@ -489,6 +537,54 @@ def crear_servidor(ctx, puerto):
 
         # --- Acciones ---
 
+        # --- Rescate ---
+
+        def _estado_rescate(self):
+            try:
+                info = actualizar.estado(buscar=False)
+            except actualizar.ErrorActualizacion as e:
+                info = {"error": str(e)}
+            try:
+                lista = actualizar.versiones()
+            except actualizar.ErrorActualizacion:
+                lista = []
+            marca = arranque._leer(arranque.MARCA)
+            return {"version": __version__, "instalada": info, "versiones": lista, "aviso": arranque.aviso(),
+                    "pendiente": marca, "errores_motor": ULTIMOS.lista[-25:], "errores_app": ERRORES_APP[-15:],
+                    "servicio": actualizar.con_servicio(), "inicio": INICIO, "ahora": time.time()}
+
+        def _app_ok(self, datos):
+            arranque.confirmar()   # la app cargó bien con esta versión: no hace falta volver atrás
+            self._json({"ok": True})
+
+        def _app_error(self, datos):
+            ERRORES_APP.append({"hora": time.strftime("%H:%M:%S"), "version": __version__,
+                                "texto": str(datos.get("mensaje", ""))[:500],
+                                "donde": f"{str(datos.get('fuente', ''))[-60:]}:{datos.get('linea', '')}"})
+            del ERRORES_APP[:-30]
+            log.warning("Error en la app del teléfono: %s (%s:%s)", str(datos.get("mensaje", ""))[:200],
+                        str(datos.get("fuente", ""))[-40:], datos.get("linea", ""))
+            self._json({"ok": True})
+
+        def _rescate_version(self, datos):
+            commit = str(datos.get("commit", ""))
+            self._cambiar_version(lambda: actualizar.ir_a(ctx.ruta_config, commit))
+
+        def _rescate_reiniciar(self, datos):
+            if not actualizar.con_servicio():
+                raise ValueError("El motor no corre como servicio: reinícialo a mano")
+            self._json({"ok": True, "reinicia": True})
+            actualizar.reiniciar()
+
+        def _rescate_panico(self, datos):
+            # Sin el candado del motor (puede estar trabado): directo a los puertos.
+            ctx.puertos.panico()
+            self._json({"ok": True})
+
+        def _rescate_olvidar(self, datos):
+            arranque.olvidar_aviso()
+            self._json({"ok": True})
+
         def _actualizar(self, datos):
             self._cambiar_version(lambda: actualizar.actualizar(ctx.ruta_config))
 
@@ -515,6 +611,9 @@ def crear_servidor(ctx, puerto):
             self._json(dict(res, ok=True, reinicia=reinicia))
             if reinicia:
                 log.info("Versión %s instalada desde la app: reinicio el motor", res["version"])
+                if res.get("commit_antes"):
+                    # Si la versión nueva no logra arrancar la app, vuelve sola (goa/arranque.py).
+                    arranque.marcar(res["commit_antes"], res.get("antes", "?"), res["version"])
                 actualizar.reiniciar()
             else:
                 _CAMBIANDO.release()

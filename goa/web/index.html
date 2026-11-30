@@ -7,6 +7,60 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Yantra">
 <title>Yantra</title>
+<script>
+/* Red de seguridad (va antes que la app): si algo de la app falla al cargar, lo cuenta al
+   motor y muestra un aviso con el enlace a /rescate (volver a otra versión, reiniciar…).
+   Si carga sin errores, confirma la actualización (si no, el motor vuelve solo a la anterior). */
+(function () {
+  var errores = [];
+  function contar(mensaje, fuente, linea) {
+    errores.push(mensaje);
+    try {
+      fetch("/api/app_error", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({mensaje: String(mensaje), fuente: String(fuente || ""), linea: linea || ""})});
+    } catch (e) {}
+    aviso("La app tuvo un error (" + String(mensaje).slice(0, 90) + ").", true);
+  }
+  function aviso(texto, conRescate, olvidar) {
+    function poner() {
+      var d = document.getElementById("rescate-aviso");
+      if (!d) {
+        d = document.createElement("div");
+        d.id = "rescate-aviso";
+        d.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:99999;padding:10px 12px;border-radius:10px;" +
+          "background:#2a1418;border:1px solid #c45a6a;color:#f3e8ea;font:14px/1.4 system-ui,sans-serif";
+        document.body.appendChild(d);
+      }
+      d.innerHTML = "";
+      d.appendChild(document.createTextNode(texto + " "));
+      if (conRescate) {
+        var a = document.createElement("a");
+        a.href = "/rescate"; a.textContent = "Abrir rescate"; a.style.cssText = "color:#c9b8ff;font-weight:600;margin-right:10px";
+        d.appendChild(a);
+      }
+      var b = document.createElement("a");
+      b.href = "#"; b.textContent = "Cerrar"; b.style.color = "#9d97b5";
+      b.onclick = function (e) { e.preventDefault(); d.remove(); if (olvidar) fetch("/api/rescate/olvidar", {method: "POST"}); };
+      d.appendChild(b);
+    }
+    if (document.body) poner(); else document.addEventListener("DOMContentLoaded", poner);
+  }
+  window.addEventListener("error", function (e) { contar(e.message, e.filename, e.lineno); });
+  window.addEventListener("unhandledrejection", function (e) {
+    var m = String((e.reason && e.reason.message) || e.reason);
+    if (/fetch|network|load failed|abort/i.test(m)) return;   // el motor reiniciándose: no es un error de la app
+    contar("Promesa: " + m);
+  });
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      if (!errores.length) fetch("/api/app_ok", {method: "POST"}).catch(function () {});
+      fetch("/api/rescate").then(function (r) { return r.json(); }).then(function (j) {
+        if (j.aviso && j.aviso.texto) aviso(j.aviso.texto, true, true);
+      }).catch(function () {});
+    }, 4000);
+  });
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;700&family=Megrim&display=swap">
 <link rel="stylesheet" href="/app/estilo.css">

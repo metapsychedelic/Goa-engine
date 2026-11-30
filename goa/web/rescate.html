@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yantra · rescate</title>
+<!-- Página de rescate: HTML y JavaScript mínimos, sin la app ni sus archivos. Funciona aunque
+     la app no cargue después de una actualización. -->
+<style>
+  body { margin: 0; padding: 16px; background: #0c0b14; color: #e8e4f4; font: 16px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 4px 0 2px; } h2 { font-size: 17px; margin: 22px 0 8px; color: #c9b8ff; }
+  .sub { color: #9d97b5; font-size: 14px; }
+  .caja { background: #17152a; border: 1px solid #2c2846; border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .aviso { border-color: #c9a24a; background: #2a2412; }
+  .malo { border-color: #c45a6a; background: #2a1418; }
+  button, a.boton { display: inline-block; margin: 4px 6px 4px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid #4a4370;
+    background: #221f3a; color: #e8e4f4; font: inherit; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  button.fuerte { background: #c9b8ff; color: #120f22; border-color: #c9b8ff; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  .fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid #2c2846; }
+  .fila:first-child { border-top: 0; }
+  .ver { font-weight: 600; } .actual { color: #c9b8ff; font-size: 13px; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; color: #cfc9e6; margin: 4px 0 8px; }
+  #mensaje { position: sticky; top: 0; }
+</style>
+</head>
+<body>
+<h1>Yantra · rescate</h1>
+<div class="sub">Para cuando la app no responde, sobre todo después de actualizar.</div>
+<div id="mensaje"></div>
+<div id="estado" class="caja">Leyendo el estado del motor…</div>
+
+<h2>Acciones</h2>
+<div class="caja">
+  <a class="boton" href="/">Abrir la app</a>
+  <button id="b-anterior" class="fuerte">Volver a la versión anterior</button>
+  <button id="b-panico">Apagar todas las notas</button>
+  <button id="b-reiniciar">Reiniciar el motor</button>
+  <div class="sub" style="margin-top:6px">Volver a una versión la prueba primero con tu configuración (como al actualizar) y reinicia el motor. Tus temas y ajustes no se tocan.</div>
+</div>
+
+<h2>Versiones en la Pi</h2>
+<div id="versiones" class="caja">…</div>
+
+<h2>Últimos errores</h2>
+<div id="errores" class="caja">…</div>
+
+<script>
+var datos = null;
+function $(id) { return document.getElementById(id); }
+function esc(t) { return String(t == null ? "" : t).replace(/[&<>]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]; }); }
+function mensaje(texto, malo) { $("mensaje").innerHTML = texto ? '<div class="caja ' + (malo ? "malo" : "aviso") + '">' + esc(texto) + "</div>" : ""; }
+
+function pedir(metodo, ruta, cuerpo) {
+  return fetch(ruta, {method: metodo, headers: {"Content-Type": "application/json"}, body: cuerpo ? JSON.stringify(cuerpo) : undefined})
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ("error " + r.status)); return j; }); });
+}
+
+function esperarReinicio(inicioViejo) {
+  mensaje("Reiniciando el motor… la página se actualiza sola.");
+  var intentos = 0;
+  var t = setInterval(function () {
+    intentos++;
+    fetch("/api/rescate").then(function (r) { return r.json(); }).then(function (j) {
+      if (j.inicio !== inicioViejo) { clearInterval(t); mensaje("Listo: corre la versión " + j.version + "."); mostrar(j); }
+    }).catch(function () {});
+    if (intentos > 90) { clearInterval(t); mensaje("El motor tarda en volver. Si sigue así, en la Pi: goa-restart", true); }
+  }, 2000);
+}
+
+function cambiarVersion(commit, version) {
+  if (!confirm("¿Pasar a la versión " + version + "? Se prueba con tu configuración y el motor se reinicia.")) return;
+  var inicio = datos && datos.inicio;
+  mensaje("Probando la versión " + version + " con tu configuración (puede tardar un minuto)…");
+  document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+  pedir("POST", "/api/rescate/version", {commit: commit}).then(function (r) {
+    if (r.reinicia) esperarReinicio(inicio); else { mensaje("Ya estás en la " + r.version + "."); cargar(); }
+  }).catch(function (e) { mensaje(e.message, true); cargar(); });
+}
+
+function mostrar(j) {
+  datos = j;
+  document.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+  var h = "<div><span class='ver'>Corre la versión " + esc(j.version) + "</span>";
+  if (j.instalada && j.instalada.version && j.instalada.version !== j.version) h += " · en la carpeta está la " + esc(j.instalada.version) + " (falta reiniciar)";
+  h += "</div>";
+  if (!j.servicio) h += "<div class='sub'>El motor corre a mano (no como servicio): tras cambiar de versión reinícialo tú.</div>";
+  if (j.pendiente) h += "<div class='sub'>Actualización a la " + esc(j.pendiente.version_nueva) + " sin confirmar (arranques: " + esc(j.pendiente.intentos) +
+    " de 3). Cuando la app carga bien se confirma sola; si no, vuelve sola a la " + esc(j.pendiente.version_antes) + ".</div>";
+  $("estado").innerHTML = h;
+  $("estado").className = "caja";
+  if (j.aviso) {
+    $("estado").className = "caja aviso";
+    $("estado").innerHTML += "<p>" + esc(j.aviso.texto) + "</p><button id='b-olvidar'>Entendido</button>";
+    $("b-olvidar").onclick = function () { pedir("POST", "/api/rescate/olvidar").then(cargar); };
+  }
+  var actual = j.instalada && j.instalada.commit;
+  var filas = (j.versiones || []).map(function (v) {
+    var es = actual && v.commit.indexOf(actual) === 0;
+    return "<div class='fila'><div><span class='ver'>" + esc(v.version) + "</span> <span class='sub'>" + esc(v.fecha) + "</span>" +
+      (es ? " <span class='actual'>· la que está</span>" : "") + "<div class='sub'>" + esc(v.titulo.replace(/^[\d.]+:?\s*/, "")) + "</div></div>" +
+      (es ? "" : "<button data-commit='" + esc(v.commit) + "' data-version='" + esc(v.version) + "'>Usar esta</button>") + "</div>";
+  });
+  $("versiones").innerHTML = filas.join("") || "<div class='sub'>No hay historial (instalación sin GitHub).</div>";
+  document.querySelectorAll("[data-commit]").forEach(function (b) {
+    b.onclick = function () { cambiarVersion(b.getAttribute("data-commit"), b.getAttribute("data-version")); };
+  });
+  var lista = (j.versiones || []);
+  var i = -1;
+  lista.forEach(function (v, k) { if (actual && v.commit.indexOf(actual) === 0) i = k; });
+  var anterior = i >= 0 ? lista[i + 1] : lista[1];
+  $("b-anterior").disabled = !anterior;
+  $("b-anterior").textContent = anterior ? "Volver a la " + anterior.version : "No hay versión anterior";
+  $("b-anterior").onclick = function () { if (anterior) cambiarVersion(anterior.commit, anterior.version); };
+  var e = "";
+  (j.errores_app || []).slice().reverse().forEach(function (x) { e += "<div><b>App " + esc(x.hora) + "</b> (" + esc(x.version) + ") " + esc(x.donde) + "<pre>" + esc(x.texto) + "</pre></div>"; });
+  (j.errores_motor || []).slice().reverse().forEach(function (x) { e += "<div><b>Motor " + esc(x.hora) + "</b> " + esc(x.nivel) + "<pre>" + esc(x.texto) + "</pre></div>"; });
+  $("errores").innerHTML = e || "<div class='sub'>Sin errores desde que arrancó el motor.</div>";
+}
+
+function cargar() {
+  fetch("/api/rescate").then(function (r) { return r.json(); }).then(mostrar)
+    .catch(function () { mensaje("No contesta el motor. En la Pi: goa-restart, o goa-update --anterior.", true); });
+}
+
+$("b-panico").onclick = function () { pedir("POST", "/api/rescate/panico").then(function () { mensaje("Notas apagadas."); }); };
+$("b-reiniciar").onclick = function () {
+  if (!confirm("¿Reiniciar el motor?")) return;
+  var inicio = datos && datos.inicio;
+  pedir("POST", "/api/rescate/reiniciar").then(function () { esperarReinicio(inicio); }).catch(function (e) { mensaje(e.message, true); });
+};
+cargar();
+</script>
+</body>
+</html>

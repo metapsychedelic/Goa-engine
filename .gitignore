@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 goa/web/fuentes/
+.actualizacion.json
+.rescate_aviso.json
+*.tmp

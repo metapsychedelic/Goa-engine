@@ -143,8 +143,8 @@ def actualizar(ruta_config, carpeta=None):
         _git(carpeta, "reset", "-q", "--hard", antes)
         log.warning("La versión nueva no arrancó (%s); quedé en %s", error, version_antes)
         raise ErrorActualizacion(f"La versión nueva no arrancó con tu configuración ({error}). Sigues en la {version_antes}.")
-    return {"antes": version_antes, "version": _version_en(carpeta, despues), "cambio": despues != antes,
-            "instalar": despues != antes and _cambia_instalacion(carpeta, antes, despues)}
+    return {"antes": version_antes, "commit_antes": antes, "version": _version_en(carpeta, despues),
+            "cambio": despues != antes, "instalar": despues != antes and _cambia_instalacion(carpeta, antes, despues)}
 
 
 def anterior(ruta_config, carpeta=None):
@@ -154,12 +154,52 @@ def anterior(ruta_config, carpeta=None):
     antes = _git(carpeta, "rev-parse", "HEAD")
     if not _existe(carpeta, "HEAD^"):
         raise ErrorActualizacion("No hay una versión anterior")
+    version_antes = _version_en(carpeta, antes)
     _git(carpeta, "checkout", "-q", "HEAD^")
     error = _probar(carpeta, ruta_config)
     if error:
         _git(carpeta, "checkout", "-q", antes)
         raise ErrorActualizacion(f"La versión anterior no arrancó con tu configuración ({error})")
-    return {"version": _version_en(carpeta, "HEAD")}
+    return {"antes": version_antes, "commit_antes": antes, "version": _version_en(carpeta, "HEAD")}
+
+
+def versiones(carpeta=None, cuantas=25):
+    """Las últimas versiones de main (las que tiene la Pi), de la más nueva a la más vieja:
+    [{"commit", "version", "titulo", "fecha"}], para elegir a cuál volver."""
+    if not es_git(carpeta):
+        return []
+    salida = _git(carpeta, "log", f"-{cuantas * 2}", "--format=%H\t%ad\t%s", "--date=format:%d-%m %H:%M", RAMA)
+    vistas, lista = set(), []
+    for linea in salida.splitlines():
+        commit, fecha, titulo = (linea.split("\t") + ["", ""])[:3]
+        m = re.match(r"(\d+\.\d+\.\d+)", titulo)
+        version = m.group(1) if m else _version_en(carpeta, commit)
+        if version in vistas:
+            continue
+        vistas.add(version)
+        lista.append({"commit": commit, "version": version, "titulo": titulo, "fecha": fecha})
+        if len(lista) >= cuantas:
+            break
+    return lista
+
+
+def ir_a(ruta_config, commit, carpeta=None):
+    """Pasa a una versión cualquiera de la lista (probándola antes, como al actualizar)."""
+    if not es_git(carpeta):
+        raise ErrorActualizacion("Esta instalación no viene de GitHub")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit or "") or not _existe(carpeta, commit):
+        raise ErrorActualizacion("No encuentro esa versión en la Pi")
+    antes = _git(carpeta, "rev-parse", "HEAD")
+    version_antes = _version_en(carpeta, antes)
+    punta = _git(carpeta, "rev-parse", RAMA)
+    _git(carpeta, "checkout", "-q", RAMA if commit and punta.startswith(commit) else commit)
+    error = _probar(carpeta, ruta_config)
+    if error:
+        _git(carpeta, "checkout", "-q", RAMA if antes == punta else antes)
+        raise ErrorActualizacion(f"Esa versión no arrancó con tu configuración ({error}). Sigues en la {version_antes}.")
+    despues = _git(carpeta, "rev-parse", "HEAD")
+    return {"antes": version_antes, "commit_antes": antes, "version": _version_en(carpeta, despues),
+            "cambio": despues != antes}
 
 
 def con_servicio():
