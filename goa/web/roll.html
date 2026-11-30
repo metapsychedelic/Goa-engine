@@ -155,6 +155,8 @@ details.card summary::-webkit-details-marker{display:none}
     <button class="pill" id="keepArch">Mantener arquetipo</button>
     <label class="fld" style="flex:1 1 220px" title="Corrige la ♭2 y las notas de color que se quedan pegadas (sobre un tiempo, seguidas o sin resolver). La que cae fuera de los tiempos y resuelve a la tónica, la 3.ª o la 5.ª se queda">Cuánto mandan las reglas · <span id="reglasTxt"></span><input type="range" id="reglasF" min="0" max="100" step="5" value="0"></label>
     <button class="pill" id="registro" title="La melodía (no el pedal) no se aleja más de 9 semitonos de su nota central">Registro</button>
+    <span class="row" style="gap:6px" title="Cuántas notas de atrás mira el modelo aprendido de tus MIDIs: con más memoria las frases se parecen más a las de tus packs (si un contexto largo no tiene datos, mira uno más corto)">Memoria del modelo
+      <button class="pill" data-orden="1">1 nota</button><button class="pill" data-orden="2">2</button><button class="pill" data-orden="3">3</button></span>
     <label class="fld" style="flex:1 1 220px">Parecido de las hijas · <span id="parTxt"></span><input type="range" id="par" min="0" max="100" step="5" value="65"></label>
   </div>
   <div class="sub" style="margin-top:6px">Las candidatas conservan tus notas fijadas y tus ajustes de clip. «Escuchar» la muestra en la grilla; «Usar» la vuelve tu figura; «Criar» genera 6 hijas.</div>
@@ -218,22 +220,32 @@ function buildGOA(sel){sel=sel.filter(p=>GOADATA.packs[p]);if(!sel.length)sel=Ob
   const et=P.endings.reduce((a,x)=>a+x[1],0)||1;P.endings.forEach(([k,v])=>{const key=k.join(',');en[key]=(en[key]||0)+v*10/et;});});
  G.pedalPos=G.pedalPos.map(v=>v/Math.max(1,np));
  G.rhythms=Object.entries(rh).sort((a,b)=>b[1]-a[1]).slice(0,40);G.endings=Object.entries(en).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>[k.split(',').map(Number),v]);
- if(!G.lines.length)G.lines=GOADATA.lines;GOA=G;REGW=G.reg;}
+ if(!G.lines.length)G.lines=GOADATA.lines;G.ctx=ctxCounts(G.lines);GOA=G;REGW=G.reg;}
+/* Modelo de orden variable (PPM, como IDyOM; mezcla de Witten-Bell): de las líneas de tus packs,
+   qué grado sigue a cada contexto de 2 y de 3 notas. Con «Memoria» en 1 es el modelo de siempre. */
+function ctxCounts(lines){const C={2:{},3:{}};lines.forEach(l=>{const m=l.e.filter(e=>e[2]!==0).map(e=>e[2]);
+ for(let i=1;i<m.length;i++)for(const k of [2,3]){if(i<k)continue;const key=m.slice(i-k,i).join(',');const t=(C[k][key]=C[k][key]||{});t[m[i]]=(t[m[i]]||0)+1;}});return C;}
+function ppmDist(hist){const prev=hist.length?hist[hist.length-1]:null,key=prev!=null?String(prev):null;
+ let P=norm(key&&GOA.trans[key]?GOA.trans[key]:GOA.start);
+ for(let k=2;k<=(S.orden||1);k++){if(hist.length<k)break;const t=GOA.ctx[k][hist.slice(-k).join(',')];if(!t)break;
+  let N=0,u=0;for(const x in t){N+=t[x];u++;}const lam=N/(N+u),Q={};
+  for(const x of new Set([...Object.keys(P),...Object.keys(t)]))Q[x]=lam*(t[x]||0)/N+(1-lam)*(P[x]||0);P=Q;}
+ return P;}
 buildGOA(PACKSETS['Goa + moderno']);
 const CADS=[[3,2,1],[2,1,-1],[5,4,4],[1,-1,1],[-1,1,1]];
 function goaBase(){return 56+((S.root-8+12)%12);}
 function persTrans(src){const t={};if(!src)return t;const m=src.e.filter(e=>e[2]!==0).map(e=>e[2]);for(let i=0;i<m.length;i++){const a=m[i],b=m[(i+1)%m.length];(t[a]=t[a]||{})[b]=((t[a]||{})[b]||0)+1;}return t;}
 function norm(o){const r={};let s2=0;for(const k in o)s2+=o[k];if(!s2)return r;for(const k in o)r[k]=o[k]/s2;return r;}
-function markovLine(k,M,positions,off,src){const out={};let prev=null;const ch=src?Math.pow(M.char??.6,.6):0;const PT=persTrans(src);const UNI={};if(src)src.e.forEach(e=>{if(e[2]!==0)UNI[e[2]]=(UNI[e[2]]||0)+1;});const sm=.06+M.move*.3;const RG=norm(REGW);
+function markovLine(k,M,positions,off,src){const out={};let prev=null;const hist=[];const ch=src?Math.pow(M.char??.6,.6):0;const PT=persTrans(src);const UNI={};if(src)src.e.forEach(e=>{if(e[2]!==0)UNI[e[2]]=(UNI[e[2]]||0)+1;});const sm=.06+M.move*.3;const RG=norm(REGW);
  positions.forEach(p=>{const key=prev!=null?String(prev):null;
-  const G=norm(key&&GOA.trans[key]?GOA.trans[key]:GOA.start);const P=norm(key&&PT[key]?PT[key]:UNI);const hasP=Object.keys(P).length>0;
+  const G=(S.orden||1)>1?ppmDist(hist):norm(key&&GOA.trans[key]?GOA.trans[key]:GOA.start);const P=norm(key&&PT[key]?PT[key]:UNI);const hasP=Object.keys(P).length>0;
   const keys=new Set([...Object.keys(G),...Object.keys(P),...Object.keys(RG)]);const ws=[];
   for(const b of keys){const t=+b;if(t<-5||t>12)continue;let w=(hasP?(1-ch)*(G[b]||0)+ch*(P[b]||0):(G[b]||0))+sm*(RG[b]||0);const d=((t%7)+7)%7;
    if(d===0)w*=.2;if(d===1||d===5)w*=.4+M.tens*1.6;
    if(prev!=null){const iv=Math.abs(t-prev);if(iv>2)w*=.3+M.move*1.7;if(iv===0)w*=1.6-M.move;}
    if(w>0)ws.push([t,w]);}
   if(!ws.length)ws.push([2,1]);ws.sort((x,y)=>x[0]-y[0]);const tot=ws.reduce((a2,x)=>a2+x[1],0);let u=k(p+(off||0),12)*tot,pick=ws[ws.length-1][0];
-  for(const [t,w] of ws){u-=w;if(u<=0){pick=t;break;}}out[p]=pick;prev=pick;});return out;}
+  for(const [t,w] of ws){u-=w;if(u<=0){pick=t;break;}}out[p]=pick;prev=pick;hist.push(pick);});return out;}
 function pickSrc(n0){return GOA.lines[Math.floor(n0(7,50)*GOA.lines.length)%GOA.lines.length];}
 function srcBar(src,bar){const ev=src.e.filter(e=>e[0]>=bar*16&&e[0]<bar*16+16);return ev.length?ev:src.e.filter(e=>e[0]<16);}
 function srcRhythm(src,bar){const rh=Array(16).fill(0);const ev=srcBar(src,bar);ev.forEach(([st,ln])=>{const i=st%16;rh[i]=1;for(let q=1;q<ln&&i+q<16;q++)if(!rh[i+q])rh[i+q]=2;});return rh;}
@@ -375,7 +387,7 @@ const mk=(arch,seed,M,layers,ext)=>({arch,seed,M:Object.assign({},M),layers:laye
 const cloneC=c=>mk(c.arch,c.seed,c.M,c.layers,c);
 const S={root:6,mode:'Frigio',prog:'i · i · i · i',bpm:145,cut:2200,gate:55,echo:false,drums:true,hat:true,
  cur:mk('Goa (tus MIDIs)',412,{char:.65,ped:.5,dens:.7,move:.35,tens:.45,acid:.15,evo:.4}),listen:null,gallery:[],favs:[],keepArch:false,par:.65,
- evoLoop:false,pass:0,reglasF:0,registro:true,loopN:0,fill:false,packs:PACKSETS['Goa + moderno'].slice(),edit:'Editar',wlen:1,view:{bars:window.innerWidth<700?1:4,start:0},sel:null};
+ evoLoop:false,pass:0,reglasF:0,registro:true,orden:3,loopN:0,fill:false,packs:PACKSETS['Goa + moderno'].slice(),edit:'Editar',wlen:1,view:{bars:window.innerWidth<700?1:4,start:0},sel:null};
 const hist=[];const snap=()=>{hist.push(JSON.stringify(S.cur));if(hist.length>120)hist.shift();};
 
 /* grados absolutos de la grilla (0 = tónica en 48+tónica) */
@@ -603,7 +615,7 @@ function renderGal(){const el=$('gal');el.innerHTML='';
 function renderFavs(){const el=$('favs');el.innerHTML='';if(!S.favs.length){el.innerHTML='<span class="sub">Todavía no guardas ninguna.</span>';return;}
  S.favs.forEach((c,i)=>{const b=document.createElement('button');b.className='pill';b.textContent=`${i+1} · ${c.arch} · ${c.seed}`;b.onclick=()=>useCand(c);el.appendChild(b);});}
 function update(){refresh();renderCur();drawGrid();renderInsp();renderGal();renderFavs();
- $('keepArch').className='pill'+(S.keepArch?' on':'');$('registro').className='pill'+(S.registro?' on':'');$('reglasF').value=Math.round((S.reglasF||0)*100);
+ $('keepArch').className='pill'+(S.keepArch?' on':'');$('registro').className='pill'+(S.registro?' on':'');document.querySelectorAll('[data-orden]').forEach(b=>b.className='pill'+(+b.dataset.orden===(S.orden||1)?' on':''));$('reglasF').value=Math.round((S.reglasF||0)*100);
  $('reglasTxt').textContent=S.reglasF?Math.round(S.reglasF*100)+' %':'apagadas';$('parTxt').textContent=Math.round(S.par*100)+' %';
  $('echo').className='pill'+(S.echo?' on':'');$('drums').className='pill'+(S.drums?' on':'');$('hatBtn').className='pill'+(S.hat?' on':'');$('cutTxt').textContent=S.cut+' Hz';$('gateTxt').textContent=S.gate+' %';}
 
@@ -690,6 +702,7 @@ $('keepArch').onclick=()=>{S.keepArch=!S.keepArch;update();};
 $('reglasF').oninput=()=>{S.reglasF=+$('reglasF').value/100;update();};
 $('reglasF').onchange=()=>explore();
 $('registro').onclick=()=>{S.registro=!S.registro;update();explore();};
+document.querySelectorAll('[data-orden]').forEach(b=>b.onclick=()=>{S.orden=+b.dataset.orden;update();explore();});
 $('par').oninput=e=>{S.par=+e.target.value/100;$('parTxt').textContent=e.target.value+' %';};
 const DEFM={char:.65,ped:.5,dens:.7,move:.35,tens:.45,acid:.15,evo:.4};
 $('reset').onclick=()=>{snap();S.cur=mk('Goa (tus MIDIs)',rint(),DEFM);S.listen=null;S.sel=null;S.pass=0;S.fill=false;S.view.start=0;S.gallery=[];update();};
@@ -722,7 +735,7 @@ function yExportar(){const c=S.cur,k=c.clip;const notas=compute(c).raw.map(yNota
   S.evoLoop=ev;S.pass=pa;const base=JSON.stringify(notas);
   if(vs.some(v=>JSON.stringify(v)!==base)){out.variantes=vs;out.cada=k.mut;}}
  return out;}
-function yEstado(){return JSON.stringify({v:1,cur:S.cur,packs:S.packs,favs:S.favs.slice(-12),wlen:S.wlen,keepArch:S.keepArch,par:S.par,reglasF:S.reglasF,registro:S.registro});}
+function yEstado(){return JSON.stringify({v:1,cur:S.cur,packs:S.packs,favs:S.favs.slice(-12),wlen:S.wlen,keepArch:S.keepArch,par:S.par,reglasF:S.reglasF,registro:S.registro,orden:S.orden});}
 function yAviso(t,mal){const e=$('yestado');e.textContent=t;e.style.color=mal?'#FF9A9A':'';}
 async function yGuardar(){if(!Y.listo||Y.enviando||DRAG)return;
  if(Y.modo&&S.mode!==Y.modo){S.mode=Y.modo;$('mode').value=Y.modo;update();}   // la escala es la de Música
@@ -754,6 +767,7 @@ async function yCargar(){let cfg;
   // Una figura guardada antes de las reglas sigue igual; la de 0.117.0 (botón) pasa al deslizador.
   S.reglasF=e&&e.reglasF!=null?+e.reglasF:(e&&e.reglas?1:0);
   S.registro=e&&e.registro!=null?!!e.registro:!!(e&&e.reglas);
+  S.orden=e&&e.orden?+e.orden:1;   // una figura guardada antes del modelo de orden variable sigue igual
  }catch(err){}}
  Y.enviado=nueva?null:yEstado();Y.listo=true;
  yAviso(nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);

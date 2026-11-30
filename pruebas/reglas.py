@@ -1,4 +1,4 @@
-"""Reglas del género sobre lo aprendido (0.117.0), en el editor del piano roll.
+"""Reglas del género sobre lo aprendido (0.117.0) y modelo de orden variable (0.120.0), en el piano roll.
 
 Medido en un navegador (660 figuras, todos los arquetipos): con las reglas en 0 % nada cambia;
 en 50 % cambia 9 % de las notas y las de color bajan de 25 % a 15 %; en 100 %, 18 % y 7 %. Aquí se revisa que el editor traiga las reglas, que las figuras nuevas las usen y
@@ -21,6 +21,10 @@ def main():
     assert 'id="reglasF"' in html and 'id="registro"' in html
     assert "![0,3,4,7].includes(rel(sig.midi))" in html               # resuelve a tónica, 3.ª o 5.ª
     print("OK    deslizador de reglas (apagado de fábrica) y registro aparte; lo guardado sigue igual")
+    # 0.120.0: modelo de orden variable (PPM)
+    assert "function ctxCounts(lines)" in html and "function ppmDist(hist)" in html
+    assert "(S.orden||1)>1?ppmDist(hist):" in html and "orden:3," in html and "S.orden=e&&e.orden?+e.orden:1;" in html
+    print("OK    memoria del modelo 1-3 (PPM); figuras nuevas con 3, las guardadas siguen con 1")
     print("\nTodo bien")
 
 
