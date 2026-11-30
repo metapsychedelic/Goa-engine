@@ -17,7 +17,7 @@ def main():
     assert "function reglasGenero(raw,seed)" in html and "if(S.reglasF>0||S.registro)reglasGenero(raw,c.seed);" in html
     assert "evoLoop:false,pass:0,reglasF:0,registro:true," in html    # nueva: reglas apagadas, registro sí
     assert "S.reglasF=e&&e.reglasF!=null?+e.reglasF:(e&&e.reglas?1:0);" in html   # guardada antes: igual
-    assert "reglasF:S.reglasF,registro:S.registro}" in html            # se guarda con el estado
+    assert "reglasF:S.reglasF,registro:S.registro," in html            # se guarda con el estado
     assert 'id="reglasF"' in html and 'id="registro"' in html
     assert "![0,3,4,7].includes(rel(sig.midi))" in html               # resuelve a tónica, 3.ª o 5.ª
     print("OK    deslizador de reglas (apagado de fábrica) y registro aparte; lo guardado sigue igual")
