@@ -640,7 +640,8 @@ function editandoVista() { return parteVista >= 0 && !!edicion && cfg.parte[part
 function textoArmonia(m) {
   if (!m) return "";
   const esc = (ESCALAS.find((e) => e[0] === m.escala) || ["", m.escala || ""])[1];
-  return [`${m.tonica || ""} ${(esc || "").toLowerCase()}`.trim(), m.progresion, m.armonia].filter(Boolean).join(" · ");
+  const conj = typeof textoConjunto === "function" ? textoConjunto(m) : "";
+  return [`${m.tonica || ""} ${(esc || "").toLowerCase()}`.trim(), conj || m.progresion, conj ? null : m.armonia].filter(Boolean).join(" · ");
 }
 async function abrirMotor(clave) {
   if (parteVista >= 0) {

@@ -294,7 +294,8 @@ class FormaMotor:
         """Fin de la subida: el riser se corta, la caída parte y los filtros vuelven a su lugar."""
         self.subida = None
         raiz = self.disparos[self.fx.disparo].raiz
-        momento = self._momento(paso, raiz) if raiz is not None else None
+        # Con «solo cambia el pad» queda en la raíz de su nota larga.
+        momento = self._momento(paso, raiz) if raiz is not None and getattr(self, "conjunto", "motores") != "solo_pad" else None
         self.fx.drop(self.tick, raiz, momento, self.enviar, caida)
         self._soltar_filtros()
 
@@ -314,7 +315,8 @@ class FormaMotor:
         if not self.fx.activo:
             return
         raiz = self.disparos[self.fx.disparo].raiz
-        momento = self._momento(paso, raiz) if raiz is not None else None
+        # Con «solo cambia el pad» queda en la raíz de su nota larga.
+        momento = self._momento(paso, raiz) if raiz is not None and getattr(self, "conjunto", "motores") != "solo_pad" else None
         self.fx.paso(paso, self.tick, raiz, momento, self.subida, self.enviar)
         self.fx.tick(self.tick, self.enviar)  # lo que empieza en este paso sale ya, sin un pulso de atraso
 
@@ -322,7 +324,8 @@ class FormaMotor:
         if not self.texturas.activo:
             return
         raiz = self.disparos[self.texturas.disparo].raiz
-        momento = self._momento(paso, raiz) if raiz is not None else None
+        # Con «solo cambia el pad» queda en la raíz de su nota larga.
+        momento = self._momento(paso, raiz) if raiz is not None and getattr(self, "conjunto", "motores") != "solo_pad" else None
         self.texturas.paso(paso, self.tick, raiz, momento, self.subida, self.enviar)
 
     def _con_filtro(self, secuencias):

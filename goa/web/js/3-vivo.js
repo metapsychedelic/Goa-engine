@@ -72,6 +72,7 @@ function renderArmonia() {
   };
   const conPropia = cfg.parte.map((p, i) => [p, i]).filter(([p]) => p.escena >= 0 && cfg.escena[p.escena] && cfg.escena[p.escena].armonia_propia);
   const guiada = m.armonia === "guiada";
+  const porMotor = (m.conjunto || "motores") === "motores";
   caja.innerHTML = "";
   caja.append(...[
     el("h2", {textContent: desdeParte ? "Armonía de la parte" : "Armonía del tema"}),
@@ -83,25 +84,122 @@ function renderArmonia() {
       : desdeParte ? `Usa la armonía del tema (${tonoTexto(cfg.armonia_tema)}): lo que cambies aquí cambia todas las partes que la siguen.`
       : cfg.parte.length ? `La siguen todas las partes sin armonía propia.${conPropia.length ? " Con la suya: " + conPropia.map(([p, i]) => `${i + 1} · ${p.nombre} (${tonoTexto(musicaDeEscena(p.escena))})`).join(", ") + "." : ""}`
       : "La armonía del tema. Las partes que armes la siguen, salvo las que tengan armonía propia."),
+    bloqueConjunto(m, () => { reflejar(); renderArmonia(); guardar(); }),
     campo("Género para todo", segmentado(GENEROS, m.genero, (v) => cambiarGenero(v, base ? {base: true} : {}), 3)),
     ayuda(GENERO_TEXTO[m.genero] + " Pone la escala y los ajustes de este género en todos los motores (lo mismo que sus clips de fábrica)."),
     el("div", {className: "dos"}, [el("label", {className: "campo"}, ["Tónica", select(TONICAS, "tonica")]),
       el("label", {className: "campo"}, ["Escala", select(ESCALAS, "escala")])]),
     ayuda(escalaCircuitTexto(m)),
-    campo("Armonía", segmentado([["guiada","Guiada"],["libre","Libre"]], m.armonia, (v) => { m.armonia = v; reflejar(); renderArmonia(); guardar(); }, 2)),
-    ayuda(guiada
+    porMotor ? campo("Armonía de cada motor", segmentado([["guiada","Guiada"],["libre","Libre"]], m.armonia, (v) => { m.armonia = v; reflejar(); renderArmonia(); guardar(); }, 2)) : null,
+    !porMotor ? null : ayuda(guiada
       ? "Los pads guían: las secuencias, el bajo y el diálogo saben qué acorde suena y cuál viene. Sin pads activos, siguen el acorde de tu nota larga."
       : "Cada motor cuenta sus notas desde su raíz, sin mirar el acorde."),
-    guiada ? deslizador(m, "tension", "Tensión", 0, 1, 0.05,
+    porMotor && guiada ? deslizador(m, "tension", "Tensión", 0, 1, 0.05,
       (x) => x === 0 ? "solo notas del acorde" : x < 0.4 ? `pocas notas de paso (${porcentaje(x)})` : x < 0.7 ? `algunas (${porcentaje(x)})` : `muchas (${porcentaje(x)})`) : null,
-    guiada ? ayuda("En las secuencias, cuántas notas fuera del acorde quedan en los tiempos débiles. En los fuertes siempre cae una nota del acorde.") : null,
-    guiada ? casilla(m, "anticipar", "Anticipar los cambios de acorde", "La última nota antes del cambio lleva al acorde que viene") : null,
-    guiada ? null : casilla(m, "seguir_pads", "Las secuencias siguen al acorde de los pads", "Su nota base sale del acorde que suena"),
+    porMotor && guiada ? ayuda("En las secuencias, cuántas notas fuera del acorde quedan en los tiempos débiles. En los fuertes siempre cae una nota del acorde.") : null,
+    porMotor && guiada ? casilla(m, "anticipar", "Anticipar los cambios de acorde", "La última nota antes del cambio lleva al acorde que viene") : null,
+    !porMotor || guiada ? null : casilla(m, "seguir_pads", "Las secuencias siguen al acorde de los pads", "Su nota base sale del acorde que suena"),
     deslizador(m, "desplazamiento", "Pegado ↔ Desplazado", 0, 1, 0.05, desplTexto),
     ayuda("Corre las notas de la llamada, la respuesta y el pulso de los pads. Las secuencias y el bajo no se mueven."),
   ].filter(Boolean));
   // Los deslizadores y casillas cambian `m` y guardan: aquí se refleja en lo que suena antes de enviar.
   caja.oninput = reflejar; caja.onchange = reflejar;
+}
+
+
+// --- Conjunto armónico: cómo se mueven juntos el bajo, los pads y las secuencias (goa/conjunto.py) ---
+let CONJUNTOS = null;   // presets y opciones, de /api/conjuntos
+const MAYOR = [0, 2, 4, 5, 7, 9, 11];
+const ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII"];
+function nombreGrado(g, escala) {
+  const iv = INTERVALOS[escala] || INTERVALOS.frigio;
+  const i = ((g % 7) + 7) % 7;
+  const semis = iv[i], tercera = (iv[(i + 2) % 7] - iv[i] + 12) % 12;
+  const alter = semis < MAYOR[i] ? "♭" : semis > MAYOR[i] ? "♯" : "";
+  const r = ROMANOS[i];
+  return alter + (tercera === 3 ? r.toLowerCase() : r) + (g < 0 ? "↓" : g > 6 ? "↑" : "");
+}
+const PAPEL_TXT = {raiz: "Raíz", b2: "♭2", tercera: "Tercera", cuarta: "Cuarta", quinta: "Quinta", sexta: "Sexta", b7: "Séptima",
+  octava: "Octava", novena: "Novena", oncena: "Oncena"};
+const SIGUE_TXT = {bajo: "Con el bajo", mitad: "La mitad de veces", fijo: "Fija en la tónica", reves: "El camino al revés"};
+const DESFASE_TXT = [[-16, "Un compás antes"], [-4, "Un tiempo antes"], [0, "A tiempo"], [4, "Un tiempo tarde"], [16, "Un compás tarde"]];
+const PADS_TXT = {quintas: "Quintas (sin tercera)", sus2: "Sus2 (con ♭2 en frigio)", sus4: "Sus4", triada: "Tríada",
+  menor_add9: "Con novena", drone: "Drone en la tónica", mudos: "Mudos (no suenan)"};
+function leerVoces(texto) {
+  return String(texto || "").split(";").map((t) => { const [papel, sigue, desfase, contrario] = t.split(":");
+    return {papel: papel || "raiz", sigue: sigue || "bajo", desfase: parseInt(desfase) || 0, contrario: contrario === "1"}; });
+}
+function textoVoces(vs) { return vs.map((v) => `${v.papel}:${v.sigue}:${v.desfase}:${v.contrario ? 1 : 0}`).join(";"); }
+function textoConjunto(m) {
+  if (!m || !m.conjunto || m.conjunto === "motores") return "";
+  if (m.conjunto === "solo_pad") return "solo cambia el pad";
+  const camino = String(m.viaje || "0").split(" ").map((g) => nombreGrado(parseInt(g), m.escala)).join(" ");
+  return `viaje ${m.viaje_preset ? m.viaje_preset + " · " : ""}${camino}`;
+}
+function bloqueConjunto(m, cambio) {
+  if (!CONJUNTOS) {
+    fetch("/api/conjuntos").then((r) => r.json()).then((j) => { CONJUNTOS = j; if (vista === "armonia") renderArmonia(); }).catch(() => {});
+  }
+  const modo = m.conjunto || "motores";
+  const hijos = [
+    el("h2", {textContent: "Conjunto", style: "margin-top:4px"}),
+    segmentado([["motores", "Cada motor"], ["solo_pad", "Solo cambia el pad"], ["viaje", "Viaje"]], modo,
+      (v) => { m.conjunto = v; cambio(); }, 3),
+    ayuda(modo === "motores" ? "Cada motor sigue su propio ajuste de armonía (guiada o libre), como siempre."
+      : modo === "solo_pad" ? "Los pads siguen su progresión y todo lo demás queda en la raíz de su nota larga: bajo, secuencias, diálogo, texturas y FX."
+      : "El bajo conduce: recorre el camino y los pads lo acompañan. Cada secuencia toca su motivo entero desde una nota del acorde, sin que le cambien notas. Todo queda en la escala, y en las corcheas se corre lo que choca a medio tono."),
+  ];
+  if (modo === "viaje") {
+    const presets = CONJUNTOS ? CONJUNTOS.presets : [];
+    for (const seccion of [...new Set(presets.map((p) => p.seccion))]) {
+      hijos.push(el("div", {className: "mut", style: "font-size:12px;margin-top:6px", textContent: seccion.toUpperCase()}));
+      hijos.push(el("div", {className: "chips", style: "display:flex;flex-wrap:wrap;gap:6px"}, presets.filter((p) => p.seccion === seccion).map((p) =>
+        el("button", {type: "button", className: "chip" + (m.viaje_preset === p.nombre ? " activo" : ""), "aria-pressed": m.viaje_preset === p.nombre,
+          title: `${p.camino} · sugerido: ${p.estilos}`, textContent: p.nombre.replace(seccion + " ", seccion.slice(0, 1) + " "),
+          onclick: () => { Object.assign(m, {escala: p.escala, viaje: p.viaje, viaje_cada: p.cada, viaje_pads: p.pads, voces: p.voces, viaje_preset: p.nombre}); cambio(); }}))));
+    }
+    const elegido = presets.find((p) => p.nombre === m.viaje_preset);
+    hijos.push(ayuda(elegido ? `${elegido.nombre}: ${elegido.camino}. Estilos sugeridos: ${elegido.estilos} (se eligen en cada secuencia).`
+      : "Personalizado. Toca un preset para partir de él, o arma el camino abajo."));
+    // Camino del bajo
+    const grados = String(m.viaje || "0").split(" ").map((g) => parseInt(g) || 0);
+    const guardarCamino = () => { m.viaje = grados.join(" "); m.viaje_preset = ""; cambio(); };
+    const opciones = [];
+    for (let g = -3; g <= 7; g++) opciones.push([g, nombreGrado(g, m.escala)]);
+    hijos.push(campo("Camino del bajo", el("div", {className: "camino", style: "display:flex;flex-wrap:wrap;gap:6px;align-items:center"}, [
+      ...grados.map((g, k) => { const s = el("select", {"aria-label": `Acorde ${k + 1}`, onchange: () => { grados[k] = parseInt(s.value); guardarCamino(); }});
+        for (const [v, t] of opciones) s.append(el("option", {value: v, textContent: t, selected: v === g})); return s; }),
+      grados.length < 8 ? el("button", {type: "button", textContent: "+", "aria-label": "Agregar un acorde", onclick: () => { grados.push(0); guardarCamino(); }}) : null,
+      grados.length > 1 ? el("button", {type: "button", textContent: "−", "aria-label": "Quitar el último acorde", onclick: () => { grados.pop(); guardarCamino(); }}) : null,
+    ].filter(Boolean))));
+    const sel = (valor, opcs, fn, etiqueta) => { const s = el("select", {"aria-label": etiqueta, onchange: () => fn(s.value)});
+      for (const [v, t] of opcs) s.append(el("option", {value: v, textContent: t, selected: String(v) === String(valor)})); return s; };
+    hijos.push(el("div", {className: "dos"}, [
+      el("label", {className: "campo"}, ["Cada", sel(m.viaje_cada, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"]],
+        (v) => { m.viaje_cada = parseInt(v); m.viaje_preset = ""; cambio(); }, "Compases por acorde")]),
+      el("label", {className: "campo"}, ["Pads", sel(m.viaje_pads, Object.entries(PADS_TXT), (v) => { m.viaje_pads = v; m.viaje_preset = ""; cambio(); }, "Acorde de los pads")]),
+    ]));
+    // Cada secuencia
+    const voces = leerVoces(m.voces);
+    cfg.secuencia.forEach((sq, k) => {
+      const v = voces[k] || (voces[k] = {papel: "raiz", sigue: "bajo", desfase: 0, contrario: false});
+      const poner = (clave, valor) => { v[clave] = valor; for (let j = 0; j < voces.length; j++) voces[j] = voces[j] || {papel: "raiz", sigue: "bajo", desfase: 0, contrario: false};
+        m.voces = textoVoces(voces); m.viaje_preset = ""; cambio(); };
+      hijos.push(el("div", {className: "voz-conjunto", style: "padding-top:8px;margin-top:6px"}, [
+        el("b", {textContent: `Secuencia ${sq.nombre}${sq.activa ? "" : " (no suena)"}`}),
+        el("div", {className: "dos"}, [
+          el("label", {className: "campo"}, ["Desde", sel(v.papel, Object.entries(PAPEL_TXT), (x) => poner("papel", x), `Secuencia ${sq.nombre}: desde qué nota del acorde`)]),
+          el("label", {className: "campo"}, ["Sigue", sel(v.sigue, Object.entries(SIGUE_TXT), (x) => poner("sigue", x), `Secuencia ${sq.nombre}: cuándo sigue al bajo`)]),
+        ]),
+        el("div", {className: "dos"}, [
+          el("label", {className: "campo"}, ["Llega", sel(v.desfase, DESFASE_TXT, (x) => poner("desfase", parseInt(x)), `Secuencia ${sq.nombre}: cuándo llega al acorde`)]),
+          el("label", {className: "campo", style: "flex-direction:row;align-items:center;gap:8px"}, [
+            el("input", {type: "checkbox", checked: v.contrario, onchange: (e) => poner("contrario", e.target.checked)}), "Movimiento contrario"]),
+        ]),
+      ]));
+    });
+  }
+  return el("div", {className: "conjunto"}, hijos);
 }
 
 const ESCALAS_COLOR = [["","La de Música"],["doble_armonica","Doble armónica"],["persa","Persa"],["enigmatica","Enigmática"]];

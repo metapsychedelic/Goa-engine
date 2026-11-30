@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, dialogo, forma, fx, generador, generos, pads, raga
+from . import armonia, bajo, conjunto, dialogo, forma, fx, generador, generos, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -52,6 +52,13 @@ ESQUEMA_SECCIONES = {
         "armonia": (str, "guiada", None, armonia.MODOS),
         "tension": (float, 0.3, 0.0, 1.0),
         "anticipar": (bool, True, None, None),
+        # Conjunto armónico (goa/conjunto.py): cómo se mueven juntos bajo, pads y secuencias.
+        "conjunto": (str, "motores", None, conjunto.MODOS),
+        "viaje": (str, "0 2 3 4", None, None),          # grados del camino del bajo
+        "viaje_cada": (int, 1, 1, 16),                  # compases por acorde
+        "viaje_pads": (str, "quintas", None, conjunto.PADS),
+        "voces": (str, "", None, None),                  # papel:sigue:desfase:contrario por secuencia
+        "viaje_preset": (str, "", None, None),           # nombre del preset (solo para mostrar)
     },
     "pads": {
         "activo": (bool, False, None, None),
@@ -809,6 +816,8 @@ def normalizar(cfg):
     for seccion, esquema in ESQUEMA_SECCIONES.items():
         datos = cfg.get(seccion) or {}
         limpia[seccion] = {k: _valor(k, datos.get(k), e) for k, e in esquema.items()}
+    for seccion in ("musica", "armonia_tema"):
+        conjunto.limpiar(limpia[seccion])
     try:
         nombre_a_clase(limpia["musica"]["tonica"])
     except ValueError as e:

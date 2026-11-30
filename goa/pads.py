@@ -198,6 +198,7 @@ def progresion_aleatoria(intervalos, seed):
 ACORDES = {
     "quintas": [0, 4, 7],            # raíz, quinta, octava: oscuro y abierto
     "sus2": [0, 1, 4],
+    "sus4": [0, 3, 4],               # cuarta en vez de tercera: abierto, sin mayor ni menor
     "menor_add9": [0, 2, 4, 8],
     "triada": [0, 2, 4],
     "cluster": [0, 1, 2, 4],

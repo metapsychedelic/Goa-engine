@@ -11,7 +11,7 @@ import random
 import time
 from collections import deque
 
-from . import armonia, copia, forma, fx, generador, raga
+from . import armonia, conjunto, copia, forma, fx, generador, raga
 from .azar import azar as azar_fijo
 from .bajo import Bajo
 from .dialogo import Dialogo, Voz
@@ -22,7 +22,7 @@ from .fx import Fx
 from .motor_bateria import BateriaMotor
 from .motor_filtro import FiltroMotor
 from .motor_forma import FormaMotor
-from .pads import Pads, _cerca
+from .pads import ACORDES, Pads, _cerca
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO, Secuencia, celda_molde
 from .obertura import Obertura
 from .texturas import Texturas
@@ -36,10 +36,23 @@ log = logging.getLogger("goa")
 GRADOS_PAR = (6, 4, 2, 7, 1)  # ♭7, 5.ª, ♭3, octava, ♭2 (grados de escala desde la raíz)
 
 
+def _pads_del_viaje(pads, viaje):
+    """Los pads tocan el camino del bajo con el acorde del viaje (sin azar ni sorpresas)."""
+    pads.progresion = [0] if viaje.pads == "drone" else list(viaje.grados)
+    pads.cambia_cada = viaje.cada
+    pads.azar = pads.aleatoria = pads.doblada = False
+    pads.dejavu = None
+    pads.variacion = 0.0
+    pads.acorde = ACORDES.get(viaje.pads, ACORDES["quintas"])
+    if viaje.pads == "mudos":
+        pads.suenan = False
+
+
 class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def __init__(self, config, enviar):
         self.enviar = enviar
         self.secuencias = []
+        self.conjunto, self.viaje, self._indices = "motores", None, {}
         self.disparos = {}
         self.corriendo = False
         self.tick = -1
@@ -216,6 +229,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             pads = self.pads  # nada de los pads cambió: siguen exactamente igual
         else:
             pads = Pads(config.get("pads", {}), tonalidad_bajo, desplazamiento, tonalidad)
+            if musica.get("conjunto") == "viaje":
+                _pads_del_viaje(pads, conjunto.Viaje(musica))
             pads.continuar_de(self.pads, self.enviar)  # en ligado, sin volver a atacar
         if self.bajo is not None and mismo("bajo", "entrada") and musica_bajo_igual:
             bajo = self.cola_bajo or self.bajo
@@ -321,6 +336,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 bajo.heredar_notas(self.bajo, self.enviar)
             self.bajo, self.cola_bajo = bajo, None
         self.seguir_pads = bool(musica.get("seguir_pads", False))
+        # Conjunto armónico (goa/conjunto.py): «motores» deja a cada motor con su ajuste.
+        self.conjunto = musica.get("conjunto", "motores")
+        self.viaje = conjunto.Viaje(musica) if self.conjunto == "viaje" else None
+        self.tonalidad_bajo = tonalidad_bajo
+        self._indices = {id(sec): k for k, sec in enumerate(self.secuencias)}
+        if self.conjunto != "motores":
+            self.seguir_pads = False   # el conjunto decide quién sigue a quién
         self.tension = float(musica.get("tension", 0.3))
         self.anticipar = bool(musica.get("anticipar", True))
         self.dialogo.tension, self.dialogo.anticipar = self.tension, self.anticipar
@@ -849,18 +871,36 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 return self._momento_puente(paso, r)
         if self.tension_pc is not None and raiz is not None:
             return self._momento_tension(paso, raiz)
+        if self.viaje is not None and raiz is not None:
+            return self._momento_viaje(paso, raiz)
         if self.pads.activo:
             m = self.pads.momento(paso, self.disparos[self.pads.disparo].raiz)
             if m is not None:
                 return m
         return None if raiz is None else armonia.de_nota_larga(raiz, self.tonalidad)
 
+    def _momento_viaje(self, paso, raiz):
+        """El acorde del viaje en `paso`: la raíz es el grado del camino del bajo sobre la nota larga."""
+        v, t, o = self.viaje, self.tonalidad_bajo, self.origen_progresion
+        falta = v.falta(paso, o)
+        actual, siguiente = t.nota(raiz, v.grado(paso, o), "escala"), t.nota(raiz, v.grado(paso + falta, o), "escala")
+        clases = lambda r: frozenset(t.nota(r, f, "escala") % 12 for f in v.forma if f < 7)  # noqa: E731
+        return armonia.Momento(actual, clases(actual), siguiente, clases(siguiente), falta)
+
+    def _contra_viaje(self, paso, raiz):
+        """Lo que suena debajo en el viaje (acorde de los pads y bajo), para evitar choques."""
+        v, t = self.viaje, self.tonalidad_bajo
+        bajo = t.nota(raiz, v.grado(paso, self.origen_progresion), "escala")
+        base = raiz if v.pads == "drone" else bajo
+        return {t.nota(base, f, "escala") % 12 for f in v.forma} | {bajo % 12}, bajo
+
     def _paso_bajo(self, paso):
         """El bajo toca la raíz del acorde (guiada) o la de su nota larga (libre)."""
         raiz = self.disparos[self.bajo.disparo].raiz
         if raiz is None:
             return
-        if self._modo_armonia(self.bajo.armonia) == "guiada":
+        modo = {"viaje": "guiada", "solo_pad": "libre"}.get(self.conjunto) or self._modo_armonia(self.bajo.armonia)
+        if modo == "guiada":
             momento = self._momento(paso, raiz)
             if momento is not None and momento.siguiente is not None:
                 raiz = _cerca(momento.raiz % 12, raiz)
@@ -877,9 +917,12 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def _paso_dialogo(self, paso):
         raiz = self.disparos[self.dialogo.disparo].raiz
         acorde = None
-        if self.dialogo.guiada:
+        if self.conjunto == "solo_pad":
+            self.dialogo.paso(paso, self.tick, raiz, self.enviar)   # en la raíz de su nota larga
+            return
+        if self.dialogo.guiada or self.viaje is not None:
             momento = self._momento(paso, raiz if self.dialogo.modo == "motor" else self.dialogo.raiz_vivo)
-            if momento is not None and self.pads.activo and momento.siguiente is not None:
+            if momento is not None and (self.pads.activo or self.viaje is not None) and momento.siguiente is not None:
                 if self.dialogo.modo == "motor":
                     raiz = None if raiz is None else _cerca(momento.raiz % 12, raiz)
                 else:
@@ -1005,7 +1048,14 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if azar_c < umbral:
                     s.slide_previo = False
                     continue
-            guiada = self._modo_armonia(s.armonia) == "guiada"
+            voz = None
+            if self.viaje is not None:
+                # Viaje: el motivo entero sobre la nota de su papel en el acorde que le toca.
+                voz = self.viaje.voz(self._indices.get(id(s), 0))
+                contra, raiz_bajo = self._contra_viaje(paso, raiz)
+                g = self.viaje.grado(paso, self.origen_progresion, voz.sigue, voz.desfase)
+                raiz = _cerca(self.tonalidad_bajo.nota(raiz, g, "escala") % 12, raiz)
+            guiada = self.conjunto == "motores" and self._modo_armonia(s.armonia) == "guiada"
             momento = self._momento(paso, raiz) if guiada else None
             if momento is not None and momento.siguiente is not None:
                 # Guiada con pads: la base es la raíz del acorde, cerca de su nota larga.
@@ -1021,7 +1071,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 p = dict(p, grado=ornado[0], octava=ornado[1])
             octava = s.octava + p.get("octava", 0) + (x["direccion"] if x["salto"] < s.saltos else 0)
             tonalidad = s.tonalidad or self.tonalidad
-            nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
+            if voz is not None:
+                grado = (-p["grado"] if voz.contrario else p["grado"]) + conjunto.PAPELES[voz.papel]
+                nota = tonalidad.nota(raiz, grado + s.relacion, "escala") + 12 * octava
+                if paso % 2 == 0:
+                    nota = conjunto.sin_choque(nota, contra, tonalidad, raiz_bajo)
+            else:
+                nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)
             if momento is not None:
                 quien = de_canon or s   # el canon se ajusta a la armonía igual que la original
