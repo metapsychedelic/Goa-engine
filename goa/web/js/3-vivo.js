@@ -624,10 +624,41 @@ async function borrarEscena(i) {
 }
 
 
+// Octava por máquina (ruteo.octavas «FM-1@4:1;CH345@3:-1»): una fila por salida y canal que
+// usan los motores melódicos, con el nombre de la máquina real según el ruteo.
+function leerOctavas(t) {
+  const m = {};
+  String(t || "").split(";").forEach((x) => { const r = x.match(/^(.+)@(\d+):(-?\d+)$/); if (r && +r[3]) m[`${r[1]}@${r[2]}`] = +r[3]; });
+  return m;
+}
+function renderOctavas() {
+  const r = cfg.ruteo, cont = $("ruteo_octavas");
+  if (!cont) return;
+  const usos = {};
+  const anotar = (sec, quien) => { if (!sec || !sec.salida || !sec.canal) return; const k = `${sec.salida}@${sec.canal}`; (usos[k] = usos[k] || []).push(quien); };
+  (cfg.secuencia || []).forEach((sq) => anotar(sq, `Secuencia ${sq.nombre}`));
+  [["bajo", "Bajo"], ["pads", "Pads"], ["llamada", "Llamada"], ["respuesta", "Respuesta"], ["tocado", "Tocado"], ["fx", "FX"], ["texturas", "Texturas"]]
+    .forEach(([k, n]) => anotar(cfg[k], n));
+  const mf = (r.microfreak_canales || "").split(",").map((x) => parseInt(x)).filter((x) => x);
+  const maquina = (salida, canal) => (r.modo === "usb" && salida === r.dongle ? (mf.includes(canal) ? "MicroFreak" : "MC-101") : salida);
+  const oct = leerOctavas(r.octavas);
+  const filas = Object.keys(usos).sort().map((k) => {
+    const [salida, canal] = [k.slice(0, k.lastIndexOf("@")), +k.slice(k.lastIndexOf("@") + 1)];
+    return el("div", {}, [
+      el("span", {}, [`${maquina(salida, canal)} · canal ${canal}`, el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: usos[k].join(", ")})]),
+      segmentado([["-2", "−2"], ["-1", "−1"], ["0", "0"], ["1", "+1"], ["2", "+2"]], String(oct[k] || 0), (v) => {
+        const m = leerOctavas(r.octavas); if (+v) m[k] = +v; else delete m[k];
+        r.octavas = Object.entries(m).map(([kk, n]) => `${kk}:${n}`).join(";"); guardar(); renderOctavas();
+      }, 5),
+    ]);
+  });
+  cont.replaceChildren(...(filas.length ? filas : [el("span", {className: "mut", textContent: "Ningún motor melódico con salida"})]));
+}
+
 // Ruteo de la cadena (goa/ruteo.py): por el dongle, como siempre, o por USB, repartiendo lo
 // que va al dongle por canal (MicroFreak sus canales, el resto la MC-101).
 function renderRuteo() {
-  const r = cfg.ruteo || (cfg.ruteo = {modo: "dongle", dongle: "CH345", entrada_usb: "Circuit Tracks", mc101: "MC-101", microfreak: "MicroFreak", microfreak_canales: "3"});
+  const r = cfg.ruteo || (cfg.ruteo = {modo: "dongle", dongle: "CH345", entrada_usb: "Circuit Tracks", mc101: "MC-101", microfreak: "MicroFreak", microfreak_canales: "3", octavas: ""});
   const usb = r.modo === "usb";
   $("ruteo_modo").replaceChildren(segmentado([["dongle", "Dongle (cable)"], ["usb", "USB"]], r.modo, (v) => { r.modo = v; guardar(); renderRuteo(); }, 2));
   $("ruteo_texto").textContent = usb
@@ -636,6 +667,7 @@ function renderRuteo() {
   $("ruteo_usb").style.display = usb ? "flex" : "none";
   $("entrada_campo").style.display = usb ? "none" : "";
   $("ruteo_dongle").replaceChildren(puertoSelect("salida", r.dongle, (v) => { r.dongle = v; guardar(); renderRuteo(); }));
+  renderOctavas();
   if (usb) {
     $("ruteo_entrada").replaceChildren(puertoSelect("entrada", r.entrada_usb, (v) => { r.entrada_usb = v; guardar(); }));
     $("ruteo_mc101").replaceChildren(puertoSelect("salida", r.mc101, (v) => { r.mc101 = v; guardar(); }));

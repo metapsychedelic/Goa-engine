@@ -51,7 +51,10 @@ def _pads_del_viaje(pads, viaje):
 
 class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def __init__(self, config, enviar):
-        self.enviar = enviar
+        self._enviar_crudo = enviar
+        self.enviar = self._enviar
+        self._octavas, self._no_melodicas, self._transpuestas = {}, set(), {}
+        self._fijar_octavas(config)
         self.secuencias = []
         self.conjunto, self.viaje, self._indices = "motores", None, {}
         self.disparos = {}
@@ -101,6 +104,35 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.cc_secuencias = {}     # (salida, canal, cc) -> (valor mandado, reposo): filtros intervenidos
         self.aplicar_config(config)
 
+    def _fijar_octavas(self, config):
+        """La octava de cada máquina (Conexiones): lo melódico que va a esa salida y canal sube
+        o baja; las baterías, el Looper, el Scatter y la Circuit nunca."""
+        from . import ruteo
+        self._octavas = ruteo.octavas((config.get("ruteo") or {}).get("octavas", ""))
+        self._no_melodicas = set()
+        for clave in ruteo.NO_MELODICOS:
+            sec = config.get(clave) or {}
+            if "salida" in sec:
+                self._no_melodicas.add((sec["salida"], int(sec.get("canal", 10) or 10) - 1))
+
+    def _enviar(self, salida, tipo, canal, nota, velocidad):
+        if tipo == "note_on" and velocidad > 0:
+            n = self._octavas.get((salida, canal)) if self._octavas else None
+            if n and (salida, canal) not in self._no_melodicas:
+                nueva = nota + 12 * n
+                while nueva > 127:
+                    nueva -= 12
+                while nueva < 0:
+                    nueva += 12
+                self._transpuestas[(salida, canal, nota)] = nueva
+                nota = nueva
+            elif self._transpuestas:
+                self._transpuestas.pop((salida, canal, nota), None)
+        elif tipo in ("note_off", "note_on") and self._transpuestas:
+            # Apaga la misma nota que prendió, aunque la octava haya cambiado entre medio.
+            nota = self._transpuestas.pop((salida, canal, nota), nota)
+        self._enviar_crudo(salida, tipo, canal, nota, velocidad)
+
     def aplicar_config(self, config):
         """Cambia la configuración en vivo, sin detener el reloj ni cortar nada.
 
@@ -110,6 +142,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         las notas que suenan terminan solas y los pads pasan en ligado."""
         config = copia.config(config)
         config.setdefault("forma", {"energia": 0.5})
+        self._fijar_octavas(config)
         self.base = config
         tr = self.conductor.transicion
         if tr is not None:

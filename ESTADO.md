@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.131.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.132.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -27,6 +27,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.132.0 · Octava por máquina.** `ruteo.octavas` («FM-1@4:1;CH345@3:-1», salida y canal de los motores antes del ruteo): `Motor._enviar` transpone note_on por octavas (dentro de 0-127) y apaga la misma nota que prendió aunque la octava cambie entre medio; nunca toca Looper, Scatter, batería ni Circuit (`ruteo.NO_MELODICOS`). Fuera de las escenas: vale para todos los temas. App: Ajustes → Conexión MIDI → «Octava por máquina», una fila por salida y canal en uso (con el nombre real según el ruteo USB y qué motores van ahí), −2…+2. Prueba: pruebas/octavas.py.
 - **0.131.2 · Pre-armado puro.** El pre-armado de un mapa pone en las secuencias solo estilo, carácter y largo (`mapas.DEL_MAPA`): sin eco, variación del motivo (operadores) ni tresillos en la subida, y conserva tu octava, registro y techo (`TU_REGISTRO`; antes volvía a fábrica y la FM-1 quedaba una octava abajo). Descripciones de los mapas al día.
 - **0.131.1 · Nuevo tema con mapa: la tabla del mapa al crear.** Antes, «Nuevo tema» con un mapa ponía solo armonía en todas las partes y el tema recién creado parecía vacío. Ahora, tras crear el tema (plantilla o en blanco), se abre la tabla del mapa (`hojaMapa(m, {nuevo: true})`) con el primer tramo pre-armado y el resto heredando; «Listo» lo pone, «Solo armonía en todas» también existe.
 - **0.131.0 · Mapas: la armonía, y los sintes heredados o pre-armados por parte.** Por defecto un mapa pone solo la armonía: escenas de «solo armonía» (datos sin `secuencia`; `forma.solo_armonia`, `forma.mezclar` deja las secuencias como vienen, `resumen` lo dice), así cada parte sigue con lo que venía sonando y la vas evolucionando; las partes que ya tenían escena la conservan con la armonía del mapa; no toca los finales. Al entrar a editar una parte de solo armonía (`_escena_lanzar` con editar) se fija con lo que venía sonando. `aplicar(..., sintes=)`: False/True o por parte "hereda" | "armado" | índice de una parte pre-armada a copiar (arranca con sus secuencias y su propia armonía, para construir hacia atrás desde el clímax). Escenas en el orden de las partes. App: en la vista previa, columna «Sintes y bajo» por parte (Hereda / Pre-armado / Copia: …) y atajos «Todo hereda», «Todo pre-armado», «Clímax pre-armado, lo de antes lo copia».

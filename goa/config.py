@@ -33,6 +33,9 @@ ESQUEMA_SECCIONES = {
         "mc101": (str, "MC-101", None, None),
         "microfreak": (str, "MicroFreak", None, None),
         "microfreak_canales": (str, "3", None, None),   # «3» o «3,5»
+        # Octava por máquina (salida y canal de los motores, antes del ruteo): «FM-1@4:1;CH345@3:-1».
+        # Sube o baja todo lo melódico que va a esa máquina, en cualquier tema y escena.
+        "octavas": (str, "", None, None),
     },
     "thru": {
         "activo": (bool, False, None, None),
