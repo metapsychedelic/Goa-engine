@@ -1109,11 +1109,13 @@ async function hojaMapas() {
     el("div", {className: "acciones"}, [el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()})]),
   ]);
 }
-function hojaMapa(m) {
+// opciones.nuevo: recién creado el tema (no hay nada tuyo que reemplazar): el primer tramo
+// viene pre-armado para que lo que hereda tenga de dónde partir.
+function hojaMapa(m, opciones = {}) {
   const enMias = cfg.parte.length ? MAPAS_EN_PARTES[m.clave] : null;
   const tipos = enMias ? enMias.map((p) => p.tipo) : null;
   let ultimas = enMias || m.partes;
-  const modos = ultimas.map(() => "hereda");
+  const modos = ultimas.map((_p, i) => (opciones.nuevo && i === 0 ? "armado" : "hereda"));
   const caja = el("div");
   const limpiar = () => modos.forEach((x, i) => { if (typeof x === "number" && modos[x] !== "armado") modos[i] = "hereda"; });
   const pintar = (partes) => { ultimas = partes; limpiar(); caja.replaceChildren(tablaMapa(partes, tipos, modos, rehacer, () => pintar(ultimas))); };
@@ -1134,7 +1136,7 @@ function hojaMapa(m) {
   let d;
   const poner = async (usar) => {
     const reemplaza = modos.some((x) => x !== "hereda");
-    if (usar && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman la armonía del mapa ${m.nombre}.${reemplaza ? " En las pre-armadas y las copias, lo que guardaste se reemplaza." : " Tus secuencias se quedan como están."} ¿Seguir?`)) return;
+    if (usar && !opciones.nuevo && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman la armonía del mapa ${m.nombre}.${reemplaza ? " En las pre-armadas y las copias, lo que guardaste se reemplaza." : " Tus secuencias se quedan como están."} ¿Seguir?`)) return;
     if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave, modos); return; }
     try {
       await enviarPendiente();
@@ -1150,9 +1152,9 @@ function hojaMapa(m) {
     ayuda("«Hereda»: la parte sigue con lo que venía sonando y solo cambia la armonía; al entrar a editarla arranca así y desde ahí la evolucionas. «Pre-armado»: trae sintes y bajo del mapa. «Copia: …»: arranca con lo de esa parte pre-armada (por ejemplo, el clímax) y le vas sacando cosas."
       + (enMias ? " El tipo de cada parte lo reconoce Yantra por su nombre, energía y largo; si no te calza, cámbialo." : "")),
     el("div", {className: "acciones"}, [
-      enMias ? el("button", {type: "button", className: "ancho", textContent: "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
-      el("button", {type: "button", className: enMias ? "" : "ancho", textContent: "Tema nuevo con su estructura", onclick: () => poner(false)}),
-      el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()}),
+      enMias ? el("button", {type: "button", className: "ancho", textContent: opciones.nuevo ? "Listo" : "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
+      opciones.nuevo ? null : el("button", {type: "button", className: enMias ? "" : "ancho", textContent: "Tema nuevo con su estructura", onclick: () => poner(false)}),
+      el("button", {type: "button", textContent: opciones.nuevo ? "Solo armonía en todas" : "Cancelar", onclick: () => (opciones.nuevo ? (modos.fill("hereda"), poner(true)) : d.close())}),
     ].filter(Boolean)),
   ].filter(Boolean));
 }

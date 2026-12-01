@@ -175,10 +175,16 @@ async function nuevoTema(clave, nombreSugerido, mapa, sintes) {
       r = await api("/api/proyecto/guardar", {nombre: nombre.trim(), nuevo: true, sobrescribir: true});
     }
     await api("/api/cancion/plantilla", {clave, nuevo: true});
-    // Con un mapa: sobre las partes de la plantilla, o con la estructura del mapa si es en blanco.
-    if (mapa) await api("/api/mapa", {clave: mapa, usar_partes: clave !== "blanco", sintes: sintes || false});
+    // En blanco con un mapa: la estructura del mapa (solo armonía); después, como con una
+    // plantilla, la tabla del mapa para elegir qué parte hereda, viene pre-armada o copia.
+    if (mapa && clave === "blanco") await api("/api/mapa", {clave: mapa, usar_partes: false, sintes: sintes || false});
     await recargar(); escribirLocal("bienvenida", 1);
     mostrar("cancion"); aviso(`${nombre.trim()}: listo para armar`);
+    if (mapa && !sintes) {
+      await cargarMapas();
+      const m = MAPAS.find((x) => x.clave === mapa);
+      if (m) hojaMapa(m, {nuevo: true});
+    }
     return true;
   } catch (e) { aviso(e.message, true); return false; }
 }
