@@ -156,6 +156,23 @@ def ganancia(voz, n, bpm):
     return np.convolve(g, np.ones(rampa) / rampa, mode="same")
 
 
+# Nivel de cada voz en la mezcla (RMS en dBFS mientras suena): el bombo y el bajo adelante,
+# el lead y el arpegio en el medio y el pad atrás, de colchón (en el psy el pad nunca tapa al bajo).
+NIVELES = {"bombo": -15.0, "bajo": -16.5, "lead": -21.0, "arp": -23.0, "pad": -30.0, "hats": -27.0}
+
+
+def _rms_db(x, activo):
+    sel = x[activo > 0.5]
+    return 20 * np.log10(max(1e-9, float(np.sqrt(np.mean(sel ** 2))))) if len(sel) else -120.0
+
+
+def _a_nivel(estereo, voz, activo):
+    """Lleva una voz (izq, der) a su nivel de NIVELES, medido donde suena."""
+    actual = _rms_db((estereo[0] + estereo[1]) / 2, activo)
+    g = 10 ** ((NIVELES[voz] - actual) / 20) if actual > -100 else 0.0
+    return estereo[0] * g, estereo[1] * g
+
+
 def render(ej, carpeta):
     print(ej["nombre"])
     bpm = ej["bpm"]
@@ -165,32 +182,40 @@ def render(ej, carpeta):
     bombos, resto, duck = bateria(n, bpm)
     con_bombo = ganancia("bombo", n, bpm)
     duck = 1 - (1 - duck) * con_bombo   # sin bombo no hay ducking
-    izq, der = np.zeros(n), np.zeros(n)
+    voces = {}
     if "bajo" in ej["voces"]:
         b = escuchar_bajo.sinte_bajo([x for x in evs if x[0] == "BAJO"], n, bpm, "psy")
-        b = b * duck * ganancia("bajo", n, bpm) * 0.7
-        izq += b
-        der += b
+        # Algo de armónicos (saturación + la parte alta) para que el bajo se oiga también en un parlante chico.
+        b = np.tanh(b * 2.2) + 0.35 * sosfilt(butter(2, 700, btype="high", fs=SR, output="sos"), np.tanh(b * 4))
+        b = sosfilt(butter(2, 30, btype="high", fs=SR, output="sos"), b)
+        voces["bajo"] = (b * duck, b * duck)
     if "lead" in ej["voces"]:
         li, ld = ec.lead(ec.notas(evs, "LEAD"), n)
-        g = ganancia("lead", n, bpm) * (0.55 + 0.45 * duck) * 2.6
-        izq += li * g * 0.9
-        der += ld * g * 1.1
+        voces["lead"] = (li * 0.9 * (0.6 + 0.4 * duck), ld * 1.1 * (0.6 + 0.4 * duck))
     if "arp" in ej["voces"]:
-        a = ec.pluck(ec.notas(evs, "ARP"), n) * ganancia("arp", n, bpm) * (0.6 + 0.4 * duck) * 1.9
-        izq += a * 0.75
-        der += a * 0.45
+        a = ec.pluck(ec.notas(evs, "ARP"), n) * (0.6 + 0.4 * duck)
+        voces["arp"] = (a * 0.75, a * 0.45)
     pad_i, pad_d = np.zeros(n), np.zeros(n)
     for salida in ("PADS", "PADSEC"):
         pi, pd = ec.pad(ec.notas(evs, salida), n)
         pad_i += pi
         pad_d += pd
-    g = ganancia("pad", n, bpm) * (0.5 + 0.5 * duck) * 2.2
-    izq += pad_i * g
-    der += pad_d * g
-    tambores = bombos * con_bombo * 0.75 + resto * ganancia("hats", n, bpm) * 0.75
-    mezcla = np.stack([izq + tambores, der + tambores], axis=1)
-    mezcla = np.tanh(mezcla / max(1e-9, np.percentile(np.abs(mezcla), 99.9)) * 0.9) * 0.9
+    # El pad sin graves (le deja el lugar al bajo y al bombo) y respirando fuerte con el bombo.
+    banda = butter(2, (320, 4000), btype="band", fs=SR, output="sos")
+    respira = 0.3 + 0.7 * duck
+    voces["pad"] = (sosfilt(banda, pad_i) * respira, sosfilt(banda, pad_d) * respira)
+    voces["bombo"] = (bombos, bombos)
+    voces["hats"] = (resto, resto)
+    izq, der = np.zeros(n), np.zeros(n)
+    for voz, est in voces.items():
+        g = ganancia(voz, n, bpm)
+        l, r = _a_nivel(est, voz, g)
+        izq += l * g
+        der += r * g
+    mezcla = np.stack([izq, der], axis=1)
+    # Master: lleva el pico a −1 dB con un limitador suave (sin aplastar la mezcla).
+    mezcla = mezcla / max(1e-9, np.percentile(np.abs(mezcla), 99.95)) * 0.85
+    mezcla = np.tanh(mezcla * 1.05) * 0.95
     wav = Path(carpeta) / f"{ej['nombre']}.wav"
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(2)
