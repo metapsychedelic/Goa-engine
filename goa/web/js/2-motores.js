@@ -546,7 +546,7 @@ function cargarBiblioteca(forzar) {
 function textoClipBib(c, fijo) {
   if (!c) return "Ningún clip de ese tipo y pack.";
   const tipo = (TIPOS_BIB.find((t) => t[0] === c.tipo) || [, c.tipo])[1].toLowerCase();
-  return `${fijo ? "Fijado" : "Suena"}: ${c.n} · ${c.pk} · ${tipo} · original en ${c.tonica} ${ESCALA_BIB[c.escala] || c.escala} · ${c.compases} ${c.compases > 1 ? "compases" : "compás"}`;
+  return `${fijo ? "Fijado" : "Suena"}: ${c.n} · ${c.pk} · ${tipo} · original en ${c.tonica} ${ESCALA_BIB[c.escala] || c.escala} · ${c.compases} ${c.compases > 1 ? "compases" : "compás"}${(c.tags || []).length ? " · " + c.tags.join(", ") : ""}`;
 }
 // Qué clip eligió la seed (lo sabe el motor): se pregunta cuando cambia algo que lo decide.
 function pedirSonando(s, i) {
@@ -577,7 +577,7 @@ function panelBiblioteca(s) {
   const opciones = (fijo && !lista.includes(fijo) ? [fijo] : []).concat(lista);
   const sel = el("select", {"aria-label": "Clip", onchange: () => cambiar("bib_clip", sel.value)}, [
     el("option", {value: "", textContent: `Al azar con la seed (${lista.length} clip${lista.length === 1 ? "" : "s"})`, selected: !s.bib_clip}),
-    ...opciones.map((c) => el("option", {value: c.id, textContent: `${c.n} · ${c.pk} · ${c.tonica} ${ESCALA_BIB[c.escala] || c.escala}`, selected: c.id === s.bib_clip}))]);
+    ...opciones.map((c) => el("option", {value: c.id, textContent: `${c.n} · ${c.pk} · ${(c.tags || []).filter((t) => /nota/.test(t)).join("")}`, selected: c.id === s.bib_clip}))]);
   const pasar = (d) => {
     if (!lista.length) return;
     const k = lista.findIndex((c) => sonando && c.id === sonando.id);

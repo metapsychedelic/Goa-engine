@@ -364,7 +364,7 @@ def crear_servidor(ctx, puerto):
                         fila = int(q.get("sec", ["-1"])[0])
                         s = ctx.motor.secuencias[fila] if fila >= 0 else None
                         if s is not None and s.estilo == "biblioteca" and s.bib_clip:
-                            sonando = {k: s.bib_clip[k] for k in ("id", "n", "pk", "tipo", "tonica", "escala", "compases")}
+                            sonando = {k: s.bib_clip[k] for k in ("id", "n", "pk", "tipo", "tags", "tonica", "escala", "compases")}
                             sonando["voces"] = list(s.bib_clip["voces"])
                     except (ValueError, IndexError):
                         pass

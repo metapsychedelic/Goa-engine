@@ -288,7 +288,7 @@ def _es_arpegio(linea):
 
 
 def clasificar(nombre, poli, linea, todas):
-    texto = nombre.lower()
+    texto = re.sub(r"[_\-.]+", " ", nombre.lower())   # «Big_EDM_Bass_Loop»: que «bass» quede como palabra
     for expr, tipo in PISTAS_TIPO:
         if re.search(expr, texto):
             if tipo == "bajo" or tipo == "arpegio" or (tipo == "acordes" and poli >= 0.2) or tipo == "largas":
@@ -299,11 +299,13 @@ def clasificar(nombre, poli, linea, todas):
         return "largas" if largo_medio >= 8 else "acordes"
     if media < 48:
         return "bajo"
+    distintas = len({n for _, _, n, _ in linea})
     if largo_medio >= 6:
         return "largas"
+    if distintas == 1:
+        return "riff"   # una sola nota: un pulso rítmico (las capas «Synth» de los kits de Apex)
     if _es_arpegio(linea):
         return "arpegio"
-    distintas = len({n for _, _, n, _ in linea})
     cortas = sum(1 for _, l, _, _ in linea if l <= 1) / len(linea)
     if cortas >= 0.75 and distintas <= 5:
         return "riff"
@@ -329,6 +331,8 @@ def _etiquetas(tipo, linea, compases):
         et.append("galope")
     if sum(l for _, l, _, _ in linea) / len(linea) >= 4:
         et.append("notas largas")
+    distintas = len({n for _, _, n, _ in linea})
+    et.append("una nota" if distintas == 1 else f"{distintas} notas")
     return et
 
 
