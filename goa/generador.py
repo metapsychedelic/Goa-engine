@@ -43,7 +43,7 @@ TRANSICIONES_ACIDO = {
 }
 
 ESTILOS = ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "clasico",
-           "psytrance", "roll", "marbles")
+           "psytrance", "roll", "marbles", "biblioteca")
 
 # Estilos que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_POR_GENERO = {
@@ -1211,6 +1211,9 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     """
     if estilo == "roll":
         return roll_patron((clasico_opciones or {}).get("roll", ""))[0]
+    if estilo == "biblioteca":
+        from . import biblioteca   # un loop de tus MIDIs (goa/biblioteca.py)
+        return biblioteca.patron(seed, (clasico_opciones or {}).get("bib") or biblioteca.opciones({}))[0]
     if estilo in FRASEADOS:
         opciones = dict(clasico_opciones or {})
         opciones["familia"] = estilo

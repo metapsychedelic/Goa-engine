@@ -13,8 +13,9 @@ import time
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, arranque, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas
+from . import __version__, actualizar, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -42,6 +43,7 @@ def _comprimido(cuerpo):
         _GZIP[clave] = gzip.compress(cuerpo, 6)
     return _GZIP[clave]
 MAX_CUERPO = 1024 * 1024  # la configuración trae las escenas
+MAX_BIBLIOTECA = 16 * 1024 * 1024  # biblioteca.json (los loops de tus MIDIs) subida desde la app
 
 
 INICIO = time.time()   # cuándo arrancó este proceso: la app nota así que el motor se reinició
@@ -97,6 +99,7 @@ class Contexto:
         self.candado = candado
         self.ruta_config = ruta_config
         self.config = config
+        biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -351,6 +354,21 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] == "/api/conjuntos":
                 self._json({"presets": conjunto.PRESETS, "papeles": list(conjunto.PAPELES), "sigue": list(conjunto.SIGUE),
                             "pads": list(conjunto.PADS)})
+            elif self.path.split("?")[0] == "/api/biblioteca":
+                # Biblioteca de MIDIs: resumen y clips (filtrados por tipo y pack) y, con ?sec=i, cuál suena en esa secuencia.
+                q = parse_qs(urlparse(self.path).query)
+                tipo, pack = q.get("tipo", [""])[0], q.get("pack", [""])[0]
+                sonando = None
+                with ctx.candado:
+                    try:
+                        fila = int(q.get("sec", ["-1"])[0])
+                        s = ctx.motor.secuencias[fila] if fila >= 0 else None
+                        if s is not None and s.estilo == "biblioteca" and s.bib_clip:
+                            sonando = {k: s.bib_clip[k] for k in ("id", "n", "pk", "tipo", "tonica", "escala", "compases")}
+                            sonando["voces"] = list(s.bib_clip["voces"])
+                    except (ValueError, IndexError):
+                        pass
+                self._json({"resumen": biblioteca.resumen(), "clips": biblioteca.lista(tipo, pack), "sonando": sonando})
             elif self.path.split("?")[0] == "/api/secuencia/nueva":
                 # Los ajustes de una secuencia nueva (pura), para el botón «+» de la app.
                 with ctx.candado:
@@ -454,7 +472,7 @@ def crear_servidor(ctx, puerto):
         def do_POST(self):
             hilo_secundario()
             largo = int(self.headers.get("Content-Length") or 0)
-            if largo > MAX_CUERPO:
+            if largo > (MAX_BIBLIOTECA if self.path == "/api/biblioteca/subir" else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
             try:
@@ -481,6 +499,7 @@ def crear_servidor(ctx, puerto):
                 "/api/panico": self._panico,
                 "/api/config": self._config,
                 "/api/roll": self._roll,
+                "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
                 "/api/limpiar": self._limpiar,
@@ -679,6 +698,14 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 aviso = self._aplicar(nueva, "config")
             self._responder(aviso)
+
+        def _biblioteca_subir(self, datos):
+            """Guarda la biblioteca.json que armó herramientas/biblioteca_midi.py (el cuerpo es el
+            archivo tal cual) y rehace las secuencias de estilo biblioteca con los clips nuevos."""
+            resumen = biblioteca.guardar(json.dumps(datos))
+            with ctx.candado:
+                ctx.motor.aplicar_config(ctx.config)
+            self._json({"ok": True, "resumen": resumen})
 
         def _roll(self, datos):
             """El editor del piano roll guarda sus notas (y su estado) en una secuencia, sin

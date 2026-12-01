@@ -546,7 +546,7 @@ def _secuencia(cfg, tonalidad):
     from .config import ESQUEMA_SECUENCIA
     from .escalas import Tonalidad
     from .secuencia import Secuencia
-    estilo = cfg.get("estilo") if cfg.get("estilo") in ESTILOS and cfg.get("estilo") != "roll" else "rolling"
+    estilo = cfg.get("estilo") if cfg.get("estilo") in ESTILOS and cfg.get("estilo") not in ("roll", "biblioteca") else "rolling"
     base = {k: v[1] for k, v in ESQUEMA_SECUENCIA.items()}
     base.update({k: cfg[k] for k in TOCADO_PATRON if k in cfg})
     base.update(estilo=estilo, seed=cfg.get("seed", "TC-0001"), nombre="Tocado", activa=False, molde="", filtro=False,

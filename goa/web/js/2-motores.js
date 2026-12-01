@@ -398,10 +398,10 @@ function panelBajo() {
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
 const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
-  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]]];
-const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll"));   // el Tocado arma su melodía con tu ritmo
+  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]], ["De tus MIDIs", ["biblioteca"]]];
+const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca"));   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
-const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos"};  // = generos.POSICION_NECESARIA
+const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos"};  // = generos.POSICION_NECESARIA
 const nombreEstilo = (v) => (ESTILOS.find((x) => x[0] === v) || [, v])[1];
 const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
@@ -446,7 +446,7 @@ function bloqueEstilo(obj, o) {
 function estiloDeSecuencia(s, clave) {
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: figuraTexto(s), elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
-      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : []});
+      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : []});
 }
 // Canon (idea de Fugue Machine): la secuencia lee a otra con retraso, velocidad, dirección,
 // transporte e inversión.
@@ -527,6 +527,117 @@ function panelRoll(s) {
     el("button", {type: "button", className: "prim", textContent: s.roll ? "Abrir el piano roll" : "Escribir la figura en el piano roll", onclick: () => abrirRoll(s)}),
     ayuda("Escribe notas a mano o genéralas con el motor aprendido de tus MIDIs: arquetipos, pinceles con seed, macros, dibujo de contorno y desarrollo. Cada nota tiene largo, gate, fuerza, probabilidad, condición, repeticiones y adorno; también hay notas aleatorias dentro de la escala, curva de filtro por paso y orden de reproducción. Las notas son grados sobre la nota larga: siguen la armonía, la progresión y la tónica de Yantra. Densidad, octava, techo, swing, mutación y lo demás de abajo se aplican encima, como en cualquier secuencia."),
   ];
+}
+
+// Biblioteca de MIDIs (goa/biblioteca.py): un loop de tus packs como secuencia. Sus notas son
+// grados sobre la nota larga: sigue la armonía como cualquier secuencia y se puede mutar.
+const TIPOS_BIB = [["bajo", "Bajos"], ["riff", "Riffs"], ["arpegio", "Arpegios"], ["melodia", "Melodías"], ["acordes", "Acordes"], ["largas", "Largas"]];
+const ESCALA_BIB = {menor: "menor", frigio: "frigio", menor_armonica: "menor armónica", frigio_dominante: "frigio dominante",
+  dorico: "dórico", hungara_menor: "húngara menor", doble_armonica: "doble armónica", mayor: "mayor"};
+let BIB = null, bibPedida = false;
+const bibSonando = {}, bibClave = {}, bibTimer = {};
+function cargarBiblioteca(forzar) {
+  if ((BIB || bibPedida) && !forzar) return;
+  bibPedida = true;
+  fetch("/api/biblioteca").then((r) => r.json()).then((d) => {
+    BIB = d; bibPedida = false; renderMotores(); if (vista === "ajustes") renderBibliotecaAjustes();
+  }).catch(() => { bibPedida = false; });
+}
+function textoClipBib(c, fijo) {
+  if (!c) return "Ningún clip de ese tipo y pack.";
+  const tipo = (TIPOS_BIB.find((t) => t[0] === c.tipo) || [, c.tipo])[1].toLowerCase();
+  return `${fijo ? "Fijado" : "Suena"}: ${c.n} · ${c.pk} · ${tipo} · original en ${c.tonica} ${ESCALA_BIB[c.escala] || c.escala} · ${c.compases} ${c.compases > 1 ? "compases" : "compás"}`;
+}
+// Qué clip eligió la seed (lo sabe el motor): se pregunta cuando cambia algo que lo decide.
+function pedirSonando(s, i) {
+  const clave = JSON.stringify([s.seed, s.bib_clip, s.bib_tipo, s.bib_pack, BIB && BIB.resumen.total]);
+  if (bibClave[i] === clave) return;
+  clearTimeout(bibTimer[i]);
+  bibTimer[i] = setTimeout(async () => {
+    try {
+      await enviarPendiente();
+      const d = await (await fetch(`/api/biblioteca?sec=${i}&tipo=-`)).json();
+      bibClave[i] = clave; bibSonando[i] = d.sonando;
+      const p = document.querySelector(`[data-bib-sonando="${i}"]`);
+      if (p && !s.bib_clip) renderMotores();
+    } catch (e) {}
+  }, 500);
+}
+function panelBiblioteca(s) {
+  const i = cfg.secuencia.indexOf(s);
+  cargarBiblioteca();
+  if (!BIB) return [ayuda("Cargando la biblioteca…")];
+  const res = BIB.resumen;
+  if (!res.total) return [ayuda("Todavía no hay biblioteca: arma biblioteca.json en el PC con herramientas/biblioteca_midi.py y súbela aquí o en Ajustes → Biblioteca de MIDIs."), botonSubirBiblioteca()];
+  const cambiar = (k, v) => { s[k] = v; renderMotores(); guardar(); };
+  const lista = BIB.clips.filter((c) => (!s.bib_tipo || c.tipo === s.bib_tipo) && (!s.bib_pack || c.pk === s.bib_pack));
+  const fijo = s.bib_clip ? BIB.clips.find((c) => c.id === s.bib_clip) || null : null;
+  const sonando = fijo || (bibSonando[i] && bibSonando[i].id ? bibSonando[i] : null);
+  if (!fijo) pedirSonando(s, i);
+  const opciones = (fijo && !lista.includes(fijo) ? [fijo] : []).concat(lista);
+  const sel = el("select", {"aria-label": "Clip", onchange: () => cambiar("bib_clip", sel.value)}, [
+    el("option", {value: "", textContent: `Al azar con la seed (${lista.length} clip${lista.length === 1 ? "" : "s"})`, selected: !s.bib_clip}),
+    ...opciones.map((c) => el("option", {value: c.id, textContent: `${c.n} · ${c.pk} · ${c.tonica} ${ESCALA_BIB[c.escala] || c.escala}`, selected: c.id === s.bib_clip}))]);
+  const pasar = (d) => {
+    if (!lista.length) return;
+    const k = lista.findIndex((c) => sonando && c.id === sonando.id);
+    cambiar("bib_clip", lista[((k < 0 ? (d > 0 ? -1 : 0) : k) + d + lista.length) % lista.length].id);
+  };
+  const compases = sonando ? sonando.compases : 8;
+  const tramos = [[0, "Entero"], ...[1, 2, 4, 8].filter((n) => n < compases).map((n) => [n, `${n} ${n > 1 ? "compases" : "compás"}`])];
+  const tramo = s.bib_compases > 0 && s.bib_compases < compases;
+  return [
+    campo("Tipo", segmentado([["", `Todos · ${res.total}`], ...TIPOS_BIB.map(([k, n]) => [k, `${n} · ${res.tipos[k] || 0}`])], s.bib_tipo || "",
+      (v) => { s.bib_tipo = v; s.bib_clip = ""; renderMotores(); guardar(); }, 3)),
+    res.packs.length > 1 ? campo("Pack", segmentado([["", "Todos"], ...res.packs.map((p) => [p, p])], s.bib_pack || "",
+      (v) => { s.bib_pack = v; s.bib_clip = ""; renderMotores(); guardar(); }, 4)) : null,
+    el("label", {className: "campo"}, ["Clip", sel]),
+    el("div", {className: "dos"}, [
+      el("button", {type: "button", textContent: "‹ Anterior", onclick: () => pasar(-1)}),
+      el("button", {type: "button", textContent: "Siguiente ›", onclick: () => pasar(1)})]),
+    el("p", {className: "ayuda", "data-bib-sonando": String(i), textContent: sonando || fijo || s.bib_clip ? textoClipBib(sonando, !!fijo) : "Buscando qué clip eligió la seed…"}),
+    fijo ? el("button", {type: "button", textContent: "Volver a elegir con la seed", onclick: () => cambiar("bib_clip", "")})
+      : sonando ? el("button", {type: "button", textContent: "Fijar este clip", onclick: () => cambiar("bib_clip", sonando.id)}) : null,
+    sonando && (sonando.voces || []).includes("baja") ? campo("Voz del acorde", segmentado([["alta", "La de arriba"], ["baja", "La de abajo"]], s.bib_voz || "alta",
+      (v) => cambiar("bib_voz", v), 2)) : null,
+    tramos.length > 1 ? campo("Tramo", segmentado(tramos, tramo ? s.bib_compases : 0, (v) => cambiar("bib_compases", v), Math.min(5, tramos.length))) : null,
+    tramo ? deslizador(s, "bib_desde", "Desde el compás", 0, 7, 1, (v) => `${v + 1}${v + s.bib_compases > compases ? ` (el clip tiene ${compases}: empieza en el ${Math.max(1, compases - s.bib_compases + 1)})` : ""}`) : null,
+    campo("Notas", segmentado([["escala", "Escala del tema"], ["exactas", "Exactas del MIDI"]], s.bib_notas || "escala", (v) => cambiar("bib_notas", v), 2)),
+    ayuda(s.bib_notas === "exactas"
+      ? "Exactas: los intervalos del MIDI (su modo y sus cromatismos) desde la raíz que manda la armonía. Puede chocar con la escala del tema; la armonía guiada lo corrige en los tiempos."
+      : "Escala del tema: cada nota del MIDI pasa a su grado y se toca en la escala de Yantra (un riff en menor suena frigio en un tema frigio)."),
+    casilla(s, "bib_tal_cual", "Como viene", "Sin mutación, Déjà vu, respuesta ni variaciones: el loop tal cual. La armonía lo sigue moviendo.", () => renderMotores()),
+    ayuda("El loop va en grados sobre la nota larga: cambia con la nota larga, los pads (seguir pads, guiada), el viaje y el modo según la energía. Mutación, molde, Déjà vu, polimetría, canon, octava, techo, swing y lo demás de abajo se aplican encima, como en cualquier secuencia. Con «Al azar con la seed», «Otra» (en Variante) elige otro clip del tipo y pack."),
+  ];
+}
+function botonSubirBiblioteca() {
+  const input = el("input", {type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
+    const f = input.files[0];
+    if (!f) return;
+    try {
+      const r = await fetch("/api/biblioteca/subir", {method: "POST", headers: {"Content-Type": "application/json"}, body: await f.text()});
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "No se pudo subir la biblioteca");
+      aviso(`Biblioteca: ${d.resumen.total} clips`);
+      for (const k of Object.keys(bibClave)) delete bibClave[k];
+      cargarBiblioteca(true);
+    } catch (e) { aviso(e.message, true); }
+    input.value = "";
+  }});
+  return el("div", {style: "display:flex;flex-direction:column"}, [input,
+    el("button", {type: "button", className: "prim", textContent: BIB && BIB.resumen.total ? "Reemplazar biblioteca.json" : "Subir biblioteca.json", onclick: () => input.click()})]);
+}
+function renderBibliotecaAjustes() {
+  const caja = $("biblioteca_resto");
+  if (!caja) return;
+  cargarBiblioteca();
+  const res = BIB && BIB.resumen;
+  caja.replaceChildren(
+    el("span", {className: "mut", textContent: !res ? "Cargando…" : res.total
+      ? `${res.total} clips de ${res.packs.length} pack${res.packs.length === 1 ? "" : "s"}: ` + TIPOS_BIB.map(([k, n]) => `${n.toLowerCase()} ${res.tipos[k] || 0}`).join(", ")
+      : "Todavía sin biblioteca"}),
+    botonSubirBiblioteca(),
+    ayuda("En el PC: python3 herramientas/biblioteca_midi.py \"D:/produccion_musica/midi\" arma biblioteca.json en _Yantra_aprendizaje (cada pista de un MIDI multipista queda como un clip propio, con su tipo y su tonalidad). Súbelo aquí: reemplaza el anterior. En una secuencia, estilo «Biblioteca»."));
 }
 const FAMILIAS_BAJO = [["Rodantes", ["rolling","fullon","galope","tresillo"]], ["Con aire", ["offbeat","saltado","sincopado","trote","chillgressive"]], ["Largas", ["zenon"]],
   ["Lentos", ["dub","sub"]]];
@@ -734,6 +845,7 @@ function pintarFila(caja, f) {
 // Largo del patrón (secuencia y tocado): atajos y cualquier número de 2 a 64.
 function campoLargo(s) {
   if (s.estilo === "roll") return [ayuda("Con Piano roll el largo es el «Largo del loop» del editor.")];
+  if (s.estilo === "biblioteca") return [ayuda("Con Biblioteca el largo lo da el clip (o el tramo que elijas en Estilo).")];
   if (FRASEADOS.includes(s.estilo)) return [ayuda(`Con ${nombreEstilo(s.estilo)} el largo lo da la frase (en Estilo).`)];
   return [
     campo("Largo del patrón · de 2 a 64 pasos", segmentado([["16","16"],["13","13"],["11","11"],["7","7"]], String(s.largo), (v) => { s.largo = parseInt(v); renderMotores(); guardar(); }, 4)),
@@ -760,10 +872,10 @@ function panelSecuencia(i) {
     estiloDeSecuencia(s, "sec-estilo"),
     bloqueVariante(s, `sec-${s.nombre}`, `sec${i}`),
     el("div", {className: "grupos"}, [
-      grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
+      grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : s.estilo === "biblioteca" ? "largo del clip" : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "densidad", "Densidad", 0, 1, 0.05, (v) => v === 1 ? "todas las notas" : porcentaje(v)),
-        s.estilo === "roll" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
-        s.estilo === "roll" ? null : ayuda(POS_TEXTO[s.posicion]),
+        s.estilo === "roll" || s.estilo === "biblioteca" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
+        s.estilo === "roll" || s.estilo === "biblioteca" ? null : ayuda(POS_TEXTO[s.posicion]),
         ...campoLargo(s),
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),
@@ -774,8 +886,9 @@ function panelSecuencia(i) {
       ]),
       bloqueCanon(s, i),
       s.estilo === "roll" ? null : bloquePoli(s),
-      grupo("sec-mutar", "Que cambie solo", s.bloqueada ? "congelada" : !usaCada && !s.dejavu ? "fija" :
+      grupo("sec-mutar", "Que cambie solo", s.estilo === "biblioteca" && s.bib_tal_cual ? "como viene" : s.bloqueada ? "congelada" : !usaCada && !s.dejavu ? "fija" :
         [s.mutacion ? `notas ${porcentaje(s.mutacion)}` : "", s.mutacion_ritmo ? `ritmo ${porcentaje(s.mutacion_ritmo)}` : "", s.molde_muta ? "filtro" : "", s.dejavu ? "déjà vu" : "", `cada ${s.mutar_cada}`].filter(Boolean).join(" · "), [
+        s.estilo === "biblioteca" && s.bib_tal_cual ? ayuda("«Como viene» está prendido (en Estilo): el loop suena tal cual y estos controles no actúan hasta que lo apagues.") : null,
         deslizador(s, "mutacion", "Mutación de notas", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "fija" : porcentaje(v), () => renderMotores()),
         deslizador(s, "mutacion_ritmo", "Mutación de ritmo", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "apagada" : porcentaje(v), () => renderMotores()),
         deslizador(s, "respuesta_par", "Respuesta en el compás par", 0, 1, 0.05, (v) => v === 0 ? "apagada" : `${porcentaje(v)} de las notas del tiempo 4`),

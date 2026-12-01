@@ -11,7 +11,7 @@ import random
 import time
 from collections import deque
 
-from . import armonia, conjunto, copia, forma, fx, generador, raga
+from . import armonia, biblioteca, conjunto, copia, forma, fx, generador, raga
 from .azar import azar as azar_fijo
 from .bajo import Bajo
 from .dialogo import Dialogo, Voz
@@ -1122,8 +1122,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if voz is not None:
                 grado = (-p["grado"] if voz.contrario else p["grado"]) + (0 if ancla else conjunto.PAPELES[voz.papel])
                 nota = tonalidad.nota(raiz, grado + s.relacion, "escala") + 12 * octava
+                if s.bib_exactas:
+                    nota += biblioteca.semitonos_exactos(p, s.escala_clip)   # los cromatismos del MIDI
                 if paso % 2 == 0:
                     nota = conjunto.sin_choque(nota, contra, tonalidad, raiz_bajo, fuerte=paso % 4 == 0)
+            elif s.bib_exactas:
+                # Biblioteca con «notas exactas»: los intervalos del MIDI desde la raíz que manda la armonía.
+                nota = biblioteca.nota_exacta(raiz, p, s.escala_clip, s.relacion) + 12 * octava
             else:
                 nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)

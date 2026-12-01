@@ -4,3 +4,4 @@ goa/web/fuentes/
 .actualizacion.json
 .rescate_aviso.json
 *.tmp
+biblioteca.json

@@ -58,7 +58,7 @@ function desplTexto(x) {
   return x === 0 ? t : `${t} (${Math.round(x * 100)} %)`;
 }
 const ESTILOS = [["rolling","Rolling"],["galope","Galope"],["arpegio3","Arpegio 3"],["acido","Ácido 303"],
-  ["psy_chill","Psy chill"],["euclidiano","Euclidiano"],["largas","Notas largas"],["ambient","Ambient"],["clasico","Goa clásico"],["psytrance","Psytrance"],["roll","Piano roll"],["marbles","Marbles"]];
+  ["psy_chill","Psy chill"],["euclidiano","Euclidiano"],["largas","Notas largas"],["ambient","Ambient"],["clasico","Goa clásico"],["psytrance","Psytrance"],["roll","Piano roll"],["marbles","Marbles"],["biblioteca","Biblioteca"]];
 const POSICIONES = [["onbeat","Con el bombo"],["offbeat","Entre bombos"],["todos","Todas"],["desplazado","Corrida"]];
 const POS_TEXTO = {onbeat: "Las notas caen junto al bombo.", offbeat: "Entre bombo y bombo: el clásico del psytrance.",
   todos: "Todas las semicorcheas.", desplazado: "Corrida una semicorchea: sensación de tropiezo."};

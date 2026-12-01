@@ -433,6 +433,31 @@ se abre en el celular como página aparte; **← Yantra** vuelve a la secuencia.
   octava, techo, swing, acentos, mutación, LFO, filtro en las subidas, clips y escenas
   (que guardan la figura).
 
+## Secuencia «Biblioteca» (los loops de tus MIDIs)
+
+Un estilo de secuencia más (familia *De tus MIDIs*): toca un loop de tu colección de MIDIs,
+siguiendo la armonía de Yantra.
+
+1. **Armar la biblioteca (en el PC)**: `python3 herramientas/biblioteca_midi.py "D:/produccion_musica/midi"`
+   (solo Python, sin instalar nada). Deja `biblioteca.json` en `_Yantra_aprendizaje`. Cada pista
+   de un MIDI multipista (y cada canal) queda como un clip propio; la batería se salta.
+   Detecta la tonalidad (del nombre del archivo o la carpeta; en los kits «NNN (x)» de Apex, la
+   del bajo del kit) y clasifica cada clip: bajo, riff, arpegio, melodía, acordes o largas.
+2. **Subirla**: Ajustes › Biblioteca de MIDIs › **Subir biblioteca.json** (reemplaza la
+   anterior). Queda junto al `config.toml`; no va al repositorio (son las notas de tus packs).
+3. **Usarla**: Motores › la secuencia › Estilo › **Biblioteca**. Eliges tipo y pack; el clip
+   lo elige la seed (**Otra** = otro clip) o lo fijas en la lista (‹ › para recorrerlos).
+   **Tramo**: el clip entero o 1, 2 o 4 compases desde el compás que quieras. En los acordes,
+   la voz de arriba o la de abajo.
+
+- Las notas son grados sobre la nota larga: el loop cambia con la nota larga, los pads
+  (seguir pads, guiada), el viaje, el contracanto y el modo según la energía.
+- **Notas**: *Escala del tema* (cada nota a su grado, en la escala de Yantra) o *Exactas del
+  MIDI* (los intervalos del loop, su modo y sus cromatismos, desde la raíz que manda la armonía).
+- **Como viene**: el loop tal cual, sin mutación, Déjà vu, respuesta ni variaciones; la
+  armonía lo sigue moviendo. Apagado, todo lo de la secuencia se aplica encima: mutación de
+  notas y de ritmo, molde, Déjà vu, polimetría, canon, octava, techo, swing, eco…
+
 ## Mutación de las secuencias
 
 Cada secuencia evoluciona cada *Mutar cada* compases (en Motores › Variación):

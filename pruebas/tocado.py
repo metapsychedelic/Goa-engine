@@ -88,7 +88,7 @@ def main():
     todo = True
     print("Una tecla: cada estilo, siempre en la escala y en el acorde en el tiempo")
     from goa.generador import ESTILOS
-    for estilo in [e for e in ESTILOS if e != "roll"]:   # el piano roll no es un estilo del Tocado
+    for estilo in [e for e in ESTILOS if e not in ("roll", "biblioteca")]:   # piano roll y biblioteca no son estilos del Tocado
         s = Sesion(base(estilo=estilo, modo="una_tecla"))
         s.pulsos(COMPAS)  # un compás para que suenen los pads
         desde = s.m.tick

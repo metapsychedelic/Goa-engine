@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, conjunto, dialogo, forma, fx, generador, generos, pads, raga
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -646,6 +646,15 @@ ESQUEMA_SECUENCIA = {
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
     "seed": (str, "goa", None, None),
+    # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
+    "bib_clip": (str, "", None, None),        # id del clip fijado ("" = lo elige la seed entre los del tipo y pack)
+    "bib_tipo": (str, "", None, ("",) + biblioteca.TIPOS),
+    "bib_pack": (str, "", None, None),        # "" = todos los packs
+    "bib_voz": (str, "alta", None, biblioteca.VOCES),   # en los acordes: la voz de arriba o la de abajo
+    "bib_notas": (str, "escala", None, biblioteca.NOTAS),   # escala del tema o intervalos exactos del MIDI
+    "bib_tal_cual": (bool, False, None, None),  # «como viene»: sin mutación ni variaciones (la armonía sí lo mueve)
+    "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
+    "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas

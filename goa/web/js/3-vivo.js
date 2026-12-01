@@ -292,6 +292,7 @@ function renderAjustes() {
   $("proyecto_auto").checked = cfg.app.autoguardar !== false;
   renderControl();
   renderTeclado();
+  renderBibliotecaAjustes();
 }
 
 // --- Teclado de la MicroFreak (goa/teclado.py) ---

@@ -6,7 +6,7 @@ Separada de motor.py; el motor la toca paso a paso en Motor._tocar_paso.
 import math
 import random
 
-from . import generador
+from . import biblioteca, generador
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
 
@@ -45,8 +45,14 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
-        if cfg.get("estilo") == "roll":
-            self.posicion = "todos"   # el piano roll ya dice en qué paso va cada nota
+        if cfg.get("estilo") in ("roll", "biblioteca"):
+            self.posicion = "todos"   # el piano roll y los loops de la biblioteca ya dicen en qué paso va cada nota
+        # Biblioteca: qué loop de tus MIDIs toca y cómo (goa/biblioteca.py).
+        self.bib = biblioteca.opciones(cfg)
+        self.bib_clip = None      # el clip que suena (lo pone reiniciar)
+        self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
+        self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
+        self.tal_cual = self.estilo == "biblioteca" and self.bib["tal_cual"]
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0))
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
@@ -129,6 +135,10 @@ class Secuencia:
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.
         self.dejavu = dejavu_de(cfg, f"{cfg.get('seed', 'goa')}:sec")
+        if self.tal_cual:
+            # «Como viene»: el loop tal cual, sin mutación ni variaciones (la armonía lo sigue moviendo).
+            self.mutacion = self.mutacion_ritmo = self.respuesta_par = self.operadores = 0.0
+            self.dejavu = None
         self.dejavu_cambio = max(0.0, min(1.0, float(cfg.get("dejavu_cambio", 0.4))))
         self.dejavu_que = cfg.get("dejavu_que", "ambos")
         self.velocidad = int(cfg.get("velocidad", 100))
@@ -151,6 +161,8 @@ class Secuencia:
         self.recorrido = cfg.get("recorrido", "adelante")
         self.molde_muta = float(cfg.get("molde_muta", 0.0))
         self.molde_estilo = cfg.get("molde_estilo", "goa")
+        if self.tal_cual:
+            self.molde_muta = 0.0
         self.molde_vivo = self.molde   # el que suena: la mutación del molde lo va cambiando
         self.semitono = float(cfg.get("semitono", 0.0))
         self.semitono_vecina = bool(cfg.get("semitono_vecina", False))   # la ♭2 solo como nota vecina
@@ -182,6 +194,11 @@ class Secuencia:
             self.patron, self.roll_variantes, self.roll_cada = generador.roll_patron(self.roll)
             self.roll_vuelta = 0
             self.largo = len(self.patron)
+        elif self.estilo == "biblioteca":
+            self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
+            self.largo = len(self.patron)
+            self.escala_clip = biblioteca.ESCALAS_CLIP[self.bib_clip["escala"]] if self.bib_clip else None
+            self.bib_exactas = self.bib_exactas and self.escala_clip is not None
         else:
             self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico,
                                              self.caracter, self.inercia, self.acido_estricto, self.marbles)
@@ -197,6 +214,8 @@ class Secuencia:
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
         if self.estilo == "roll":
             return (self.seed, self.estilo, self.roll)
+        if self.estilo == "biblioteca":
+            return (self.seed, self.estilo, tuple(sorted(self.bib.items())), biblioteca.version())
         if self.estilo == "marbles":
             extra = tuple(sorted(self.marbles.items()))
         return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia,
