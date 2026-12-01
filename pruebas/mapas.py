@@ -121,5 +121,16 @@ assert n["parte"][7]["final"] == c["parte"][7]["final"]                   # el r
 partes, escenas, _ = mapas.aplicar(c, "goa_clasico", True, sintes=[5] * 16)
 assert all(forma.solo_armonia(e) for e in escenas)
 
+# El pre-armado deja las secuencias puras y con tu octava/registro
+c = normalizar(dict(ejemplo(True), parte=plantillas.partes_de("template1")))
+c["secuencia"][0].update(octava=1, registro=3)
+c["secuencia"][1].update(octava=2)
+for clave in mapas.MAPAS:
+    _p, _e, _ = mapas.aplicar(c, clave, True, sintes=True)
+    for e in _e:
+        for k, sq in enumerate(json.loads(e["datos"])["secuencia"][:2]):
+            if sq["eco"] != "no" or sq["operadores"] or sq["tresillo_subida"] or sq["tresillo"] or sq["octava"] != (1, 2)[k] or (k == 0 and sq["registro"] != 3):
+                fallas.append(f"{clave} {e['nombre']}: secuencia {'AB'[k]} no pura o sin tu octava")
+
 print("fallas:", fallas if fallas else "ninguna")
 assert not fallas

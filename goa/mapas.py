@@ -105,7 +105,7 @@ GATE = {"pulso": 7, "ritmo": "euclides", "golpe": 0.55}
 MAPAS = {
     "misterioso": {
         "nombre": "Misterioso", "mood": "Misterioso", "escala": "frigio",
-        "descripcion": "El intro y el groove en la raíz (solo cambian los pads); la subida y el clímax en contracanto: el bajo sube i–♭III–iv–v y los sintes llevan su propio camino. Eco 3/16 en el riff.",
+        "descripcion": "El intro y el groove en la raíz (solo cambian los pads); la subida y el clímax en contracanto: el bajo sube i–♭III–iv–v y los sintes llevan su propio camino.",
         "seeds": ("MIS-A", "MIS-B"),
         "tipos": {
             "intro": [_p("solo_pad", "pads bajo a", a={"estilo": "arpegio3", "octava": 1}, bajo={"estilo": "rolling"})],
@@ -122,7 +122,7 @@ MAPAS = {
     },
     "goa_clasico": {
         "nombre": "Goa clásico", "mood": "Clásico", "escala": "frigio",
-        "descripcion": "Como en el foro: el bajo anclado en la raíz con giros a la ♭VII y la ♭II y dos ácidos que se cruzan (16 y 12 pasos); en el clímax, el descenso cromático de «LSD» con arpegios de séptima y eco 3/16.",
+        "descripcion": "Como en el foro: el bajo anclado en la raíz con giros a la ♭VII y la ♭II y dos ácidos que se cruzan (16 y 12 pasos); en el clímax, el descenso cromático de «LSD» con arpegios de séptima.",
         "seeds": ("CLA-A", "CLA-B"),
         "tipos": {
             "intro": [_p("pedal", "pads bajo a", a={"estilo": "acido", "largo": 16}, bajo={"estilo": "rolling"})],
@@ -156,7 +156,7 @@ MAPAS = {
     },
     "oriental": {
         "nombre": "Oriental (Hijaz)", "mood": "Oriental", "escala": "frigio_dominante",
-        "descripcion": "Frigio dominante (Hijaz): según el foro, subir una cuarta suena más fuerte que una quinta. Groove en i–iv con el ácido en eco; clímax con el camino i–v–♭VI–♭II.",
+        "descripcion": "Frigio dominante (Hijaz): según el foro, subir una cuarta suena más fuerte que una quinta. Groove en i–iv con arpegio y ácido; clímax con el camino i–v–♭VI–♭II.",
         "seeds": ("ORI-A", "ORI-B"),
         "tipos": {
             "intro": [_p("pedal", "pads bajo a", a={"estilo": "arpegio3", "octava": 1}, bajo={"estilo": "offbeat"})],
@@ -200,7 +200,7 @@ MAPAS = {
     },
     "hipnotico": {
         "nombre": "Hipnótico (minimal)", "mood": "Oscuro", "escala": "frigio",
-        "descripcion": "Modal y casi quieto, como pide el foro para el Goa oscuro: todo en la raíz con el bajo en oom-pah (offbeat) y secuencias euclidianas con eco; solo el clímax se mueve, con el pedal ♭VII–♭II.",
+        "descripcion": "Modal y casi quieto, como pide el foro para el Goa oscuro: todo en la raíz con el bajo en oom-pah (offbeat) y secuencias euclidianas; solo el clímax se mueve, con el pedal ♭VII–♭II.",
         "seeds": ("HIP-A", "HIP-B"),
         "tipos": {
             "intro": [_p("pedal", "bajo a", a=dict({"estilo": "euclidiano", "caracter": "dark"}, **ECO), bajo={"estilo": "offbeat"})],
@@ -245,7 +245,7 @@ MAPAS = {
     },
     "arpegios_lsd": {
         "nombre": "Arpegios de séptima", "mood": "Clásico", "escala": "frigio",
-        "descripcion": "La idea armónica de «LSD» que transcriben en el foro: arpegios de i m7 a ♭VI maj7 con el bajo llegando por semitono, desde el groove; la subida en tresillos.",
+        "descripcion": "La idea armónica de «LSD» que transcriben en el foro: arpegios de i m7 a ♭VI maj7 con el bajo llegando por semitono, desde el groove.",
         "seeds": ("LSD-A", "LSD-B"),
         "tipos": {
             "intro": [_p("pedal", "pads a", a=dict({"estilo": "arpegio3", "octava": 1}, **ECO))],
@@ -329,6 +329,10 @@ def vista(clave, partes, tipos=None):
 
 # --- Aplicar ---
 
+DEL_MAPA = ("estilo", "caracter", "largo")          # lo que el pre-armado pone en cada secuencia
+TU_REGISTRO = ("octava", "registro", "techo")       # lo que conserva de la tuya
+
+
 def _config_de_parte(cfg, mapa, var, energia, seeds):
     """La configuración de una parte: la de ahora con la armonía, los motores y los estilos del mapa."""
     from .config import fabrica_secuencia, secuencia_nueva
@@ -340,8 +344,12 @@ def _config_de_parte(cfg, mapa, var, energia, seeds):
         c["secuencia"].append(nueva)
     for k, s in enumerate(c["secuencia"]):
         if k < 2:
+            # Pura, como una secuencia nueva: solo estilo, carácter y largo del mapa (nada de eco,
+            # variación del motivo ni tresillos en la subida), con la octava y el registro que
+            # tú le tienes al sinte.
             limpia = fabrica_secuencia(s)
-            limpia.update(var["ab"[k]])
+            limpia.update({x: s[x] for x in TU_REGISTRO if x in s})
+            limpia.update({x: v for x, v in var["ab"[k]].items() if x in DEL_MAPA})
             limpia["seed"] = seeds[k]
             limpia["activa"] = "ab"[k] in var["suenan"]
             c["secuencia"][k] = limpia
