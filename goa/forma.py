@@ -80,6 +80,9 @@ def mezclar(cfg, escena):
         nueva[s].update({k: v for k, v in (datos.get(s) or {}).items() if k not in ENRUTAMIENTO})
     if sigue_tema(cfg, escena):
         nueva["musica"].update(cfg["armonia_tema"])
+    if "stomp" in nueva and "stomp_tema" in cfg and not (datos.get("stomp") or {}).get("propio"):
+        # Sin Stomp propio (o una escena de antes, sin Stomp): el del tema.
+        nueva["stomp"].update(cfg["stomp_tema"], propio=False)
     if "secuencia" in datos:   # una escena de solo armonía (mapas) deja las secuencias como vienen
         secuencias = datos["secuencia"] or []
         for i, s in enumerate(secuencias):

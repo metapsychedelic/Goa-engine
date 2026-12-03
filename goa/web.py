@@ -461,7 +461,7 @@ def crear_servidor(ctx, puerto):
                 # El pedal: si está conectado, qué tiene cargado y el catálogo de efectos del pack.
                 st = ctx.stomp
                 self._json({"estado": st.estado() if st else {"conectado": None},
-                            "efectos": stomp_efectos.catalogo()})
+                            "efectos": stomp_efectos.catalogo(), "sets": stomp_efectos.sets()})
             elif self.path == "/api/plantillas":
                 self._json({"plantillas": plantillas.lista()})
             elif self.path.startswith("/api/actualizacion"):

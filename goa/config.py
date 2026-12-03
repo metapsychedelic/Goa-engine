@@ -464,8 +464,13 @@ ESQUEMA_SECCIONES["stomp"] = {
     "patch": (int, 1, 1, 50),
     "cadena": (str, "[]", None, 3000),
     "presets": (str, "[]", None, 30000),
+    # False: la escena usa el Stomp del tema (stomp_tema). True: tiene el suyo.
+    "propio": (bool, False, None, None),
 }
 MAX_PRESETS_STOMP = 48
+# Stomp del tema: lo que suena en las partes sin Stomp propio. Cambiarlo cambia todas esas partes.
+CLAVES_STOMP_TEMA = ("activo", "modo", "patch", "cadena")
+ESQUEMA_SECCIONES["stomp_tema"] = {k: ESQUEMA_SECCIONES["stomp"][k] for k in CLAVES_STOMP_TEMA}
 
 
 def _limpiar_stomp(st):
@@ -888,6 +893,11 @@ def normalizar(cfg):
     for seccion in ("musica", "armonia_tema"):
         conjunto.limpiar(limpia[seccion])
     _limpiar_stomp(limpia["stomp"])
+    if not isinstance(cfg.get("stomp_tema"), dict):
+        # Configuraciones de antes: el Stomp del tema es el que suena.
+        limpia["stomp_tema"] = {k: limpia["stomp"][k] for k in CLAVES_STOMP_TEMA}
+    from . import stomp as _stomp
+    limpia["stomp_tema"]["cadena"] = _stomp.validar_cadena(limpia["stomp_tema"]["cadena"])
     try:
         nombre_a_clase(limpia["musica"]["tonica"])
     except ValueError as e:

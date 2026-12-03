@@ -72,6 +72,32 @@ revisar(stomp.cadena_de(cfg["stomp"]["cadena"])[0]["v"][1] == 109, "la cadena se
 foto = forma.foto(cfg)["stomp"]
 revisar("cadena" in foto and "presets" not in foto and "puerto" not in foto and "borrador" not in foto, f"la escena guarda la cadena: {sorted(foto)}")
 
+# Stomp del tema y propio por escena
+viejo = normalizar(ejemplo(True))
+viejo_raw = dict(viejo, stomp=dict(viejo["stomp"], activo=True, modo="patch", patch=5))
+del viejo_raw["stomp_tema"]
+revisar(normalizar(viejo_raw)["stomp_tema"]["patch"] == 5, "una configuración de antes: el Stomp del tema es el que suena")
+tema = dict(cfg, stomp_tema=dict(cfg["stomp_tema"], activo=True, modo="patch", patch=12))
+del_tema = forma.escena_de(dict(tema, stomp=dict(tema["stomp"], propio=False)), "Tema")
+propia = forma.escena_de(dict(tema, stomp=dict(tema["stomp"], propio=True, modo="patch", patch=30)), "Propia")
+antigua = dict(del_tema, datos=json.dumps({k: v for k, v in json.loads(del_tema["datos"]).items() if k != "stomp"}))
+revisar(forma.mezclar(tema, del_tema)["stomp"]["patch"] == 12, "escena del tema: el del tema")
+revisar(forma.mezclar(tema, propia)["stomp"]["patch"] == 30 and forma.mezclar(tema, propia)["stomp"]["propio"], "escena propia: la suya")
+revisar(forma.mezclar(tema, antigua)["stomp"]["patch"] == 12, "escena de antes (sin Stomp): el del tema")
+tema2 = dict(tema, stomp_tema=dict(tema["stomp_tema"], patch=40))
+revisar(forma.mezclar(tema2, del_tema)["stomp"]["patch"] == 40 and forma.mezclar(tema2, propia)["stomp"]["patch"] == 30,
+        "cambiar el del tema cambia las escenas del tema y no la propia")
+
+# Sets de fábrica: perillas válidas y dentro de rango
+for s_ in stomp_efectos.sets():
+    for c in s_["cadena"]:
+        info = stomp_efectos.efecto(c["fx"])
+        revisar(len(c["v"]) == len(info[2]) and all(0 <= v <= q[1] for v, q in zip(c["v"], info[2])), f"set {s_['nombre']}")
+    revisar(len(s_["cadena"]) <= 3, f"set {s_['nombre']}: hasta 3 efectos")
+lead = next(s_ for s_ in stomp_efectos.sets() if s_["clave"] == "lead_eco")
+revisar(stomp_efectos.etiqueta(stomp_efectos.efecto(495)[2][1], lead["cadena"][1]["v"][1]) == "1/16.", "lead: eco 1/16.")
+revisar(stomp_efectos.etiqueta(stomp_efectos.efecto(480)[2][0], 54) == "+12 st", "DualShft +12")
+
 # El pedal: cadena nueva → borrador; solo perillas → mensajes 31.
 import mido  # noqa: E402  (el falso)
 

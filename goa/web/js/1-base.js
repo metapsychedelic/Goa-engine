@@ -133,6 +133,8 @@ function guardar() {
 }
 async function enviarConfig() {
   temporizador = null;
+  // Stomp del tema: lo que tocas en el Stomp sin «propio» es el del tema (todas las partes sin uno propio).
+  if (cfg.stomp && cfg.stomp_tema && !cfg.stomp.propio) for (const k of ["activo", "modo", "patch", "cadena"]) cfg.stomp_tema[k] = cfg.stomp[k];
   try {
     const r = await fetch("/api/config", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(cfg)});
     const d = await r.json();

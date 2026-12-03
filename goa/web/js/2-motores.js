@@ -2273,6 +2273,20 @@ function stompPresetsCard(x) {
   ]);
 }
 
+function stompSetsCard(x) {
+  // Sets de fábrica para psy, por rol: cargan la cadena (lo puedes ajustar y guardar como preset).
+  const tipos = [...new Set(STOMP.sets.map((s) => s.tipo))];
+  return grupo("g-st-sets", "Sets para psy", `${STOMP.sets.length} sets · leads, pads, ácido, rítmicos, transiciones`, [
+    ayuda("Cadenas armadas con los efectos del pack para cada rol. Cargan las perillas tal cual; ajústalas a tu sonido y guárdalas como preset. Algunas posiciones vienen apagadas (Takeoff, Scrub, la sirena): se disparan al prenderlas, en la subida o el break."),
+    ...tipos.map((t) => el("div", {style: "display:flex;flex-direction:column;gap:6px"}, [
+      el("b", {textContent: t, style: "font-size:13px;color:var(--txt2)"}),
+      ...STOMP.sets.filter((s) => s.tipo === t).map((s) => el("button", {type: "button", style: "text-align:left",
+        onclick: () => { x.modo = "cadena"; x.cadena = JSON.stringify(s.cadena); guardar(); renderMotores(); aviso(`Set «${s.nombre}»`); }},
+        [el("b", {textContent: s.nombre}), el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: s.texto})])),
+    ])),
+  ]);
+}
+
 function panelStomp() {
   const x = cfg.stomp;
   if (!STOMP) { cargarStomp(); }
@@ -2280,12 +2294,20 @@ function panelStomp() {
   const conectado = est && est.conectado;
   const cad = stompCadena(x);
   while (cad.length < 6) cad.push({fx: 0, on: false, v: []});
-  const sub = `${conectado ? "conectado" : "sin conectar"} · ${x.modo === "patch" ? "patch " + x.patch + " del pedal" : "cadena en el borrador (" + x.borrador + ")"}`;
+  const sub = `${conectado ? "conectado" : "sin conectar"} · ${x.propio ? "propio" : "del tema"} · ${x.modo === "patch" ? "patch " + x.patch + " del pedal" : "cadena en el borrador (" + x.borrador + ")"}`;
   return [
     cabMotor("Stomp", sub, x, "activo", null, null),
     ayuda("El pedal Zoom MultiStomp (MIDISTOMP) por USB. Arma la cadena con los efectos del pack: Yantra la guarda en el patch borrador del pedal y la carga; las perillas y el on/off se mueven en vivo, con su valor exacto. Va en las escenas y en las partes, como los motores."),
     est && est.error ? el("p", {className: "ayuda", style: "color:var(--bad)", textContent: `El pedal: ${est.error}`}) : null,
     el("div", {className: "card principales"}, [
+      campo("Este Stomp es", segmentado([["tema", "Del tema"], ["propio", "Propio de esta escena"]], x.propio ? "propio" : "tema", (v) => {
+        x.propio = v === "propio";
+        // Al volver al del tema, suena el del tema (lo de esta escena se descarta).
+        if (!x.propio && cfg.stomp_tema) for (const k of ["activo", "modo", "patch", "cadena"]) x[k] = cfg.stomp_tema[k];
+        guardar(); renderMotores();
+      }, 2)),
+      ayuda(x.propio ? "Solo esta escena (o parte) usa este Stomp: guárdala o edítala para que lo recuerde. Las demás siguen con el del tema."
+        : "El mismo en todas las partes que no tienen uno propio: lo que cambies acá cambia en todas. Para que una escena tenga otro, elige «Propio» mientras la editas."),
       campo("Qué carga el pedal", segmentado([["cadena", "Cadena de Yantra"], ["patch", "Un patch del pedal"]], x.modo,
         (v) => { x.modo = v; guardar(); renderMotores(); }, 2)),
       x.modo === "patch" ? numeroDe(x, "patch", "Patch del pedal (1-50)", 1, 50, renderMotores) : null,
@@ -2294,6 +2316,7 @@ function panelStomp() {
       !conectado ? ayuda(`No veo el pedal («${x.puerto}»). Enchúfalo al hub USB; se conecta solo en unos segundos.`) : null,
     ]),
     x.modo === "cadena" ? el("div", {className: "grupos"}, cad.map((_, pos) => stompPosicion(x, cad, pos))) : null,
+    STOMP && STOMP.sets ? el("div", {className: "grupos"}, [stompSetsCard(x)]) : null,
     stompPresetsCard(x),
     el("div", {className: "grupos"}, [
       grupo("g-st-con", "Conexión", `${x.puerto} · borrador ${x.borrador}${x.reloj ? " · reloj" : ""}`, [
