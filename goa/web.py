@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas
+from . import __version__, actualizar, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -106,6 +106,7 @@ class Contexto:
         self.historia = []     # pasos que se pueden deshacer (ver goa/historia.py)
         self.control = None    # el nanoKONTROL2 (goa/control.py), si está prendido
         self.teclado = None    # el teclado de la MicroFreak (goa/teclado.py)
+        self.stomp = None      # el pedal Zoom con MIDISTOMP (goa/stomp.py)
         self.version_externa = 0  # sube cuando el control cambia algo: la app se recarga
         # Guardar en la tarjeta va en un hilo aparte, fuera del candado: escribir el
         # archivo tardaba más que aplicar el cambio y el reloj tenía que esperarlo.
@@ -456,6 +457,11 @@ def crear_servidor(ctx, puerto):
             elif self.path == "/api/muestras_circuit":
                 from .muestras_circuit import MUESTRAS
                 self._json({"muestras": [[n, MUESTRAS[n]] for n in sorted(MUESTRAS)]})
+            elif self.path == "/api/stomp":
+                # El pedal: si está conectado, qué tiene cargado y el catálogo de efectos del pack.
+                st = ctx.stomp
+                self._json({"estado": st.estado() if st else {"conectado": None},
+                            "efectos": stomp_efectos.catalogo()})
             elif self.path == "/api/plantillas":
                 self._json({"plantillas": plantillas.lista()})
             elif self.path.startswith("/api/actualizacion"):
@@ -510,6 +516,7 @@ def crear_servidor(ctx, puerto):
                 "/api/tocado": self._tocado,
                 "/api/cc": self._cc,
                 "/api/control/led": self._control_led,
+                "/api/stomp/leer": self._stomp_leer,
                 "/api/clip/guardar": self._clip_guardar,
                 "/api/clip/borrar": self._clip_borrar,
                 "/api/escena/armonia": self._escena_armonia,
@@ -652,6 +659,22 @@ def crear_servidor(ctx, puerto):
                 actualizar.reiniciar()
             else:
                 _CAMBIANDO.release()
+
+        def _stomp_leer(self, datos):
+            """Lo que tiene el pedal en el patch cargado (sin el candado del motor: el pedal
+            tarda en contestar). Los efectos que no son del pack vienen con fx y sin nombre."""
+            st = ctx.stomp
+            if st is None or st.salida is None:
+                raise ValueError("El pedal no está conectado")
+            patch = st.leer_patch()
+            if patch is None:
+                raise ValueError("El pedal no contestó")
+            for p in patch["posiciones"]:
+                info = stomp_efectos.efecto(p["fx"]) if p["fx"] else None
+                p["nombre"] = info[0] if info else ""
+                if info:
+                    p["v"] = p["v"][:len(info[2])]
+            self._json({"ok": True, "patch": patch})
 
         def _panico(self, datos):
             with ctx.candado:
@@ -1488,7 +1511,7 @@ def crear_servidor(ctx, puerto):
                     raise ValueError("Esa parte todavía no tiene escena")
                 d = json.loads(ctx.config["escena"][idx]["datos"])
                 for sec, n in self._seccion(d, motor):
-                    if n is None and sec in d and sec in ("pads", "bajo", "dialogo", "fx", "texturas", "looper", "tocado", "obertura", "circuit"):
+                    if n is None and sec in d and sec in ("pads", "bajo", "dialogo", "fx", "texturas", "looper", "tocado", "obertura", "circuit", "stomp"):
                         d[sec]["activo"] = False
                     elif n is not None and n < len(d.get("secuencia", [])):
                         d["secuencia"][n]["activa"] = False

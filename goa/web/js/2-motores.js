@@ -13,6 +13,7 @@ function motores() {
   if (cfg.looper) lista.push(["looper", "Looper", cfg.looper, "activo"]);
   if (cfg.circuit) lista.push(["circuit", "Circuit", cfg.circuit, "activo"]);
   if (cfg.tocado) lista.push(["tocado", "Tocado", cfg.tocado, "activo"]);
+  if (cfg.stomp) lista.push(["stomp", "Stomp", cfg.stomp, "activo"]);
   return lista;
 }
 
@@ -25,7 +26,7 @@ let motorSel = leerLocal("motor", "pads");
 // marcan qué motores cambiaron: editando, contra cómo estaba la escena al entrar; si no,
 // contra la última escena que lanzaste.
 let edicion = null;   // {escena, nombre, original (datos de la escena al entrar)}
-const RUTEO = new Set(["salida", "canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe"]);
+const RUTEO = new Set(["salida", "canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe", "puerto", "borrador", "reloj", "presets"]);
 function referenciaEscena() {
   if (edicion) return edicion.original;
   const i = cfg && cfg.forma.escena;
@@ -116,6 +117,7 @@ function renderMotores() {
   else if (motorSel === "looper") panel.append(...panelLooper());
   else if (motorSel === "circuit") panel.append(...panelCircuit());
   else if (motorSel === "tocado") panel.append(...panelTocado());
+  else if (motorSel === "stomp") panel.append(...panelStomp());
   else panel.append(...panelSecuencia(parseInt(motorSel.slice(3))));
   // «Copiar a otras partes…» igual en todos los motores, al final.
   if (cfg.parte && cfg.parte.length) {
@@ -2172,3 +2174,134 @@ function pintarClips() {
   document.querySelectorAll("[data-clips-de]").forEach((caja) => pintarFila(caja, estadoClipDe(caja.dataset.clipsDe)));
 }
 
+
+// --- Stomp: el pedal Zoom MultiStomp con MIDISTOMP (goa/stomp.py) ---
+// La cadena (efectos del pack en cada posición y sus perillas) se guarda en Yantra y va en las
+// escenas: Yantra la escribe en el patch borrador del pedal y mueve las perillas en vivo.
+let STOMP = null;   // {estado, efectos} de /api/stomp
+async function cargarStomp() {
+  try { STOMP = await (await fetch("/api/stomp")).json(); } catch (e) { STOMP = null; }
+  if (motorSel === "stomp") renderMotores();
+}
+const stompCadena = (x) => { try { return JSON.parse(x.cadena || "[]"); } catch (e) { return []; } };
+const stompPresets = (x) => { try { return JSON.parse(x.presets || "[]"); } catch (e) { return []; } };
+const stompEfecto = (fx) => STOMP && STOMP.efectos.find((e) => e.id === fx);
+function stompEtiqueta(p, v) {
+  if (p.etiquetas) return p.etiquetas[v] ?? String(v);
+  if (p.opciones) return p.opciones[v] ?? String(v);
+  if (p.corrimiento) return String(v + p.corrimiento);
+  return String(v);
+}
+
+function stompPerilla(x, cad, pos, k, p) {
+  const s = cad[pos];
+  const guardarCad = () => { x.cadena = JSON.stringify(cad); guardar(); };
+  const v = s.v[k] ?? p.fabrica;
+  if (p.opciones && p.opciones.length <= 8) {
+    return campo(p.nombre, segmentado(p.opciones.map((o, i) => [String(i), o]), String(v),
+      (nv) => { s.v[k] = parseInt(nv); guardarCad(); }, Math.min(p.opciones.length, 4)));
+  }
+  if (p.opciones) {
+    const sel = el("select", {onchange: () => { s.v[k] = parseInt(sel.value); guardarCad(); }},
+      p.opciones.map((o, i) => el("option", {value: i, textContent: o, selected: i === v})));
+    return campo(p.nombre, sel);
+  }
+  const texto = el("span", {textContent: stompEtiqueta(p, v), style: "color:var(--mut)"});
+  const r = el("input", {type: "range", min: 0, max: p.max, step: 1, value: v, "aria-label": p.nombre,
+    oninput: () => { s.v[k] = parseInt(r.value); texto.textContent = stompEtiqueta(p, s.v[k]); guardarCad(); },
+    onchange: () => renderMotores()});
+  const hijos = [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: p.nombre, style: "font-weight:600"}), texto]), r];
+  if (p.notas) {
+    // Los valores de nota a tempo, a un toque (el pedal los sigue con el reloj MIDI).
+    hijos.push(el("div", {className: "chips", style: "display:flex;flex-wrap:wrap;gap:4px"}, p.notas.map(([nv, t]) =>
+      el("button", {type: "button", "aria-pressed": nv === v ? "true" : "false", textContent: t, style: "padding:4px 8px;font-size:12px",
+        onclick: () => { s.v[k] = nv; guardarCad(); renderMotores(); }}))));
+  }
+  return el("label", {className: "campo"}, hijos);
+}
+
+function stompPosicion(x, cad, pos) {
+  const s = cad[pos];
+  const e = s.fx ? stompEfecto(s.fx) : null;
+  const guardarCad = () => { x.cadena = JSON.stringify(cad); guardar(); renderMotores(); };
+  const sel = el("select", {onchange: () => {
+    const fx = parseInt(sel.value) || 0;
+    const nuevo = fx ? stompEfecto(fx) : null;
+    cad[pos] = fx ? {fx, on: true, v: nuevo.perillas.map((p) => p.fabrica)} : {fx: 0, on: false, v: []};
+    guardarCad();
+  }}, [el("option", {value: 0, textContent: "— vacía —", selected: !s.fx}),
+       ...(STOMP ? STOMP.efectos : []).map((f) => el("option", {value: f.id, textContent: f.nombre, selected: f.id === s.fx}))]);
+  const on = el("input", {type: "checkbox", className: "switch", checked: !!s.on, disabled: !s.fx, "aria-label": `Prender la posición ${pos + 1}`,
+    onchange: () => { s.on = on.checked; guardarCad(); }});
+  const resumen = e ? `${e.nombre}${s.on ? "" : " (apagado)"}` : "vacía";
+  return grupo(`g-st-${pos}`, `Posición ${pos + 1}`, resumen, [
+    el("div", {className: "fila", style: "gap:8px"}, [sel, el("label", {}, ["On", on])]),
+    ...(e ? e.perillas.map((p, k) => stompPerilla(x, cad, pos, k, p)) : []),
+    e ? el("button", {type: "button", textContent: "Perillas de fábrica", onclick: () => { s.v = e.perillas.map((p) => p.fabrica); guardarCad(); }}) : null,
+  ]);
+}
+
+async function stompLeer(x) {
+  try {
+    const d = await api("/api/stomp/leer", {});
+    const otros = d.patch.posiciones.filter((p) => p.fx && !p.nombre).length;
+    const cad = d.patch.posiciones.map((p) => p.nombre ? {fx: p.fx, on: p.on, v: p.v} : {fx: 0, on: false, v: []});
+    x.cadena = JSON.stringify(cad); x.modo = "cadena"; guardar(); renderMotores();
+    aviso(otros ? `Leído «${d.patch.nombre}». ${otros} efecto${otros > 1 ? "s" : ""} de fábrica quedan fuera (solo los del pack)` : `Leído «${d.patch.nombre}»`, otros > 0);
+  } catch (e) { aviso(e.message, true); }
+}
+
+function stompPresetsCard(x) {
+  const lista = stompPresets(x);
+  const guardarLista = () => { x.presets = JSON.stringify(lista); guardar(); renderMotores(); };
+  const cargar = (p) => { x.modo = p.modo; x.patch = p.patch; x.cadena = JSON.stringify(p.cadena); guardar(); renderMotores(); aviso(`Preset «${p.nombre}»`); };
+  return el("div", {className: "card"}, [
+    el("b", {textContent: "Presets"}),
+    ayuda("Guardados en Yantra (no ocupan memorias del pedal). Cargar uno lo pone a sonar; guarda la escena para que lo recuerde."),
+    ...lista.map((p, i) => el("div", {className: "fila", style: "gap:6px"}, [
+      el("button", {type: "button", textContent: p.nombre, style: "flex:1;text-align:left", onclick: () => cargar(p)}),
+      el("button", {type: "button", textContent: "Pisar", title: "Guardar lo de ahora en este preset",
+        onclick: () => { lista[i] = {nombre: p.nombre, modo: x.modo, patch: x.patch, cadena: stompCadena(x)}; guardarLista(); aviso(`Guardado en «${p.nombre}»`); }}),
+      el("button", {type: "button", textContent: "Borrar", onclick: () => { const quitado = lista.splice(i, 1)[0]; guardarLista();
+        avisoDeshacer(`Preset «${quitado.nombre}» borrado`, async () => { lista.splice(i, 0, quitado); guardarLista(); }); }}),
+    ])),
+    el("button", {type: "button", textContent: "Guardar como preset…", onclick: () => {
+      const nombre = (prompt("Nombre del preset", `Stomp ${lista.length + 1}`) || "").trim();
+      if (!nombre) return;
+      lista.push({nombre: nombre.slice(0, 24), modo: x.modo, patch: x.patch, cadena: stompCadena(x)}); guardarLista();
+    }}),
+  ]);
+}
+
+function panelStomp() {
+  const x = cfg.stomp;
+  if (!STOMP) { cargarStomp(); }
+  const est = STOMP && STOMP.estado;
+  const conectado = est && est.conectado;
+  const cad = stompCadena(x);
+  while (cad.length < 6) cad.push({fx: 0, on: false, v: []});
+  const sub = `${conectado ? "conectado" : "sin conectar"} · ${x.modo === "patch" ? "patch " + x.patch + " del pedal" : "cadena en el borrador (" + x.borrador + ")"}`;
+  return [
+    cabMotor("Stomp", sub, x, "activo", null, null),
+    ayuda("El pedal Zoom MultiStomp (MIDISTOMP) por USB. Arma la cadena con los efectos del pack: Yantra la guarda en el patch borrador del pedal y la carga; las perillas y el on/off se mueven en vivo, con su valor exacto. Va en las escenas y en las partes, como los motores."),
+    est && est.error ? el("p", {className: "ayuda", style: "color:var(--bad)", textContent: `El pedal: ${est.error}`}) : null,
+    el("div", {className: "card principales"}, [
+      campo("Qué carga el pedal", segmentado([["cadena", "Cadena de Yantra"], ["patch", "Un patch del pedal"]], x.modo,
+        (v) => { x.modo = v; guardar(); renderMotores(); }, 2)),
+      x.modo === "patch" ? numeroDe(x, "patch", "Patch del pedal (1-50)", 1, 50, renderMotores) : null,
+      x.modo === "patch" ? ayuda("Lo carga con Program Change al entrar la escena o la parte.") : null,
+      x.modo === "cadena" ? el("button", {type: "button", textContent: "Leer lo que tiene el pedal", disabled: !conectado, onclick: () => stompLeer(x)}) : null,
+      !conectado ? ayuda(`No veo el pedal («${x.puerto}»). Enchúfalo al hub USB; se conecta solo en unos segundos.`) : null,
+    ]),
+    x.modo === "cadena" ? el("div", {className: "grupos"}, cad.map((_, pos) => stompPosicion(x, cad, pos))) : null,
+    stompPresetsCard(x),
+    el("div", {className: "grupos"}, [
+      grupo("g-st-con", "Conexión", `${x.puerto} · borrador ${x.borrador}${x.reloj ? " · reloj" : ""}`, [
+        el("label", {className: "campo"}, ["Puerto del pedal", puertoSelect("salida", x.puerto, (v) => { x.puerto = v; guardar(); })]),
+        numeroDe(x, "borrador", "Patch borrador (Yantra lo sobrescribe)", 1, 50, renderMotores),
+        ayuda("Usa un patch que no ocupes: cada vez que cambia la cadena, Yantra lo escribe ahí y lo carga. Si cambian solo las perillas, no escribe nada."),
+        casilla(x, "reloj", "Mandarle el reloj MIDI", "Los delays y LFOs del pedal en notas (1/4, 1/8…) siguen el tempo."),
+      ]),
+    ]),
+  ].filter(Boolean);
+}

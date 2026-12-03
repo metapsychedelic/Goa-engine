@@ -451,6 +451,49 @@ ESQUEMA_SECCIONES["teclado"] = {
     "canal_sinte": (int, 3, 1, 16),          # canal en que suena la MicroFreak (el del pad)
 }
 
+# Stomp: el pedal Zoom MultiStomp con MIDISTOMP por USB (goa/stomp.py). «cadena» (JSON) son los
+# efectos de cada posición del pedal con sus perillas: Yantra la escribe en el patch borrador. Con
+# modo «patch» carga un patch guardado en el pedal. Va en las escenas (menos puerto, borrador,
+# reloj y presets); «presets» (JSON) son los presets guardados en Yantra.
+ESQUEMA_SECCIONES["stomp"] = {
+    "activo": (bool, False, None, None),
+    "puerto": (str, "ZOOM MS", None, None),
+    "borrador": (int, 49, 1, 50),
+    "reloj": (bool, True, None, None),
+    "modo": (str, "cadena", None, ("cadena", "patch")),
+    "patch": (int, 1, 1, 50),
+    "cadena": (str, "[]", None, 3000),
+    "presets": (str, "[]", None, 30000),
+}
+MAX_PRESETS_STOMP = 48
+
+
+def _limpiar_stomp(st):
+    from . import stomp
+    st["cadena"] = stomp.validar_cadena(st["cadena"])
+    try:
+        lista = json.loads(st["presets"] or "[]")
+    except ValueError:
+        lista = []
+    limpios = []
+    for p in (lista if isinstance(lista, list) else [])[:MAX_PRESETS_STOMP]:
+        if not isinstance(p, dict):
+            continue
+        modo = p.get("modo") if p.get("modo") in ("cadena", "patch") else "cadena"
+        try:
+            patch = max(1, min(50, int(p.get("patch", 1))))
+        except (TypeError, ValueError):
+            patch = 1
+        cadena = p.get("cadena")
+        cadena = stomp.cadena_de(cadena if isinstance(cadena, str) else json.dumps(cadena or []))
+        limpios.append({"nombre": str(p.get("nombre") or "Preset").strip()[:24] or "Preset", "modo": modo,
+                        "patch": patch, "cadena": cadena})
+    texto = json.dumps(limpios, ensure_ascii=False, separators=(",", ":"))
+    if len(texto) > 30000:
+        raise ConfigError("Demasiados presets del Stomp")
+    st["presets"] = texto
+
+
 # Modo canción: la canción es una lista de partes (intro, build, groove...), cada una
 # con sus compases, la escena que suena y su curva de energía. Ver forma.py.
 ESQUEMA_SECCIONES["cancion"] = {
@@ -844,6 +887,7 @@ def normalizar(cfg):
         limpia[seccion] = {k: _valor(k, datos.get(k), e) for k, e in esquema.items()}
     for seccion in ("musica", "armonia_tema"):
         conjunto.limpiar(limpia[seccion])
+    _limpiar_stomp(limpia["stomp"])
     try:
         nombre_a_clase(limpia["musica"]["tonica"])
     except ValueError as e:

@@ -15,6 +15,7 @@ from .config import ConfigError, cargar, entrada_puerto, salidas
 from .ruteo import Ruteo
 from .control import Control
 from .teclado import Teclado
+from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
 
@@ -235,6 +236,10 @@ def main():
     ctx.control = control
     teclado = Teclado(ctx)
     ctx.teclado = teclado
+    # El pedal Zoom (Stomp): sigue la sección «stomp» de lo que suena (app, escenas, partes).
+    stomp = Stomp(lambda: motor.base.get("stomp") if motor.base else None)
+    ctx.stomp = stomp
+    RELOJ_STOMP = ("clock", "start", "stop", "continue")
 
     def al_recibir(msg):
         try:
@@ -257,6 +262,8 @@ def main():
             # el candado del motor: si la app está aplicando un cambio, el reloj de las
             # máquinas de la cadena (la MC-101 y su looper) no espera.
             puertos.reenviar(thru["salida"], msg)
+        if t in RELOJ_STOMP and stomp.salida is not None and ctx.config["stomp"]["reloj"]:
+            stomp.reloj(msg)   # los delays y LFOs del pedal a tempo (sin el candado, como el thru)
         with candado:
             if t == "clock":
                 motor.reloj()
@@ -359,6 +366,7 @@ def main():
                         log.info("Entrada conectada: %s", nombre)
             entrada_control = revisar_entrada(entrada_control, disponibles, nombre_entrada, "control", control, "Controlador")
             entrada_teclado = revisar_entrada(entrada_teclado, disponibles, nombre_entrada, "teclado", teclado, "Teclado")
+            stomp.revisar(ctx.config["stomp"]["puerto"], disponibles, salidas_vistas)
             terminar.wait(2.0)
     finally:
         with candado:
@@ -372,6 +380,7 @@ def main():
             if abierta is not None:
                 abierta.close()
         puertos.cerrar()
+        stomp.cerrar()
         log.info("Motor detenido")
 
 
