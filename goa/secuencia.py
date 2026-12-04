@@ -132,6 +132,7 @@ class Secuencia:
         self.poli_notas = max(1, int(cfg.get("poli_notas", 5)))
         self.poli_avance = cfg.get("poli_avance", "nota")
         self.bloqueada = bool(cfg.get("bloqueada", False))
+        self.director = bool(cfg.get("director", True))   # False: el director no la toca (como congelada)
         # Déjà vu (opcional, ver goa/dejavu.py): en cada vuelta del patrón, repetir lo que ya
         # sonó o tocar una variante nueva; `dejavu_que` traba el ritmo o las notas.
         self.dejavu = dejavu_de(cfg, f"{cfg.get('seed', 'goa')}:sec")

@@ -20,7 +20,7 @@ hace a lo más un cambio por período y suma dos que tocan el bajo:
 - **Arco del bajo:** las notas largas del bajo empiezan (o dejan) de arquear.
 - **Bajo se abre:** el filtro automático del bajo sube un tramo.
 
-Una secuencia congelada queda fuera: el director no la toca.
+Una secuencia congelada, o con «El director la varía» apagado (las nuevas), queda fuera.
 
 No toca la configuración: cambia los motores que suenan y todo vuelve solo al
 terminar el período. Es determinista: la misma configuración da el mismo viaje.
@@ -135,7 +135,7 @@ class Director:
                 self._poner(b, clave, {"filtro_min": min(127, b.filtro_min + 20), "filtro_max": min(127, b.filtro_max + 20)})
             elif tipo == "protagonista":
                 for i, s in enumerate(motor.secuencias):
-                    if f"sec{i}" != objetivo and not s.bloqueada:
+                    if f"sec{i}" != objetivo and not s.bloqueada and getattr(s, "director", True):
                         self._poner(s, clave, {"densidad": round(s.densidad * 0.6, 3)})
                 if objetivo != "dialogo":
                     for v in (motor.dialogo.llamada, motor.dialogo.respuesta):
@@ -173,8 +173,8 @@ class Director:
         posibles = []
         for i in secs:
             s = motor.secuencias[i]
-            if s.bloqueada:
-                continue  # congelada: el director no la toca
+            if s.bloqueada or not getattr(s, "director", True):
+                continue  # congelada o fuera del director: no la toca
             posibles.append(("hermana", i))
             viejos = [p for p in list(self.memoria.get(i, []))[:-1] if len(p) == len(s.patron) and p != s.patron]
             if viejos:

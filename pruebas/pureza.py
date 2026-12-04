@@ -54,6 +54,10 @@ def main():
     # escala de la melodía a propósito (frigio dominante): eso es elegir otra escala, no ensuciar.
     con_energia["forma"].update(modo_energia=True, energia=0.5)
     escenarios["con todos y modo según energía (media)"] = con_energia
+    # El director (variación) y la energía de la parte no tocan una secuencia nueva (0.138.0).
+    duro = caso(True)
+    duro["forma"].update(variacion=0.9, energia=0.1)
+    escenarios["con todos, director al 90 % y energía baja"] = duro
     for estilo in ("rolling", "galope", "arpegio3", "acido"):
         for nombre, base in escenarios.items():
             cfg = normalizar(base)

@@ -746,6 +746,8 @@ ESQUEMA_SECUENCIA = {
     "poli_avance": (str, "nota", None, generador.AVANCES_POLI),
     "semitono_vecina": (bool, False, None, None),  # la ♭2 solo como nota vecina que vuelve a la raíz
     "bloqueada": (bool, False, None, None),
+    "director": (bool, True, None, None),   # el director (variación de Ajustes) la puede variar; las nuevas, no
+    "sigue_energia": (bool, True, None, None),   # la energía de la parte le cambia densidad, acentos y fuerza; las nuevas, no
     "velocidad": (int, 96, 1, 127),
     "acento": (int, 124, 1, 127),
     "densidad": (float, 1.0, 0.0, 1.0),
@@ -1318,7 +1320,7 @@ CONSERVAR_EN_FABRICA = ("nombre", "disparo", "activa", "salida", "canal", "progr
 # Lo demás de fábrica ya no toca las notas (medido: pads, bajo, seguir pads, modo según
 # energía). Las secuencias que ya existen no cambian: esto es solo para las nuevas y al
 # restaurar.
-PURA_SECUENCIA = {"armonia": "libre", "posicion": "todos"}
+PURA_SECUENCIA = {"armonia": "libre", "posicion": "todos", "director": False, "sigue_energia": False}
 
 
 def fabrica_secuencia(secuencia):

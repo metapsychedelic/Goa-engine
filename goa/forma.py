@@ -142,6 +142,8 @@ def energizar(cfg, energia):
     m = c["musica"]
     m["tension"] = round(_limitar(m["tension"] + 0.4 * f), 3)
     for s in c["secuencia"]:
+        if not s.get("sigue_energia", True):
+            continue   # suena tal cual su seed, con cualquier energía
         s["densidad"] = round(_limitar(_escala(s["densidad"], f)), 3)
         s["acentos"] = round(_limitar(s["acentos"] + 0.3 * f), 3)
         s["velocidad"] = int(_limitar(s["velocidad"] + round(20 * f), 1, 127))

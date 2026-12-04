@@ -940,6 +940,8 @@ function panelSecuencia(i) {
         usaCada ? numeroDe(s, "mutar_cada", "Cada (compases, de 1 a 64)", 1, 64, () => renderMotores()) : null,
         usaCada && s.molde_muta > 0 ? ayuda("También marca cada cuánto muta el filtro de notas.") : null,
         casilla(s, "bloqueada", "Congelar el patrón", "La mutación no lo cambia (un clip guardado congelado entra congelado)", () => renderMotores()),
+        casilla(s, "sigue_energia", "La energía la mueve", "Con poca energía (intro, break) toca menos notas y más suave; con mucha, más acentos y fuerza. Las secuencias nuevas vienen sin esto: suenan tal cual su seed en cualquier parte", () => renderMotores()),
+        casilla(s, "director", "El director la varía", "Con la variación de Ajustes prendida, cada período le cambia notas, la sube de octava o la deja más callada. Las secuencias nuevas vienen sin esto: suenan tal cual su seed", () => renderMotores()),
         ...(s.estilo === "roll" ? [] : bloqueDejaVu(s, "vuelta del patrón", "vueltas del patrón", true)),
       ]),
       grupo("sec-groove", "Groove", [`swing ${Math.round(s.swing * 200)} %`, `acentos ${porcentaje(s.acentos)}`, s.repeticion ? `redobles ${porcentaje(s.repeticion)}` : "sin redobles",
