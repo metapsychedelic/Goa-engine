@@ -58,6 +58,19 @@ def main():
     bien &= ok(solo["secuencia"][0] == base["secuencia"][0] and solo["pads"] == base["pads"], "lo no marcado no se toca")
     bien &= ok(formacion.armar(base, "Y", ["sec1"])[1] == {"sec1": "lead"}, "con una sola secuencia, esa es el lead")
 
+    print("\nEvolución por partes con eventos")
+    dibujos = set()
+    for k in range(6):
+        seed = f"E-{k}"
+        cfg, roles, nombre, p_, d_ = formacion.armar(base, seed, ["sec0", "sec1", "bajo", "pads"])
+        plan = formacion.evolucion_con_eventos(cfg, roles, 6, seed, 16)
+        bien &= ok(len(plan) == 6 and all(c[0][0][0] == 0 and all(0 <= k_ < 16 for k_, _ in c[0]) for c in plan), f"{seed} · {nombre}: 6 partes, cambios dentro de cada parte") if k < 2 else True
+        dibujos.add(tuple(tuple(k_ for k_, _ in c[0]) for c in plan))
+        lead_suena = all(any(cf["secuencia"][0]["activa"] for _, cf in c[0]) for c in plan)
+        bien &= lead_suena or ok(False, f"{seed}: el lead quedó mudo una parte entera")
+        bien &= all(cf["secuencia"][0]["swing"] == 0 and not cf["secuencia"][0]["tresillo"] for c in plan for _, cf in c[0]) or ok(False, f"{seed}: algo fuera de la rejilla")
+    bien &= ok(len(dibujos) >= 5, f"cada seed con su propio dibujo de cambios ({len(dibujos)} de 6 distintos)")
+
     print("\nEn la app: queda en la escena que suena y se deshace")
     proyectos.PUERTO = 18461
     carpeta = Path(tempfile.mkdtemp())

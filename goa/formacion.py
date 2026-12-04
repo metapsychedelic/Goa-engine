@@ -560,3 +560,123 @@ def evolucion(cfg, roles, partes, seed="", largo=16):
             texto += " · respiro: la 1.ª mitad sin bajo ni pulso"
         res.append((a, normalizar(b), texto))
     return res
+
+
+# --- Eventos dentro de cada parte: que no sea plano ---
+# Una parte de 16 compases que se repite igual se siente plana. Cada parte elige 2-3 eventos
+# (según la seed, en lugares distintos y siempre en límites de 2 compases): silencios y
+# regresos, pregunta y respuesta, cortes antes del fill, saltos de octava, un segundo motivo,
+# adelantos de lo que viene, remates de sinte. Ninguno saca nada de la rejilla.
+def _cambio(cfg, roles, rol, fn):
+    """Aplica `fn` a las secuencias con ese rol (in situ). Devuelve si encontró alguna."""
+    hay = False
+    for mid, r in roles.items():
+        if r == rol and mid.startswith("sec"):
+            fn(cfg["secuencia"][int(mid[3:])])
+            hay = True
+    return hay
+
+
+def _activos(cfg, roles):
+    return {r for mid, r in roles.items() if mid.startswith("sec") and cfg["secuencia"][int(mid[3:])]["activa"]} | \
+           {r for mid, r in roles.items() if not mid.startswith("sec") and cfg.get(mid, {}).get("activo", True)}
+
+
+EVENTOS = ("silencio_lead", "pregunta_respuesta", "corte", "octava_lead", "segundo_motivo", "adelanto", "remate_pulso", "contra_sola")
+
+
+def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16):
+    """Como `evolucion`, pero cada parte es una lista de cambios [(compás dentro de la parte, cfg)]
+    con sus eventos. Devuelve [(cambios, texto)]."""
+    base = evolucion(cfg, roles, partes, seed, largo)
+    entra = _entradas(roles, partes, de_la_seed(seed), seed)
+    res = []
+    for p, (a, b, texto) in enumerate(base):
+        r = random.Random(f"formacion:{seed}:eventos:{p}")
+        mitad = largo // 2
+        linea = {0: a, mitad: b}   # compás → cfg (se completa con los eventos)
+        ultima = p == partes - 1
+        activos = _activos(a, roles)
+        posibles = [e for e in EVENTOS if not (ultima and e in ("adelanto", "corte"))]
+        if "lead" not in activos:
+            posibles = [e for e in posibles if e not in ("silencio_lead", "octava_lead", "segundo_motivo", "contra_sola", "pregunta_respuesta")]
+        if "contra" not in activos:
+            posibles = [e for e in posibles if e not in ("pregunta_respuesta", "contra_sola")]
+        if "pulso" not in activos:
+            posibles = [e for e in posibles if e != "remate_pulso"]
+        proximos = [mid for mid, q in entra.items() if q == p + 1 and mid.startswith("sec")]
+        if not proximos:
+            posibles = [e for e in posibles if e != "adelanto"]
+        cuantos = r.choice((2, 2, 3))
+        r.shuffle(posibles)
+        hechos, ocupado = [], []
+
+        def en(compas_ini, compas_fin, fn):
+            """Desde compas_ini aplica fn sobre lo que sonaba; en compas_fin vuelve a lo de antes."""
+            ini = max(k for k in linea if k <= compas_ini)
+            nuevo = copy.deepcopy(linea[ini])
+            fn(nuevo)
+            antes_fin = max(k for k in linea if k <= compas_fin) if compas_fin < largo else None
+            vuelta = copy.deepcopy(linea[antes_fin]) if antes_fin is not None else None
+            for k in [k for k in linea if compas_ini < k < compas_fin]:
+                fn(linea[k])
+            linea[compas_ini] = nuevo
+            if vuelta is not None and compas_fin not in linea:
+                linea[compas_fin] = vuelta
+
+        def cortar(x):
+            for rol in ("contra", "pulso", "adorno"):
+                _cambio(x, roles, rol, lambda s: s.update(activa=False))
+            if "bajo" in roles:
+                x["bajo"]["activo"] = False
+
+        def asomar(x):
+            for mid in proximos:
+                s = x["secuencia"][int(mid[3:])]
+                s.update(activa=True, densidad=min(s["densidad"], 0.75), lfo=True, lfo_forma="sube", lfo_compases=4.0,
+                         lfo_cc=s["cc_filtro"], lfo_min=55, lfo_max=s["filtro_reposo"])
+
+        for e in posibles:
+            if len(hechos) >= cuantos:
+                break
+            # (desde, hasta, qué hace) de cada evento; los turnos son varios tramos
+            if e == "silencio_lead":
+                c = r.choice((4, 6, 10, 12))
+                tramos = [(c, c + 2, lambda x: _cambio(x, roles, "lead", lambda s: s.update(activa=False)))]
+                texto_e = f"el lead calla en {c + 1}-{c + 2}"
+            elif e == "pregunta_respuesta":
+                c = r.choice((0, 8)) if not ultima else 8
+                tramos = [(k, k + 2, (lambda calla: lambda x: _cambio(x, roles, calla, lambda s: s.update(activa=False)))(
+                    "contra" if (k - c) % 4 == 0 else "lead")) for k in range(c, c + 8, 2)]
+                texto_e = f"lead y contrapunto se turnan en {c + 1}-{c + 8}"
+            elif e == "corte":
+                tramos = [(largo - 2, largo, cortar)]
+                texto_e = f"corte: solo lead y pads en {largo - 1}-{largo}"
+            elif e == "octava_lead":
+                tramos = [(largo - 4, largo, lambda x: _cambio(x, roles, "lead", lambda s: s.update(octava=s["octava"] + 1)))]
+                texto_e = f"el lead sube una octava en {largo - 3}-{largo}"
+            elif e == "segundo_motivo":
+                c = r.choice((mitad, mitad + 4))
+                tramos = [(c, largo, lambda x: _cambio(x, roles, "lead", lambda s: s.update(seed=s["seed"] + "·2")))]
+                texto_e = f"segundo motivo del lead desde {c + 1}"
+            elif e == "adelanto":
+                tramos = [(largo - 4, largo, asomar)]
+                texto_e = f"asoma lo que viene en {largo - 3}-{largo}"
+            elif e == "remate_pulso":
+                tramos = [(largo - 1, largo, lambda x: _cambio(x, roles, "pulso", lambda s: s.update(
+                    densidad=1.0, posicion="todos", eco="1/8", eco_huecos=False, eco_repeticiones=2, eco_caida=0.5)))]
+                texto_e = f"el pulso remata en {largo}"
+            else:   # contra_sola
+                c = r.choice((4, 8)) if not ultima else 4
+                tramos = [(c, c + 4, lambda x: _cambio(x, roles, "lead", lambda s: s.update(activa=False)))]
+                texto_e = f"el contrapunto solo en {c + 1}-{c + 4}"
+            desde, hasta = min(t[0] for t in tramos), max(t[1] for t in tramos)
+            if any(desde < h and d < hasta for d, h in ocupado):
+                continue   # se pisaría con otro evento: prueba el siguiente
+            ocupado.append((desde, hasta))
+            for ini_, fin_, fn_ in tramos:
+                en(ini_, fin_, fn_)
+            hechos.append(texto_e)
+        cambios = [(k, normalizar(linea[k])) for k in sorted(linea)]
+        res.append((cambios, texto + (" · eventos: " + "; ".join(hechos) if hechos else "")))
+    return res
