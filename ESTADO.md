@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.141.6** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.141.7** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -29,6 +29,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.141.7 · El filtro de entrada de la evolución pasa a ser opcional** (`filtro=False` de fábrica en `evolucion` y `evolucion_con_eventos`; también el del adelanto). Cuando se conecte a la app, será una casilla.
 - **0.141.6 · Evolución con eventos dentro de cada parte (prototipo, sin app todavía).** `evolucion_con_eventos(cfg, roles, partes, seed, largo)` → por parte [(compás dentro de la parte, cfg)] y texto. Cada parte elige 2-3 `EVENTOS` según la seed (en límites de 2 compases y sin pisarse en el tiempo): el lead calla 2 compases, lead y contrapunto se turnan 8 compases, corte (solo lead y pads) antes del fill, el lead sube una octava los últimos 4, segundo motivo del lead (seed hermana) desde la mitad, adelanto de lo que entra en la parte siguiente (filtrado, 4 compases), remate del pulso en el último compás, contrapunto solo 4 compases. Para usarlo en Yantra hace falta que una parte pueda tener cambios a mitad (hoy, una escena por parte). Prueba en pruebas/formacion.py.
 - **0.141.5 · Evolución: el lead siempre se oye en la intro y sin dron grave.** La densidad del motor no es lineal (0,4 deja ~8 % de las notas, 0,7 la mitad): `LEAD_DENSIDAD` pasa a 0,62-0,94 (mínimo 0,6) y las figuras ya escasas (`FIGURAS_ESCASAS`: espacio, octavas, pulsos, mantra) no se adelgazan. El lead queda en su octava desde la intro (abajo sonaba sordo). La figura «mantra» (nota larga sostenida) sale del contrapunto —en la intro se oía como un zumbido grave— y queda solo como adorno, dos octavas arriba. El filtro de entrada arranca en CC 55 (no 20).
 - **0.141.4 · Cada tema con su carácter.** `FORMACIONES` pasa a ser caracteres de tema (Full-on, Oscuro minimal, Goa melódico, Oriental, Ácido, Psy progresivo), cada uno con escalas, carácter melódico (`generador.CARACTERES`), estilos por rol (incluido adorno; más pulsos rítmicos: euclidiano, puntillo), bajo, con quién entra el lead en la intro, orden de entrada, novedades preferidas (`NOVEDADES`, barajadas un poco por la seed), cuánto llena el lead (`lead_max`), dónde cae el lead, probabilidad de respiro antes del clímax y tipo de clímax («pared» o «contenido»). `de_la_seed(seed)`. Contrapunto, pulso y adorno con corrimiento 0-3 semicorcheas según la seed. Participante nuevo «armonia» («Escala del tema» en la app): la formación elige la escala. El clímax ya no fuerza el bajo a full-on. `evolucion(cfg, roles, partes, seed, largo)` (aún sin conectar a la app): entradas por carácter, respiro (1.ª mitad sin bajo, pulso ni adornos), clímax contenido, y cada secuencia entra con el filtro cerrado que se abre durante su parte (`_filtro_entra`: LFO «sube» del largo de la parte sobre `cc_filtro`, de 20 a `filtro_reposo`, en fase con el compás; termina de abrir en el fill o rise) y queda abierta después.

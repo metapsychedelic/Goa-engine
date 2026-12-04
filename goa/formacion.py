@@ -475,10 +475,11 @@ def _filtro_abierto(s):
     s["lfo"] = False   # ya abrió: queda en reposo (abierto)
 
 
-def evolucion(cfg, roles, partes, seed="", largo=16):
+def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False):
     """La formación (`cfg`, armada en el clímax) en `partes` partes de `largo` compases:
-    [(cfg 1.ª mitad, cfg 2.ª mitad, texto)]. Cada parte suma lo que entra en ella (con el filtro
-    abriéndose) y trae una novedad; a mitad, lo nuevo crece."""
+    [(cfg 1.ª mitad, cfg 2.ª mitad, texto)]. Cada parte suma lo que entra en ella y trae una
+    novedad; a mitad, lo nuevo crece. Con `filtro` (opcional), lo que entra lo hace con el filtro
+    cerrado que se abre durante su parte."""
     partes = max(2, int(partes))
     f = de_la_seed(seed)
     entra = _entradas(roles, partes, f, seed)
@@ -528,10 +529,11 @@ def evolucion(cfg, roles, partes, seed="", largo=16):
             texto_nov = f"{candidatas[0][0]} {candidatas[0][1]}"
         for mid, _, fn in hechas:
             fn(c["secuencia"][int(mid[3:])] if mid.startswith("sec") else c[mid])
-        for mid in roles:
-            if mid.startswith("sec"):
-                sx = c["secuencia"][int(mid[3:])]
-                _filtro_entra(sx, largo) if mid in nuevos else _filtro_abierto(sx)
+        if filtro:
+            for mid in roles:
+                if mid.startswith("sec"):
+                    sx = c["secuencia"][int(mid[3:])]
+                    _filtro_entra(sx, largo) if mid in nuevos else _filtro_abierto(sx)
         a = normalizar(c)
         b = copy.deepcopy(a)
         for mid, rol in roles.items():   # el lead también crece a mitad de cada parte
@@ -585,10 +587,10 @@ def _activos(cfg, roles):
 EVENTOS = ("silencio_lead", "pregunta_respuesta", "corte", "octava_lead", "segundo_motivo", "adelanto", "remate_pulso", "contra_sola")
 
 
-def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16):
+def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16, filtro=False):
     """Como `evolucion`, pero cada parte es una lista de cambios [(compás dentro de la parte, cfg)]
     con sus eventos. Devuelve [(cambios, texto)]."""
-    base = evolucion(cfg, roles, partes, seed, largo)
+    base = evolucion(cfg, roles, partes, seed, largo, filtro)
     entra = _entradas(roles, partes, de_la_seed(seed), seed)
     res = []
     for p, (a, b, texto) in enumerate(base):
@@ -633,8 +635,9 @@ def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16):
         def asomar(x):
             for mid in proximos:
                 s = x["secuencia"][int(mid[3:])]
-                s.update(activa=True, densidad=min(s["densidad"], 0.75), lfo=True, lfo_forma="sube", lfo_compases=4.0,
-                         lfo_cc=s["cc_filtro"], lfo_min=55, lfo_max=s["filtro_reposo"])
+                s.update(activa=True, densidad=min(s["densidad"], 0.75))
+                if filtro:
+                    s.update(lfo=True, lfo_forma="sube", lfo_compases=4.0, lfo_cc=s["cc_filtro"], lfo_min=55, lfo_max=s["filtro_reposo"])
 
         for e in posibles:
             if len(hechos) >= cuantos:
