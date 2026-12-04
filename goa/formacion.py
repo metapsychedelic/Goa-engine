@@ -28,46 +28,53 @@ IDS_MOTORES = ("bajo", "pads", "dialogo", "fx", "texturas")
 
 # Formaciones: qué puede tocar cada rol (estilo y ajustes de figura). El primero de la lista
 # de cada rol no es más probable: la seed elige entre todos.
+def _psy(*figuras):
+    return [("psytrance", {"figura": f}) for f in figuras if f in anclas.FIGURAS_PSY_SEED]
+
+
+# Solo combinaciones Psy/Goa: riffs y figuras de Goa clásico y psytrance, ácido, rolling y
+# galope. Fuera lo chill y lo ambiental (psy chill, ambient, marbles, euclidiano, notas largas).
+# Los pads no son parte de la formación: suenan como tú los tienes.
 FORMACIONES = {
-    "arpegio": {
-        "nombre": "Arpegio protagonista",
-        "lead": [("arpegio3", {}), ("rolling", {}), ("clasico", {"figura": "ciclo"}), ("psytrance", {"figura": "piano"})],
-        "contra": [("largas", {}), ("psytrance", {"figura": "espacio"}), ("ambient", {})],
-        "pulso": [("euclidiano", {}), ("psytrance", {"figura": "pulsos"})],
-        "bajo": ("rolling", "offbeat", "fullon"),
-        "pads": {"textura": "acordes", "pulso": 0},
+    "goa": {
+        "nombre": "Goa clásico",
+        "lead": [("clasico", {"figura": "pedal"}), ("clasico", {"figura": "ciclo"}), ("clasico", {"figura": "acordes"})],
+        "contra": _psy("octavas", "espacio", "mantra"),
+        "pulso": [("galope", {}), ("rolling", {})],
+        "adorno": _psy("rafaga", "octavas"),
+        "bajo": ("rolling", "offbeat"),
     },
     "riff": {
-        "nombre": "Riff Goa",
-        "lead": [("clasico", {"figura": "pedal"}), ("clasico", {"figura": "acordes"}), ("psytrance", {"figura": "riff"}), ("psytrance", {"figura": "descenso"}), ("psytrance", {"figura": "puntillo"})],
-        "contra": [("psytrance", {"figura": "espacio"}), ("psytrance", {"figura": "mantra"}), ("largas", {})],
-        "pulso": [("galope", {}), ("euclidiano", {})],
-        "bajo": ("offbeat", "galope", "rolling"),
-        "pads": {"textura": "acordes", "pulso": 3, "ritmo": "stabs"},
+        "nombre": "Riff psy",
+        "lead": _psy("riff", "puntillo", "descenso", "melodia"),
+        "contra": [("clasico", {"figura": "ciclo", "registro": 1})] + _psy("mantra", "espacio"),
+        "pulso": [("galope", {}), ("rolling", {})],
+        "adorno": _psy("octavas", "rafaga"),
+        "bajo": ("rolling", "fullon", "offbeat"),
     },
     "acido": {
-        "nombre": "Ácido",
+        "nombre": "Ácido Goa",
         "lead": [("acido", {})],
-        "contra": [("euclidiano", {}), ("largas", {}), ("psytrance", {"figura": "octavas"})],
-        "pulso": [("psy_chill", {}), ("galope", {})],
+        "contra": [("clasico", {"figura": "pedal"})] + _psy("espacio", "octavas"),
+        "pulso": [("rolling", {}), ("galope", {})],
+        "adorno": _psy("rafaga", "descenso"),
         "bajo": ("rolling", "sincopado", "fullon"),
-        "pads": {"textura": "nota", "pulso": 0},
     },
-    "hipnotico": {
-        "nombre": "Hipnótico",
-        "lead": [("marbles", {}), ("psy_chill", {}), ("psytrance", {"figura": "mantra"})],
-        "contra": [("ambient", {}), ("largas", {})],
-        "pulso": [("euclidiano", {}), ("psytrance", {"figura": "pulsos"})],
-        "bajo": ("zenon", "dub", "sub", "rolling"),
-        "pads": {"textura": "acordes", "pulso": 0},
+    "arpegio": {
+        "nombre": "Arpegio Goa",
+        "lead": [("arpegio3", {}), ("clasico", {"figura": "ciclo"})],
+        "contra": _psy("octavas", "espacio", "descenso"),
+        "pulso": [("galope", {}), ("rolling", {})],
+        "adorno": [("acido", {})] + _psy("rafaga"),
+        "bajo": ("rolling", "offbeat", "fullon"),
     },
     "dialogo": {
         "nombre": "Pregunta y respuesta",
-        "lead": [("psytrance", {"figura": f}) for f in ("riff", "rafaga", "descenso", "melodia") if f in anclas.FIGURAS_PSY_SEED] or [("rolling", {})],
-        "contra": [("largas", {}), ("ambient", {})],
-        "pulso": [("euclidiano", {})],
-        "bajo": ("rolling", "zenon", "offbeat"),
-        "pads": {"textura": "acordes", "pulso": 0},
+        "lead": _psy("riff", "rafaga", "descenso", "melodia"),
+        "contra": [("clasico", {"figura": "pedal"})] + _psy("espacio"),
+        "pulso": [("galope", {}), ("rolling", {})],
+        "adorno": _psy("octavas"),
+        "bajo": ("rolling", "offbeat"),
         "dialogo": True,
     },
 }
@@ -132,10 +139,7 @@ def candidata(base, seed, motores, k):
                            seed=f"{seed}-B{k}", gate=_uno(r, 0.45, 0.75))
         roles["bajo"] = "bajo"
     if "pads" in motores:
-        lead_denso = bool(secs) and cfg["secuencia"][int(secs[0][3:])]["estilo"] in ("arpegio3", "rolling", "acido", "galope", "clasico")
-        cfg["pads"].update(activo=True, suenan=True, ancla="", seed=f"{seed}-P{k}", voces=r.choice((3, 4)), octava=0, **f["pads"])
-        if lead_denso:
-            cfg["pads"].update(pulso=0, ritmo="euclides")   # con un lead denso, el colchón queda quieto (sin stabs)
+        cfg["pads"].update(activo=True, suenan=True)   # los pads suenan como los tienes: la formación no los toca
         roles["pads"] = "pads"
     if "dialogo" in motores:
         cfg["dialogo"].update(activo=True, ancla="", seed=f"{seed}-D{k}", densidad=_uno(r, 0.55, 0.8), espacio=r.choice((1, 2)),
@@ -273,4 +277,185 @@ def describir(roles, cfg):
         else:
             que = cfg["bajo"]["estilo"] if mid == "bajo" else ""
             res.append({"id": mid, "nombre": anclas.NOMBRES.get(mid, mid), "rol": NOMBRES_ROL[rol], "que": que})
+    return res
+
+
+# --- Intensidad: la misma formación de la intro al clímax ---
+# La seed fija roles, estilos y seeds; la intensidad (0-1) solo decide cuánto se abre:
+# quién entra, densidad, espacio, largo de nota, acentos, mutación, octava del lead, el bajo
+# (de notas largas a su estilo) y los pads (de colchón quieto a golpes en el clímax).
+ENTRA = {"contra": 0.0, "lead": 0.4, "pulso": 0.6, "adorno": 0.85, "bajo": 0.25, "pads": 0.0,
+         "dialogo": 0.5, "fx": 0.2, "texturas": 0.0}
+BAJO_TRANQUILO = ("sub", "dub", "zenon")
+
+
+def _mezcla(a, b, x):
+    return round((a + (b - a) * x) * 20) / 20
+
+
+def con_intensidad(cfg, roles, x, seed=""):
+    """La formación armada (`cfg`, en el clímax) a intensidad `x` (0 = intro, 1 = clímax)."""
+    x = max(0.0, min(1.0, float(x)))
+    c = copy.deepcopy(cfg)
+    r = random.Random(f"formacion:{seed}:intensidad")
+    bajo_calmo = r.choice(BAJO_TRANQUILO)
+    for mid, rol in roles.items():
+        suena = x >= ENTRA.get(rol, 0.0)
+        if mid.startswith("sec"):
+            s = c["secuencia"][int(mid[3:])]
+            s["activa"] = suena
+            s["densidad"] = max(0.3, _mezcla(s["densidad"] * 0.55, s["densidad"], x))
+            if rol != "lead":
+                s["complementar"] = min(1.0, _mezcla(1.0, s["complementar"], x))
+            s["gate"] = _mezcla(min(0.95, s["gate"] + 0.25), s["gate"], x)
+            s["acentos"] = _mezcla(0.0, 0.6, x)
+            s["mutacion"] = _mezcla(0.0, max(s["mutacion"], 0.25), x)
+            if rol == "lead":
+                s["octava"] = s["octava"] if x >= 0.8 else s["octava"] - 1
+        elif mid == "bajo":
+            c["bajo"]["activo"] = suena
+            if x < 0.5:
+                c["bajo"]["estilo"] = bajo_calmo
+            c["bajo"]["densidad"] = _mezcla(0.7, 1.0, x)
+            c["bajo"]["fantasmas"] = _mezcla(0.0, 0.3, x)
+        elif mid == "pads":
+            pass   # los pads no cambian
+        else:
+            c[mid]["activo"] = suena
+            if mid == "fx":
+                c["fx"]["locura"] = _mezcla(0.1, c["fx"]["locura"], x)
+            if mid == "dialogo":
+                c["dialogo"]["densidad"] = _mezcla(0.5, c["dialogo"]["densidad"], x)
+    if x >= CLIMAX:
+        _climax(c, roles, (x - CLIMAX) / (1 - CLIMAX))
+    c["formacion"] = dict(c["formacion"], intensidad=round(x, 2))
+    return normalizar(c)
+
+
+CLIMAX = 0.9   # desde aquí, todo a fondo
+
+
+def _climax(c, roles, y):
+    """El clímax: todas las voces a fondo, menos espacio entre ellas, más acentos y fuerza; el
+    lead con un eco de 3/16 que empuja; el bajo full-on; los pads en golpes. `y` 0-1 dentro del clímax."""
+    for mid, rol in roles.items():
+        if mid.startswith("sec"):
+            s = c["secuencia"][int(mid[3:])]
+            s["densidad"] = 1.0
+            s["acentos"] = _mezcla(0.6, 0.85, y)
+            s["velocidad"] = min(127, s.get("velocidad", 100) + 14)
+            s["gate"] = min(s["gate"], 0.55)   # más corto: más golpe
+            if rol != "lead":
+                # En el clímax ya no hay espacio que cuidar: el pulso empuja en todas las
+                # semicorcheas y el contrapunto cede poco.
+                from .generos import POSICION_NECESARIA
+                s["complementar"] = 0.0 if rol in ("pulso", "adorno") else min(s["complementar"], _mezcla(0.35, 0.15, y))
+                if s["estilo"] not in POSICION_NECESARIA:
+                    s["posicion"] = "todos"
+            else:
+                s.update(eco="3/16", eco_huecos=True, eco_repeticiones=1, eco_caida=0.5)
+        elif mid == "bajo":
+            c["bajo"].update(estilo="fullon", densidad=1.0, acentos=0.5, velocidad=min(127, c["bajo"]["velocidad"] + 10))
+        elif mid == "fx":
+            c["fx"]["locura"] = max(c["fx"]["locura"], 0.5)
+
+
+# --- Evolución por partes: cada parte suma un elemento y trae una novedad ---
+# Con partes largas (16 compases), crecer de a poco no se nota: cada parte tiene que sumar algo
+# claro. Los elementos entran enteros (con su carácter), en este orden; en la intro, dos. En
+# cada parte, además, algo de lo que ya sonaba cambia (NOVEDADES), y a mitad de la parte lo
+# recién entrado crece (más densidad y acentos). La última parte es el clímax: todo a fondo.
+ORDEN_ENTRADA = ("pads", "lead", "bajo", "contra", "pulso", "adorno", "dialogo", "texturas", "fx")
+LEAD_DENSIDAD = (0.25, 0.4, 0.55, 0.7, 0.85)   # el lead desde la intro, con muy pocas notas, y creciendo
+
+
+def _entradas(roles, partes):
+    """{id: parte en que entra}: dos en la intro y después uno o más por parte, hasta la anterior al clímax."""
+    orden = [mid for rol in ORDEN_ENTRADA for mid, r in sorted(roles.items(), key=lambda x: x[0]) if r == rol]
+    if not orden:
+        return {}
+    huecos = max(1, partes - 1)   # el clímax no suma: pone todo a fondo
+    res, i = {}, 0
+    for parte in range(huecos):
+        cuantos = 2 if parte == 0 else 1
+        restantes_partes = huecos - parte
+        cuantos = max(cuantos, -(-(len(orden) - i) // restantes_partes)) if restantes_partes else len(orden) - i
+        for mid in orden[i:i + cuantos]:
+            res[mid] = parte
+        i += cuantos
+    for mid in orden[i:]:
+        res[mid] = partes - 1
+    return res
+
+
+def _novedades(roles):
+    """Cambios en las secuencias que ya suenan, uno por parte (los pads no cambian)."""
+    por_rol = {rol: mid for mid, rol in roles.items()}
+    lista = []
+    if "lead" in por_rol:
+        lista.append((por_rol["lead"], "suma eco de 3/16", lambda c, s: s.update(eco="3/16", eco_huecos=True, eco_repeticiones=1, eco_caida=0.5)))
+    if "contra" in por_rol:
+        lista.append((por_rol["contra"], "sube una octava", lambda c, s: s.update(octava=s["octava"] + 1)))
+    if "lead" in por_rol:
+        lista.append((por_rol["lead"], "más acentos y muta", lambda c, s: s.update(acentos=max(s["acentos"], 0.55), mutacion=max(s["mutacion"], 0.2))))
+    if "pulso" in por_rol:
+        lista.append((por_rol["pulso"], "suena en todas las semicorcheas", lambda c, s: s.update(posicion="todos", complementar=min(s["complementar"], 0.3))))
+    if "bajo" in por_rol:
+        lista.append((por_rol["bajo"], "suma fantasmas y remates", lambda c, s: s.update(fantasmas=0.25, remates=True, fusas=0.3, acentos=max(s["acentos"], 0.4))))
+    return lista
+
+
+def evolucion(cfg, roles, partes, seed=""):
+    """La formación (`cfg`, armada en el clímax) en `partes` partes: [(cfg 1.ª mitad, cfg 2.ª mitad,
+    texto)]. Cada parte suma lo que entra en ella, trae una novedad y a mitad crece."""
+    partes = max(2, int(partes))
+    entra = _entradas(roles, partes)
+    novedades = _novedades(roles)
+    hechas, res = [], []
+    for p in range(partes):
+        x = p / (partes - 1)
+        if p == partes - 1:
+            final = con_intensidad(cfg, roles, 1.0, seed)
+            res.append((final, final, "Clímax: todo a fondo"))
+            break
+        c = con_intensidad(cfg, roles, max(0.5, x), seed)   # densidades y espacio según avanza
+        nuevos = [mid for mid, q in entra.items() if q == p]
+        # Quién suena: lo que ya entró; entra entero (no a media densidad).
+        for mid, rol in roles.items():
+            suena = entra.get(mid, partes) <= p
+            if mid.startswith("sec"):
+                s = c["secuencia"][int(mid[3:])]
+                s["activa"] = suena
+                if rol == "lead":
+                    s["octava"] = cfg["secuencia"][int(mid[3:])]["octava"] - 1   # el lead sube recién en el clímax
+                    s["densidad"] = LEAD_DENSIDAD[min(p, len(LEAD_DENSIDAD) - 1)]   # pocas notas al inicio, crece
+            elif mid in c and "activo" in c[mid]:
+                c[mid]["activo"] = suena
+        if "bajo" in roles:
+            c["bajo"].update(estilo=cfg["bajo"]["estilo"], densidad=1.0)   # entra con su estilo: que se escuche
+        # Novedad: algo de lo que ya sonaba (desde la 3.ª parte), acumulando las de antes.
+        texto_nov = ""
+        candidatas = [n for n in novedades if entra.get(n[0], partes) < p and n not in hechas]
+        if p >= 1 and candidatas:
+            hechas.append(candidatas[0])
+            texto_nov = f"{candidatas[0][0]} {candidatas[0][1]}"
+        for mid, _, f in hechas:
+            f(c, c["secuencia"][int(mid[3:])] if mid.startswith("sec") else c[mid])
+        a = normalizar(c)
+        # A mitad: lo recién entrado crece.
+        b = copy.deepcopy(a)
+        for mid, rol in roles.items():   # el lead también crece a mitad de cada parte
+            if rol == "lead" and mid.startswith("sec") and mid not in nuevos:
+                ls = b["secuencia"][int(mid[3:])]
+                ls["densidad"] = min(1.0, ls["densidad"] + 0.08)
+        for mid in nuevos:
+            if mid.startswith("sec") and roles[mid] == "lead":
+                continue   # el lead entra escaso: su crecimiento es parte a parte
+            if mid.startswith("sec"):
+                s = b["secuencia"][int(mid[3:])]
+                s.update(densidad=1.0, acentos=max(s["acentos"], 0.5), complementar=max(0.0, s["complementar"] - 0.25))
+            elif mid == "bajo":
+                b["bajo"].update(densidad=1.0, fantasmas=0.2)
+        texto = f"Entra {', '.join(nuevos) or 'nada'}" + (f" · novedad: {texto_nov}" if texto_nov else "")
+        res.append((a, normalizar(b), texto))
     return res
