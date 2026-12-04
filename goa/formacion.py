@@ -172,6 +172,9 @@ def tocar(cfg, compases=COMPASES):
     from .motor import Motor
     notas = []
     ref = {}
+    # La nota larga queda sostenida (como la Circuit que la repite en cada vuelta): sin
+    # «nota máxima», que la soltaría a los 4 compases y dejaría un compás mudo en la prueba.
+    cfg = dict(cfg, entrada=dict(cfg["entrada"], nota_maxima=0))
     m = Motor(cfg, lambda sal, tipo, canal, n, v: notas.append((ref["m"].tick, sal, canal, n))
               if tipo == "note_on" and v > 0 and "m" in ref else None)
     ref["m"] = m
