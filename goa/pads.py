@@ -312,6 +312,7 @@ class Pads:
         self.golpe = max(0.1, min(1.0, float(cfg.get("golpe", 0.35))))
         self.desplazamiento = max(0.0, min(1.0, float(desplazamiento)))
         self.suenan = bool(cfg.get("suenan", True))
+        self.director = bool(cfg.get("director", False))   # el director puede callarlos un período
         self.textura = cfg.get("textura", "acordes")  # acordes, nota (sola) o raiz_acorde
         if self.textura not in TEXTURAS:
             raise ValueError(f"Textura desconocida: {self.textura!r}. Opciones: {', '.join(TEXTURAS)}")

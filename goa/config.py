@@ -65,6 +65,7 @@ ESQUEMA_SECCIONES = {
         "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
     "pads": {
+        "director": (bool, False, None, None),   # el director (variación) puede callarlos un período («solo guían»); de fábrica, no
         "activo": (bool, False, None, None),
         "salida": (str, "CH345", None, None),
         "canal": (int, 3, 1, 16),

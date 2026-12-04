@@ -10,7 +10,9 @@ dos cambios nuevos para el período que empieza:
   períodos, transformado (corrido, una tercera arriba o en espejo).
 - **Una octava arriba:** una secuencia sube una octava.
 - **Cambio de roles:** la llamada pasa al sinte de la respuesta y al revés.
-- **Pads solo guían:** los pads se callan un período (siguen guiando la armonía).
+- **Pads solo guían:** los pads se callan un período (siguen guiando la armonía). Solo con
+  «El director los varía» prendido en los pads (de fábrica, apagado: callarlos 16 compases
+  sonaba a falla).
 - **Protagonista:** un motor queda adelante y los otros dejan espacio (tocan
   menos notas).
 
@@ -183,7 +185,7 @@ class Director:
                 posibles.append(("octava", i))
         if dialogo:
             posibles.append(("roles", None))
-        if motor.pads.activo and motor.pads.suenan and otros >= 2:
+        if motor.pads.activo and motor.pads.suenan and otros >= 2 and getattr(motor.pads, "director", False):
             posibles.append(("pads_guian", None))
         candidatos = [f"sec{i}" for i in secs] + (["dialogo"] if dialogo else [])
         if len(candidatos) >= 2:

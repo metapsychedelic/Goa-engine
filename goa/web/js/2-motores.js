@@ -286,6 +286,7 @@ function panelPads() {
       ]),
       grupo("g-pads-notas", "Notas", `${p.voces} voces · ${{cerrada: "juntas", abierta: "abiertas", amplia: "muy abiertas"}[p.apertura]}${p.drone ? " · drone" : ""}`, [
         casilla(p, "suenan", "Suenan", "Apagado: callados, solo guían la armonía de los demás", () => renderMotores()),
+        casilla(p, "director", "El director los varía", "Con la variación de Ajustes prendida, a veces los calla un período entero (16 compases) y solo guían la armonía. Apagado: siempre suenan", () => renderMotores()),
         casilla(p, "drone", "Drone en la raíz", "Una nota grave sostenida bajo los acordes"),
         campo("Separación de las voces", segmentado([["cerrada","Juntas"],["abierta","Abiertas"],["amplia","Muy abiertas"]], p.apertura, (v) => { p.apertura = v; guardar(); }, 3)),
         el("div", {className: "dos"}, [numeroDe(p, "voces", "Notas por acorde (MicroFreak: 4)", 2, 6), deslizador(p, "octava", "Octava", -2, 2, 1, octavaTexto)]),
