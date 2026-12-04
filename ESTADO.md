@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.142.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.142.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -29,6 +29,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.142.1 · Formación: el clímax trae su propia secuencia.** Rol nuevo «climax» (gancho del clímax) para la 4.ª secuencia marcada (la 5.ª en adelante, adornos); cada carácter con sus opciones (`gancho`: ácido, ráfaga, riff, acordes o ciclo Goa, melodía, octavas, arpegio). En la evolución no entra en el orden normal: si el tema tiene respiro antes del clímax, entra en el respiro (expuesto, sin bajo ni pulso); si no, entra en el rise (últimos 4 compases de la parte anterior al clímax, `evolucion_con_eventos`). En el clímax es protagonista (densidad completa, acentos, eco de 3/16) y el lead da un paso atrás (densidad 0,8, sin eco).
 - **0.142.0 · Raíz propia (opcional).** `entrada.raiz_fija` + `entrada.raiz_nota` (MIDI 24-72, 41 = F2): la nota larga de la Circuit sigue siendo el disparo (cuándo suena, y sin ella no suena nada), pero la raíz es la elegida en Yantra, aunque la Circuit mande otra o cambie de nota. `Disparo.fija` (la pone el motor en cada paso; también el camino de la nota que llega un pelo tarde). App: en Armonía, debajo de Tónica y Escala, casilla «Raíz propia» con selector de nota (E1-E3); elegirla iguala la tónica del tema. Pruebas: pruebas/raiz.py.
 - **0.141.7 · El filtro de entrada de la evolución pasa a ser opcional** (`filtro=False` de fábrica en `evolucion` y `evolucion_con_eventos`; también el del adelanto). Cuando se conecte a la app, será una casilla.
 - **0.141.6 · Evolución con eventos dentro de cada parte (prototipo, sin app todavía).** `evolucion_con_eventos(cfg, roles, partes, seed, largo)` → por parte [(compás dentro de la parte, cfg)] y texto. Cada parte elige 2-3 `EVENTOS` según la seed (en límites de 2 compases y sin pisarse en el tiempo): el lead calla 2 compases, lead y contrapunto se turnan 8 compases, corte (solo lead y pads) antes del fill, el lead sube una octava los últimos 4, segundo motivo del lead (seed hermana) desde la mitad, adelanto de lo que entra en la parte siguiente (filtrado, 4 compases), remate del pulso en el último compás, contrapunto solo 4 compases. Para usarlo en Yantra hace falta que una parte pueda tener cambios a mitad (hoy, una escena por parte). Prueba en pruebas/formacion.py.

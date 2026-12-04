@@ -46,7 +46,7 @@ def _psy(*figuras):
 #   climax       «pared» (todo a fondo) o «contenido» (fuerte pero con espacio)
 FORMACIONES = {
     "fullon": {
-        "nombre": "Full-on", "escalas": ("frigio_dominante", "frigio"), "caracter": "fullon",
+        "nombre": "Full-on", "gancho": [("acido", {})] + _psy("rafaga", "riff"), "escalas": ("frigio_dominante", "frigio"), "caracter": "fullon",
         "lead": _psy("riff", "rafaga", "puntillo") + [("acido", {})],
         "contra": _psy("octavas", "descenso"), "pulso": [("rolling", {}), ("galope", {})] + _psy("puntillo"), "adorno": _psy("rafaga", "octavas"),
         "bajo": ("fullon", "rolling"), "intro": "bajo", "orden": ("pulso", "contra", "adorno", "dialogo", "texturas", "fx"),
@@ -54,7 +54,7 @@ FORMACIONES = {
         "lead_max": 1.0, "lead_pos": ("todos",), "respiro": 0.3, "climax": "pared",
     },
     "oscuro": {
-        "nombre": "Oscuro minimal", "escalas": ("frigio",), "caracter": "dark",
+        "nombre": "Oscuro minimal", "gancho": _psy("octavas", "puntillo"), "escalas": ("frigio",), "caracter": "dark",
         "lead": _psy("espacio", "octavas", "puntillo", "riff"),
         "contra": [("clasico", {"figura": "pedal", "registro": 1})] + _psy("octavas"), "pulso": [("galope", {}), ("euclidiano", {})], "adorno": _psy("espacio", "mantra"),
         "bajo": ("offbeat", "zenon"), "intro": "contra", "orden": ("bajo", "pulso", "adorno", "dialogo", "texturas", "fx"),
@@ -62,7 +62,7 @@ FORMACIONES = {
         "lead_max": 0.65, "lead_pos": ("offbeat", "desplazado"), "respiro": 0.2, "climax": "contenido",
     },
     "goa": {
-        "nombre": "Goa melódico", "escalas": ("menor_armonica", "frigio_dominante"), "caracter": "goa",
+        "nombre": "Goa melódico", "gancho": [("clasico", {"figura": "acordes"}), ("clasico", {"figura": "ciclo"})], "escalas": ("menor_armonica", "frigio_dominante"), "caracter": "goa",
         "lead": [("clasico", {"figura": "acordes"}), ("clasico", {"figura": "ciclo"})] + _psy("melodia"),
         "contra": _psy("descenso", "octavas") + [("clasico", {"figura": "pedal"})], "pulso": [("rolling", {}), ("galope", {})],
         "adorno": _psy("rafaga") + [("arpegio3", {})],
@@ -71,7 +71,7 @@ FORMACIONES = {
         "lead_max": 1.0, "lead_pos": ("todos",), "respiro": 0.8, "climax": "pared",
     },
     "oriental": {
-        "nombre": "Oriental", "escalas": ("hungara_menor", "doble_armonica", "frigio_dominante"), "caracter": "goa",
+        "nombre": "Oriental", "gancho": _psy("melodia", "rafaga"), "escalas": ("hungara_menor", "doble_armonica", "frigio_dominante"), "caracter": "goa",
         "lead": _psy("melodia", "riff", "descenso"), "contra": _psy("octavas", "espacio"), "pulso": [("galope", {}), ("rolling", {}), ("euclidiano", {})],
         "adorno": _psy("octavas", "rafaga"),
         "bajo": ("galope", "rolling"), "intro": "pulso", "orden": ("bajo", "contra", "adorno", "dialogo", "texturas", "fx"),
@@ -79,7 +79,7 @@ FORMACIONES = {
         "lead_max": 0.9, "lead_pos": ("todos", "offbeat"), "respiro": 0.6, "climax": "pared", "deslices": 0.3,
     },
     "acido": {
-        "nombre": "Ácido", "escalas": ("frigio", "menor"), "caracter": "dark",
+        "nombre": "Ácido", "gancho": [("acido", {})], "escalas": ("frigio", "menor"), "caracter": "dark",
         "lead": [("acido", {})], "contra": [("clasico", {"figura": "pedal"})] + _psy("espacio", "octavas"),
         "pulso": [("rolling", {}), ("galope", {})], "adorno": [("acido", {})] + _psy("rafaga"),
         "bajo": ("rolling", "sincopado"), "intro": "bajo", "orden": ("contra", "pulso", "adorno", "dialogo", "texturas", "fx"),
@@ -87,7 +87,7 @@ FORMACIONES = {
         "lead_max": 1.0, "lead_pos": ("offbeat", "todos"), "respiro": 0.4, "climax": "pared",
     },
     "progresivo": {
-        "nombre": "Psy progresivo", "escalas": ("menor", "dorico"), "caracter": "progresivo",
+        "nombre": "Psy progresivo", "gancho": [("arpegio3", {})] + _psy("riff"), "escalas": ("menor", "dorico"), "caracter": "progresivo",
         "lead": [("arpegio3", {})] + _psy("puntillo", "octavas"), "contra": _psy("espacio", "descenso"),
         "pulso": [("galope", {}), ("euclidiano", {})] + _psy("puntillo"), "adorno": _psy("octavas") + [("arpegio3", {})],
         "bajo": ("saltado", "trote", "offbeat"), "intro": "pulso", "orden": ("bajo", "contra", "adorno", "dialogo", "texturas", "fx"),
@@ -95,8 +95,8 @@ FORMACIONES = {
         "lead_max": 0.85, "lead_pos": ("offbeat", "todos"), "respiro": 0.5, "climax": "contenido",
     },
 }
-ROLES_SECUENCIA = ("lead", "contra", "pulso")   # la 4.ª en adelante: adornos
-NOMBRES_ROL = {"lead": "lead", "contra": "contrapunto", "pulso": "pulso", "adorno": "adorno", "bajo": "bajo",
+ROLES_SECUENCIA = ("lead", "contra", "pulso", "climax")   # la 4.ª es el gancho del clímax; la 5.ª en adelante, adornos
+NOMBRES_ROL = {"lead": "lead", "contra": "contrapunto", "pulso": "pulso", "climax": "gancho del clímax", "adorno": "adorno", "bajo": "bajo",
                "pads": "colchón", "dialogo": "pregunta y respuesta", "fx": "efectos de fondo", "texturas": "texturas"}
 CANDIDATAS = 8
 COMPASES = 9   # 1 para entrar + 8 que se miden (frases de 2 y 4 compases)
@@ -129,6 +129,9 @@ def _secuencia(s, rol, r, estilo, extra):
     elif rol == "pulso":
         s.update(octava=0, densidad=_uno(r, 0.6, 0.85), complementar=_uno(r, 0.4, 0.8),
                  gate=_uno(r, 0.25, 0.45), posicion=r.choice(("offbeat", "offbeat", "onbeat")))
+    elif rol == "climax":   # el gancho del clímax: protagonista, arriba
+        s.update(octava=2 if estilo in ("acido", "arpegio3") else 1, densidad=1.0, complementar=0.0,
+                 gate=_uno(r, 0.35, 0.6), posicion="todos", acentos=_uno(r, 0.5, 0.8))
     else:   # adorno: pocas notas, arriba, en los huecos
         s.update(octava=r.choice((1, 2)), densidad=_uno(r, 0.4, 0.65), complementar=_uno(r, 0.8, 1.0),
                  gate=_uno(r, 0.3, 0.6), posicion="todos")
@@ -154,7 +157,7 @@ def candidata(base, seed, motores, k):
     pos_lead = tema.choice(f["lead_pos"])
     for n, mid in enumerate(secs):
         rol = ROLES_SECUENCIA[n] if n < len(ROLES_SECUENCIA) else "adorno"
-        opciones = f.get(rol) or f["contra"]
+        opciones = f.get("gancho" if rol == "climax" else rol) or f["contra"]
         estilo, extra = r.choice(opciones)
         s = cfg["secuencia"][int(mid[3:])]
         s["seed"] = f"{seed}-{rol[0].upper()}{n}{k}"
@@ -322,7 +325,7 @@ def describir(roles, cfg):
 # La seed fija roles, estilos y seeds; la intensidad (0-1) solo decide cuánto se abre:
 # quién entra, densidad, espacio, largo de nota, acentos, mutación, octava del lead, el bajo
 # (de notas largas a su estilo) y los pads (de colchón quieto a golpes en el clímax).
-ENTRA = {"contra": 0.0, "lead": 0.4, "pulso": 0.6, "adorno": 0.85, "bajo": 0.25, "pads": 0.0,
+ENTRA = {"contra": 0.0, "lead": 0.4, "pulso": 0.6, "adorno": 0.85, "climax": 0.9, "bajo": 0.25, "pads": 0.0,
          "dialogo": 0.5, "fx": 0.2, "texturas": 0.0}
 BAJO_TRANQUILO = ("sub", "dub", "zenon")
 
@@ -376,9 +379,17 @@ CLIMAX = 0.9   # desde aquí, todo a fondo
 def _climax(c, roles, y):
     """El clímax: todas las voces a fondo, menos espacio entre ellas, más acentos y fuerza; el
     lead con un eco de 3/16 que empuja; el bajo full-on; los pads en golpes. `y` 0-1 dentro del clímax."""
+    hay_gancho = "climax" in roles.values()
     for mid, rol in roles.items():
         if mid.startswith("sec"):
             s = c["secuencia"][int(mid[3:])]
+            if rol == "climax":   # el gancho: protagonista, con eco que empuja
+                s.update(densidad=1.0, complementar=0.0, acentos=_mezcla(0.6, 0.85, y), activa=True,
+                         velocidad=min(127, s.get("velocidad", 100) + 14), eco="3/16", eco_huecos=True, eco_repeticiones=1, eco_caida=0.5)
+                continue
+            if rol == "lead" and hay_gancho:   # con gancho, el lead da un paso atrás
+                s.update(densidad=0.8, acentos=0.4, eco="no")
+                continue
             s["densidad"] = 1.0
             s["acentos"] = _mezcla(0.6, 0.85, y)
             s["velocidad"] = min(127, s.get("velocidad", 100) + 14)
@@ -434,6 +445,8 @@ def _entradas(roles, partes, f, seed):
         i += cuantos
     for mid in resto[i:]:
         res[mid] = partes - 1
+    for mid in por_rol.get("climax", []):
+        res[mid] = max(1, partes - 2)   # el gancho asoma antes del clímax (respiro o rise: ver evolucion)
     return res
 
 
@@ -541,14 +554,22 @@ def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False):
                 ls = b["secuencia"][int(mid[3:])]
                 ls["densidad"] = min(f["lead_max"], ls["densidad"] + 0.08)
         for mid in nuevos:
-            if mid.startswith("sec") and roles[mid] == "lead":
-                continue   # el lead entra escaso: su crecimiento es parte a parte
+            if mid.startswith("sec") and roles[mid] in ("lead", "climax"):
+                continue   # el lead entra escaso (crece parte a parte); el gancho tiene su propia entrada
             if mid.startswith("sec"):
                 s = b["secuencia"][int(mid[3:])]
                 s.update(densidad=1.0, acentos=max(s["acentos"], 0.5), complementar=max(0.0, s["complementar"] - 0.25))
             elif mid == "bajo":
                 b["bajo"].update(densidad=1.0, fantasmas=0.2)
         texto = f"Entra {', '.join(nuevos) or 'nada'}" + (f" · novedad: {texto_nov}" if texto_nov else "")
+        gancho = [mid for mid, rol in roles.items() if rol == "climax" and mid.startswith("sec")]
+        if gancho and p == partes - 2:
+            for mid in gancho:
+                b["secuencia"][int(mid[3:])]["activa"] = bool(respiro)   # sin respiro: entra en el rise (eventos)
+                a["secuencia"][int(mid[3:])]["activa"] = bool(respiro)
+            b = normalizar(b)
+            texto = texto.replace(", " + gancho[0], "").replace(gancho[0] + ", ", "").replace("Entra " + gancho[0], "Entra nada")
+            texto += " · el gancho del clímax entra en el respiro" if respiro else ""
         if respiro and p == partes - 2:
             # Respiro antes del clímax: la primera mitad sin bajo ni pulso ni adornos (el lead y el
             # contrapunto solos sobre los pads); vuelven en la segunda mitad.
@@ -612,6 +633,8 @@ def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16, filtro=False):
         cuantos = r.choice((2, 2, 3))
         r.shuffle(posibles)
         hechos, ocupado = [], []
+        gancho = [mid for mid, rol in roles.items() if rol == "climax" and mid.startswith("sec")]
+        entra_en_rise = p == partes - 2 and gancho and not a["secuencia"][int(gancho[0][3:])]["activa"]
 
         def en(compas_ini, compas_fin, fn):
             """Desde compas_ini aplica fn sobre lo que sonaba; en compas_fin vuelve a lo de antes."""
@@ -638,6 +661,14 @@ def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16, filtro=False):
                 s.update(activa=True, densidad=min(s["densidad"], 0.75))
                 if filtro:
                     s.update(lfo=True, lfo_forma="sube", lfo_compases=4.0, lfo_cc=s["cc_filtro"], lfo_min=55, lfo_max=s["filtro_reposo"])
+
+        if entra_en_rise:
+            def gancho_entra(x):
+                for mid in gancho:
+                    x["secuencia"][int(mid[3:])]["activa"] = True
+            ocupado.append((largo - 4, largo))
+            hechos.append(f"el gancho del clímax entra en el rise ({largo - 3}-{largo})")
+            cuantos += 1
 
         for e in posibles:
             if len(hechos) >= cuantos:
@@ -680,6 +711,8 @@ def evolucion_con_eventos(cfg, roles, partes, seed="", largo=16, filtro=False):
             for ini_, fin_, fn_ in tramos:
                 en(ini_, fin_, fn_)
             hechos.append(texto_e)
+        if entra_en_rise:
+            en(largo - 4, largo, gancho_entra)
         cambios = [(k, normalizar(linea[k])) for k in sorted(linea)]
         res.append((cambios, texto + (" · eventos: " + "; ".join(hechos) if hechos else "")))
     return res
