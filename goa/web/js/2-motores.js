@@ -63,7 +63,17 @@ async function entrarEdicion(datos) {
     aviso("Editando: lo que muevas queda guardado en la escena");
   } catch (e) { aviso(e.message, true); }
 }
+// La franja de arriba está en el flujo de la página: si aparece, se va o cambia de alto,
+// todo lo de abajo se corre y un toque cae en otro lado (en el teléfono el navegador no
+// compensa solo). Se corrige el scroll en la misma cantidad: lo que tocas queda quieto.
 function pintarEdicion(e) {
+  const caja = $("edicion_caja");
+  const antes = caja.hidden ? 0 : caja.offsetHeight;
+  pintarEdicionAdentro(e);
+  const despues = caja.hidden ? 0 : caja.offsetHeight;
+  if (despues !== antes && window.scrollY > 0) window.scrollBy(0, despues - antes);
+}
+function pintarEdicionAdentro(e) {
   const cab = document.querySelector("header.top");
   if (cab) document.documentElement.style.setProperty("--alto-cab", cab.offsetHeight + "px");
   const b = $("edicion");
@@ -98,7 +108,8 @@ function pintarEdicion(e) {
   b.querySelector(".t").replaceChildren(el("b", {textContent: `${e.auto ? "Cambiando" : "Editando"} «${e.nombre}»`}), el("br"),
     el("span", {className: "mut", textContent: e.cambios ? "Con cambios · se guardan solos" : "Lo que muevas se guarda solo"}));
   ver(".b-guardar", false);
-  ver(".b-descartar", e.cambios && !(cfg && cfg.cancion.activa));   // en canción, para volver atrás: Deshacer
+  ver(".b-descartar", !(cfg && cfg.cancion.activa));   // siempre en su lugar (sin cambios, apagado); en canción: Deshacer
+  b.querySelector(".b-descartar").disabled = !e.cambios;
   ver(".b-listo", !e.auto);
   $("edicion_caja").hidden = false;
   document.querySelectorAll("button.escena[data-escena]").forEach((x) => x.classList.toggle("editando", Number(x.dataset.escena) === e.escena));
