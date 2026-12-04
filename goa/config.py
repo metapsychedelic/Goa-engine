@@ -16,7 +16,8 @@ MAX_CLIPS = 64
 ESQUEMA_SECCIONES = {
     "app": {"puerto": (int, 8080, 1024, 65535), "proyecto": (str, "", None, None),
             # Con un proyecto abierto, cada cambio queda también en su archivo.
-            "autoguardar": (bool, True, None, None)},
+            "autoguardar": (bool, True, None, None),
+            "orden": (str, "", None, None)},   # orden de la lista de motores en la app («pads,sec:A,bajo…»); no cambia el sonido
     "entrada": {
         "puerto": (str, "Circuit", None, None),
         "canal_disparo": (int, 4, 1, 16),

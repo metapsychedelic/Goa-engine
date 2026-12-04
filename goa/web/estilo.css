@@ -359,3 +359,7 @@ details.variante-card[open] .otra-cab{display:none}
 .conjunto .camino button{min-width:44px;min-height:44px}
 
 .de-seed{opacity:.55}
+.selector .orden-item{flex:1 1 140px;display:flex;align-items:center;gap:2px;background:var(--bg);border-radius:10px}
+.selector .orden-item span{flex:1;text-align:center;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selector .orden-item button{flex:0 0 40px;min-height:40px;font-size:18px;color:var(--acc)}
+.selector .orden-item button:disabled{opacity:.25}

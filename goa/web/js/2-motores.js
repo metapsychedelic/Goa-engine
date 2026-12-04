@@ -2,7 +2,35 @@
 // Scripts clásicos en orden: comparten el ámbito global con los demás archivos de js/.
 // --- Motores: uno a la vez, todos con la misma forma ---
 
-function motores() {
+// La lista de motores en el orden que elegiste («Ordenar»). Solo es cómo se ve: el orden
+// interno de las secuencias (escenas, nano, «calla donde ataca la primera») no cambia.
+// Lo que no está en el orden (una secuencia nueva) va donde iría de fábrica; si renombraste
+// una secuencia, toma el lugar del nombre que ya no existe.
+const claveOrden = (m) => m[0].startsWith("sec") ? "sec:" + m[1] : m[0];
+function ordenar(lista) {
+  const orden = String((cfg.app && cfg.app.orden) || "").split(",").filter(Boolean);
+  if (!orden.length) return lista;
+  const claves = lista.map(claveOrden);
+  const huerfanas = orden.filter((k) => k.startsWith("sec:") && !claves.includes(k));
+  const nuevas = lista.filter((m) => !orden.includes(claveOrden(m)) && m[0].startsWith("sec"));
+  const vale = orden.map((k) => (huerfanas.length === 1 && nuevas.length === 1 && k === huerfanas[0]) ? claveOrden(nuevas[0]) : k);
+  const res = vale.map((k) => lista.find((m) => claveOrden(m) === k)).filter(Boolean);
+  lista.forEach((m, i) => {
+    if (res.includes(m)) return;
+    const antes = lista.slice(0, i).reverse().find((x) => res.includes(x));
+    res.splice(antes ? res.indexOf(antes) + 1 : 0, 0, m);
+  });
+  return res;
+}
+function guardarOrden(lista) {
+  cfg.app = cfg.app || {};
+  cfg.app.orden = lista.map(claveOrden).join(",");
+  guardar();
+}
+let ordenando = false;
+
+function motores() { return ordenar(motoresDeFabrica()); }
+function motoresDeFabrica() {
   // [clave, nombre corto, objeto de config, clave del activo]
   const lista = [["pads", "Pads", cfg.pads, "activo"], ["bajo", "Bajo", cfg.bajo, "activo"]];
   cfg.secuencia.forEach((s, i) => lista.push(["sec" + i, s.nombre, s, "activa"]));
@@ -130,6 +158,20 @@ function renderSelector() {
   const sel = $("selector"); sel.innerHTML = "";
   const lista = motores();
   if (!lista.some((m) => m[0] === motorSel)) motorSel = "pads";
+  if (ordenando) {
+    // Ordenar: cada motor con ‹ › para correrlo un lugar. Tocar «Listo» vuelve a la lista normal.
+    lista.forEach((m, i) => {
+      const mover = (d) => { const l = lista.slice(); const [x] = l.splice(i, 1); l.splice(i + d, 0, x); guardarOrden(l); renderSelector(); };
+      sel.append(el("div", {className: "orden-item"}, [
+        el("button", {type: "button", textContent: "‹", disabled: i === 0, "aria-label": `Mover ${m[1]} antes`, onclick: () => mover(-1)}),
+        el("span", {textContent: m[1]}),
+        el("button", {type: "button", textContent: "›", disabled: i === lista.length - 1, "aria-label": `Mover ${m[1]} después`, onclick: () => mover(1)})]));
+    });
+    sel.append(el("button", {type: "button", className: "mas", textContent: "Listo", onclick: () => { ordenando = false; renderSelector(); }}),
+      el("button", {type: "button", className: "mas", textContent: "De fábrica", title: "Volver al orden de fábrica",
+        onclick: () => { cfg.app.orden = ""; guardar(); renderSelector(); }}));
+    return;
+  }
   for (const [clave, nombre, obj, k] of lista) {
     sel.append(el("button", {type: "button", role: "tab", textContent: nombre, "aria-selected": clave === motorSel ? "true" : "false",
       className: (obj[k] ? "" : "apagado") + (motorCambiado(clave) ? " cambiado" : ""), "data-motor": clave, onclick: () => { motorSel = clave; escribirLocal("motor", clave); renderMotores(); }}));
@@ -137,6 +179,7 @@ function renderSelector() {
   if (cfg.secuencia.length < 8) {
     sel.append(el("button", {type: "button", className: "mas", textContent: "+", "aria-label": "Añadir secuencia", title: "Añadir secuencia", onclick: () => agregarSecuencia()}));
   }
+  sel.append(el("button", {type: "button", className: "mas", textContent: "⇅", "aria-label": "Ordenar la lista", title: "Ordenar la lista", onclick: () => { ordenando = true; renderSelector(); }}));
 }
 
 function renderMotores() {
