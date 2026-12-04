@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.141.7** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.142.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -29,6 +29,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.142.0 · Raíz propia (opcional).** `entrada.raiz_fija` + `entrada.raiz_nota` (MIDI 24-72, 41 = F2): la nota larga de la Circuit sigue siendo el disparo (cuándo suena, y sin ella no suena nada), pero la raíz es la elegida en Yantra, aunque la Circuit mande otra o cambie de nota. `Disparo.fija` (la pone el motor en cada paso; también el camino de la nota que llega un pelo tarde). App: en Armonía, debajo de Tónica y Escala, casilla «Raíz propia» con selector de nota (E1-E3); elegirla iguala la tónica del tema. Pruebas: pruebas/raiz.py.
 - **0.141.7 · El filtro de entrada de la evolución pasa a ser opcional** (`filtro=False` de fábrica en `evolucion` y `evolucion_con_eventos`; también el del adelanto). Cuando se conecte a la app, será una casilla.
 - **0.141.6 · Evolución con eventos dentro de cada parte (prototipo, sin app todavía).** `evolucion_con_eventos(cfg, roles, partes, seed, largo)` → por parte [(compás dentro de la parte, cfg)] y texto. Cada parte elige 2-3 `EVENTOS` según la seed (en límites de 2 compases y sin pisarse en el tiempo): el lead calla 2 compases, lead y contrapunto se turnan 8 compases, corte (solo lead y pads) antes del fill, el lead sube una octava los últimos 4, segundo motivo del lead (seed hermana) desde la mitad, adelanto de lo que entra en la parte siguiente (filtrado, 4 compases), remate del pulso en el último compás, contrapunto solo 4 compases. Para usarlo en Yantra hace falta que una parte pueda tener cambios a mitad (hoy, una escena por parte). Prueba en pruebas/formacion.py.
 - **0.141.5 · Evolución: el lead siempre se oye en la intro y sin dron grave.** La densidad del motor no es lineal (0,4 deja ~8 % de las notas, 0,7 la mitad): `LEAD_DENSIDAD` pasa a 0,62-0,94 (mínimo 0,6) y las figuras ya escasas (`FIGURAS_ESCASAS`: espacio, octavas, pulsos, mantra) no se adelgazan. El lead queda en su octava desde la intro (abajo sonaba sordo). La figura «mantra» (nota larga sostenida) sale del contrapunto —en la intro se oía como un zumbido grave— y queda solo como adorno, dos octavas arriba. El filtro de entrada arranca en CC 55 (no 20).

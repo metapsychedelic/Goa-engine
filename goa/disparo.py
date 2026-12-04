@@ -21,6 +21,7 @@ class Disparo:
         self.raiz = None
         self.pendiente = None
         self.soltada_en = -1
+        self.fija = None   # raíz propia de Yantra (entrada.raiz_fija): la nota de la Circuit solo dispara
 
     def on(self, nota, tick):
         if nota in self.sostenidas:
@@ -52,5 +53,5 @@ class Disparo:
             # puede haber un instante sin nota, y eso no debe cortar el patrón.
             if tick - self.soltada_en >= TICKS_POR_PASO // 2:
                 self.raiz = None
-        elif cambio == "paso" or paso % PASOS_POR_COMPAS == 0 or self.raiz is None:
-            self.raiz = self.pendiente
+        elif cambio == "paso" or paso % PASOS_POR_COMPAS == 0 or self.raiz is None or (self.fija is not None and self.raiz != self.fija):
+            self.raiz = self.pendiente if self.fija is None else self.fija

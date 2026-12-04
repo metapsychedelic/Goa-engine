@@ -22,6 +22,10 @@ ESQUEMA_SECCIONES = {
         "puerto": (str, "Circuit", None, None),
         "canal_disparo": (int, 4, 1, 16),
         "nota_maxima": (int, 4, 0, 64),
+        # Raíz propia (opcional): la Circuit sigue diciendo cuándo suena (su nota larga es el
+        # disparo), pero la nota la eliges aquí, aunque la Circuit mande otra.
+        "raiz_fija": (bool, False, None, None),
+        "raiz_nota": (int, 41, 24, 72),   # MIDI: 41 = F2
     },
     # Ruteo de la cadena MIDI (goa/ruteo.py). «dongle»: como siempre, todo lo que apunta al
     # dongle sale por su cable (Circuit → dongle → MicroFreak → thru → MC-101). «usb»: lo que

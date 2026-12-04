@@ -309,6 +309,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.cambio = musica.get("cambio_de_nota", "paso")
         self.canal_disparo = int(entrada.get("canal_disparo", 2)) - 1
         self.nota_maxima = int(entrada.get("nota_maxima", 4))
+        self.raiz_fija = int(entrada.get("raiz_nota", 41)) if entrada.get("raiz_fija") else None
         # Cada secuencia y los pads escuchan su propia pista; 0 = la general.
         for i, (s, c) in enumerate(zip(secuencias, config.get("secuencia", []))):
             s.disparo = self._canal_de(c)
@@ -829,7 +830,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if self.corriendo and estaba_en_silencio and self.tick >= 0 and self.tick % TICKS_POR_PASO <= 2:
             paso = self.tick // TICKS_POR_PASO
             if self.cambio == "paso" or paso % PASOS_POR_COMPAS == 0:
-                d.raiz = nota
+                d.raiz = nota if self.raiz_fija is None else self.raiz_fija   # con raíz propia, la Circuit solo dispara
                 self._tocar_paso(paso, solo_canal=canal)
                 if self.dialogo.disparo == canal:
                     self._paso_dialogo(paso)
@@ -863,6 +864,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 log.info("Entra el bajo nuevo (%s)", self.bajo.estilo)
             self.bajo.evolucionar(compas)
         for d in self.disparos.values():
+            d.fija = self.raiz_fija
             d.paso(paso, self.tick, self.cambio, self.nota_maxima)
         self._paso_scatter(paso)
         self._paso_bateria(paso)   # antes del filtro: «Probar» un rise arranca los dos en el mismo compás

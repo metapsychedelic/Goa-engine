@@ -90,6 +90,7 @@ function renderArmonia() {
     el("div", {className: "dos"}, [el("label", {className: "campo"}, ["Tónica", select(TONICAS, "tonica")]),
       el("label", {className: "campo"}, ["Escala", select(ESCALAS, "escala")])]),
     ayuda(escalaCircuitTexto(m)),
+    bloqueRaiz(m),
     porMotor ? campo("Armonía de cada motor", segmentado([["guiada","Guiada"],["libre","Libre"]], m.armonia, (v) => { m.armonia = v; reflejar(); renderArmonia(); guardar(); }, 2)) : null,
     !porMotor ? null : ayuda(guiada
       ? "Los pads guían: las secuencias, el bajo y el diálogo saben qué acorde suena y cuál viene. Sin pads activos, siguen el acorde de tu nota larga."
@@ -106,6 +107,29 @@ function renderArmonia() {
   caja.oninput = reflejar; caja.onchange = reflejar;
 }
 
+
+// Raíz propia (entrada.raiz_fija): la nota larga de la Circuit sigue diciendo CUÁNDO suena todo,
+// pero la nota la eliges aquí. Elegirla iguala la tónica del tema, así la escala cae sobre esa raíz.
+function bloqueRaiz(m) {
+  const e = cfg.entrada;
+  const opciones = [];
+  for (let n = 28; n <= 52; n++) opciones.push(el("option", {value: n, textContent: nombreMidi(n), selected: n === e.raiz_nota}));
+  const sel = el("select", {"aria-label": "Raíz propia", disabled: !e.raiz_fija, onchange: () => {
+    e.raiz_nota = parseInt(sel.value);
+    const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, "");
+    if (TONICAS.some((t) => t[0] === nombre)) m.tonica = nombre;
+    guardar(); renderArmonia(); }});
+  sel.append(...opciones);
+  return el("div", {className: "campo"}, [
+    el("label", {className: "fila", style: "gap:8px;justify-content:flex-start"}, [
+      el("input", {type: "checkbox", checked: !!e.raiz_fija, onchange: (ev) => {
+        e.raiz_fija = ev.target.checked;
+        if (e.raiz_fija) { const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, ""); if (TONICAS.some((t) => t[0] === nombre)) m.tonica = nombre; }
+        guardar(); renderArmonia(); }}),
+      el("b", {textContent: "Raíz propia", style: "font-weight:600"}), sel]),
+    ayuda(e.raiz_fija ? `Todo suena sobre ${nombreMidi(e.raiz_nota)}, mande la nota que mande la Circuit: su nota larga solo dice cuándo suena.`
+      : "Apagado: la raíz es la nota larga que manda la Circuit. Prendido: eliges la nota aquí y la Circuit solo dice cuándo suena.")]);
+}
 
 // --- Conjunto armónico: cómo se mueven juntos el bajo, los pads y las secuencias (goa/conjunto.py) ---
 let CONJUNTOS = null;   // presets y opciones, de /api/conjuntos
