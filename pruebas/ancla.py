@@ -48,7 +48,7 @@ def main():
     s.update(estilo="psytrance", ancla="notas, ritmo,nada,movimiento", swing=0.2, octava=1, posicion="offbeat", largo=16)
     c1 = normalizar(cfg)
     a = c1["secuencia"][0]
-    bien &= ok(a["ancla"] == "notas,ritmo,movimiento", f"guarda solo módulos que existen ({a['ancla']})")
+    bien &= ok(a["ancla"] == "ritmo,notas,movimiento", f"guarda solo módulos que existen, en orden ({a['ancla']})")
     otros = []
     for seed in SEEDS[:12]:
         c = normalizar(dict(c1, secuencia=[dict(a, seed=seed)] + c1["secuencia"][1:]))["secuencia"][0]
@@ -62,6 +62,22 @@ def main():
                    for c in otros), "valores en rangos que no rompen la secuencia")
     figs = {normalizar(dict(c1, secuencia=[dict(a, seed=x, ancla="figura")] + c1["secuencia"][1:]))["secuencia"][0]["figura"] for x in SEEDS}
     bien &= ok(len(figs) >= 6 and "tresillo" not in figs, f"la figura también ({len(figs)} distintas, sin tresillo)")
+    print("\nLa seed elige el estilo")
+    vistos = []
+    for x in SEEDS:
+        e = normalizar(dict(c1, secuencia=[dict(a, estilo="clasico", figura="pedal", seed=x, ancla="estilo,figura")] + c1["secuencia"][1:]))["secuencia"][0]
+        vistos.append(e)
+    estilos = {e["estilo"] for e in vistos}
+    bien &= ok(len(estilos) >= 8 and not estilos & {"roll", "biblioteca"}, f"desde Goa clásico salta a otros estilos ({len(estilos)}: {sorted(estilos)})")
+    bien &= ok(all(e["figura"] in (g.FIGURAS if e["estilo"] == "clasico" else g.FIGURAS_PSY) for e in vistos if e["estilo"] in g.FRASEADOS)
+               and all(e["figura"] != "tresillo" for e in vistos), "la figura siempre es del estilo que salió (y nunca tresillo)")
+    bien &= ok(any(e["estilo"] == "psytrance" and e["figura"] == "piano" for e in vistos) or len({e["figura"] for e in vistos if e["estilo"] == "psytrance"}) >= 3,
+               "psytrance sale con varias figuras")
+    bien &= ok(all(e["posicion"] == "todos" for e in vistos if e["estilo"] in ("clasico", "psytrance", "largas", "ambient")),
+               "los estilos que lo necesitan quedan en «todas las semicorcheas»")
+    s1 = dict(a, ancla="estilo,figura,notas")
+    g.soltar(s1, "figura")
+    bien &= ok(s1["ancla"] == "notas", "elegir la figura a mano suelta Estilo y Figura")
     sin = dict(a, ancla="")
     c = normalizar(dict(c1, secuencia=[dict(sin, seed="OTRA", pedal=0.9)] + c1["secuencia"][1:]))["secuencia"][0]
     bien &= ok(c["pedal"] == 0.9, "al desmarcar, lo eliges tú (queda lo que tenía)")
@@ -99,6 +115,27 @@ def main():
     bien &= ok(d["mutar_cada"] == antes["mutar_cada"], "lo demás del módulo queda como lo dejó la seed")
     post("/api/ajuste", {"cambios": [["secuencia", 0, "mutacion", 0.4]], "juntar": True})
     bien &= ok(get("/api/config")["secuencia"][0]["mutacion"] == 0.4, "y lo sigues moviendo")
+
+    print("\nPresets (clips): cargar uno y volver a «sin clip»")
+    cfg = get("/api/config"); cfg["secuencia"][0].update(estilo="clasico", figura="pedal", ancla=""); post("/api/config", cfg)
+    post("/api/clip/guardar", {"fila": 0, "nombre": "Mi Goa"})
+    cfg = get("/api/config"); cfg["secuencia"][0].update(estilo="rolling"); post("/api/config", cfg)
+    i = next(k for k, c in enumerate(get("/api/config")["clip"]) if c["nombre"] == "Mi Goa")
+    post("/api/lanzar", {"fila": 0, "clip": i})
+    e = get("/api/estado")["filas"][0]
+    d = get("/api/config")["secuencia"][0]
+    bien &= ok(e["clip"] == "Mi Goa" and d["estilo"] == "clasico", "cargar el preset lo pone tal cual (Goa clásico)")
+    codigo, _ = post("/api/clip/soltar", {"fila": 0})
+    e2 = get("/api/estado")["filas"][0]
+    bien &= ok(codigo == 200 and not e2["clip"] and get("/api/config")["secuencia"][0] == d, "«Sin clip» lo suelta sin cambiar lo que suena")
+    cfg = get("/api/config"); cfg["secuencia"][0]["ancla"] = "estilo"
+    estilos = set()
+    for x in SEEDS[:10]:
+        cfg["secuencia"][0]["seed"] = x; post("/api/config", cfg)
+        estilos.add(get("/api/config")["secuencia"][0]["estilo"])
+    bien &= ok(len(estilos) >= 4, f"y con «Estilo» marcado, otra seed sale de Goa clásico ({sorted(estilos)})")
+    codigo, _ = post("/api/clip/soltar", {"motor": "bajo"})
+    bien &= ok(codigo == 200, "también en el bajo, los pads y el diálogo")
     shutil.rmtree(carpeta, ignore_errors=True)
 
     print("\n" + ("Todo bien" if bien else "HAY FALLAS"))

@@ -1280,7 +1280,24 @@ def _uno(rng, a, b, cero=0.0):
     return 0.0 if cero and rng.random() < cero else round(rng.uniform(a, b) * 20) / 20
 
 
+# Estilos que puede elegir la seed (fuera los escritos: piano roll y biblioteca) y, en los de
+# frase, sus figuras (sin el tresillo, que se sale de la rejilla).
+ESTILOS_SEED = tuple(e for e in ESTILOS if e not in ("roll", "biblioteca"))
+
+
+def _estilo_seed(r, s):
+    from .generos import POSICION_NECESARIA   # aquí: generos importa este módulo
+    estilo = r.choice(ESTILOS_SEED)
+    res = {"estilo": estilo}
+    if estilo in FRASEADOS:
+        res["figura"] = r.choice(FIGURAS if estilo == "clasico" else tuple(f for f in FIGURAS_PSY if f != "tresillo"))
+    if estilo in POSICION_NECESARIA:
+        res["posicion"] = POSICION_NECESARIA[estilo]   # sin esto, sus notas en el tiempo no sonarían
+    return res
+
+
 ANCLAS = {
+    "estilo": _estilo_seed,
     "ritmo": lambda r, s: {"densidad": 1.0 if r.random() < 0.4 else _uno(r, 0.7, 0.95),
                            **({"huecos": _uno(r, 0.2, 0.8)} if s["estilo"] == "psytrance" else {})},
     "notas": lambda r, s: {"pedal": _uno(r, 0.2, 0.8), "caracter": r.choice(CARACTERES), "inercia": _uno(r, 0.2, 0.6, 0.5),
@@ -1298,7 +1315,7 @@ ANCLAS = {
                                 "respuesta_par": _uno(r, 0.2, 0.5, 0.6)},
 }
 # Qué ajustes mueve cada módulo (para la app: los muestra como «de la seed»).
-CLAVES_ANCLA = {"ritmo": ("densidad", "huecos"),
+CLAVES_ANCLA = {"estilo": ("estilo", "figura"), "ritmo": ("densidad", "huecos"),
                 "notas": ("pedal", "caracter", "inercia", "saltos", "semitono", "registro"),
                 "articulacion": ("gate", "gate_random", "acentos", "slide", "largas", "deslices", "vel_random"),
                 "figura": ("figura", "frase", "remate", "variar"),
@@ -1307,7 +1324,9 @@ ESTILOS_SIN_ANCLA = ("roll", "biblioteca")
 
 
 def modulos_ancla(texto):
-    return [m for m in str(texto or "").replace(" ", "").split(",") if m in ANCLAS]
+    """Los módulos válidos, siempre en el orden de ANCLAS (el estilo primero: los demás dependen de él)."""
+    pedidos = set(str(texto or "").replace(" ", "").split(","))
+    return [m for m in ANCLAS if m in pedidos]
 
 
 def soltar(secuencia, clave):
@@ -1315,11 +1334,10 @@ def soltar(secuencia, clave):
     anclado y queda lo que pusiste (los demás valores del módulo, como los dejó la seed).
     Devuelve el módulo soltado (o None)."""
     modulos = modulos_ancla(secuencia.get("ancla"))
-    for m in modulos:
-        if clave in CLAVES_ANCLA[m]:
-            secuencia["ancla"] = ",".join(x for x in modulos if x != m)
-            return m
-    return None
+    sueltos = [m for m in modulos if clave in CLAVES_ANCLA[m]]   # la figura está en Estilo y en Figura: suelta los dos
+    if sueltos:
+        secuencia["ancla"] = ",".join(x for x in modulos if x not in sueltos)
+    return sueltos[0] if sueltos else None
 
 
 def anclar(secuencia):

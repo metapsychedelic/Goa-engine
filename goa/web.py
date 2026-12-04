@@ -550,6 +550,7 @@ def crear_servidor(ctx, puerto):
                 "/api/motor/clip/renombrar": self._mclip_renombrar,
                 "/api/motor/clip/restaurar": self._mclip_restaurar,
                 "/api/lanzar": self._lanzar,
+                "/api/clip/soltar": self._clip_soltar,
                 "/api/detener": self._detener,
                 "/api/dialogo/clip/guardar": self._dialogo_clip_guardar,
                 "/api/dialogo/clip/borrar": self._dialogo_clip_borrar,
@@ -1113,6 +1114,25 @@ def crear_servidor(ctx, puerto):
                 clips.insert(max(0, min(len(clips), int(datos.get("indice", len(clips))))), clip)
                 aviso = self._guardar_activa()
             self._responder(aviso)
+
+        def _clip_soltar(self, datos):
+            """«Sin clip»: la fila (o el bajo, los pads, el diálogo) deja de estar atada al clip
+            que cargaste. No cambia nada de lo que suena: desde ahí sigues libre (seeds, estilos)."""
+            with ctx.candado:
+                if datos.get("motor"):
+                    motor = str(datos["motor"])
+                    if motor == "dialogo":
+                        ctx.motor.dialogo.clip = None
+                    elif motor in ctx.motor.clip_motor:
+                        ctx.motor.clip_motor[motor] = None
+                    else:
+                        raise ValueError(f"Motor sin clips: {motor!r}")
+                else:
+                    fila = int(datos["fila"])
+                    if not 0 <= fila < len(ctx.motor.secuencias):
+                        raise ValueError("Fila inexistente")
+                    ctx.motor.secuencias[fila].clip = None
+            self._responder()
 
         def _detener(self, datos):
             with ctx.candado:

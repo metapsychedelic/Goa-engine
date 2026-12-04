@@ -166,13 +166,13 @@ function campo(texto, control) {
 
 // Lo que decide la seed (generador.CLAVES_ANCLA): con su casilla marcada, esos ajustes
 // salen de la seed y sus controles se ven en gris, con el valor que eligió.
-const CLAVES_ANCLA = {ritmo: ["densidad", "huecos"], notas: ["pedal", "caracter", "inercia", "saltos", "semitono", "registro"],
+const CLAVES_ANCLA = {estilo: ["estilo", "figura"], ritmo: ["densidad", "huecos"], notas: ["pedal", "caracter", "inercia", "saltos", "semitono", "registro"],
   articulacion: ["gate", "gate_random", "acentos", "slide", "largas", "deslices", "vel_random"],
   figura: ["figura", "frase", "remate", "variar"], movimiento: ["mutacion", "mutacion_ritmo", "mutar_cada", "operadores", "respuesta_par"]};
-const MODULOS_ANCLA = [["ritmo", "Ritmo", "densidad y huecos"], ["notas", "Notas", "pedal, carácter, inercia, saltos, ♭2"],
+const MODULOS_ANCLA = [["estilo", "Estilo", "estilo y figura (de Goa clásico a psytrance, rolling, ácido…)"], ["ritmo", "Ritmo", "densidad y huecos"], ["notas", "Notas", "pedal, carácter, inercia, saltos, ♭2"],
   ["articulacion", "Articulación", "largo, acentos, slides, deslices"], ["figura", "Figura", "figura, frase y respuesta"],
   ["movimiento", "Movimiento", "mutación y variación"]];
-const modulosAncla = (o) => String((o && o.ancla) || "").split(",").filter((m) => m in CLAVES_ANCLA);
+const modulosAncla = (o) => { const p = String((o && o.ancla) || "").split(","); return Object.keys(CLAVES_ANCLA).filter((m) => p.includes(m)); };
 function anclada(o, k) {
   if (!o || typeof o.ancla !== "string" || o.estilo === "roll" || o.estilo === "biblioteca") return false;
   return modulosAncla(o).some((m) => CLAVES_ANCLA[m].includes(k));
@@ -180,10 +180,10 @@ function anclada(o, k) {
 // Mover a mano un ajuste que decidía la seed lo suelta: su módulo deja de estar anclado
 // (lo mismo que hace el nanoKONTROL2 en el motor, generador.soltar). Nada queda bloqueado.
 function soltarAncla(o, k) {
-  const m = modulosAncla(o).find((x) => CLAVES_ANCLA[x].includes(k));
-  if (!m) return false;
-  o.ancla = modulosAncla(o).filter((x) => x !== m).join(",");
-  aviso(`${(MODULOS_ANCLA.find((x) => x[0] === m) || [, m])[1]}: ahora lo eliges tú`);
+  const sueltos = modulosAncla(o).filter((x) => CLAVES_ANCLA[x].includes(k));   // la figura está en Estilo y en Figura
+  if (!sueltos.length) return false;
+  o.ancla = modulosAncla(o).filter((x) => !sueltos.includes(x)).join(",");
+  aviso(`${sueltos.map((m) => (MODULOS_ANCLA.find((x) => x[0] === m) || [, m])[1]).join(" y ")}: ahora lo eliges tú`);
   return true;
 }
 // Un control (segmentado, número) que decide la seed: en gris, pero se puede mover (lo suelta).

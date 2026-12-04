@@ -443,6 +443,7 @@ const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
 
 function elegirEstilo(s, v) {
+  soltarAncla(s, "estilo");   // elegirlo a mano lo suelta de la seed
   s.estilo = v;
   if (POSICION_NECESARIA[v]) s.posicion = POSICION_NECESARIA[v];  // sin esto, sus notas en el tiempo no sonarían
   renderMotores(); guardar();
@@ -480,7 +481,8 @@ function bloqueEstilo(obj, o) {
 }
 // Estilos de secuencia (también los del tocado).
 function estiloDeSecuencia(s, clave) {
-  return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: figuraTexto(s), elegir: (v) => elegirEstilo(s, v),
+  const fig = figuraTexto(s);
+  return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: anclada(s, "estilo") ? (fig ? fig + " · la seed" : "la seed") : fig, elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
       : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : []});
 }
@@ -752,6 +754,8 @@ function cajaClips(m) {
       if (de.length) lista.append(el("span", {className: "familia-nombre", textContent: m.nombreEstilo(v)}), ...de.map(([c, ci]) => filaClip(c, ci)));
     }
   } else lista.append(...clips.map(([c, ci]) => filaClip(c, ci)));
+  if (nombreClipDe(m.id)) lista.append(el("button", {type: "button", className: "clip", textContent: "○ Sin clip · sigue sonando igual, sin preset",
+    onclick: () => intentar(m.soltar)}));
   lista.append(el("button", {type: "button", className: "clip parar", textContent: "■ Parar en el próximo compás", "data-parar": "1", onclick: () => intentar(m.parar)}));
   const fab = fabricas[m.motor] || [];
   const caja = el("div", {className: "clips-caja", "data-clips-de": m.id}, [
@@ -817,6 +821,7 @@ function clipsDeSecuencia(i, s) {
     estiloDe: (c) => nombreEstilo(c.estilo), nombreEstilo, ordenEstilos: ORDEN_ESTILOS,
     lanzar: async (q) => { await api("/api/lanzar", Object.assign({fila: i}, q)); await recargar(); estado(); },
     parar: async () => { await api("/api/detener", {fila: i}); await recargar(); estado(); },
+    soltar: async () => { await enviarPendiente(); await api("/api/clip/soltar", {fila: i}); await recargar(); estado(); },
     guardar: (q) => api("/api/clip/guardar", Object.assign({fila: i}, q)),
     api: (accion, q) => api(`/api/clip/${accion}`, q)};
 }
@@ -835,6 +840,7 @@ function clipsDeMotor(motor) {
     ordenEstilos: o.ordenEstilos ? o.ordenEstilos() : [], claveEstilo: o.claveEstilo,
     lanzar: async (q) => { await aplicarAntes(); await api("/api/motor/clip/lanzar", Object.assign({motor}, q)); await recargar(); estado(); },
     parar: async () => { await aplicarAntes(); await api("/api/motor/clip/parar", {motor}); await recargar(); estado(); },
+    soltar: async () => { await aplicarAntes(); await api("/api/clip/soltar", {motor}); await recargar(); estado(); },
     guardar: (q) => api("/api/motor/clip/guardar", Object.assign({motor}, q)),
     api: (accion, q) => api(`/api/motor/clip/${accion}`, Object.assign({motor}, q))};
 }
