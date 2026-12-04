@@ -72,6 +72,7 @@ class Secuencia:
         # ataca (50 % sus acentos, 100 % hocket); separar = evita segundas, séptimas y tritonos.
         self.corrimiento = int(cfg.get("corrimiento", 0))
         self.complementar = float(cfg.get("complementar", 0.0))
+        self.complementa = str(cfg.get("complementa", "") or "")   # nombre de la referencia (vacío: la primera activa)
         self.separar = bool(cfg.get("separar", False))
         self.toco = None         # (paso, nota, fuerte, retraso) de lo que atacó en el paso actual
         self.toco_previo = None  # lo mismo, del paso anterior

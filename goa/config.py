@@ -17,7 +17,7 @@ ESQUEMA_SECCIONES = {
     "app": {"puerto": (int, 8080, 1024, 65535), "proyecto": (str, "", None, None),
             # Con un proyecto abierto, cada cambio queda también en su archivo.
             "autoguardar": (bool, True, None, None),
-            "orden": (str, "", None, None)},   # orden de la lista de motores en la app («pads,sec:A,bajo…»); no cambia el sonido
+            "orden": (str, "", None, 600)},   # orden de la lista de motores en la app («pads,sec:A,bajo…»); no cambia el sonido
     "entrada": {
         "puerto": (str, "Circuit", None, None),
         "canal_disparo": (int, 4, 1, 16),
@@ -66,7 +66,7 @@ ESQUEMA_SECCIONES = {
         "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
     "pads": {
-        "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
+        "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
         "director": (bool, False, None, None),   # el director (variación) puede callarlos un período («solo guían»); de fábrica, no
         "activo": (bool, False, None, None),
         "salida": (str, "CH345", None, None),
@@ -99,7 +99,7 @@ ESQUEMA_SECCIONES = {
         "disparo": (int, 0, 0, 16),
     },
     "dialogo": {
-        "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
+        "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
         "activo": (bool, False, None, None),
         "modo": (str, "motor", None, dialogo.MODOS),
         "forma": (str, "entrelazado", None, dialogo.FORMAS),
@@ -146,7 +146,7 @@ def _esquema_voz(salida, canal, golpes, gate, velocidad):
 ESQUEMA_SECCIONES["llamada"] = _esquema_voz("FM-1", 4, 3, 0.5, 100)
 ESQUEMA_SECCIONES["respuesta"] = _esquema_voz("MicroFreak", 3, 2, 0.6, 92)
 ESQUEMA_SECCIONES["bajo"] = {
-    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
+    "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "CH345", None, None),
     "canal": (int, 4, 1, 16),
@@ -220,7 +220,7 @@ ESQUEMA_SECCIONES["forma"] = {
 # FX: un sinte propio (por defecto un canal de la MC-101) con zaps, burbujas, ácido,
 # glitch, el riser de las subidas y la caída del drop. Ver fx.py.
 ESQUEMA_SECCIONES["fx"] = {
-    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
+    "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "MC-101", None, None),
     "canal": (int, 1, 1, 16),
@@ -266,8 +266,16 @@ ESQUEMA_SECCIONES["fx"] = {
 
 # Texturas: notas largas que respiran (un CC que sube y vuelve en cada una) mezcladas
 # con notas cortas, en un canal propio de la MC-101. Ver texturas.py.
+# Formación: una seed para los motores marcados, con roles que se complementan (goa/formacion.py).
+ESQUEMA_SECCIONES["formacion"] = {
+    "seed": (str, "", None, None),
+    "motores": (str, "", None, 200),   # «sec0,sec1,bajo,pads»
+    "nombre": (str, "", None, None),    # la formación que salió (para mostrarla)
+    "roles": (str, "", None, 300),      # «sec0:lead,sec1:contra,bajo:bajo» (para mostrarlos)
+}
+
 ESQUEMA_SECCIONES["texturas"] = {
-    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
+    "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "MC-101", None, None),
     "canal": (int, 2, 1, 16),
@@ -666,6 +674,7 @@ ESQUEMA_SECUENCIA = {
     "deslices": (float, 0.0, 0.0, 1.0),       # notas de gracia, ligados y notas que respiran (0 = apagado)
     "corrimiento": (int, 0, 0, 15),           # el patrón entra N semicorcheas tarde
     "complementar": (float, 0.0, 0.0, 1.0),   # calla donde ataca la primera secuencia (100 % = hocket)
+    "complementa": (str, "", None, None),   # a cuál secuencia complementa (nombre; vacío = la primera activa)
     "separar": (bool, False, None, None),     # evita segundas, séptimas y tritonos con la primera secuencia
     "raga": (str, "", None, raga.NOMBRES),     # "" = sin raga · bhairav, bhairavi, todi, marwa, hijaz
     "ornamentos": (float, 0.5, 0.0, 1.0),     # cuánto adorna la raga: kan, meend, gamak, andolan
@@ -701,7 +710,7 @@ ESQUEMA_SECUENCIA = {
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
     "seed": (str, "goa", None, None),
-    "ancla": (str, "", None, None),   # módulos que decide la seed: "ritmo,notas,articulacion,figura,movimiento"
+    "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
     "bib_clip": (str, "", None, None),        # id del clip fijado ("" = lo elige la seed entre los del tipo y pack)
     "bib_tipo": (str, "", None, ("",) + biblioteca.TIPOS),

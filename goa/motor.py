@@ -993,7 +993,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         for s in self.secuencias:
             if solo_canal is not None and s.disparo != solo_canal:
                 continue
-            referencia = next((r for r in tocadas if r.activa), None)
+            referencia = next((r for r in tocadas if r.activa and (not s.complementa or r.nombre == s.complementa)), None)
             tocadas.append(s)
             s.toco_previo = s.toco if s.toco is not None and s.toco[0] == paso - 1 else None
             s.toco = None

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
+from . import __version__, actualizar, anclas, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -553,6 +553,7 @@ def crear_servidor(ctx, puerto):
                 "/api/motor/clip/restaurar": self._mclip_restaurar,
                 "/api/lanzar": self._lanzar,
                 "/api/clip/soltar": self._clip_soltar,
+                "/api/formacion": self._formacion,
                 "/api/detener": self._detener,
                 "/api/dialogo/clip/guardar": self._dialogo_clip_guardar,
                 "/api/dialogo/clip/borrar": self._dialogo_clip_borrar,
@@ -1124,6 +1125,34 @@ def crear_servidor(ctx, puerto):
                 clips.insert(max(0, min(len(clips), int(datos.get("indice", len(clips))))), clip)
                 aviso = self._guardar_activa()
             self._responder(aviso)
+
+        def _formacion(self, datos):
+            """Formación: una seed para los motores marcados, con roles que se complementan
+            (goa/formacion.py). Se calcula fuera del candado (simula varias combinaciones: el
+            reloj no se traba) y se aplica de una vez a lo que suena: queda en la escena que suena
+            y se puede deshacer."""
+            seed = str(datos.get("seed") or "").strip()[:24]
+            motores = [str(m) for m in (datos.get("motores") or [])]
+            if not seed:
+                raise ValueError("Falta la seed de la formación")
+            with ctx.candado:
+                base = copy.deepcopy(ctx.config)
+            cfg, roles, nombre, puntos, detalle = formacion.armar(base, seed, motores)
+            with ctx.candado:
+                # Lo que cambió mientras calculaba (otra app, el nano) se conserva fuera de la formación.
+                actual = copy.deepcopy(ctx.config)
+                for mid in roles:
+                    if mid.startswith("sec"):
+                        i = int(mid[3:])
+                        if i < len(actual["secuencia"]):
+                            actual["secuencia"][i] = cfg["secuencia"][i]
+                    else:
+                        actual[mid] = cfg[mid]
+                        if mid == "dialogo":
+                            actual["llamada"], actual["respuesta"] = cfg["llamada"], cfg["respuesta"]
+                actual["formacion"] = cfg["formacion"]
+                aviso = self._aplicar(normalizar(actual), "formacion")
+            self._responder(aviso, nombre=nombre, roles=formacion.describir(roles, cfg), puntaje=puntos, detalle=detalle)
 
         def _clip_soltar(self, datos):
             """«Sin clip»: la fila (o el bajo, los pads, el diálogo) deja de estar atada al clip

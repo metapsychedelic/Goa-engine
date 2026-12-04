@@ -182,7 +182,60 @@ function renderSelector() {
   sel.append(el("button", {type: "button", className: "mas", textContent: "⇅", "aria-label": "Ordenar la lista", title: "Ordenar la lista", onclick: () => { ordenando = true; renderSelector(); }}));
 }
 
+// Formación: una seed para los motores marcados, con roles que se complementan (lead,
+// contrapunto, pulso, colchón, bajo…). Arma varias combinaciones por dentro, se queda con la
+// que menos se pisa y la aplica a lo que suena: queda en la escena que suena.
+const ROLES_TEXTO = {lead: "lead", contra: "contrapunto", pulso: "pulso", adorno: "adorno", bajo: "bajo", pads: "colchón",
+  dialogo: "pregunta y respuesta", fx: "efectos de fondo", texturas: "texturas"};
+let formacionHistoria = [];
+function idsFormacion() {
+  return [...cfg.secuencia.map((s, i) => ["sec" + i, s.nombre]), ["bajo", "Bajo"], ["pads", "Pads"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"]]
+    .filter(([id]) => id.startsWith("sec") || cfg[id]);
+}
+async function armarFormacion(seed) {
+  const f = cfg.formacion || {};
+  const motores = String(f.motores || "").split(",").filter(Boolean);
+  if (!motores.length) { aviso("Marca al menos un motor para la formación", true); return; }
+  try {
+    await enviarPendiente();
+    aviso("Armando la formación…");
+    const d = await api("/api/formacion", {seed, motores});
+    await recargar(); await estado();
+    aviso(`${d.nombre}: ${d.roles.map((r) => `${r.nombre} ${r.rol}`).join(" · ")}`);
+  } catch (x) { aviso(x.message, true); }
+}
+function renderFormacion() {
+  const caja = $("formacion_caja"); if (!caja) return;
+  caja.innerHTML = "";
+  cfg.formacion = cfg.formacion || {seed: "", motores: "", nombre: "", roles: ""};
+  const f = cfg.formacion;
+  const marcados = new Set(String(f.motores || "").split(",").filter(Boolean));
+  const roles = Object.fromEntries(String(f.roles || "").split(",").filter(Boolean).map((x) => x.split(":")));
+  const otra = el("button", {type: "button", className: "prim", textContent: "Otra", onclick: (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (f.seed) formacionHistoria.push(f.seed);
+    armarFormacion(seedNueva()); }});
+  const det = recordar(el("details", {className: "card variante-card"}, [
+    el("summary", {}, [
+      el("div", {className: "tit"}, [el("b", {textContent: "Formación"}), el("span", {className: "mut", textContent: f.nombre ? `${f.nombre} · una seed para todos` : "una seed para todos"})]),
+      el("span", {className: "der", style: "font-family:var(--mono, monospace)", textContent: f.seed || ""}), otra]),
+    el("div", {className: "campo"}, [el("b", {textContent: "Quiénes participan", style: "font-weight:600"}),
+      el("div", {style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;font-size:13px"}, idsFormacion().map(([id, nombre]) =>
+        el("label", {style: "display:flex;align-items:center;gap:6px;min-height:36px"}, [
+          el("input", {type: "checkbox", checked: marcados.has(id), "aria-label": `${nombre} participa en la formación`, onchange: (e) => {
+            e.target.checked ? marcados.add(id) : marcados.delete(id);
+            f.motores = idsFormacion().map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderFormacion(); }}),
+          el("span", {textContent: nombre + (roles[id] && marcados.has(id) ? ` · ${ROLES_TEXTO[roles[id]] || roles[id]}` : "")})])))]),
+    ayuda("La primera secuencia marcada es el lead; las demás lo acompañan en sus huecos y en otro registro. Yantra prueba varias combinaciones por dentro y deja la que menos se pisa, en la escena que suena. Lo que no marques no se toca."),
+    el("div", {className: "fila", style: "gap:8px"}, [
+      el("button", {type: "button", textContent: "Volver", disabled: !formacionHistoria.length, onclick: () => armarFormacion(formacionHistoria.pop())}),
+      el("button", {type: "button", textContent: "Rearmar esta", disabled: !f.seed, onclick: () => armarFormacion(f.seed)})]),
+  ]), "formacion", false);
+  caja.append(det);
+}
+
 function renderMotores() {
+  renderFormacion();
   renderSelector();
   const panel = $("motor_panel"); panel.innerHTML = "";
   if (motorSel === "pads") panel.append(...panelPads());
