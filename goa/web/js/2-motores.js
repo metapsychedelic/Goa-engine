@@ -851,10 +851,25 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
       m ? el("div", {className: "fila", style: "gap:8px;justify-content:flex-end"}, [pestanaClip(id)]) : null,
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
       ab,
+      typeof obj.ancla === "string" && obj.estilo !== "roll" && obj.estilo !== "biblioteca" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
         el("div", {className: "cuerpo"}, [el("label", {className: "campo"}, ["Seed (cualquier texto)", seed])])]),
     ].filter(Boolean)),
   ]), `variante-${clave}`, false);
+}
+
+// «La seed también decide»: por módulo, esos ajustes salen de la seed y cambian con ella.
+// Solo cosas que caen en la rejilla (posición, swing, tresillo, eco, largo y octava quedan tuyos).
+// Al desmarcar, los ajustes se quedan con lo que había elegido la seed.
+function casillasAncla(o) {
+  const marcados = new Set(modulosAncla(o));
+  const fila = el("div", {style: "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;font-size:13px"}, MODULOS_ANCLA.map(([m, texto, detalle]) => el("label", {style: "display:flex;align-items:center;gap:6px;min-height:36px", title: detalle}, [
+    el("input", {type: "checkbox", checked: marcados.has(m), "aria-label": `La seed decide ${texto.toLowerCase()} (${detalle})`,
+      onchange: (e) => { e.target.checked ? marcados.add(m) : marcados.delete(m);
+        o.ancla = MODULOS_ANCLA.map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderMotores(); }}),
+    el("span", {textContent: texto})])));
+  return el("div", {className: "campo"}, [el("b", {textContent: "La seed también decide", style: "font-weight:600"}), fila,
+    ayuda("Lo marcado sale de la seed y cambia con ella (en gris abajo). Nada se sale de la rejilla: posición, swing, tresillo, eco, largo y octava siguen siendo tuyos.")]);
 }
 
 function pintarFila(caja, f) {
@@ -1211,11 +1226,11 @@ function panelPsy(s) {
     ...panelPiano(s),
   ])];
   return [el("div", {className: "card principales"}, [
-    campo("Figura", segmentado(FIGURAS_PSY, fig, (v) => { s.figura = v; renderMotores(); guardar(); }, 3)),
+    deSeed(s, "figura", campo("Figura", segmentado(FIGURAS_PSY, fig, (v) => { s.figura = v; renderMotores(); guardar(); }, 3))),
     ayuda(FIGURA_PSY_TEXTO[fig]),
     deslizador(s, "huecos", "Huecos", 0, 1, 0.05, (v) => v < 0.3 ? `${porcentaje(v)} · riff lleno` : v < 0.7 ? `${porcentaje(v)} · clásico` : `${porcentaje(v)} · mucho aire`),
     ayuda("De la máscara de riff más llena a la más vacía (sacadas de un pack de psytrance). En octavas pasa a corcheas y en pulsos acorta las notas."),
-    campo("Frase", segmentado([["2","2 compases (A B)"],["4","4 compases (A B A C)"]], String(s.frase || 2), (v) => { s.frase = parseInt(v); guardar(); }, 2)),
+    deSeed(s, "frase", campo("Frase", segmentado([["2","2 compases (A B)"],["4","4 compases (A B A C)"]], String(s.frase || 2), (v) => { s.frase = parseInt(v); guardar(); }, 2))),
     deslizador(s, "remate", "Respuesta (cuánto cambia el compás B)", 0, 1, 0.05, (v) => v === 0 ? "loop exacto" : porcentaje(v)),
     deslizador(s, "variar", "Respuestas distintas", 0, 1, 0.05, (v) => { const n = 1 + Math.round(v * 3); return n === 1 ? "siempre la misma" : `${n} respuestas que se turnan`; }),
   ])];
@@ -1260,7 +1275,7 @@ function bloqueDejaVu(o, ciclo, plural, completo) {
 function controlesCaracter(o) {
   if (!ESTILOS_CARACTER.includes(o.estilo)) return [];
   return [
-    campo("Carácter de la melodía", segmentado(CARACTERES, o.caracter || "", (v) => { o.caracter = v; renderMotores(); guardar(); }, 3)),
+    deSeed(o, "caracter", campo("Carácter de la melodía", segmentado(CARACTERES, o.caracter || "", (v) => { o.caracter = v; renderMotores(); guardar(); }, 3))),
     ayuda(CARACTER_TEXTO[o.caracter || ""]),
     deslizador(o, "inercia", "Inercia melódica", 0, 1, 0.05, (v) => v === 0 ? "apagada" : porcentaje(v)),
     ayuda("Como canta la gente: después de un salto grande la melodía vuelve para el otro lado y por paso; después de un paso chico sigue para el mismo lado."),
@@ -1289,15 +1304,15 @@ function panelClasico(s) {
   const fig = s.figura && FIGURAS.some((f) => f[0] === s.figura) ? s.figura : "auto";
   const conCiclo = fig === "ciclo" || fig === "auto";
   return [el("div", {className: "card principales"}, [
-    campo("Figura", segmentado(FIGURAS, fig, (v) => { s.figura = v; renderMotores(); guardar(); }, 2)),
+    deSeed(s, "figura", campo("Figura", segmentado(FIGURAS, fig, (v) => { s.figura = v; renderMotores(); guardar(); }, 2))),
     ayuda(FIGURA_TEXTO[fig]),
-    campo("Frase", segmentado([["2","2 compases (A B)"],["4","4 compases (A B A C)"]], String(s.frase || 2), (v) => { s.frase = parseInt(v); guardar(); }, 2)),
+    deSeed(s, "frase", campo("Frase", segmentado([["2","2 compases (A B)"],["4","4 compases (A B A C)"]], String(s.frase || 2), (v) => { s.frase = parseInt(v); guardar(); }, 2))),
     deslizador(s, "remate", "Respuesta (cuánto cambia la segunda mitad)", 0, 1, 0.05, (v) => v === 0 ? "loop exacto" : v < 0.4 ? "sutil" : v < 0.75 ? porcentaje(v) : `${porcentaje(v)} · con corrida`),
     deslizador(s, "variar", "Respuestas distintas", 0, 1, 0.05, (v) => { const n = 1 + Math.round(v * 3); return n === 1 ? "siempre la misma" : `${n} respuestas que se turnan`; }),
     ayuda("Cada vez que vuelve la frase toca otra respuesta (el compás A queda igual) y después de unas vueltas regresa a la primera."),
     ...(conCiclo ? [
       campo("Largo del ciclo", segmentado([["0","Seed"],["3","3"],["5","5"],["6","6"],["7","7"]], String(s.ciclo || 0), (v) => { s.ciclo = parseInt(v); guardar(); }, 5)),
-      campo("Octavas del ciclo", segmentado([["1","1"],["2","2"],["3","3"]], String(s.registro || 2), (v) => { s.registro = parseInt(v); guardar(); }, 3)),
+      deSeed(s, "registro", campo("Octavas del ciclo", segmentado([["1","1"],["2","2"],["3","3"]], String(s.registro || 2), (v) => { s.registro = parseInt(v); guardar(); }, 3))),
     ] : []),
     ayuda("«Vuelve a la nota larga» (en Notas) regula cuánta raíz lleva el pedal. La mutación cambia una nota y todas sus repeticiones, sin tocar la raíz."),
   ])];

@@ -76,7 +76,7 @@ def main():
     print("\nEn el motor")
     evs = eventos(44, "frigio", dict(figura="pedal", frase=2, remate=0.5, seed="PEDAL-1"), None, 8)
     on = [e for e in evs if e[0] == "LEAD" and e[2] == "note_on"]
-    todo &= ok(len(on) >= 8 * 15, f"suena todo el tiempo: {len(on)} notas en 8 compases")
+    todo &= ok(len(on) >= 8 * 12, f"suena casi todo el tiempo (la seed calla hasta 3 por compás): {len(on)} notas en 8 compases")
     todo &= ok(all(e[3] % 12 in (8, 9, 11, 1, 3, 4, 6) for e in on), "todas las notas en G# frigio")
 
     print("\nMutación")

@@ -741,7 +741,12 @@ def crear_servidor(ctx, puerto):
             Motor(nueva, lambda *a: None)  # valida antes de tocar nada
             with ctx.candado:
                 aviso = self._aplicar(nueva, "config")
-            self._responder(aviso)
+            # Lo que decide la seed: si cambió algo que la app no tiene, que se recargue.
+            enviadas = datos.get("secuencia") if isinstance(datos, dict) else None
+            recargar = isinstance(enviadas, list) and any(
+                isinstance(e, dict) and any(e.get(k) != n[k] for m in generador.modulos_ancla(n["ancla"]) for k in generador.CLAVES_ANCLA[m])
+                for e, n in zip(enviadas, nueva["secuencia"]))
+            self._responder(aviso, **({"recargar": True} if recargar else {}))
 
         def _biblioteca_subir(self, datos):
             """Guarda la biblioteca.json que armó herramientas/biblioteca_midi.py (el cuerpo es el

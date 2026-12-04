@@ -198,7 +198,8 @@ if __name__ == "__main__":
                and [gen.recorrer("azar", k, 16, "s") for k in range(16)] != [gen.recorrer("azar", k, 16, "s") for k in range(16, 32)],
                "orden: atrás, péndulo y al azar (cada vuelta en otro orden, sin repetir pasos)")
     adelante, atras = con(), con(recorrido="atras")
-    todo &= ok(sorted(n for _, n in adelante[:16]) == sorted(n for _, n in atras[:16]) and adelante[:16] != atras[:16],
+    compas1 = lambda sal: [n for t, n in sal if t // 96 == 1]   # un compás entero (con huecos, 16 notas no son un compás)
+    todo &= ok(sorted(compas1(adelante)) == sorted(compas1(atras)) and compas1(adelante) != compas1(atras),
                "al revés: las mismas notas en otro orden")
 
     print("\nEl molde muta solo (opcional) y 🎲 Goa / Psy")

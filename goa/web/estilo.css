@@ -354,3 +354,6 @@ details.variante-card[open] .otra-cab{display:none}
 .conjunto .voz-conjunto{border-top:1px solid var(--line)!important;display:flex;flex-direction:column;gap:6px}
 .conjunto .camino select{width:auto;min-width:68px;flex:0 0 auto}
 .conjunto .camino button{min-width:44px;min-height:44px}
+
+.de-seed{opacity:.55}
+.de-seed input[type=range]{pointer-events:none}

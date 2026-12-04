@@ -83,10 +83,10 @@ if __name__ == "__main__":
                 patron = generador.generar("prueba", estilo, largo, 0.5)
                 esperado = 32 if estilo in generador.FRASEADOS else largo  # el clásico y el psytrance duran su frase
                 assert len(patron) == esperado and any(p["suena"] for p in patron), (estilo, largo)
-    psy = generador.generar("x", "psy_chill", 16)
+    psy = generador._generar("x", "psy_chill", 16, 0.5)
     todo &= ok([i for i, p in enumerate(psy) if p["suena"]] == [2, 3, 6, 7, 10, 11, 14, 15],
                "psy chill: bombo, silencio, bajo, bajo")
-    largas = [generador.generar(f"x{k}", "largas", 16) for k in range(12)]
+    largas = [generador._generar(f"x{k}", "largas", 16, 0.5) for k in range(12)]
     todo &= ok(all(2 <= sum(p["suena"] for p in l) <= 4 and l[0]["suena"] and l[0]["grado"] == 0 for l in largas),
                "notas largas: de 2 a 4 de 16 desde el uno, empezando en la raíz")
     amb = generador.generar("x", "ambient", 13)

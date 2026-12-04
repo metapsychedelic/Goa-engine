@@ -140,7 +140,7 @@ async function enviarConfig() {
     const r = await fetch("/api/config", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(cfg)});
     const d = await r.json();
     if (!r.ok) { aviso(d.error || "No se pudo aplicar", true); if (r.status === 400 && /otra parte|nanoKONTROL/.test(d.error || "")) recargar(); }
-    else { aviso(d.aviso || "Aplicado", !!d.aviso); $("deshacer").disabled = false; }
+    else { aviso(d.aviso || "Aplicado", !!d.aviso); $("deshacer").disabled = false; if (d.recargar && !temporizador) await recargar(true); }
   } catch (e) { aviso("Sin conexión con la Pi", true); }
 }
 // Si hay un cambio esperando los 350 ms de guardar(), lo manda ya.
@@ -164,12 +164,33 @@ function campo(texto, control) {
   return el("div", {style: "display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--txt2)"}, [texto, control]);
 }
 
+// Lo que decide la seed (generador.CLAVES_ANCLA): con su casilla marcada, esos ajustes
+// salen de la seed y sus controles se ven en gris, con el valor que eligió.
+const CLAVES_ANCLA = {ritmo: ["densidad", "huecos"], notas: ["pedal", "caracter", "inercia", "saltos", "semitono", "registro"],
+  articulacion: ["gate", "gate_random", "acentos", "slide", "largas", "deslices", "vel_random"],
+  figura: ["figura", "frase", "remate", "variar"], movimiento: ["mutacion", "mutacion_ritmo", "mutar_cada", "operadores", "respuesta_par"]};
+const MODULOS_ANCLA = [["ritmo", "Ritmo", "densidad y huecos"], ["notas", "Notas", "pedal, carácter, inercia, saltos, ♭2"],
+  ["articulacion", "Articulación", "largo, acentos, slides, deslices"], ["figura", "Figura", "figura, frase y respuesta"],
+  ["movimiento", "Movimiento", "mutación y variación"]];
+const modulosAncla = (o) => String((o && o.ancla) || "").split(",").filter((m) => m in CLAVES_ANCLA);
+function anclada(o, k) {
+  if (!o || typeof o.ancla !== "string" || o.estilo === "roll" || o.estilo === "biblioteca") return false;
+  return modulosAncla(o).some((m) => CLAVES_ANCLA[m].includes(k));
+}
+// Un control (segmentado, número) que decide la seed: en gris y sin tocar.
+function deSeed(o, k, nodo) {
+  if (!anclada(o, k)) return nodo;
+  nodo.querySelectorAll("input,select,button").forEach((x) => { x.disabled = true; });
+  nodo.classList.add("de-seed");
+  return nodo;
+}
 function deslizador(s, k, texto, min, max, paso, formato, alSoltar) {
-  const valor = el("span", {textContent: formato(s[k]), style: "color:var(--mut)"});
-  const r = el("input", {type: "range", min, max, step: paso, value: s[k], "aria-label": texto,
+  const seed = anclada(s, k);
+  const valor = el("span", {textContent: formato(s[k]) + (seed ? " · la seed" : ""), style: "color:var(--mut)"});
+  const r = el("input", {type: "range", min, max, step: paso, value: s[k], "aria-label": texto, disabled: seed,
     oninput: () => { s[k] = parseFloat(r.value); valor.textContent = formato(s[k]); guardar(); },
     onchange: () => { if (alSoltar) alSoltar(); }});
-  return el("label", {className: "campo"}, [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: texto, style: "font-weight:600"}), valor]), r]);
+  return el("label", {className: "campo" + (seed ? " de-seed" : "")}, [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: texto, style: "font-weight:600"}), valor]), r]);
 }
 
 function colorTexto(x) {
@@ -207,7 +228,7 @@ function porcentaje(v) { return Math.round(v * 100) + " %"; }
 function numeroDe(obj, k, etiqueta, min, max, alCambiar) {
   const inp = el("input", {type: "number", min, max, value: obj[k],
     onchange: () => { const n = parseInt(inp.value); obj[k] = isNaN(n) ? obj[k] : Math.max(min, Math.min(max, n)); inp.value = obj[k]; if (alCambiar) alCambiar(); guardar(); }});
-  return el("label", {className: "campo"}, [etiqueta, inp]);
+  return deSeed(obj, k, el("label", {className: "campo"}, [etiqueta, inp]));
 }
 
 function numeroDecimal(obj, k, etiqueta, min, max, paso, alCambiar) {

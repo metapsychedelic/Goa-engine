@@ -1069,6 +1069,10 @@ def _ritmo(estilo, largo, rng):
     if pasos and pasos[0] is None:
         # Euclidiano: 7 de 16 en cualquier lugar; largas: 3 de 16 desde el uno;
         # ambient: 1 de cada 8, para notas muy largas (con largo primo se desfasa).
+        if estilo == "ambient" and largo == 16:
+            # Ambient de un compás: la seed elige dónde cae la segunda nota (en la rejilla de corcheas).
+            lugares = rng.choice(((0, 8), (0, 8), (0, 12), (0, 10), (0, 6, 12), (0, 8, 14), (0, 4, 12)))
+            return [(i in lugares, i == 0) for i in range(16)]
         proporcion, rotar = {"euclidiano": (7 / 16, True), "largas": (3 / 16, False), "ambient": (1 / 8, False)}[estilo]
         golpes = max(1, round(largo * proporcion))
         patron = euclidiano(golpes, largo, rng.randrange(largo) if rotar else 0)
@@ -1201,6 +1205,120 @@ def _orden_azar(seed, vuelta, largo):
     return tuple(orden)
 
 
+# --- La seed también mueve el ritmo (0.137.0) ---
+# Medido con 40 seeds: en la mayoría de los estilos y figuras el ritmo era siempre el mismo
+# (psy chill, arpegio 3, ambient, ciclo y casi todas las figuras psy: un solo ritmo) y algunas
+# figuras daban 5-8 versiones. Ahora, sobre el patrón del estilo, la seed decide qué
+# semicorcheas calla o agrega (en cualquier lugar del compás, también en los tiempos), alguna
+# octava, alguna nota de color y dónde van los acentos. Todo en la rejilla de semicorcheas.
+# Las notas nuevas copian la nota de al lado (como un redoble del mismo riff); en las figuras
+# de notas sostenidas o en tresillo no se agregan (se pisarían), solo se callan o cambian.
+# La decisión es por lugar del compás: cada compás de la frase cambia igual (el motivo se
+# reconoce) y la respuesta del estilo sigue siendo la suya.
+COLOR_SEED = {0: 1.5, 1: 2.0, 2: 3.0, 3: 2.0, 4: 2.5, -1: 3.0, 6: 1.0}   # grados de TRANSICIONES (la mutación los sigue)
+
+
+def variar_seed(patron, seed, lento=False):
+    if not patron:
+        return patron
+    rng = random.Random(f"varia:{seed}")
+    pos = lambda i: i % 16
+    suenan = [i for i, p in enumerate(patron) if p["suena"]]
+    if len(suenan) < 2:
+        return patron
+    lugares = sorted({pos(i) for i in suenan})
+    por_compas = len(suenan) / max(1, (len(patron) + 15) // 16)
+    sostenidas = any(p.get("sostener") or p.get("retraso") for p in patron)
+    quitar, agregar, octavas, colores = set(), set(), set(), {}
+    if por_compas >= 3:
+        k = min(len(lugares) - 1, rng.choice((0, 1, 1, 2, 2, 3)), max(1, int(por_compas * 0.4)))
+        quitar = set(rng.sample(lugares, k))
+    if not sostenidas:
+        huecos = sorted({pos(i) for i in range(len(patron)) if not patron[i]["suena"]
+                         and (patron[i - 1]["suena"] or patron[(i + 1) % len(patron)]["suena"])} - quitar)
+        if huecos:
+            agregar = set(rng.sample(huecos, min(len(huecos), rng.choice((0, 1, 1, 2, 2) if not lento else (0, 1)))))
+    resto = [q for q in lugares if q not in quitar]
+    if resto:
+        octavas = set(rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))))
+        for q in rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))):
+            colores[q] = _elegir(rng, COLOR_SEED)
+    acentos = None
+    if rng.random() < 0.6 and resto + sorted(agregar):
+        donde = resto + sorted(agregar)
+        acentos = set(rng.sample(donde, min(len(donde), rng.choice((1, 2, 3)))))
+    nuevo = []
+    for i, p in enumerate(patron):
+        q = dict(p)
+        if q["suena"] and pos(i) in quitar:
+            q["suena"] = False
+        elif not q["suena"] and pos(i) in agregar:
+            vecina = patron[i - 1] if patron[i - 1]["suena"] else patron[(i + 1) % len(patron)]
+            if vecina["suena"]:
+                q = {k: v for k, v in vecina.items() if k not in ("fuente", "acento", "sostener", "retraso")}
+                q.update(suena=True, acento=False, gate_mult=0.55)
+        if q["suena"]:
+            if pos(i) in octavas:
+                q["octava"] = 0 if q.get("octava", 0) > 0 else q.get("octava", 0) + 1
+            if pos(i) in colores:
+                q["grado"] = colores[pos(i)]
+        if acentos is not None and q["suena"]:
+            q["acento"] = pos(i) in acentos
+        nuevo.append(q)
+    if not any(q["suena"] for q in nuevo):
+        return patron
+    return nuevo
+
+
+# --- Lo que decide la seed (0.137.0) ---
+# Casillas por módulo: lo marcado sale de la seed y cambia con ella. Solo ajustes que no
+# sacan nada de la rejilla ni del beat: fuera quedan posición, corrimiento, swing,
+# tresillo, eco, polimetría, canon, largo y octava. Rangos moderados (que nunca arme una
+# secuencia rota): cada valor sale de su propio azar, así un módulo no cambia a los otros.
+def _uno(rng, a, b, cero=0.0):
+    """Un número entre a y b (redondeado), o 0 con probabilidad `cero`."""
+    return 0.0 if cero and rng.random() < cero else round(rng.uniform(a, b) * 20) / 20
+
+
+ANCLAS = {
+    "ritmo": lambda r, s: {"densidad": 1.0 if r.random() < 0.4 else _uno(r, 0.7, 0.95),
+                           **({"huecos": _uno(r, 0.2, 0.8)} if s["estilo"] == "psytrance" else {})},
+    "notas": lambda r, s: {"pedal": _uno(r, 0.2, 0.8), "caracter": r.choice(CARACTERES), "inercia": _uno(r, 0.2, 0.6, 0.5),
+                           "saltos": _uno(r, 0.1, 0.35, 0.5), "semitono": _uno(r, 0.1, 0.35, 0.6),
+                           **({"registro": r.choice((1, 2, 2, 3))} if s["estilo"] == "clasico" else {})},
+    "articulacion": lambda r, s: {"gate": _uno(r, 0.3, 0.85), "gate_random": _uno(r, 0.05, 0.3, 0.5),
+                                  "acentos": _uno(r, 0.1, 0.6, 0.3), "slide": _uno(r, 0.05, 0.3, 0.5),
+                                  "largas": _uno(r, 0.05, 0.3, 0.6), "deslices": _uno(r, 0.1, 0.3, 0.6),
+                                  "vel_random": _uno(r, 0.05, 0.3, 0.4)},
+    "figura": lambda r, s: {} if s["estilo"] not in FRASEADOS else {
+        "figura": r.choice(FIGURAS if s["estilo"] == "clasico" else tuple(f for f in FIGURAS_PSY if f != "tresillo")),
+        "frase": r.choice((2, 4)), "remate": _uno(r, 0.2, 0.8), "variar": _uno(r, 0.2, 0.6, 0.4)},
+    "movimiento": lambda r, s: {"mutacion": _uno(r, 0.05, 0.35, 0.3), "mutacion_ritmo": _uno(r, 0.05, 0.25, 0.5),
+                                "mutar_cada": r.choice((4, 8, 8, 16)), "operadores": _uno(r, 0.2, 0.5, 0.5),
+                                "respuesta_par": _uno(r, 0.2, 0.5, 0.6)},
+}
+# Qué ajustes mueve cada módulo (para la app: los muestra como «de la seed»).
+CLAVES_ANCLA = {"ritmo": ("densidad", "huecos"),
+                "notas": ("pedal", "caracter", "inercia", "saltos", "semitono", "registro"),
+                "articulacion": ("gate", "gate_random", "acentos", "slide", "largas", "deslices", "vel_random"),
+                "figura": ("figura", "frase", "remate", "variar"),
+                "movimiento": ("mutacion", "mutacion_ritmo", "mutar_cada", "operadores", "respuesta_par")}
+ESTILOS_SIN_ANCLA = ("roll", "biblioteca")
+
+
+def modulos_ancla(texto):
+    return [m for m in str(texto or "").replace(" ", "").split(",") if m in ANCLAS]
+
+
+def anclar(secuencia):
+    """La secuencia con los ajustes de sus módulos anclados sacados de la seed (in situ)."""
+    if secuencia.get("estilo") in ESTILOS_SIN_ANCLA:
+        return secuencia
+    for m in modulos_ancla(secuencia.get("ancla")):
+        secuencia.update(ANCLAS[m](random.Random(f"ancla:{m}:{secuencia['seed']}"), secuencia))
+    return secuencia
+
+
 def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0,
             estricto=False, marbles=None):
     """Devuelve una lista de pasos: dict(suena, grado, acento).
@@ -1217,7 +1335,14 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     if estilo in FRASEADOS:
         opciones = dict(clasico_opciones or {})
         opciones["familia"] = estilo
-        return clasico(seed, pedal=pedal, **opciones)
+        patron = clasico(seed, pedal=pedal, **opciones)
+        return variar_seed(patron, seed)
+    if estilo in ("rolling", "galope", "psy_chill", "arpegio3", "largas", "ambient", "euclidiano"):
+        return variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=estilo in ("largas", "ambient"))
+    return _generar(seed, estilo, largo, pedal, caracter, inercia, estricto, marbles)
+
+
+def _generar(seed, estilo, largo, pedal, caracter="", inercia=0.0, estricto=False, marbles=None):
     rng = random.Random(f"patron:{seed}")
     if estilo == "acido":
         return _acido(rng, largo, pedal, estricto)

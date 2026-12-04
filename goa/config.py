@@ -694,6 +694,7 @@ ESQUEMA_SECUENCIA = {
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
     "seed": (str, "goa", None, None),
+    "ancla": (str, "", None, None),   # módulos que decide la seed: "ritmo,notas,articulacion,figura,movimiento"
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
     "bib_clip": (str, "", None, None),        # id del clip fijado ("" = lo elige la seed entre los del tipo y pack)
     "bib_tipo": (str, "", None, ("",) + biblioteca.TIPOS),
@@ -909,6 +910,9 @@ def normalizar(cfg):
         {k: _valor(k, (s or {}).get(k), e) for k, e in ESQUEMA_SECUENCIA.items()}
         for s in secuencias[:MAX_SECUENCIAS]
     ]
+    for s in limpia["secuencia"]:   # lo que decide la seed (generador.anclar)
+        s["ancla"] = ",".join(generador.modulos_ancla(s["ancla"]))
+        generador.anclar(s)
     clips = cfg.get("clip") or []
     if not isinstance(clips, list):
         raise ConfigError("clip debe ser una lista")

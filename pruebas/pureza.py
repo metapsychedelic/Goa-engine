@@ -64,6 +64,8 @@ def main():
             toc, esp = tocadas(cfg, compases), esperadas(nueva["seed"], estilo, compases * 16)
             if estilo == "acido":   # el ácido tiene slides y acentos propios: solo las alturas
                 malas = [k for k in esp if k in toc and toc[k] != esp[k]]
+            elif nombre != "sola":   # con todos, otro motor puede tocar en el mismo canal en un hueco de la seed
+                malas = [k for k in esp if toc.get(k) != esp[k]]
             else:
                 malas = [k for k in set(esp) | set(toc) if toc.get(k) != esp.get(k)]
             bien &= ok(not malas, f"{estilo}, {nombre}: {len(esp)} notas tal cual el patrón"
