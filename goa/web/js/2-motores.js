@@ -58,6 +58,7 @@ function marcarCambios() {
 }
 async function entrarEdicion(datos) {
   try {
+    await cuidarSueltos();
     await api("/api/editar", datos); await recargar(); await estado();
     aviso("Editando: lo que muevas queda guardado en la escena");
   } catch (e) { aviso(e.message, true); }
@@ -66,30 +67,52 @@ function pintarEdicion(e) {
   const cab = document.querySelector("header.top");
   if (cab) document.documentElement.style.setProperty("--alto-cab", cab.offsetHeight + "px");
   const b = $("edicion");
+  if (!b.firstChild) {
+    b.append(el("span", {className: "t"}),
+      el("button", {type: "button", className: "b-guardar", textContent: "Guardar como escena", onclick: async () => { await guardarEscena(null); }}),
+      el("button", {type: "button", className: "b-descartar", textContent: "Descartar", onclick: async () => {
+        const f = fotoPartes(), nombre = edicion.nombre;
+        try { await enviarPendiente(); await api("/api/editar/descartar"); await recargar(); await estado();
+          avisoDeshacer(`«${nombre}» como estaba`, () => volverPartes(f)); } catch (x) { aviso(x.message, true); } }}),
+      el("button", {type: "button", className: "prim b-listo", textContent: "Listo", onclick: async () => {
+        try { await api("/api/editar/listo"); await recargar(); await estado(); aviso(`«${edicion ? edicion.nombre : "Escena"}» guardada`); } catch (x) { aviso(x.message, true); } }}));
+  }
+  const ver = (clase, si) => { b.querySelector(clase).hidden = !si; };
   if (!e) {
     if (edicion) { edicion = null; marcarCambios(); }
-    $("edicion_caja").hidden = true;
     document.querySelectorAll("button.escena.editando").forEach((x) => x.classList.remove("editando"));
+    // Sin escena que suene: lo que muevas no queda en ninguna. Si ya moviste algo, lo dice.
+    if (!cambiosSueltos) { $("edicion_caja").hidden = true; return; }
+    b.querySelector(".t").replaceChildren(el("b", {textContent: "Cambios sueltos"}), el("br"),
+      el("span", {className: "mut", textContent: "No están en ninguna escena: guárdalos para no perderlos"}));
+    ver(".b-guardar", true); ver(".b-descartar", false); ver(".b-listo", false);
+    $("edicion_caja").hidden = false;
     return;
   }
+  cambiosSueltos = false;
   if (!edicion || edicion.escena !== e.escena) {
     edicion = {escena: e.escena, original: null};
     api("/api/editar/original").then((r) => { if (edicion && r.original) { edicion.original = JSON.parse(r.original); marcarCambios(); } }).catch(() => {});
   }
-  edicion.nombre = e.nombre;
-  if (!b.firstChild) {
-    b.append(el("span", {className: "t"}),
-      el("button", {type: "button", textContent: "Descartar", onclick: async () => {
-        const f = fotoPartes(), nombre = edicion.nombre;
-        try { await enviarPendiente(); await api("/api/editar/descartar"); await recargar(); await estado();
-          avisoDeshacer(`«${nombre}» como estaba`, () => volverPartes(f)); } catch (x) { aviso(x.message, true); } }}),
-      el("button", {type: "button", className: "prim", textContent: "Listo", onclick: async () => {
-        try { await api("/api/editar/listo"); await recargar(); await estado(); aviso(`«${edicion ? edicion.nombre : "Escena"}» guardada`); } catch (x) { aviso(x.message, true); } }}));
-  }
-  b.querySelector(".t").replaceChildren(el("b", {textContent: `Editando «${e.nombre}»`}), el("br"),
+  edicion.nombre = e.nombre; edicion.auto = !!e.auto;
+  b.querySelector(".t").replaceChildren(el("b", {textContent: `${e.auto ? "Cambiando" : "Editando"} «${e.nombre}»`}), el("br"),
     el("span", {className: "mut", textContent: e.cambios ? "Con cambios · se guardan solos" : "Lo que muevas se guarda solo"}));
+  ver(".b-guardar", false);
+  ver(".b-descartar", e.cambios && !(cfg && cfg.cancion.activa));   // en canción, para volver atrás: Deshacer
+  ver(".b-listo", !e.auto);
   $("edicion_caja").hidden = false;
   document.querySelectorAll("button.escena[data-escena]").forEach((x) => x.classList.toggle("editando", Number(x.dataset.escena) === e.escena));
+}
+// Sonando sin escena (modo libre): ¿moviste algo? Antes de lanzar una escena o una parte,
+// que encima pisaría eso, se ofrece guardarlo. Devuelve false si prefieres no lanzar.
+let cambiosSueltos = false;
+async function cuidarSueltos() {
+  if (!cambiosSueltos || edicion) return true;
+  if (confirm("Lo que armaste suelto no está en ninguna escena y se perdería.\n\nAceptar: guardarlo como escena nueva · Cancelar: seguir sin guardarlo")) {
+    await guardarEscena(null);
+  }
+  cambiosSueltos = false;
+  return true;
 }
 
 function renderSelector() {

@@ -1,5 +1,6 @@
 """Modo edición de escenas, por la app de verdad: entrar, que cada cambio quede en la
-escena, descartar, listo, y que lanzar otra escena termine la edición.
+escena, descartar, listo, y que la escena que suena (lanzada, «Escuchar» o la parte del
+modo canción) guarde lo que muevas sin entrar a «Editar», sin fijar lo que no tocas.
 
   python3 -m pruebas.edicion
 """
@@ -68,9 +69,12 @@ def main():
     cfg = get("/api/config")
     todo &= ok(datos(cfg, 0)["secuencia"][0]["octava"] == 0 and cfg["secuencia"][0]["octava"] == 0,
                "la escena vuelve a como estaba, y suena así")
-    todo &= ok(get("/api/estado")["editando"] is None, "y sale de la edición")
+    e = get("/api/estado")["editando"]
+    todo &= ok(bool(e) and e["auto"] and not e["cambios"], "y sale de «Editar» (sigue sonando la Intro, sin cambios)")
+    e = get("/api/estado")["editando"]
+    todo &= ok(bool(e) and e["escena"] == 0 and e["auto"], f"sigue sonando la Intro y la app lo dice {e}")
     cambiar(octava=2)
-    todo &= ok(datos(get("/api/config"), 0)["secuencia"][0]["octava"] == 0, "fuera de la edición, mover algo no toca la escena")
+    todo &= ok(datos(get("/api/config"), 0)["secuencia"][0]["octava"] == 2, "lo que muevas ahí queda en la Intro, sin «Editar»")
 
     print("\nListo")
     post("/api/editar", {"escena": 1})
@@ -78,13 +82,57 @@ def main():
     post("/api/editar/listo")
     cambiar(octava=0)
     cfg = get("/api/config")
-    todo &= ok(datos(cfg, 1)["secuencia"][0]["octava"] == -2, "«Listo» deja lo editado, y lo de después ya no entra")
+    todo &= ok(datos(cfg, 1)["secuencia"][0]["octava"] == 0, "después de «Listo», lo que muevas sigue quedando en el Drop")
 
-    print("\nLanzar otra escena termina la edición")
+    print("\nLanzar otra escena: lo que muevas va a la nueva")
     post("/api/editar", {"escena": 1})
+    cambiar(octava=-2)
     post("/api/escena/lanzar", {"indice": 0, "compases": 1})
-    todo &= ok(get("/api/estado")["editando"] is None, "lanzar la Intro sale de editar el Drop")
-    todo &= ok(datos(get("/api/config"), 1)["secuencia"][0]["octava"] == -2, "y el Drop no se pisa con la Intro")
+    e = get("/api/estado")["editando"]
+    todo &= ok(bool(e) and e["escena"] == 0 and e["auto"] and not e["cambios"], f"lanzar la Intro: ahora cambias la Intro {e}")
+    todo &= ok(datos(get("/api/config"), 1)["secuencia"][0]["octava"] == -2, "y el Drop quedó con lo editado, sin pisarse")
+    cambiar(octava=1)
+    cfg = get("/api/config")
+    todo &= ok(datos(cfg, 0)["secuencia"][0]["octava"] == 1 and datos(cfg, 1)["secuencia"][0]["octava"] == -2, "el cambio queda en la Intro, no en el Drop")
+    cambiar(octava=2)
+
+    print("\nUna escena que no tocas no se fija")
+    solo = {"nombre": "Solo armonía", "energia": 0.5, "armonia_propia": True, "datos": json.dumps({"musica": get("/api/config")["musica"]})}
+    with ctx.candado:
+        ctx.config["escena"] = ctx.config["escena"] + [solo]
+        ctx.motor.base["escena"] = list(ctx.config["escena"])
+    post("/api/escena/lanzar", {"indice": 2, "compases": 1})
+    post("/api/config", get("/api/config"))
+    todo &= ok("secuencia" not in datos(get("/api/config"), 2), "lanzar una de solo armonía y mandar sin cambios: sigue siendo de solo armonía")
+    cambiar(octava=-1)
+    cfg = get("/api/config")
+    todo &= ok(datos(cfg, 2)["secuencia"][0]["octava"] == -1, "al mover algo, queda con lo que suena")
+    cambiar(octava=2)
+    todo &= ok("secuencia" not in datos(get("/api/config"), 2), "y si vuelves a como estaba, vuelve a ser como era")
+    with ctx.candado:
+        ctx.config["escena"] = ctx.config["escena"][:2]
+        ctx.motor.base["escena"] = list(ctx.config["escena"])
+        ctx.editando = None
+    post("/api/escena/lanzar", {"indice": 0, "compases": 1})
+
+    print("\nModo canción: lo que muevas queda en la parte que suena")
+    from goa import forma as _forma
+    cfg = get("/api/config"); cfg["cancion"]["activa"] = True
+    post("/api/config", cfg)
+    with ctx.candado:   # el motor pasa a la parte del Drop, como al avanzar la canción
+        b = normalizar(_forma.mezclar(ctx.motor.base, ctx.config["escena"][1]))
+        b["forma"]["escena"] = 1
+        ctx.motor.base = b
+        ctx.motor.version_base += 1
+    e = get("/api/estado")["editando"]
+    todo &= ok(bool(e) and e["escena"] == 1 and e["auto"], f"la canción pasó al Drop: ahora cambias el Drop {e}")
+    antes = datos(get("/api/config"), 1)
+    todo &= ok(antes["secuencia"][0]["octava"] == -2, "sin tocar nada, el Drop queda igual")
+    cambiar(octava=3)
+    cfg = get("/api/config")
+    todo &= ok(datos(cfg, 1)["secuencia"][0]["octava"] == 3 and datos(cfg, 0)["secuencia"][0]["octava"] == 2,
+               "con la canción andando, el cambio queda en el Drop (y la Intro no se toca)")
+    cfg["cancion"]["activa"] = False; post("/api/config", cfg)
 
     print("\nPartes")
     cfg = get("/api/config")

@@ -603,6 +603,7 @@ function bloqueEscenas() {
 
 async function lanzarEscena(i) {
   try {
+    await cuidarSueltos();
     clearTimeout(temporizador); await api("/api/config", cfg);
     await api("/api/escena/lanzar", {indice: i}); await recargar(); estado();
     aviso(cfg.forma.transicion > 1 ? `Hacia ${cfg.escena[i].nombre} en ${cfg.forma.transicion} compases` : `${cfg.escena[i].nombre} en el próximo compás`);
@@ -616,6 +617,7 @@ async function guardarEscena(i) {
   try {
     clearTimeout(temporizador); await api("/api/config", cfg);
     await api("/api/escena/guardar", i === null ? {nombre} : {nombre, indice: i}); await recargar(); aviso("Escena guardada");
+    if (i === null) cambiosSueltos = false;
   } catch (e) { aviso(e.message, true); }
 }
 

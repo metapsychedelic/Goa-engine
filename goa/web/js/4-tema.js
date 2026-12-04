@@ -31,6 +31,7 @@ function resumenParte(p) {
 
 async function accionParte(ruta, datos, mensaje) {
   try {
+    if (ruta === "/api/parte/escuchar") await cuidarSueltos();
     clearTimeout(temporizador); await api("/api/config", cfg);
     await api(ruta, datos); await recargar(); estado();
     if (mensaje) aviso(mensaje);
@@ -227,8 +228,8 @@ async function editarMotorEnParte(i, clave) {
     if (cfg.cancion.activa) {
       await api("/api/cancion", {activa: false});   // para editar, el tema deja de avanzar solo (se vuelve a prender en Tema)
     }
-    const yaEdito = edicion && p.escena >= 0 && edicion.escena === p.escena;
-    if (!yaEdito) { await api("/api/editar", {parte: i}); await recargar(); await estado(); }
+    const yaEdito = edicion && !edicion.auto && p.escena >= 0 && edicion.escena === p.escena;
+    if (!yaEdito) { await cuidarSueltos(); await api("/api/editar", {parte: i}); await recargar(); await estado(); }
     if (clave) { motorSel = clave; escribirLocal("motor", clave); mostrar("motores"); renderMotores(); }
     else if (vista === "parte") renderParte();
     aviso(`Editando ${p.nombre}${clave ? " · " + (motores().find((m) => m[0] === clave) || [, ""])[1] : ""}`);

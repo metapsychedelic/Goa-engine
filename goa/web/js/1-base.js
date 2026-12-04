@@ -128,6 +128,7 @@ function aviso(texto, error = false) {
 }
 
 function guardar() {
+  if (!edicion) cambiosSueltos = true;   // sin escena que suene: queda suelto (ver cuidarSueltos)
   clearTimeout(temporizador);
   temporizador = setTimeout(enviarConfig, 350);
 }

@@ -181,18 +181,38 @@ class Contexto:
                 self.error_guardado = "Aplicado, pero no se pudo guardar en la tarjeta"
                 return
 
+    def seguir(self, indice):
+        """La escena que suena pasa a ser la que editas, sin entrar a «Editar»: lo que
+        muevas queda en ella (modo libre, «Escuchar» y modo canción). Llamar con el candado.
+        `huella` es lo que sonaba al llegar: si vuelves a eso, la escena queda como estaba
+        (así una parte de solo armonía no se fija si no tocas nada)."""
+        escenas = self.config["escena"]
+        if indice is None or not 0 <= indice < len(escenas):
+            self.editando = None
+            return
+        ed = self.editando
+        if ed is not None and ed["escena"] == indice:
+            return
+        h = forma.escena_de(self.config, escenas[indice]["nombre"], escenas[indice])
+        self.editando = {"escena": indice, "original": copy.deepcopy(escenas[indice]), "auto": True,
+                         "huella": (h["datos"], h["energia"])}
+
     def sincronizar_edicion(self):
-        """Modo edición: lo que suena se copia en la escena que estás editando (con el
-        candado, en cada cambio). Así no hay que acordarse de «Guardar lo que suena»."""
+        """Lo que suena se copia en la escena que estás editando (con el candado, en cada
+        cambio). Así no hay que acordarse de «Guardar lo que suena»."""
         ed = self.editando
         if ed is None:
             return
         escenas = self.config["escena"]
         i = ed["escena"]
-        if i >= len(escenas) or self.config["cancion"]["activa"]:
+        if i >= len(escenas) or self.config["forma"].get("escena") != i:
             self.editando = None
             return
+        if self.config["cancion"]["activa"] and not ed.get("auto"):
+            ed["auto"], ed["huella"] = True, None   # prendiste la canción editando: sigue guardando
         nueva = forma.escena_de(self.config, escenas[i]["nombre"], escenas[i])
+        if ed.get("auto") and ed.get("huella") == (nueva["datos"], nueva["energia"]):
+            nueva = ed["original"]   # está como al llegar: la escena, como estaba
         if nueva["datos"] == escenas[i]["datos"] and nueva["energia"] == escenas[i]["energia"] and nueva["armonia_propia"] == escenas[i]["armonia_propia"]:
             return
         lista = list(escenas)
@@ -205,7 +225,7 @@ class Contexto:
         if ed is None or ed["escena"] >= len(self.config["escena"]):
             return None
         e = self.config["escena"][ed["escena"]]
-        return {"escena": ed["escena"], "nombre": e["nombre"],
+        return {"escena": ed["escena"], "nombre": e["nombre"], "auto": bool(ed.get("auto")),
                 "cambios": e["datos"] != ed["original"]["datos"] or e["energia"] != ed["original"]["energia"]}
 
     def _autoguardar(self, cfg, texto=None):
@@ -245,6 +265,7 @@ class Contexto:
         for clase in ("rise", "fill", "break"):   # las transiciones van con la canción
             nueva[clase] = self.config.get(clase, [])
         self.config = nueva
+        self.seguir(nueva["forma"].get("escena"))   # lo que muevas ahora queda en esta parte
         return True
 
 
@@ -1162,7 +1183,7 @@ def crear_servidor(ctx, puerto):
                     if ctx.config is not actual:
                         continue
                     if ctx.editando is not None and (datos.get("editar") or ctx.editando["escena"] != indice):
-                        ctx.editando = None   # lanzar otra escena termina la edición (ya quedó guardada)
+                        ctx.editando = None   # otra escena: lo de la anterior ya quedó guardado en ella
                     ctx.motor.lanzar_escena(nueva, compases, indice)
                     ctx.config = nueva
                     if hasattr(ctx.puertos, "ruteo"):
@@ -1171,6 +1192,8 @@ def crear_servidor(ctx, puerto):
                     if datos.get("editar"):
                         ctx.editando = {"escena": indice, "original": copy.deepcopy(nueva["escena"][indice])}
                         ctx.historia.clear()   # deshacer no vuelve a antes de entrar (para eso, «Descartar»)
+                    else:
+                        ctx.seguir(indice)     # lo que muevas mientras suena queda en ella
                     aviso = self._guardar_activa()
                 self._responder(aviso, **({"original": ctx.editando["original"]["datos"]} if datos.get("editar") else {}))
                 return
@@ -1198,8 +1221,10 @@ def crear_servidor(ctx, puerto):
             self._escena_lanzar({"indice": indice, "compases": 1, "editar": True})
 
         def _editar_listo(self, datos):
+            """Sale de «Editar», pero lo que muevas sigue quedando en la escena que suena."""
             with ctx.candado:
                 ctx.editando = None
+                ctx.seguir(ctx.config["forma"].get("escena"))
             self._responder()
 
         def _editar_original(self, datos):
