@@ -135,7 +135,7 @@ def candidata(base, seed, motores, k):
         lead_denso = bool(secs) and cfg["secuencia"][int(secs[0][3:])]["estilo"] in ("arpegio3", "rolling", "acido", "galope", "clasico")
         cfg["pads"].update(activo=True, suenan=True, ancla="", seed=f"{seed}-P{k}", voces=r.choice((3, 4)), octava=0, **f["pads"])
         if lead_denso:
-            cfg["pads"]["pulso"] = 0   # con un lead denso, el colchón queda quieto
+            cfg["pads"].update(pulso=0, ritmo="euclides")   # con un lead denso, el colchón queda quieto (sin stabs)
         roles["pads"] = "pads"
     if "dialogo" in motores:
         cfg["dialogo"].update(activo=True, ancla="", seed=f"{seed}-D{k}", densidad=_uno(r, 0.55, 0.8), espacio=r.choice((1, 2)),
@@ -198,8 +198,11 @@ def puntaje(cfg, roles, notas=None):
     por_salida = _salidas(cfg, roles)
     por_motor = {mid: [] for mid in roles}
     por_paso = {}
+    suenan = set()   # quién sonó alguna vez (un colchón ataca una vez y sostiene)
     for t, sal, canal, n in notas:
         mid = por_salida.get((sal, canal))
+        if mid is not None:
+            suenan.add(mid)
         if mid is None or t < 96:
             continue
         paso = t // 6
@@ -236,9 +239,9 @@ def puntaje(cfg, roles, notas=None):
                 d["registro"] += 1
     promedio = sum(len(v) for v in por_paso.values()) / medidos
     d["densidad"] = round(max(0.0, promedio - 2.2) + max(0.0, 0.6 - promedio), 3)
-    minimo = {"pads": 1, "fx": 0, "texturas": 1}
+    sostenidos = ("pads", "texturas", "fx")   # pocas notas largas: basta con que suenen
     for mid, lista in por_motor.items():
-        if len(lista) < minimo.get(mid, COMPASES - 1):
+        if (mid not in suenan) if mid in sostenidos else len(lista) < COMPASES - 1:
             d["mudos"] += 1
     total = (d["choques"] * 1.0 + d["disonancias"] * 0.6 + d["pisadas"] * 12 + d["registro"] * 6
              + d["densidad"] * 20 + d["mudos"] * 40)
