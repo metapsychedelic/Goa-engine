@@ -55,8 +55,8 @@ FORMACIONES = {
     },
     "oscuro": {
         "nombre": "Oscuro minimal", "escalas": ("frigio",), "caracter": "dark",
-        "lead": _psy("espacio", "mantra", "octavas", "puntillo"),
-        "contra": [("clasico", {"figura": "pedal", "registro": 1})] + _psy("mantra"), "pulso": [("galope", {}), ("euclidiano", {})], "adorno": _psy("espacio"),
+        "lead": _psy("espacio", "octavas", "puntillo", "riff"),
+        "contra": [("clasico", {"figura": "pedal", "registro": 1})] + _psy("octavas"), "pulso": [("galope", {}), ("euclidiano", {})], "adorno": _psy("espacio", "mantra"),
         "bajo": ("offbeat", "zenon"), "intro": "contra", "orden": ("bajo", "pulso", "adorno", "dialogo", "texturas", "fx"),
         "novedades": ("contra_offbeat", "eco_lead_8", "bajo_fantasmas", "lead_variar", "pulso_acentos"),
         "lead_max": 0.65, "lead_pos": ("offbeat", "desplazado"), "respiro": 0.2, "climax": "contenido",
@@ -72,7 +72,7 @@ FORMACIONES = {
     },
     "oriental": {
         "nombre": "Oriental", "escalas": ("hungara_menor", "doble_armonica", "frigio_dominante"), "caracter": "goa",
-        "lead": _psy("melodia", "riff", "descenso"), "contra": _psy("mantra", "espacio"), "pulso": [("galope", {}), ("rolling", {}), ("euclidiano", {})],
+        "lead": _psy("melodia", "riff", "descenso"), "contra": _psy("octavas", "espacio"), "pulso": [("galope", {}), ("rolling", {}), ("euclidiano", {})],
         "adorno": _psy("octavas", "rafaga"),
         "bajo": ("galope", "rolling"), "intro": "pulso", "orden": ("bajo", "contra", "adorno", "dialogo", "texturas", "fx"),
         "novedades": ("lead_deslices", "contra_octava", "eco_lead_8", "lead_acentos", "bajo_fantasmas"),
@@ -88,7 +88,7 @@ FORMACIONES = {
     },
     "progresivo": {
         "nombre": "Psy progresivo", "escalas": ("menor", "dorico"), "caracter": "progresivo",
-        "lead": [("arpegio3", {})] + _psy("puntillo", "octavas"), "contra": _psy("espacio", "mantra"),
+        "lead": [("arpegio3", {})] + _psy("puntillo", "octavas"), "contra": _psy("espacio", "descenso"),
         "pulso": [("galope", {}), ("euclidiano", {})] + _psy("puntillo"), "adorno": _psy("octavas") + [("arpegio3", {})],
         "bajo": ("saltado", "trote", "offbeat"), "intro": "pulso", "orden": ("bajo", "contra", "adorno", "dialogo", "texturas", "fx"),
         "novedades": ("contra_offbeat", "lead_variar", "eco_lead_8", "pulso_acentos", "adorno_octava"),
@@ -160,6 +160,8 @@ def candidata(base, seed, motores, k):
         s["seed"] = f"{seed}-{rol[0].upper()}{n}{k}"
         _secuencia(s, rol, r, estilo, dict(extra))
         s["caracter"] = f["caracter"]
+        if rol == "adorno" and s.get("figura") == "mantra":
+            s["octava"] = max(s["octava"], 2)   # el dron, arriba: abajo se oye como un zumbido
         if rol in ("contra", "pulso", "adorno"):
             s["corrimiento"] = r.choice((0, 0, 1, 2, 3))   # el mismo patrón, corrido por semicorcheas: otro groove
         if rol == "lead":
@@ -402,7 +404,10 @@ def _climax(c, roles, y):
 # cómo es el clímax lo decide el carácter del tema (FORMACIONES), así cada tema es distinto.
 # Siempre: los pads y el lead (con muy pocas notas) desde la intro, y a mitad de cada parte lo
 # recién entrado crece. Los pads no cambian nunca.
-LEAD_DENSIDAD = (0.25, 0.4, 0.55, 0.7, 0.85)   # el lead desde la intro, con muy pocas notas, y creciendo
+# El lead desde la intro, con pocas notas, y creciendo. La densidad del motor no es lineal
+# (0,4 deja ~8 % de las notas, 0,7 la mitad): por eso empieza en 0,62 y nunca baja de 0,6.
+LEAD_DENSIDAD = (0.62, 0.7, 0.78, 0.86, 0.94)
+FIGURAS_ESCASAS = ("espacio", "octavas", "pulsos", "mantra")   # ya dejan mucho aire: no se adelgazan más
 
 
 def _entradas(roles, partes, f, seed):
@@ -463,7 +468,7 @@ def _novedades(roles, f, seed):
 def _filtro_entra(s, largo):
     """El sinte entra con el filtro cerrado y lo abre a lo largo de su parte (LFO «sube» del largo
     de la parte, en fase con el compás): termina de abrir en el fill o rise del final."""
-    s.update(lfo=True, lfo_forma="sube", lfo_compases=float(largo), lfo_cc=s["cc_filtro"], lfo_min=20, lfo_max=s["filtro_reposo"])
+    s.update(lfo=True, lfo_forma="sube", lfo_compases=float(largo), lfo_cc=s["cc_filtro"], lfo_min=55, lfo_max=s["filtro_reposo"])   # 55: se oye el sinte, apagado (no solo el grave)
 
 
 def _filtro_abierto(s):
@@ -509,8 +514,9 @@ def evolucion(cfg, roles, partes, seed="", largo=16):
                 s = c["secuencia"][int(mid[3:])]
                 s["activa"] = suena
                 if rol == "lead":
-                    s["octava"] = cfg["secuencia"][int(mid[3:])]["octava"] - 1   # el lead sube recién en el clímax
-                    s["densidad"] = round(LEAD_DENSIDAD[min(p, len(LEAD_DENSIDAD) - 1)] * f["lead_max"], 2)
+                    s["octava"] = cfg["secuencia"][int(mid[3:])]["octava"]   # en su octava desde la intro (abajo sonaba sordo)
+                    escasa = s["estilo"] == "psytrance" and s["figura"] in FIGURAS_ESCASAS
+                    s["densidad"] = round(max(0.6, LEAD_DENSIDAD[min(p, len(LEAD_DENSIDAD) - 1)] * (0.7 + 0.3 * f["lead_max"])), 2) if not escasa else 1.0
             elif mid in c and "activo" in c[mid]:
                 c[mid]["activo"] = suena
         if "bajo" in roles:
