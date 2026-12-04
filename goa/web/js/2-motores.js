@@ -189,8 +189,8 @@ const ROLES_TEXTO = {lead: "lead", contra: "contrapunto", pulso: "pulso", adorno
   dialogo: "pregunta y respuesta", fx: "efectos de fondo", texturas: "texturas"};
 let formacionHistoria = [];
 function idsFormacion() {
-  return [...cfg.secuencia.map((s, i) => ["sec" + i, s.nombre]), ["bajo", "Bajo"], ["pads", "Pads"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"]]
-    .filter(([id]) => id.startsWith("sec") || cfg[id]);
+  return [...cfg.secuencia.map((s, i) => ["sec" + i, s.nombre]), ["bajo", "Bajo"], ["pads", "Pads"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"], ["armonia", "Escala del tema"]]
+    .filter(([id]) => id.startsWith("sec") || id === "armonia" || cfg[id]);
 }
 async function armarFormacion(seed) {
   const f = cfg.formacion || {};
