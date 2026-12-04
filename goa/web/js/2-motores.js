@@ -869,7 +869,7 @@ function casillasAncla(o) {
         o.ancla = MODULOS_ANCLA.map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderMotores(); }}),
     el("span", {textContent: texto})])));
   return el("div", {className: "campo"}, [el("b", {textContent: "La seed también decide", style: "font-weight:600"}), fila,
-    ayuda("Lo marcado sale de la seed y cambia con ella (en gris abajo). Nada se sale de la rejilla: posición, swing, tresillo, eco, largo y octava siguen siendo tuyos.")]);
+    ayuda("Lo marcado sale de la seed y cambia con ella (más tenue abajo). Si mueves uno de esos controles, en la app o en el nanoKONTROL2, ese módulo pasa a ser tuyo. Nada se sale de la rejilla: posición, swing, tresillo, eco, largo y octava siguen siendo tuyos.")]);
 }
 
 function pintarFila(caja, f) {

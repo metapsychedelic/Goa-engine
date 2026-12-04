@@ -1310,6 +1310,18 @@ def modulos_ancla(texto):
     return [m for m in str(texto or "").replace(" ", "").split(",") if m in ANCLAS]
 
 
+def soltar(secuencia, clave):
+    """Mueves a mano (nano, app) un ajuste que decidía la seed: su módulo deja de estar
+    anclado y queda lo que pusiste (los demás valores del módulo, como los dejó la seed).
+    Devuelve el módulo soltado (o None)."""
+    modulos = modulos_ancla(secuencia.get("ancla"))
+    for m in modulos:
+        if clave in CLAVES_ANCLA[m]:
+            secuencia["ancla"] = ",".join(x for x in modulos if x != m)
+            return m
+    return None
+
+
 def anclar(secuencia):
     """La secuencia con los ajustes de sus módulos anclados sacados de la seed (in situ)."""
     if secuencia.get("estilo") in ESTILOS_SIN_ANCLA:

@@ -177,19 +177,28 @@ function anclada(o, k) {
   if (!o || typeof o.ancla !== "string" || o.estilo === "roll" || o.estilo === "biblioteca") return false;
   return modulosAncla(o).some((m) => CLAVES_ANCLA[m].includes(k));
 }
-// Un control (segmentado, número) que decide la seed: en gris y sin tocar.
+// Mover a mano un ajuste que decidía la seed lo suelta: su módulo deja de estar anclado
+// (lo mismo que hace el nanoKONTROL2 en el motor, generador.soltar). Nada queda bloqueado.
+function soltarAncla(o, k) {
+  const m = modulosAncla(o).find((x) => CLAVES_ANCLA[x].includes(k));
+  if (!m) return false;
+  o.ancla = modulosAncla(o).filter((x) => x !== m).join(",");
+  aviso(`${(MODULOS_ANCLA.find((x) => x[0] === m) || [, m])[1]}: ahora lo eliges tú`);
+  return true;
+}
+// Un control (segmentado, número) que decide la seed: en gris, pero se puede mover (lo suelta).
 function deSeed(o, k, nodo) {
   if (!anclada(o, k)) return nodo;
-  nodo.querySelectorAll("input,select,button").forEach((x) => { x.disabled = true; });
   nodo.classList.add("de-seed");
+  nodo.addEventListener("change", () => soltarAncla(o, k), true);   // antes que su propio onchange (que guarda)
   return nodo;
 }
 function deslizador(s, k, texto, min, max, paso, formato, alSoltar) {
   const seed = anclada(s, k);
   const valor = el("span", {textContent: formato(s[k]) + (seed ? " · la seed" : ""), style: "color:var(--mut)"});
-  const r = el("input", {type: "range", min, max, step: paso, value: s[k], "aria-label": texto, disabled: seed,
-    oninput: () => { s[k] = parseFloat(r.value); valor.textContent = formato(s[k]); guardar(); },
-    onchange: () => { if (alSoltar) alSoltar(); }});
+  const r = el("input", {type: "range", min, max, step: paso, value: s[k], "aria-label": texto,
+    oninput: () => { soltarAncla(s, k); s[k] = parseFloat(r.value); valor.textContent = formato(s[k]); guardar(); },
+    onchange: () => { if (alSoltar) alSoltar(); else if (seed) renderMotores(); }});
   return el("label", {className: "campo" + (seed ? " de-seed" : "")}, [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: texto, style: "font-weight:600"}), valor]), r]);
 }
 

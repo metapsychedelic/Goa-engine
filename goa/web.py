@@ -847,6 +847,8 @@ def crear_servidor(ctx, puerto):
                     if clave not in destino:
                         raise ValueError(f"{seccion} no tiene {clave!r}")
                     destino[clave] = valor
+                    if seccion == "secuencia":
+                        generador.soltar(destino, clave)   # lo que mueves nunca queda bloqueado por la seed
                 nueva = normalizar(nueva)
                 with ctx.candado:
                     if ctx.config is not actual:

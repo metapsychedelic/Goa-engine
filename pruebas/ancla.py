@@ -72,6 +72,35 @@ def main():
             v = g.ANCLAS[m](__import__("random").Random(1), {"estilo": e})
             bien &= ok(set(v) <= set(g.CLAVES_ANCLA[m]), f"{m}/{e}: solo toca sus claves") if not set(v) <= set(g.CLAVES_ANCLA[m]) else True
 
+    print("\nEl nanoKONTROL2 (y la app) nunca quedan bloqueados")
+    s0 = dict(a, ancla="ritmo,notas")
+    m = g.soltar(s0, "pedal")
+    bien &= ok(m == "notas" and s0["ancla"] == "ritmo", "mover el pedal suelta solo «Notas»")
+    bien &= ok(g.soltar(s0, "swing") is None and s0["ancla"] == "ritmo", "un ajuste que no es de la seed no suelta nada")
+    import shutil, tempfile, threading
+    from goa.motor import Motor
+    from goa.web import Contexto, crear_servidor
+    from .app import PuertosFalsos
+    from . import proyectos
+    from .proyectos import get, post
+    proyectos.PUERTO = 18437
+    carpeta = Path(tempfile.mkdtemp())
+    ruta = carpeta / "config.toml"
+    shutil.copy(RAIZ / "config.ejemplo.toml", ruta)
+    c0 = normalizar(cargar(ruta))
+    ctx = Contexto(Motor(c0, lambda *x: None), PuertosFalsos([]), threading.RLock(), str(ruta), c0)
+    crear_servidor(ctx, proyectos.PUERTO)
+    cfg = get("/api/config"); cfg["secuencia"][0]["ancla"] = "ritmo,movimiento"; post("/api/config", cfg)
+    antes = get("/api/config")["secuencia"][0]
+    codigo, _ = post("/api/ajuste", {"cambios": [["secuencia", 0, "mutacion", 0.9]], "juntar": True})
+    d = get("/api/config")["secuencia"][0]
+    bien &= ok(codigo == 200 and d["mutacion"] == 0.9, f"el nano pone la mutación en 0.9 y queda ({d['mutacion']})")
+    bien &= ok(d["ancla"] == "ritmo" and d["densidad"] == antes["densidad"], "«Movimiento» pasa a ser tuyo; «Ritmo» sigue de la seed")
+    bien &= ok(d["mutar_cada"] == antes["mutar_cada"], "lo demás del módulo queda como lo dejó la seed")
+    post("/api/ajuste", {"cambios": [["secuencia", 0, "mutacion", 0.4]], "juntar": True})
+    bien &= ok(get("/api/config")["secuencia"][0]["mutacion"] == 0.4, "y lo sigues moviendo")
+    shutil.rmtree(carpeta, ignore_errors=True)
+
     print("\n" + ("Todo bien" if bien else "HAY FALLAS"))
     sys.exit(0 if bien else 1)
 
