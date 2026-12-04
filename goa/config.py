@@ -65,6 +65,7 @@ ESQUEMA_SECCIONES = {
         "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
     "pads": {
+        "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
         "director": (bool, False, None, None),   # el director (variación) puede callarlos un período («solo guían»); de fábrica, no
         "activo": (bool, False, None, None),
         "salida": (str, "CH345", None, None),
@@ -97,6 +98,7 @@ ESQUEMA_SECCIONES = {
         "disparo": (int, 0, 0, 16),
     },
     "dialogo": {
+        "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
         "activo": (bool, False, None, None),
         "modo": (str, "motor", None, dialogo.MODOS),
         "forma": (str, "entrelazado", None, dialogo.FORMAS),
@@ -143,6 +145,7 @@ def _esquema_voz(salida, canal, golpes, gate, velocidad):
 ESQUEMA_SECCIONES["llamada"] = _esquema_voz("FM-1", 4, 3, 0.5, 100)
 ESQUEMA_SECCIONES["respuesta"] = _esquema_voz("MicroFreak", 3, 2, 0.6, 92)
 ESQUEMA_SECCIONES["bajo"] = {
+    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "CH345", None, None),
     "canal": (int, 4, 1, 16),
@@ -216,6 +219,7 @@ ESQUEMA_SECCIONES["forma"] = {
 # FX: un sinte propio (por defecto un canal de la MC-101) con zaps, burbujas, ácido,
 # glitch, el riser de las subidas y la caída del drop. Ver fx.py.
 ESQUEMA_SECCIONES["fx"] = {
+    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "MC-101", None, None),
     "canal": (int, 1, 1, 16),
@@ -262,6 +266,7 @@ ESQUEMA_SECCIONES["fx"] = {
 # Texturas: notas largas que respiran (un CC que sube y vuelve en cada una) mezcladas
 # con notas cortas, en un canal propio de la MC-101. Ver texturas.py.
 ESQUEMA_SECCIONES["texturas"] = {
+    "ancla": (str, "", None, None),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
     "salida": (str, "MC-101", None, None),
     "canal": (int, 2, 1, 16),
@@ -913,9 +918,6 @@ def normalizar(cfg):
         {k: _valor(k, (s or {}).get(k), e) for k, e in ESQUEMA_SECUENCIA.items()}
         for s in secuencias[:MAX_SECUENCIAS]
     ]
-    for s in limpia["secuencia"]:   # lo que decide la seed (generador.anclar)
-        s["ancla"] = ",".join(generador.modulos_ancla(s["ancla"]))
-        generador.anclar(s)
     clips = cfg.get("clip") or []
     if not isinstance(clips, list):
         raise ConfigError("clip debe ser una lista")
@@ -956,6 +958,8 @@ def normalizar(cfg):
             p["escena"] = -1
     if not isinstance(cfg.get("armonia_tema"), dict):
         _migrar_armonia_tema(limpia)
+    from . import anclas   # aquí: anclas importa pads, bajo… que no deben importarse antes que config
+    anclas.anclar_config(limpia)   # «La seed también decide» de cada motor
     return limpia
 
 

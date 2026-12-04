@@ -6,7 +6,7 @@
 import itertools
 import sys
 
-from goa import generador as g
+from goa import anclas, generador as g
 from goa.config import cargar, normalizar
 from pathlib import Path
 
@@ -53,10 +53,10 @@ def main():
     for seed in SEEDS[:12]:
         c = normalizar(dict(c1, secuencia=[dict(a, seed=seed)] + c1["secuencia"][1:]))["secuencia"][0]
         otros.append(c)
-    anclados = [k for m in ("notas", "ritmo", "movimiento") for k in g.CLAVES_ANCLA[m] if k in a]
+    anclados = [k for m in ("notas", "ritmo", "movimiento") for k in anclas.claves("secuencia", m) if k in a]
     bien &= ok(len({tuple(c[k] for k in anclados) for c in otros}) >= 10, "otra seed, otros valores en lo anclado")
-    bien &= ok(all(c["swing"] == 0.2 and c["octava"] == 1 and c["posicion"] == "offbeat" and c["largo"] == 16 for c in otros),
-               "posición, swing, octava y largo quedan tuyos")
+    bien &= ok(all(c["swing"] == 0.2 and c["posicion"] == "offbeat" and c["largo"] == 16 for c in otros),
+               "sin «Groove», posición, swing y largo quedan tuyos")
     bien &= ok(all(c["gate"] == a["gate"] and c["remate"] == a["remate"] for c in otros), "lo no marcado (articulación, figura) no cambia")
     bien &= ok(all(0.7 <= c["densidad"] <= 1 and 0.2 <= c["pedal"] <= 0.8 and c["mutacion"] <= 0.35 and c["mutar_cada"] in (4, 8, 16)
                    for c in otros), "valores en rangos que no rompen la secuencia")
@@ -76,23 +76,117 @@ def main():
     bien &= ok(all(e["posicion"] == "todos" for e in vistos if e["estilo"] in ("clasico", "psytrance", "largas", "ambient")),
                "los estilos que lo necesitan quedan en «todas las semicorcheas»")
     s1 = dict(a, ancla="estilo,figura,notas")
-    g.soltar(s1, "figura")
-    bien &= ok(s1["ancla"] == "notas", "elegir la figura a mano suelta Estilo y Figura")
+    anclas.soltar("secuencia", s1, "figura")
+    bien &= ok(s1["ancla"] == "notas", "elegir la figura a mano suelta Estilo y «Del estilo»")
+    print("\nGroove: en la rejilla y en sincronía con el beat")
+    gs = [normalizar(dict(c1, secuencia=[dict(a, estilo="rolling", seed=x, ancla="groove")] + c1["secuencia"][1:]))["secuencia"][0] for x in SEEDS]
+    bien &= ok(len({x["posicion"] for x in gs}) >= 3 and all(x["largo"] in (8, 16, 32) for x in gs) and all(x["swing"] == a["swing"] for x in gs)
+               and all(x["eco"] in ("no", "3/16", "1/8") for x in gs) and all(x["tresillo"] == 0 and not x["poli"] for x in gs),
+               f"posición varía ({sorted({x['posicion'] for x in gs})}), largo 8/16/32, eco en la rejilla, sin swing ni tresillo")
+    cl = normalizar(dict(c1, secuencia=[dict(a, estilo="clasico", seed="X", ancla="groove")] + c1["secuencia"][1:]))["secuencia"][0]
+    bien &= ok(cl["posicion"] == "todos", "Goa clásico queda en «todas» (lo necesita)")
+    pi = [normalizar(dict(c1, secuencia=[dict(a, estilo="psytrance", figura="piano", seed=x, ancla="figura")] + c1["secuencia"][1:]))["secuencia"][0] for x in SEEDS[:20]]
+    bien &= ok(any(x["figura"] == "piano" and x["piano_notas"] != 4 for x in pi) or len({(x["figura"], x["huecos"]) for x in pi}) >= 10,
+               "«Del estilo» recorre lo propio del estilo (figuras psy, piano, huecos…)")
+
+    print("\nTodos los motores con seed")
+    for motor, mods in anclas.MOTORES.items():
+        if motor == "secuencia":
+            continue
+        vistos = []
+        for x in SEEDS[:12]:
+            cc = dict(c1); cc[motor] = dict(c1[motor], seed=x, ancla=",".join(mods))
+            n = normalizar(cc)
+            vistos.append(tuple(str(anclas._valor(n, n[motor], k)) for m in mods for k in anclas.claves(motor, m)))
+        bien &= ok(len(set(vistos)) >= 10, f"{motor}: otra seed, otros valores en {len(mods)} módulos")
+    bj = normalizar(dict(c1, bajo=dict(c1["bajo"], seed="Z", ancla="estilo")))["bajo"]
+    bien &= ok(all(normalizar(dict(c1, bajo=dict(c1["bajo"], seed=x, ancla="estilo")))["bajo"]["estilo"] != "tresillo" for x in SEEDS),
+               "el bajo nunca sale en tresillo")
+    dl = normalizar(dict(c1, dialogo=dict(c1["dialogo"], seed="Y", ancla="voces")))
+    bien &= ok(dl["llamada"]["golpes"] in range(2, 6) and dl["respuesta"]["golpes"] in range(1, 5), "el diálogo ancla también sus voces")
+
+    print("\nMover a mano cualquier control (no solo los deslizadores) suelta el módulo")
+    actual = normalizar(dict(c1, bajo=dict(c1["bajo"], ancla="estilo,remates")))
+    enviada = __import__("copy").deepcopy(actual); enviada["bajo"]["estilo"] = "dub" if actual["bajo"]["estilo"] != "dub" else "sub"
+    sueltos = anclas.soltar_movidos(enviada, actual)
+    bien &= ok(sueltos == [("bajo", "estilo")] and enviada["bajo"]["ancla"] == "remates", "elegir el estilo del bajo suelta «Estilo» y deja «Remates»")
+    enviada2 = __import__("copy").deepcopy(actual); enviada2["bajo"]["seed"] = "OTRA"
+    bien &= ok(anclas.soltar_movidos(enviada2, actual) == [], "cambiar la seed no suelta nada")
     sin = dict(a, ancla="")
     c = normalizar(dict(c1, secuencia=[dict(sin, seed="OTRA", pedal=0.9)] + c1["secuencia"][1:]))["secuencia"][0]
     bien &= ok(c["pedal"] == 0.9, "al desmarcar, lo eliges tú (queda lo que tenía)")
     roll = normalizar(dict(c1, secuencia=[dict(a, estilo="roll", pedal=0.9)] + c1["secuencia"][1:]))["secuencia"][0]
     bien &= ok(roll["pedal"] == 0.9, "piano roll y biblioteca no se anclan")
-    for m in g.ANCLAS:
-        for e in ("rolling", "clasico", "psytrance"):
-            v = g.ANCLAS[m](__import__("random").Random(1), {"estilo": e})
-            bien &= ok(set(v) <= set(g.CLAVES_ANCLA[m]), f"{m}/{e}: solo toca sus claves") if not set(v) <= set(g.CLAVES_ANCLA[m]) else True
+    print("\nLa seed elige el estilo")
+    vistos = []
+    for x in SEEDS:
+        e = normalizar(dict(c1, secuencia=[dict(a, estilo="clasico", figura="pedal", seed=x, ancla="estilo,figura")] + c1["secuencia"][1:]))["secuencia"][0]
+        vistos.append(e)
+    estilos = {e["estilo"] for e in vistos}
+    bien &= ok(len(estilos) >= 8 and not estilos & {"roll", "biblioteca"}, f"desde Goa clásico salta a otros estilos ({len(estilos)}: {sorted(estilos)})")
+    bien &= ok(all(e["figura"] in (g.FIGURAS if e["estilo"] == "clasico" else g.FIGURAS_PSY) for e in vistos if e["estilo"] in g.FRASEADOS)
+               and all(e["figura"] != "tresillo" for e in vistos), "la figura siempre es del estilo que salió (y nunca tresillo)")
+    bien &= ok(any(e["estilo"] == "psytrance" and e["figura"] == "piano" for e in vistos) or len({e["figura"] for e in vistos if e["estilo"] == "psytrance"}) >= 3,
+               "psytrance sale con varias figuras")
+    bien &= ok(all(e["posicion"] == "todos" for e in vistos if e["estilo"] in ("clasico", "psytrance", "largas", "ambient")),
+               "los estilos que lo necesitan quedan en «todas las semicorcheas»")
+    s1 = dict(a, ancla="estilo,figura,notas")
+    anclas.soltar("secuencia", s1, "figura")
+    bien &= ok(s1["ancla"] == "notas", "elegir la figura a mano suelta Estilo y «Del estilo»")
+    print("\nGroove: en la rejilla y en sincronía con el beat")
+    gs = [normalizar(dict(c1, secuencia=[dict(a, estilo="rolling", seed=x, ancla="groove")] + c1["secuencia"][1:]))["secuencia"][0] for x in SEEDS]
+    bien &= ok(len({x["posicion"] for x in gs}) >= 3 and all(x["largo"] in (8, 16, 32) for x in gs) and all(x["swing"] == a["swing"] for x in gs)
+               and all(x["eco"] in ("no", "3/16", "1/8") for x in gs) and all(x["tresillo"] == 0 and not x["poli"] for x in gs),
+               f"posición varía ({sorted({x['posicion'] for x in gs})}), largo 8/16/32, eco en la rejilla, sin swing ni tresillo")
+    cl = normalizar(dict(c1, secuencia=[dict(a, estilo="clasico", seed="X", ancla="groove")] + c1["secuencia"][1:]))["secuencia"][0]
+    bien &= ok(cl["posicion"] == "todos", "Goa clásico queda en «todas» (lo necesita)")
+    pi = [normalizar(dict(c1, secuencia=[dict(a, estilo="psytrance", figura="piano", seed=x, ancla="figura")] + c1["secuencia"][1:]))["secuencia"][0] for x in SEEDS[:20]]
+    bien &= ok(any(x["figura"] == "piano" and x["piano_notas"] != 4 for x in pi) or len({(x["figura"], x["huecos"]) for x in pi}) >= 10,
+               "«Del estilo» recorre lo propio del estilo (figuras psy, piano, huecos…)")
+
+    print("\nTodos los motores con seed")
+    for motor, mods in anclas.MOTORES.items():
+        if motor == "secuencia":
+            continue
+        vistos = []
+        for x in SEEDS[:12]:
+            cc = dict(c1); cc[motor] = dict(c1[motor], seed=x, ancla=",".join(mods))
+            n = normalizar(cc)
+            vistos.append(tuple(str(anclas._valor(n, n[motor], k)) for m in mods for k in anclas.claves(motor, m)))
+        bien &= ok(len(set(vistos)) >= 10, f"{motor}: otra seed, otros valores en {len(mods)} módulos")
+    bj = normalizar(dict(c1, bajo=dict(c1["bajo"], seed="Z", ancla="estilo")))["bajo"]
+    bien &= ok(all(normalizar(dict(c1, bajo=dict(c1["bajo"], seed=x, ancla="estilo")))["bajo"]["estilo"] != "tresillo" for x in SEEDS),
+               "el bajo nunca sale en tresillo")
+    dl = normalizar(dict(c1, dialogo=dict(c1["dialogo"], seed="Y", ancla="voces")))
+    bien &= ok(dl["llamada"]["golpes"] in range(2, 6) and dl["respuesta"]["golpes"] in range(1, 5), "el diálogo ancla también sus voces")
+
+    print("\nMover a mano cualquier control (no solo los deslizadores) suelta el módulo")
+    actual = normalizar(dict(c1, bajo=dict(c1["bajo"], ancla="estilo,remates")))
+    enviada = __import__("copy").deepcopy(actual); enviada["bajo"]["estilo"] = "dub" if actual["bajo"]["estilo"] != "dub" else "sub"
+    sueltos = anclas.soltar_movidos(enviada, actual)
+    bien &= ok(sueltos == [("bajo", "estilo")] and enviada["bajo"]["ancla"] == "remates", "elegir el estilo del bajo suelta «Estilo» y deja «Remates»")
+    enviada2 = __import__("copy").deepcopy(actual); enviada2["bajo"]["seed"] = "OTRA"
+    bien &= ok(anclas.soltar_movidos(enviada2, actual) == [], "cambiar la seed no suelta nada")
+    sin = dict(a, ancla="")
+    c = normalizar(dict(c1, secuencia=[dict(sin, seed="OTRA", pedal=0.9)] + c1["secuencia"][1:]))["secuencia"][0]
+    bien &= ok(c["pedal"] == 0.9, "al desmarcar, lo eliges tú (queda lo que tenía)")
+    roll = normalizar(dict(c1, secuencia=[dict(a, estilo="roll", pedal=0.9)] + c1["secuencia"][1:]))["secuencia"][0]
+    bien &= ok(roll["pedal"] == 0.9, "piano roll y biblioteca no se anclan")
+    import random as _r
+    for motor, mods in anclas.MOTORES.items():
+        for m in mods:
+            _, _, como, _ = anclas._partes(mods[m])
+            for e in ("rolling", "clasico", "psytrance", "acido", "marbles"):
+                obj = dict(a, estilo=e, figura="piano") if motor == "secuencia" else {}
+                v = como(_r.Random(1), obj) if callable(como) else {k: f(_r.Random(1), obj) for k, f in como.items()}
+                if not set(v) <= set(anclas.claves(motor, m)):
+                    bien &= ok(False, f"{motor}/{m}/{e}: toca claves que no declara {set(v) - set(anclas.claves(motor, m))}")
 
     print("\nEl nanoKONTROL2 (y la app) nunca quedan bloqueados")
     s0 = dict(a, ancla="ritmo,notas")
-    m = g.soltar(s0, "pedal")
-    bien &= ok(m == "notas" and s0["ancla"] == "ritmo", "mover el pedal suelta solo «Notas»")
-    bien &= ok(g.soltar(s0, "swing") is None and s0["ancla"] == "ritmo", "un ajuste que no es de la seed no suelta nada")
+    m = anclas.soltar("secuencia", s0, "pedal")
+    bien &= ok(m == ["notas"] and s0["ancla"] == "ritmo", "mover el pedal suelta solo «Notas»")
+    bien &= ok(anclas.soltar("secuencia", s0, "swing") == [] and s0["ancla"] == "ritmo", "un ajuste que no es de la seed no suelta nada")
     import shutil, tempfile, threading
     from goa.motor import Motor
     from goa.web import Contexto, crear_servidor

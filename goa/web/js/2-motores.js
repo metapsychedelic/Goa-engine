@@ -869,7 +869,7 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
       m ? el("div", {className: "fila", style: "gap:8px;justify-content:flex-end"}, [pestanaClip(id)]) : null,
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
       ab,
-      typeof obj.ancla === "string" && obj.estilo !== "roll" && obj.estilo !== "biblioteca" ? casillasAncla(obj) : null,
+      typeof obj.ancla === "string" && obj.estilo !== "roll" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
         el("div", {className: "cuerpo"}, [el("label", {className: "campo"}, ["Seed (cualquier texto)", seed])])]),
     ].filter(Boolean)),
@@ -880,14 +880,17 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
 // Solo cosas que caen en la rejilla (posición, swing, tresillo, eco, largo y octava quedan tuyos).
 // Al desmarcar, los ajustes se quedan con lo que había elegido la seed.
 function casillasAncla(o) {
+  const i = motorDe(o);
+  const mods = i ? modulosDeMotor(i.motor) : [];
+  if (!mods.length) return null;
   const marcados = new Set(modulosAncla(o));
-  const fila = el("div", {style: "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;font-size:13px"}, MODULOS_ANCLA.map(([m, texto, detalle]) => el("label", {style: "display:flex;align-items:center;gap:6px;min-height:36px", title: detalle}, [
+  const fila = el("div", {style: "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;font-size:13px"}, mods.map(([m, texto, detalle]) => el("label", {style: "display:flex;align-items:center;gap:6px;min-height:36px", title: detalle}, [
     el("input", {type: "checkbox", checked: marcados.has(m), "aria-label": `La seed decide ${texto.toLowerCase()} (${detalle})`,
       onchange: (e) => { e.target.checked ? marcados.add(m) : marcados.delete(m);
-        o.ancla = MODULOS_ANCLA.map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderMotores(); }}),
+        i.dueno.ancla = mods.map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderMotores(); }}),
     el("span", {textContent: texto})])));
   return el("div", {className: "campo"}, [el("b", {textContent: "La seed también decide", style: "font-weight:600"}), fila,
-    ayuda("Lo marcado sale de la seed y cambia con ella (más tenue abajo). Si mueves uno de esos controles, en la app o en el nanoKONTROL2, ese módulo pasa a ser tuyo. Nada se sale de la rejilla: posición, swing, tresillo, eco, largo y octava siguen siendo tuyos.")]);
+    ayuda("Lo marcado sale de la seed y cambia con cada «Otra» (más tenue abajo). Si mueves uno de esos controles, en la app o en el nanoKONTROL2, ese módulo pasa a ser tuyo. Todo queda en sincronía con el beat: a tiempo, a contratiempo o corrido por semicorcheas, nunca swing ni tresillos.")]);
 }
 
 function pintarFila(caja, f) {

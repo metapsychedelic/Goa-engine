@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
+from . import __version__, actualizar, anclas, arranque, biblioteca, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -443,6 +443,8 @@ def crear_servidor(ctx, puerto):
                     estado["disponibles"] = _nombres_cortos(ctx.puertos.disponibles)
                     estado["entradas"] = _nombres_cortos(ctx.entradas_disponibles)
                 self._json(estado)
+            elif self.path == "/api/anclas":
+                self._json(anclas.para_app())
             elif self.path == "/api/config":
                 with ctx.candado:
                     ctx.sincronizar()
@@ -738,16 +740,21 @@ def crear_servidor(ctx, puerto):
                         raise ValueError("Cambió desde el nanoKONTROL2: vuelve a hacer el cambio")
                     # Las escenas solo cambian con sus botones: una configuración vieja no las borra.
                     datos = dict(datos, escena=ctx.config["escena"])
+                    # Lo que moviste a mano de algo que decidía la seed: se suelta (nunca queda bloqueado).
+                    datos = copy.deepcopy(datos)
+                    sueltos = anclas.soltar_movidos(datos, ctx.config)
+            else:
+                sueltos = []
             nueva = normalizar(datos)
             Motor(nueva, lambda *a: None)  # valida antes de tocar nada
             with ctx.candado:
                 aviso = self._aplicar(nueva, "config")
-            # Lo que decide la seed: si cambió algo que la app no tiene, que se recargue.
-            enviadas = datos.get("secuencia") if isinstance(datos, dict) else None
-            recargar = isinstance(enviadas, list) and any(
-                isinstance(e, dict) and any(e.get(k) != n[k] for m in generador.modulos_ancla(n["ancla"]) for k in generador.CLAVES_ANCLA[m])
-                for e, n in zip(enviadas, nueva["secuencia"]))
-            self._responder(aviso, **({"recargar": True} if recargar else {}))
+            # Lo que decide la seed: si cambió algo que la app no tiene (o se soltó un módulo), que se recargue.
+            recargar = bool(sueltos) or (isinstance(datos, dict) and anclas.distinto(datos, nueva))
+            extra = {"recargar": True} if recargar else {}
+            if sueltos:
+                extra["sueltos"] = [f"{anclas.NOMBRES[motor]} · {anclas.MOTORES[motor][m][0]}" for motor, m in sueltos]
+            self._responder(aviso, **extra)
 
         def _biblioteca_subir(self, datos):
             """Guarda la biblioteca.json que armó herramientas/biblioteca_midi.py (el cuerpo es el
@@ -848,8 +855,11 @@ def crear_servidor(ctx, puerto):
                     if clave not in destino:
                         raise ValueError(f"{seccion} no tiene {clave!r}")
                     destino[clave] = valor
-                    if seccion == "secuencia":
-                        generador.soltar(destino, clave)   # lo que mueves nunca queda bloqueado por la seed
+                    # Lo que mueves nunca queda bloqueado por la seed: se suelta su módulo.
+                    if seccion == "secuencia" or seccion in anclas.MOTORES:
+                        anclas.soltar(seccion, destino, clave)
+                    elif seccion in ("llamada", "respuesta"):
+                        anclas.soltar("dialogo", nueva["dialogo"], f"{seccion}.{clave}")
                 nueva = normalizar(nueva)
                 with ctx.candado:
                     if ctx.config is not actual:
