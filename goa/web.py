@@ -536,6 +536,7 @@ def crear_servidor(ctx, puerto):
                 "/api/buscar_seed": self._buscar_seed,
                 "/api/desarrollar": self._desarrollar,
                 "/api/desarrollo": self._desarrollo,
+                "/api/desarrollo/partes": self._desarrollo_partes,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -787,6 +788,43 @@ def crear_servidor(ctx, puerto):
                 self._json({"version": perfiles.version(sec, str(datos["perfil"]), int(datos.get("variante", 0) or 0))})
             else:
                 self._json({"versiones": perfiles.desarrollar(sec)})
+
+        def _desarrollo_partes(self, datos):
+            """{fila, sec, partes: [{parte, cambios | null}]}: pone la idea en las escenas de esas partes
+            (solo esa secuencia; lo demás de cada escena queda). cambios null = la secuencia calla ahí."""
+            fila = int(datos["fila"])
+            base = perfiles._limpia(dict(datos.get("sec") or {}))
+            with ctx.candado:
+                ctx.config = dict(ctx.config, escena=list(ctx.config["escena"]))
+                partes = ctx.config["parte"]
+                por_escena, cambiadas, choques = {}, set(), set()
+                for item in datos.get("partes") or []:
+                    j = int(item["parte"])
+                    if not 0 <= j < len(partes):
+                        continue
+                    idx = self._escena_de_parte(j)
+                    cambios = item.get("cambios")
+                    if idx in por_escena and por_escena[idx][1] != cambios:
+                        choques.add(f"{partes[por_escena[idx][0]]['nombre']} y {partes[j]['nombre']}")
+                    por_escena[idx] = (j, cambios)
+                for idx, (j, cambios) in por_escena.items():
+                    destino = json.loads(ctx.config["escena"][idx]["datos"])
+                    lista = destino.setdefault("secuencia", [])
+                    while len(lista) <= fila:
+                        lista.append(dict(base, activa=False))
+                    if cambios is None:
+                        lista[fila] = dict(lista[fila], activa=False)
+                    else:
+                        lista[fila] = dict(base, **cambios, activa=True)
+                    ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(destino, ensure_ascii=False, separators=(",", ":")))
+                    cambiadas.add(idx)
+                relanzar = self._cambiar_escenas(cambiadas)
+                aviso = self._guardar_activa() if relanzar is None else None
+            if relanzar is not None:
+                self._escena_lanzar({"indice": relanzar, "compases": 1})
+                return
+            self._json({"ok": True, "aviso": aviso, "escenas": len(cambiadas),
+                        "choques": sorted(choques)})
 
         def _desarrollar(self, datos):
             """{fila, sec, versiones?}: guarda el desarrollo como clips «Intro · seed», «Groove · seed»…

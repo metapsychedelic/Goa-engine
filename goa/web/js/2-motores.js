@@ -256,6 +256,7 @@ function renderMotores() {
     panel.append(el("div", {style: "display:flex;flex-direction:column"}, [
       el("button", {type: "button", textContent: "Copiar a otras partes…", onclick: () => copiarMotorA(motorSel, nombre)})]));
   }
+  if (vista === "ideas" && typeof renderIdeas === "function") renderIdeas();   // la misma secuencia, en Ideas
 }
 // Nombres de antes: cualquier cambio vuelve a dibujar el motor que está a la vista.
 const renderPads = () => renderMotores(), renderBajo = () => renderMotores(), renderDialogo = () => renderMotores(), renderSecuencias = () => renderMotores();
@@ -960,17 +961,9 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
   if (m) cargarFabrica(m.motor);
   const seed = el("input", {type: "text", value: obj.seed, style: "font-family:ui-monospace,Menlo,monospace", "aria-label": `${titulo} escrita a mano`,
     onchange: (e) => { const v = e.target.value.trim(); if (v && v !== obj.seed) { obj.seed = v; guardar(); renderMotores(); } }});
-  // «Otra, buscando…»: en las secuencias (no en el step sequencer), un perfil para la parte del tema.
   const conPerfil = id && id.startsWith("sec") && obj.estilo !== "roll" && PERFILES_APP && PERFILES_APP.length;
-  const perfilDe = () => conPerfil ? leerLocal("perfil:" + clave, "") : "";
-  const buscador = conPerfil ? {perfil: perfilDe, nombre: () => (PERFILES_APP.find((p) => p.id === perfilDe()) || {}).nombre || ""} : null;
+  const {buscador, fila: filaPerfil} = conPerfil ? perfilBuscador(clave) : {buscador: null, fila: null};
   const ab = varianteAB(obj, clave, buscador);
-  const filaPerfil = conPerfil ? el("div", {className: "campo"}, [
-    campo("Otra, buscando…", segmentado([["", "Libre"], ...PERFILES_APP.map((p) => [p.id, p.nombre])], perfilDe(),
-      (v) => { escribirLocal("perfil:" + clave, v); renderMotores(); }, 3)),
-    ayuda(perfilDe() ? `${buscador.nombre()}: ${PERFILES_APP.find((p) => p.id === perfilDe()).ayuda}. Cada «Otra» prueba cientos de seeds y te trae una que cumple, distinta de las que ya sonaron; también ajusta velocidad y densidad (y en Intro y Break, el largo de las notas).`
-      : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
-  ]) : null;
   const seedCab = el("span", {className: "seed-cab", textContent: obj.seed});
   const clip = id ? nombreClipDe(id) : "";
   // El «Otra» de arriba es el mismo de A/B: la que probabas pasa al historial y la nueva queda en B.
@@ -987,7 +980,7 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
       filaPerfil,
       ab,
-      conPerfil ? bloqueDesarrollo(obj, clave, parseInt(id.slice(3))) : null,
+      conPerfil ? el("button", {type: "button", textContent: "Desarrollar en Ideas →", onclick: () => abrirIdeas(parseInt(id.slice(3)))}) : null,
       typeof obj.ancla === "string" && obj.estilo !== "roll" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
         el("div", {className: "cuerpo"}, [el("label", {className: "campo"}, ["Seed (cualquier texto)", seed])])]),
@@ -1583,6 +1576,43 @@ const SENTIDOS_AYUDA = {
   caminata: "Casi siempre avanza uno, a veces retrocede o se queda: un borracho caminando por el patrón.",
   azar: "Cada vuelta toca todos los pasos una vez, en otro orden.",
 };
+// La armonía de una parte: la del tema o la propia de su escena (texto corto).
+function armoniaDeParte(p) {
+  try {
+    if (p.escena < 0 || !cfg.escena[p.escena]) return "sigue lo que suena";
+    const esc = cfg.escena[p.escena];
+    const m = esc.armonia_propia === false ? cfg.armonia_tema : (JSON.parse(esc.datos || "{}").musica || cfg.armonia_tema);
+    return textoArmonia(m) || "—";
+  } catch (e) { return "—"; }
+}
+
+// La sección del desarrollo que le queda a una parte del tema: por su nombre y, si no dice, por su energía.
+function adivinarPerfil(p) {
+  const n = (p.nombre || "").toLowerCase();
+  if (/intro|inicio|amanecer|outro|cierre|salida/.test(n)) return "intro";
+  if (/break|descanso|respiro|calma|rise|subida/.test(n)) return "break";
+  if (/cl[ií]max|pico|cima/.test(n)) return "climax";
+  if (/drop/.test(n)) return "drop";
+  if (/groove|drive|build|tensi/.test(n)) return "groove";
+  const e = ((p.energia ?? 0.5) + (p.energia_fin ?? p.energia ?? 0.5)) / 2;
+  return e < 0.3 ? "intro" : e < 0.6 ? "groove" : e < 0.85 ? "drop" : "climax";
+}
+
+// «Otra, buscando…»: el perfil (Intro…Clímax) con que «Otra» busca seeds. Lo comparten la tarjeta
+// Variante de la secuencia y la pestaña Ideas (misma clave: lo que eliges en una se ve en la otra).
+function perfilBuscador(clave) {
+  const perfilDe = () => leerLocal("perfil:" + clave, "");
+  const nombre = () => (PERFILES_APP.find((p) => p.id === perfilDe()) || {}).nombre || "";
+  const buscador = {perfil: perfilDe, nombre};
+  const fila = el("div", {className: "campo"}, [
+    campo("Otra, buscando…", segmentado([["", "Libre"], ...PERFILES_APP.map((p) => [p.id, p.nombre])], perfilDe(),
+      (v) => { escribirLocal("perfil:" + clave, v); renderMotores(); }, 3)),
+    ayuda(perfilDe() ? `${nombre()}: ${PERFILES_APP.find((p) => p.id === perfilDe()).ayuda}. Cada «Otra» prueba cientos de seeds y te trae una que cumple, distinta de las que ya sonaron; también ajusta velocidad y densidad (y en Intro y Break, el largo de las notas).`
+      : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
+  ]);
+  return {buscador, fila};
+}
+
 // «Desarrollar esta idea»: la misma seed en Intro, Groove, Drop, Break y Clímax (goa/perfiles.py).
 // Se oye cada versión en la misma secuencia (▶), se pide otra variante de una sección (Otra) y,
 // cuando están todas como te gustan, se guardan como clips. «Original» vuelve a como estaba.
@@ -1615,6 +1645,47 @@ function bloqueDesarrollo(obj, clave, fila) {
       oir(r.version.cambios, r.version.perfil);   // la nueva suena al tiro
     } catch (e) { aviso(e.message || "No se pudo", true); pintar(); }
   };
+  // En el tema: cada parte con su sección (adivinada por el nombre y la energía) y «Poner en las partes».
+  const partes = (cfg.parte || []);
+  const OPC_PARTE = [["", "No tocar"], ["callada", "Callada"], ...(PERFILES_APP || []).map((p) => [p.id, p.nombre])];
+  const perfilDeParte = (j) => (d.partes && d.partes[j] !== undefined) ? d.partes[j] : adivinarPerfil(partes[j]);
+  const ponerEnPartes = async (boton) => {
+    boton.disabled = true;
+    try {
+      const lista = partes.map((p, j) => [j, perfilDeParte(j)]).filter(([, pf]) => pf)
+        .map(([j, pf]) => ({parte: j, cambios: pf === "callada" ? null : (d.versiones.find((v) => v.perfil === pf) || {}).cambios || null}));
+      // Primero vuelve a sonar la original (la app manda la configuración entera, sin las escenas nuevas).
+      Object.assign(obj, d.base); d.oyendo = null; escribir();
+      guardar(); await enviarPendiente();
+      const r = await api("/api/desarrollo/partes", {fila, sec: d.base, partes: lista});
+      await recargar();
+      aviso(`La idea quedó en ${lista.length} partes` + (r && r.choques && r.choques.length ? ` · comparten escena (manda la última): ${r.choques.join(", ")}` : ""));
+    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; }
+  };
+  const bloquePartes = () => {
+    if (!partes.length) return null;
+    const filas = partes.map((p, j) => {
+      const pf = perfilDeParte(j);
+      const sel = el("select", {"aria-label": `Sección para ${p.nombre}`, onchange: (e) => { d.partes = d.partes || {}; d.partes[j] = e.target.value; escribir(); pintar(); }},
+        OPC_PARTE.map(([v, t]) => el("option", {value: v, textContent: t, selected: v === pf})));
+      const v = d.versiones.find((x) => x.perfil === pf);
+      sel.style.flex = "1";
+      return el("div", {style: "display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid var(--line)"}, [
+        el("div", {style: "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"}, [
+          el("b", {textContent: `${j + 1}. ${p.nombre}`}),
+          el("span", {className: "mut", style: "font-size:12px", textContent: `${p.compases} c · ${armoniaDeParte(p)}`})]),
+        el("div", {style: "display:flex;gap:6px;align-items:center"}, [sel,
+          el("button", {type: "button", textContent: "▶", disabled: !v, "aria-label": `Oír ${p.nombre}`, onclick: () => v && oir(v.cambios, v.perfil)})])]);
+    });
+    return el("details", {className: "voz"}, [
+      el("summary", {}, [el("span", {textContent: `En el tema (${partes.length} partes)`}), el("span", {className: "der", textContent: "elegir y poner"})]),
+      el("div", {className: "cuerpo", style: "display:flex;flex-direction:column;gap:6px"}, [
+        ayuda("Qué sección de la idea suena en cada parte (Yantra la adivina por el nombre y la energía; cámbiala si quieres), con la armonía de esa parte al lado. «Callada»: esta secuencia no suena en esa parte. «No tocar»: la parte queda como está."),
+        typeof hojaMapas === "function" ? el("button", {type: "button", textContent: "Poner un mapa… (armonía de todas las partes)", onclick: () => hojaMapas()}) : null,
+        ...filas,
+        el("button", {type: "button", className: "prim", textContent: "Poner en las partes", onclick: (e) => ponerEnPartes(e.target)}),
+      ])]);
+  };
   const guardarClips = async (boton) => {
     boton.disabled = true;
     try {
@@ -1644,6 +1715,7 @@ function bloqueDesarrollo(obj, clave, fila) {
       el("b", {textContent: "Desarrollo en el tema", style: "font-weight:600"}),
       fila_("Original", "como la tenías", d.oyendo === null, [el("button", {type: "button", textContent: "▶", "aria-label": "Oír la original", onclick: () => oir(d.base, null)})]),
       ...filas,
+      bloquePartes(),
       el("div", {className: "molde-presets"}, [
         el("button", {type: "button", className: "prim", textContent: "Guardar como clips", onclick: (e) => guardarClips(e.target)}),
         el("button", {type: "button", textContent: "Empezar de nuevo", onclick: () => { if (d.oyendo !== null) oir(d.base, null); d = null; escribirLocal(k, "null"); pintar(); }}),

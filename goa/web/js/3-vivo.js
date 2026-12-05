@@ -448,6 +448,7 @@ function render() {
   renderPuente();
   renderCancion();
   renderAjustes();
+  if (typeof renderIdeas === "function") renderIdeas();
 }
 
 const modoCancion = () => !!(cfg.cancion && cfg.cancion.activa && cfg.parte && cfg.parte.length);

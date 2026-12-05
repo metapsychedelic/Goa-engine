@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.153.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.154.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.154.0 · Pestaña Ideas.** Quinta pestaña del menú de abajo (Tema · Vivo · **Ideas** · Armonía · Ajustes; `goa/web/js/6-ideas.js`, `#v-ideas`). Junta lo que estaba repartido para explorar secuencias: **Qué** (qué secuencia, «Editar la secuencia ›»), **Buscar** (perfil con `perfilBuscador`, A/B con `varianteAB`, «La seed también decide»), **Desarrollar** (`bloqueDesarrollo`) y **Guardado** (`cajaClips`). Mismos bloques y misma memoria del teléfono que la tarjeta Variante (claves `sec-<nombre>`), así que lo de una se ve en la otra; `renderMotores` y `render` redibujan Ideas si está a la vista. En la tarjeta Variante de la secuencia queda lo rápido (Otra, A/B, perfiles) y el Desarrollo pasa a un botón «Desarrollar en Ideas →» (`abrirIdeas(i)`). **En el tema**: dentro del desarrollo, una fila por parte con su armonía (`armoniaDeParte`: la del tema o la propia de su escena) y la sección adivinada (`adivinarPerfil`: por nombre — intro/outro, break/rise, clímax, drop, groove/drive/build — y si no, por energía), ▶ para oírla y «Poner en las partes» → `POST /api/desarrollo/partes {fila, sec, partes:[{parte, cambios|null}]}`: escribe esa secuencia en la escena de cada parte (crea la escena si no tiene; null = callada; si dos partes comparten escena, manda la última y lo avisa). Primero devuelve la original (la app manda la config entera). Botón «Poner un mapa…» (la misma hoja de Tema). Mapas siguen en Tema/Armonía: Ideas solo muestra su armonía.
 
 - **0.153.0 · Desarrollo con groove por sección, variantes y escucha en la tarjeta.** En la tarjeta Variante (con perfiles) hay un bloque «Desarrollo en el tema»: «Desarrollar esta idea» (`POST /api/desarrollo {sec}`) muestra Original + Intro, Groove, Drop, Break y Clímax; ▶ hace sonar esa versión en la misma secuencia (aplica los cambios y guarda, como A/B), «Otra» pide la variante siguiente de esa sección (`POST /api/desarrollo {sec, perfil, variante}` → `perfiles.version`) y la hace sonar; «Guardar como clips» (`/api/desarrollar` con las versiones elegidas) primero devuelve la original (la app manda la config entera, que no trae los clips nuevos) y después guarda los clips. Estado por teléfono en `localStorage des:<clave>` (se reinicia si cambia la seed). `perfiles.GROOVES`: cada sección con su groove sin tocar las notas (Intro/Break eco y corrimiento; Groove acentos; Drop fusas y algún tresillo; Clímax fusas, tresillos, acentos en ciclo y a la octava); variante 0 = el primero de cada lista, las demás al azar con seed:sección:variante, eligiendo cualquier velocidad/densidad que cumpla, y en Intro/Break/Groove un filtro al azar (`molde_al_azar`) para que se caigan otras notas (si la secuencia no tenía filtro propio).
 

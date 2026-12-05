@@ -373,7 +373,7 @@ function mostrar(v) {
 let armoniaDesdeParte = false;   // true: se abrió desde una parte (edita esa parte, con «‹ volver»)
 document.querySelectorAll("nav.tabs button").forEach((b) => b.onclick = () => {
   if (b.dataset.vista === "armonia") { armoniaDesdeParte = false; mostrar("armonia"); renderArmonia(); }
-  else mostrar(b.dataset.vista);
+  else { mostrar(b.dataset.vista); if (b.dataset.vista === "ideas" && cfg) renderIdeas(); }
 });
 ancha.addEventListener("change", () => mostrar(vista));
 
