@@ -168,6 +168,8 @@ class Secuencia:
         self.molde = limpiar_molde(cfg.get("molde", ""))
         self.molde_prob = float(cfg.get("molde_prob", 0.5))
         self.recorrido = cfg.get("recorrido", "adelante")
+        # Velocidad: cada paso del patrón dura 1, 2, 4 u 8 semicorcheas (normal, ½, ¼, ⅛).
+        self.pulso = max(p for p in (1, 2, 4, 8) if p <= int(cfg.get("pulso", 1) or 1))
         self.molde_muta = float(cfg.get("molde_muta", 0.0))
         self.molde_estilo = cfg.get("molde_estilo", "goa")
         if self.tal_cual:

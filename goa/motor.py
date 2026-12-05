@@ -1021,6 +1021,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     if choca(n, otra):
                         self.enviar(s.salida, "note_off", s.canal, n, 0)
                         del s.sonando[n]
+            if s.pulso > 1 and (paso - s.corrimiento) % s.pulso:
+                continue   # más lenta (½, ¼, ⅛): solo ataca al comienzo de cada paso suyo
             raiz = self.disparos[s.disparo].raiz
             if raiz is not None:
                 raiz += REGISTRO_MELODICO   # las secuencias, en el registro estándar de los leads
@@ -1033,7 +1035,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             i = _indice(s, fuente)
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
-            pasa = generador.pasa_posicion(s.posicion, fuente)
+            pasa = generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
             tresillo = self._tresillo(s, paso)
             if tresillo is not None and paso % 4 == 3:
                 pasa = False   # tresillo: 3 notas por tiempo (el cuarto paso calla)
@@ -1086,7 +1088,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                         x = s.extra[p.get("fuente", i) % len(s.extra)]
                     p = generador.operar(op, p, paso, azar_fijo(f"{s.seed}:op-oct:{frase}:{paso % 16}"))
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
-            celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso, s.filtro)
+            celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
             if (raiz is None or not s.activa or celda == "-" or not pasa
                     or not p["suena"] or x["densidad"] >= s.densidad):
                 s.slide_previo = False
@@ -1227,8 +1229,10 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     silencios += 1
                 if silencios:
                     duracion = (silencios + 1) * TICKS_POR_PASO - 1
+            if s.pulso > 1:   # más lenta: cada paso dura varias semicorcheas (el slide sigue pisando la siguiente)
+                duracion = s.pulso * TICKS_POR_PASO + 2 if slide else duracion * s.pulso
             if vecina:
-                duracion = min(duracion, TICKS_POR_PASO - 1)
+                duracion = min(duracion, TICKS_POR_PASO * s.pulso - 1)
             ornamento = None
             if s.raga and s.ornamentos > 0 and not slide:
                 ornamento = self._ornamento_raga(s, nota, i, duracion)
@@ -1613,7 +1617,7 @@ def _indice(s, paso):
     """Índice del patrón de `s` en `paso`, con su corrimiento (el patrón entra N pasos tarde).
     Si cada paso del editor dura varias semicorcheas (step sequencer a media velocidad), el
     recorrido elige entre los pasos del editor y cada uno suena entero, en su lugar de la rejilla."""
-    k = paso - s.corrimiento
+    k = (paso - s.corrimiento) // getattr(s, "pulso", 1)   # más lenta: cada paso dura varias semicorcheas
     pulso = getattr(s, "roll_pulso", 1)
     if pulso > 1 and s.recorrido != "adelante" and s.largo % pulso == 0:
         vuelta, sub = divmod(k, pulso)

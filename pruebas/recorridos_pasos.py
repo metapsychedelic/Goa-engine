@@ -1,4 +1,4 @@
-"""Step sequencer: los recorridos (atrás, péndulo, al azar…) respetan la rejilla de su velocidad
+"""Secuencias y step sequencer: velocidad (½, ¼, ⅛) y recorridos; los recorridos (atrás, péndulo, al azar…) respetan la rejilla de su velocidad
 y «Random» nunca repite el paso de recién (no se traba).
 
     python3 -m pruebas.recorridos_pasos
@@ -33,6 +33,25 @@ def main():
     seguidos = [generador.recorrer("azar_paso", k, 16, "s") for k in range(500)]
     bien &= ok(all(a != b for a, b in zip(seguidos, seguidos[1:])), "Random no repite el paso de recién")
     bien &= ok(len(set(seguidos)) == 16, "Random pasa por todos los pasos")
+    for pulso in (2, 4, 8):
+        for rec in ("adelante", "atras", "azar_paso", "caminata"):
+            c = ejemplo()
+            s = c["secuencia"][0]
+            s.update(pulso=pulso, recorrido=rec, activa=True)
+            for x in c["secuencia"][1:]:
+                x["activa"] = False
+            ev = correr(normalizar(c), 8)
+            abiertos, durs, ons = {}, [], []
+            for t, sal, tipo, _, n, v in ev:
+                if sal != s["salida"]:
+                    continue
+                if tipo == "note_on" and v > 0:
+                    abiertos[n] = t
+                    ons.append(t // 6)
+                elif n in abiertos:
+                    durs.append(t - abiertos.pop(n))
+            bien &= ok(ons and all(p % pulso == 0 for p in ons) and sum(durs) / len(durs) >= 0.9 * pulso * 6 * s.get("gate", 0.5),
+                       f"secuencia a 1/{pulso}, {rec}: {len(ons)} notas en su rejilla y más largas")
     print("\nTodo bien" if bien else "\nHAY FALLAS")
     return 0 if bien else 1
 

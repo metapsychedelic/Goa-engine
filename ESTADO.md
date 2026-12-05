@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.149.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.150.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.150.0 · «Cómo corre» en todas las secuencias: velocidad y sentido.** Grupo nuevo en cada secuencia (antes el orden estaba escondido en «Más o menos notas → Filtro y orden»): **Velocidad** Normal · ½ · ¼ · ⅛ (clave nueva `pulso` = semicorcheas por paso, 1/2/4/8) y **Sentido** con los nombres del step sequencer (Adelante, Atrás, Ping-pong, Ping-pong con extremos, Random, Borracho, Barajado; misma clave `recorrido`). En el motor: `_indice` divide el paso por `s.pulso`; solo ataca al comienzo de cada paso suyo; posición y filtro se miden en su propia rejilla; la duración se multiplica por el pulso (slide: hasta pisar la siguiente). Con el step sequencer se combina con su propia velocidad. Pruebas en pruebas/recorridos_pasos.py. Huella igual (pulso 1 por defecto).
 
 - **0.149.1 · Step sequencer: los recorridos no adelante se trababan.** A media velocidad («½») el patrón tiene 2 semicorcheas por paso del editor y atrás / péndulo / Random / Borracho / Barajado recorrían las semicorcheas: notas fuera de la rejilla (atrás corrido 3 semicorcheas, Random en semicorcheas impares) y medio tiempo en silencio. `motor._indice` ahora recorre los pasos del editor (`Secuencia.roll_pulso`, de `generador.roll_pulso`) y cada uno suena entero en su lugar. «Random» (`azar_paso`) ahora salta siempre a otro paso (`generador._azar_paso`, bloques de 64): nunca repite el de recién. Prueba nueva: pruebas/recorridos_pasos.py.
 

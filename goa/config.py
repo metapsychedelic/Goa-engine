@@ -794,6 +794,7 @@ ESQUEMA_SECUENCIA = {
     "molde": (str, "", None, None),  # filtro de 16 pasos: x = pasa, ? = a veces, - = bloquea
     "molde_prob": (float, 0.5, 0.0, 1.0),  # probabilidad de los «a veces»
     "recorrido": (str, "adelante", None, generador.RECORRIDOS),  # orden de los pasos: adelante, atrás, péndulo, al azar
+    "pulso": (int, 1, 1, 8),   # semicorcheas por paso: 1 normal, 2 = ½, 4 = ¼, 8 = ⅛ (más lento)
     "molde_muta": (float, 0.0, 0.0, 1.0),   # el molde muta solo (cada «mutar cada» compases)
     "molde_estilo": (str, "goa", None, generador.ESTILOS_MOLDE),  # cómo arma y muta: goa o psy
     "semitono": (float, 0.0, 0.0, 1.0),  # cuánto aparece el ♭2 sobre la raíz en los pasos débiles

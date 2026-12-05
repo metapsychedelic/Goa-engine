@@ -1048,9 +1048,16 @@ function panelSecuencia(i) {
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),
         deslizador(s, "largas", "Notas sostenidas sobre los silencios", 0, 1, 0.05, porcentaje),
-        el("span", {className: "familia-nombre", textContent: "Filtro y orden"}),
+        el("span", {className: "familia-nombre", textContent: "Filtro"}),
         moldeEditor(s, "La seed arma las notas y el filtro decide cuáles pasan: ● = pasa, ? = a veces, vacío = bloqueado. Cambiar la seed cambia las notas que pasan.",
-          null, "Orden de los pasos", () => s.mutar_cada, () => renderMotores()),
+          null, null, () => s.mutar_cada, () => renderMotores()),
+      ]),
+      grupo("sec-corre", "Cómo corre", [VELOCIDADES_SEC.find((v) => v[0] === String(s.pulso || 1))?.[1] || "Normal",
+          SENTIDOS_SEC.find((r) => r[0] === (s.recorrido || "adelante"))?.[1] || "Adelante"].join(" · "), [
+        campo("Velocidad", segmentado(VELOCIDADES_SEC, String(s.pulso || 1), (v) => { s.pulso = parseInt(v); guardar(); renderMotores(); }, 4)),
+        ayuda("Más lenta: cada paso dura 2, 4 u 8 semicorcheas y las notas se alargan igual. El patrón no cambia, solo se estira."),
+        campo("Sentido", segmentado(SENTIDOS_SEC, s.recorrido || "adelante", (v) => { s.recorrido = v; guardar(); renderMotores(); }, 4)),
+        ayuda(SENTIDOS_AYUDA[s.recorrido || "adelante"]),
       ]),
       bloqueCanon(s, i),
       s.estilo === "roll" ? null : bloquePoli(s),
@@ -1520,6 +1527,19 @@ const MOLDES = [["xxxxxxxxxxxxxxxx", "Abrir todo"], ["x---x---x---x---", "Tiempo
 
 const RECORRIDOS = [["adelante","Adelante"],["atras","Atrás"],["pendulo","Péndulo"],["azar","Al azar"],
   ["pendulo_ext","Péndulo con extremos"],["caminata","Caminata"],["azar_paso","Cada paso al azar"]];
+// Cómo corre cada secuencia: velocidad (semicorcheas por paso) y sentido (como el step sequencer).
+const VELOCIDADES_SEC = [["1","Normal"],["2","½"],["4","¼"],["8","⅛"]];
+const SENTIDOS_SEC = [["adelante","▶ Adelante"],["atras","◀ Atrás"],["pendulo","⇄ Ping-pong"],["pendulo_ext","⇄ Ping-pong con extremos"],
+  ["azar_paso","Random"],["caminata","Borracho"],["azar","Barajado"]];
+const SENTIDOS_AYUDA = {
+  adelante: "Del primer paso al último, como siempre.",
+  atras: "Del último paso al primero.",
+  pendulo: "Va y vuelve sin repetir los extremos.",
+  pendulo_ext: "Va y vuelve repitiendo el primer y el último paso.",
+  azar_paso: "Cada paso salta a otro paso cualquiera (nunca repite el de recién).",
+  caminata: "Casi siempre avanza uno, a veces retrocede o se queda: un borracho caminando por el patrón.",
+  azar: "Cada vuelta toca todos los pasos una vez, en otro orden.",
+};
 const PINCELES = [["x","● Pasa"],["?","? A veces"]];
 
 function moldeLimpio(m) {
@@ -1595,7 +1615,7 @@ function moldeEditor(obj, ayudaTexto, resumen, textoOrden, cada, alMutar) {
         (v) => v === 0 ? "no" : `${porcentaje(v)} cada ${cada()} compases`, () => { actualizar(); if (alMutar) alMutar(); }));
       caja.appendChild(ayuda(`Cada cierto número de compases abre o cierra uno o dos pasos, al estilo ${(obj.molde_estilo || "goa") === "psy" ? "psy" : "goa"} (el del último 🎲). La fila de arriba muestra el filtro de partida.`));
     }
-    caja.appendChild(campo(textoOrden, segmentado(RECORRIDOS, obj.recorrido || "adelante", (v) => { obj.recorrido = v; pintar(); guardar(); actualizar(); }, 4)));
+    if (textoOrden) caja.appendChild(campo(textoOrden, segmentado(RECORRIDOS, obj.recorrido || "adelante", (v) => { obj.recorrido = v; pintar(); guardar(); actualizar(); }, 4)));
   };
   pintar();
   return caja;
