@@ -113,7 +113,11 @@ function renderArmonia() {
 function bloqueRaiz(m) {
   const e = cfg.entrada;
   const opciones = [];
-  for (let n = 28; n <= 52; n++) opciones.push(el("option", {value: n, textContent: nombreMidi(n), selected: n === e.raiz_nota}));
+  // Solo la nota, sin octava (como la raíz de la escala en la Circuit): va en el registro de
+  // la nota larga de la Circuit, de C2 a B2. La octava de cada máquina se ajusta en Ajustes →
+  // Conexión MIDI → «Octava por máquina».
+  const elegida = 36 + (e.raiz_nota % 12);
+  for (let n = 36; n <= 47; n++) opciones.push(el("option", {value: n, textContent: nombreMidi(n).replace(/-?\d+$/, ""), selected: n === elegida}));
   const sel = el("select", {"aria-label": "Raíz propia", disabled: !e.raiz_fija, onchange: () => {
     e.raiz_nota = parseInt(sel.value);
     const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, "");
@@ -127,7 +131,7 @@ function bloqueRaiz(m) {
         if (e.raiz_fija) { const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, ""); if (TONICAS.some((t) => t[0] === nombre)) m.tonica = nombre; }
         guardar(); renderArmonia(); }}),
       el("b", {textContent: "Raíz propia", style: "font-weight:600"}), sel]),
-    ayuda(e.raiz_fija ? `Todo suena sobre ${nombreMidi(e.raiz_nota)}, mande la nota que mande la Circuit: su nota larga solo dice cuándo suena.`
+    ayuda(e.raiz_fija ? `Todo suena sobre ${nombreMidi(e.raiz_nota).replace(/-?\d+$/, "")}, mande la nota que mande la Circuit: su nota larga solo dice cuándo suena. Sin octava: si una máquina suena muy grave o muy aguda, ajústala en Ajustes → Conexión MIDI → «Octava por máquina».`
       : "Apagado: la raíz es la nota larga que manda la Circuit. Prendido: eliges la nota aquí y la Circuit solo dice cuándo suena.")]);
 }
 

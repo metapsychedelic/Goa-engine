@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.147.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.147.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.147.3 · Raíz propia sin octava.** Pedido del usuario: la raíz propia es solo la nota, como la raíz de la escala en la Circuit. Antes el selector iba de E1 a E3 y elegir, por ejemplo, A#1 en vez de A#2 bajaba todo Yantra una octava. Ahora `Motor.raiz_fija = 36 + raiz_nota % 12` (de C2 a B2, el registro de la nota larga de la Circuit, F2 = 41) y la app ofrece las 12 notas sin número de octava. La octava de cada máquina se ajusta en «Octava por máquina» (Ajustes → Conexión MIDI, ±3). Contexto: en el setup del usuario los patches de la MC-101 (y otros) suenan una o dos octavas más graves de lo que Yantra supone: tuvo que subir el bajo +1 y algunos sintes +2; con la Formación (bajo, pulso y a veces contracanto en octava 0) todo quedaba amontonado en los graves. pruebas/raiz.py sigue pasando.
 
 - **0.147.2 · La nota larga zenonesque solo con el estilo zenon.** El usuario oía en el bajo offbeat «una nota larga como slide, que suena mal y muy grave» justo antes del remate: era la nota larga zenon (`zenon`, con `caida` por pitch bend), que la seed activa con el módulo «Notas» del bajo en cualquier estilo. Regla del usuario: lo zenonesque son notas largas, no encima del rolling ni del offbeat de nota corta. `bajo.ESTILOS_NOTA_LARGA = ("zenon",)` y `Bajo.zenon_en` devuelve False en los demás estilos (a mano o por seed). App: en el grupo «Zenon: nota larga, caída y arco», los controles de nota larga y caída solo aparecen con el estilo Zenon; el arco sigue en todos. pruebas/aprendido.py: la prueba de la nota larga pasa al estilo zenon y comprueba que rolling, offbeat, full-on y galope no la tienen.
 

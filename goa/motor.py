@@ -309,7 +309,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.cambio = musica.get("cambio_de_nota", "paso")
         self.canal_disparo = int(entrada.get("canal_disparo", 2)) - 1
         self.nota_maxima = int(entrada.get("nota_maxima", 4))
-        self.raiz_fija = int(entrada.get("raiz_nota", 41)) if entrada.get("raiz_fija") else None
+        # Raíz propia: solo la nota (como la raíz de la escala en la Circuit), sin octava. Va en
+        # el registro de la nota larga de la Circuit (F2 = 41): de C2 (36) a B2 (47).
+        self.raiz_fija = 36 + int(entrada.get("raiz_nota", 41)) % 12 if entrada.get("raiz_fija") else None
         # Cada secuencia y los pads escuchan su propia pista; 0 = la general.
         for i, (s, c) in enumerate(zip(secuencias, config.get("secuencia", []))):
             s.disparo = self._canal_de(c)
