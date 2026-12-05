@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.147.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.147.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.147.1 · Step sequencer: el Offbeat cae en el contratiempo.** Dos causas, que el usuario oyó como «desfasado». (1) El `corrimiento` de la secuencia (que queda de otro estilo o lo pone la seed con el módulo «Groove») también corría lo escrito en el step sequencer / piano roll: con corrimiento 1 el Offbeat (pasos 2, 6, 10, 14) caía en 3, 7, 11, 15. Ahora `Secuencia.reiniciar` lo deja en 0 para el estilo roll (para correrlo está «Rotar»). (2) A ½ cada paso de la grilla es una corchea, pero la página marcaba los tiempos cada 4 pasos y los patrones de partida estaban escritos para ×1: el Offbeat a ½ caía en los tiempos 2 y 4, encima del bombo. Ahora `PASO_REAL()` da cuántas semicorcheas reales dura un paso; la grilla marca el tiempo donde cae de verdad (cada 2 pasos a ½, cada 8 a ×2), los patrones de partida se escriben en semicorcheas reales (`rellenar`: a ½ el Offbeat va en los pasos impares; a ×2 el patrón dura 32 pasos) y al cambiar de velocidad un aviso dice qué es cada paso. Probado en la app simulada y en el motor (con corrimiento 2, ½ y ×1 suenan en 2, 6, 10, 14).
 
 - **0.147.0 · Elegir plantilla con tarjetas y «Partir en limpio».** «Cargar plantilla…» y «Actualizar con la plantilla…» (Tema) usaban `prompt` con la lista en texto y había que escribir el número: ahora son hojas con tarjetas (`tarjetaPlantilla`: forma de la energía `miniPlantilla`, nombre sin «· slot», BPM, partes, duración y descripción en dos líneas), las mismas de «Nuevo tema». Casilla «Partir en limpio» (`casillaLimpio`, recordada aparte: `nuevo:limpio` marcada de fábrica, `plantilla:limpio` desmarcada): POST /api/cancion/plantilla {limpio: true} deja todos los motores y secuencias a fábrica y callados después de poner las partes (`_config_limpia`, la misma de «Limpiar», que ahora la usa), reinicia secuencias, bajo y diálogo; se deshace con «Deshacer». `nuevoTema(…, limpio)`.
 

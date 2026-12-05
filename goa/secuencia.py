@@ -202,6 +202,10 @@ class Secuencia:
             self.patron, self.roll_variantes, self.roll_cada = generador.roll_patron(self.roll)
             self.roll_vuelta = 0
             self.largo = len(self.patron)
+            # Lo escrito en el step sequencer / piano roll suena donde se escribió: el corrimiento
+            # (que puede quedar de otro estilo o ponerlo la seed con «Groove») no lo mueve.
+            # Para correrlo está «Rotar» en el editor.
+            self.corrimiento = 0
         elif self.estilo == "biblioteca":
             self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
             self.largo = len(self.patron)

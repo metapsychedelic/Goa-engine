@@ -146,13 +146,19 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
 /* ---------- patrones psy ---------- */
+// Cuántas semicorcheas reales dura cada paso de la grilla según la velocidad (½ = corchea).
+const PASO_REAL=()=>({'½':2,'x1':1,'x2':.5}[S.vel]||1);
+// Los patrones de partida se escriben en semicorcheas reales y se pasan a la grilla de la
+// velocidad elegida: a ½ el «Offbeat» queda en los pasos impares (contratiempo de corchea), no en los tiempos.
+function rellenar(compas,fn){const f=PASO_REAL();S.len=f<1?Math.min(64,Math.round(compas/f)):compas;
+ S.steps.forEach((s,i)=>{Object.assign(s,nuevoPaso());if(i>=S.len)return;const r=i*f;if(r!==Math.floor(r))return;const q=fn(r%compas,r);if(q)Object.assign(s,{on:true},q);});}
 const PRESETS={
- 'Rolling':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&i%4!==0,vel:i%4===1?120:92}));},
- 'Galope':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&(i%4===2||i%4===3),deg:i===14?-2:0}));},
- 'Offbeat':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&i%4===2,len:2}));},
- 'Ácido 303':()=>{S.len=16;const pool=[0,0,0,1,3,4,7,-1];S.steps.forEach((s,i)=>{Object.assign(s,nuevoPaso());if(i<16&&Math.random()<.72){s.on=true;s.deg=pool[rnd(0,pool.length-1)];s.slide=Math.random()<.25;s.vel=Math.random()<.3?127:88;s.cut=rnd(25,85);}});S.usaFiltro=true;},
- 'Arpegio Goa':()=>{S.len=16;const a=[0,4,7,4,1,4,7,4,0,4,7,9,7,4,1,4];S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16,deg:a[i%16],vel:i%4===0?120:92}));},
- 'Ciclo de 6':()=>{S.len=12;const a=[0,7,3,7,4,7];S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<12,deg:a[i%6],vel:i%6===0?120:92}));}
+ 'Rolling':()=>rellenar(16,r=>r%4!==0&&{vel:r%4===1?120:92}),
+ 'Galope':()=>rellenar(16,r=>(r%4===2||r%4===3)&&{deg:r===14?-2:0}),
+ 'Offbeat':()=>rellenar(16,r=>r%4===2&&{len:Math.max(1,Math.round(2/PASO_REAL()))}),
+ 'Ácido 303':()=>{const pool=[0,0,0,1,3,4,7,-1];rellenar(16,()=>Math.random()<.72&&{deg:pool[rnd(0,pool.length-1)],slide:Math.random()<.25,vel:Math.random()<.3?127:88,cut:rnd(25,85)});S.usaFiltro=true;},
+ 'Arpegio Goa':()=>{const a=[0,4,7,4,1,4,7,4,0,4,7,9,7,4,1,4];rellenar(16,r=>({deg:a[r],vel:r%4===0?120:92}));},
+ 'Ciclo de 6':()=>{const a=[0,7,3,7,4,7];rellenar(12,r=>({deg:a[r%6],vel:r%6===0?120:92}));}
 };
 
 /* ---------- arriba: compases y largo ---------- */
@@ -167,7 +173,7 @@ $('lenMas').onclick=()=>{snap();S.len=LARGOS.find(x=>x>S.len)||S.len;todo();};
 /* ---------- la grilla ---------- */
 function pintarGrilla(){let h='';
  for(let k=0;k<16;k++){const i=S.page*16+k,s=S.steps[i];
-  const cls=['cell'];if(k%4===0)cls.push('beat');if(i>=S.len)cls.push('off');if(s.on)cls.push('on');if(s.on&&s.prob<100)cls.push('prob');if(i===S.cur)cls.push('cur');if(i===ahora)cls.push('now');
+  const cls=['cell'];const real=i*PASO_REAL();if(real%4===0)cls.push('beat');if(i>=S.len)cls.push('off');if(s.on)cls.push('on');if(s.on&&s.prob<100)cls.push('prob');if(i===S.cur)cls.push('cur');if(i===ahora)cls.push('now');
   const rn=s.al?'al':s.rnd?(s.rnd===7?'±8va':'±'+s.rnd):'';
   const marcas=s.on?[rn,s.prob<100?s.prob+'%':'',s.rat>1?'×'+s.rat:'',s.len>1?'↦'+s.len:'',s.cond!=='Siempre'?COND_CORTO[s.cond]:''].filter(Boolean).join(' '):'';
   h+=`<div class="${cls.join(' ')}" data-i="${i}" style="--p:${s.prob}%;${s.on?'opacity:'+(.45+.55*s.vel/127).toFixed(2):''}"><span class="n">${i+1}</span><span class="d">${s.on?lbl(s.deg):'·'}</span><span class="m">${marcas||'&nbsp;'}</span>${s.on&&s.slide?'<span class="sl"></span>':''}</div>`;}
@@ -254,7 +260,7 @@ function pintarAjustes(){
  $('vel').innerHTML=[['½','½'],['×1','x1'],['×2','x2']].map(([t,v])=>`<button class="pill${S.vel===v?' on':''}" data-x="${v}">${t}</button>`).join('');
  $('autoMut').classList.toggle('on',S.auto);}
 $('dir').onclick=e=>{const b=e.target.closest('[data-d]');if(b){S.dir=b.dataset.d;todo();}};
-$('vel').onclick=e=>{const b=e.target.closest('[data-x]');if(b){S.vel=b.dataset.x;todo();}};
+$('vel').onclick=e=>{const b=e.target.closest('[data-x]');if(b){S.vel=b.dataset.x;todo();aviso({'½':'½: cada paso es una corchea; los tiempos son los pasos marcados (cada 2)','x1':'×1: cada paso es una semicorchea','x2':'×2: cada paso es una fusa; los tiempos van cada 8 pasos'}[S.vel]);}};
 $('presets').innerHTML=Object.keys(PRESETS).map(n=>`<button class="pill" data-pr="${n}">${n}</button>`).join('');
 $('presets').onclick=e=>{const b=e.target.closest('[data-pr]');if(!b)return;snap();PRESETS[b.dataset.pr]();S.cur=0;S.page=0;todo();};
 function mutarPasos(steps,r){const on=steps.slice(0,S.len).map((s,i)=>s.on?i:-1).filter(i=>i>=0);
