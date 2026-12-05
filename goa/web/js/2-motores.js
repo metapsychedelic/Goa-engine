@@ -968,6 +968,16 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
   const filaPerfil = conPerfil ? el("div", {className: "campo"}, [
     campo("Otra, buscando…", segmentado([["", "Libre"], ...PERFILES_APP.map((p) => [p.id, p.nombre])], perfilDe(),
       (v) => { escribirLocal("perfil:" + clave, v); renderMotores(); }, 3)),
+    el("button", {type: "button", textContent: "Desarrollar esta idea en el tema", onclick: async (e) => {
+      e.target.disabled = true; e.target.textContent = "Desarrollando…";
+      try {
+        const r = await api("/api/desarrollar", {fila: parseInt(id.slice(3)), sec: obj});
+        await recargar();
+        clipsAbiertos.add(id); renderMotores();
+        aviso("Clips listos: " + r.versiones.map((v) => `${v.nombre} ${v.resumen.split(" · ")[0].replace(" notas por compás", "")}${v.cumple ? "" : "*"}`).join(" · "));
+      } catch (err) { aviso(err.message || "No se pudo", true); e.target.disabled = false; e.target.textContent = "Desarrollar esta idea en el tema"; }
+    }}),
+    ayuda("Arma la misma idea (esta seed) para Intro, Groove, Drop, Break y Clímax, como clips de esta secuencia: de un clímax saca su intro con menos notas y más lenta, o de una intro su clímax. Las que no alcanzan su sección (el patrón no tiene más notas) quedan marcadas con *."),
     ayuda(perfilDe() ? `${buscador.nombre()}: ${PERFILES_APP.find((p) => p.id === perfilDe()).ayuda}. Cada «Otra» prueba cientos de seeds y te trae una que cumple, distinta de las que ya sonaron; también ajusta velocidad y densidad (y en Intro y Break, el largo de las notas).`
       : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
   ]) : null;

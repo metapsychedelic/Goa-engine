@@ -164,3 +164,73 @@ def buscar(sec, perfil, evitar=(), rng=None):
 
 def _centro(perfil):
     return {"intro": 2.5, "groove": 7, "drop": 10.5, "break": 1.5, "climax": 13}[perfil]
+
+
+# --- Desarrollar una idea a lo largo del tema --------------------------------------------------
+#
+# La misma seed (el mismo motivo) en las cinco secciones: solo cambian velocidad, densidad y largo.
+# La densidad quita notas siempre en el mismo orden (las de la seed), así cada versión con menos
+# notas cabe dentro de la que tiene más: de una Intro sale su Clímax y de un Clímax su Intro.
+
+DENSIDADES = [round(0.2 + 0.05 * k, 2) for k in range(17)]   # 0.2 … 1.0
+# Al desarrollar, el motivo es el mismo (sus saltos y su registro no cambian): manda cuántas notas suenan.
+NOTAS_POR_COMPAS = {"intro": (1.25, 4), "groove": (5, 9), "drop": (8, 13), "break": (0.5, 2.5), "climax": (10.5, 16)}
+
+
+def _opciones(perfil, base):
+    """Los ajustes que prueba para `perfil`: cada velocidad del perfil × cada densidad."""
+    _, _, ajustes, _ = PERFILES[perfil]
+    r = random.Random(0)
+    pulsos = sorted({ajustes["pulso"](r) for _ in range(40)})
+    fijos = {}
+    for clave in ("gate", "largas"):
+        if clave in ajustes:   # el centro de su rango
+            a = [ajustes[clave](random.Random(k)) for k in range(40)]
+            fijos[clave] = round((min(a) + max(a)) / 2, 2)
+    posiciones = [base.get("posicion")] + (["todos"] if perfil == "climax" and base.get("posicion") != "todos" else [])
+    for posicion in posiciones:   # el clímax puede abrir las notas a todos los pasos
+        for pulso in pulsos:
+            for d in DENSIDADES:
+                yield dict(fijos, pulso=pulso, densidad=d, posicion=posicion)
+
+
+def desarrollar(sec):
+    """Las cinco versiones de la secuencia (misma seed). Devuelve [{perfil, nombre, cambios, resumen, cumple}],
+    de Intro a Clímax. La sección en la que ya está la secuencia queda tal cual."""
+    if (sec or {}).get("estilo") in SIN_PERFIL:
+        raise ValueError("El step sequencer no depende de la seed: escribe las notas en el editor")
+    base = _limpia(sec or {})
+    claves = ("pulso", "densidad", "gate", "largas", "posicion")
+    for clave in claves:
+        anclas.soltar("secuencia", base, clave)
+    original = anclas.anclar("secuencia", _limpia(sec or {}))
+    _, medida_original = medir(original)
+    salida = []
+    for perfil in ORDEN:
+        lo, hi = NOTAS_POR_COMPAS[perfil]
+        cumple = lambda m, lo=lo, hi=hi: lo <= m["por_compas"] <= hi   # noqa: E731
+        if cumple(medida_original):
+            valores = {k: original[k] for k in claves}
+            m = medida_original
+            ok = True
+        else:
+            mejor = None
+            for opcion in _opciones(perfil, base):
+                valores = dict({k: original[k] for k in claves}, **opcion)
+                cand = anclas.anclar("secuencia", _limpia(dict(base, **valores)))
+                cand.update(valores)
+                _, m = medir(cand)
+                sirve = cumple(m)
+                puntaje = (0 if sirve else 1, abs(m["por_compas"] - _centro(perfil)), -valores["densidad"])
+                if mejor is None or puntaje < mejor[0]:
+                    mejor = (puntaje, dict(valores), m, sirve)
+            _, valores, m, ok = mejor
+        vel = {1: "normal", 2: "½", 4: "¼", 8: "⅛"}[valores["pulso"]]
+        salida.append({"perfil": perfil, "nombre": PERFILES[perfil][0],
+                       "cambios": dict(valores, ancla=base.get("ancla", "")),
+                       "resumen": f"{m['por_compas']:.1f} notas por compás · {vel}", "cumple": ok})
+    # Lo que no se cambió para su propia sección sigue con sus módulos anclados.
+    for v in salida:
+        if all(v["cambios"][k] == original[k] for k in claves):
+            v["cambios"]["ancla"] = original.get("ancla", "")
+    return salida

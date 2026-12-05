@@ -534,6 +534,7 @@ def crear_servidor(ctx, puerto):
                 "/api/config": self._config,
                 "/api/roll": self._roll,
                 "/api/buscar_seed": self._buscar_seed,
+                "/api/desarrollar": self._desarrollar,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -776,6 +777,29 @@ def crear_servidor(ctx, puerto):
             (Intro, Groove, Drop, Break, Clímax). No guarda nada: la app pone los cambios y guarda."""
             evitar = [str(x) for x in (datos.get("evitar") or [])][:16]
             self._json(perfiles.buscar(datos.get("sec") or {}, str(datos.get("perfil", "")), evitar))
+
+        def _desarrollar(self, datos):
+            """{fila, sec}: la idea de la secuencia (su seed) en las cinco secciones del tema, como
+            clips «Intro · seed», «Groove · seed»… (los de igual nombre se reemplazan)."""
+            fila = int(datos["fila"])
+            with ctx.candado:
+                sec = dict(datos.get("sec") or ctx.config["secuencia"][fila])
+            versiones = perfiles.desarrollar(sec)
+            with ctx.candado:
+                clips = ctx.config["clip"]
+                for v in versiones:
+                    nombre = f"{v['nombre']} · {sec.get('seed', '')}"[:40]
+                    clip = clip_de(dict(sec, **v["cambios"]), nombre, True)
+                    v["clip"] = nombre
+                    i = next((k for k, c in enumerate(clips) if c.get("nombre") == nombre), None)
+                    if i is not None:
+                        clips[i] = clip
+                    elif len(clips) < MAX_CLIPS:
+                        clips.append(clip)
+                    else:
+                        raise ValueError(f"Máximo {MAX_CLIPS} clips: borra algunos para desarrollar esta idea")
+                aviso = self._guardar_activa()
+            self._json({"ok": True, "aviso": aviso, "versiones": versiones})
 
         def _roll(self, datos):
             """El editor del piano roll guarda sus notas (y su estado) en una secuencia, sin

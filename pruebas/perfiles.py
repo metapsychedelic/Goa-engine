@@ -42,6 +42,20 @@ def main():
         bien &= ok(False, "el step sequencer no busca seeds")
     except ValueError:
         bien &= ok(True, "el step sequencer no busca seeds")
+    # Desarrollar: la misma idea en las cinco secciones, en los dos sentidos.
+    for estilo in ("rolling", "arpegio3", "acido"):
+        sec = dict(cfg["secuencia"][0], estilo=estilo, seed="DES-1")
+        for desde in ("climax", "intro"):
+            punto = perfiles.buscar(sec, desde, rng=random.Random(estilo))   # una idea de esa sección
+            idea = dict(sec, **punto["cambios"])
+            v = {x["perfil"]: x for x in perfiles.desarrollar(idea)}
+            cuenta = {k: perfiles.medir(normalizar(dict(cfg, secuencia=[dict(idea, **x["cambios"])]))["secuencia"][0])[1]["por_compas"] for k, x in v.items()}
+            bien &= ok(cuenta["intro"] < cuenta["groove"] <= cuenta["drop"] <= cuenta["climax"] and cuenta["break"] <= cuenta["intro"],
+                       f"{estilo}, desde {desde}: de menos a más notas {cuenta}")
+            bien &= ok(all(x["cambios"]["pulso"] == 1 for k, x in v.items() if k in ("groove", "drop", "climax")), f"{estilo}, desde {desde}: groove, drop y clímax a tiempo normal")
+            g, d = (normalizar(dict(cfg, secuencia=[dict(idea, **v[k]["cambios"])]))["secuencia"][0] for k in ("groove", "drop"))
+            ng, nd = (set(perfiles.medir(x)[0]) for x in (g, d))
+            bien &= ok(ng <= nd, f"{estilo}, desde {desde}: el groove cabe dentro del drop (misma idea, menos notas)")
     print("\nTodo bien" if bien else "\nHAY FALLAS")
     return 0 if bien else 1
 

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.151.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.152.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.152.0 · «Desarrollar esta idea en el tema».** Botón en la tarjeta Variante de cada secuencia (bajo «Otra, buscando…»). `POST /api/desarrollar {fila, sec}` → `perfiles.desarrollar`: la MISMA seed en Intro, Groove, Drop, Break y Clímax; solo cambian pulso, densidad, gate/largas (Intro y Break, al centro de su rango) y, en Clímax, posición «todos» si hace falta. Para cada sección prueba velocidades del perfil × densidades 0.2-1.0 y deja la más cercana al centro de notas por compás (`NOTAS_POR_COMPAS`: al desarrollar manda la cantidad, no los saltos, porque el motivo es el mismo). La sección en la que ya está la secuencia queda tal cual: funciona en los dos sentidos (de un clímax saca su intro y al revés). Como la densidad quita notas siempre en el mismo orden, cada versión con menos notas cabe dentro de la de más. Se guardan como clips «Intro · seed»… (los de igual nombre se reemplazan); las que no alcanzan su sección se marcan con * en el aviso. Pruebas en pruebas/perfiles.py.
 
 - **0.151.0 · «Otra, buscando…»: seeds de secuencia por perfil (Intro, Groove, Drop, Break, Clímax).** Idea del usuario (busca una secuencia con pocas notas para la intro). En la tarjeta Variante de cada secuencia (no en el step sequencer) se elige un perfil (por teléfono, `localStorage perfil:<clave>`; «Libre» = como siempre). Con perfil, «Otra» llama a `POST /api/buscar_seed` → `goa/perfiles.py`: prueba hasta 300 seeds nuevas, cada una con ajustes que varían dentro del rango del perfil (pulso, densidad; gate y largas en Intro/Break), las ancla igual que al guardar, mide lo que suena de verdad en 4 compases (`perfiles.medir`: notas por compás, salto medio, rango, notas distintas) y se queda con las que cumplen; de 8 buenas elige la más distinta (ritmo + contorno) de las que ya sonaron. Los módulos de «La seed también decide» que tocan claves del perfil se sueltan (si no, al guardar la seed las pisaría). Si ninguna cumple (p. ej. euclidiano en Clímax) trae la más cercana y lo dice. A/B recuerda los ajustes de cada seed (`v.aj`) y lo medido (`v.res`, «Suena: Intro · 1.8 notas por compás · ¼»). No son moldes: las notas las sigue armando la seed. Prueba: pruebas/perfiles.py.
 
