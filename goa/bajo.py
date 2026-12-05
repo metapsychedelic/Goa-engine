@@ -32,6 +32,8 @@ TICKS_POR_COMPAS = TICKS_POR_PASO * PASOS_POR_COMPAS
 
 ESTILOS = ("rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub")
 ALIAS = {"psy_chill": "galope", "deepnotic": "offbeat"}  # nombres que tuvo (0.18) o estilos que se sacaron (0.45)
+# La nota larga zenonesque (con su caída) solo va en estos estilos.
+ESTILOS_NOTA_LARGA = ("zenon",)
 PSY = {"rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon"}
 
 
@@ -382,8 +384,10 @@ class Bajo:
 
     def zenon_en(self, compas):
         """Si este compás lleva la nota larga zenon: el anterior al que cierra la frase
-        (con frase de 1, el tercero de cada 4), en esa proporción de frases."""
-        if not self.zenon or self.estilo in ("sub", "dub"):
+        (con frase de 1, el tercero de cada 4), en esa proporción de frases. Solo con el
+        estilo zenon: sobre un rolling o un offbeat de nota corta suena a error (regla del
+        usuario: lo zenonesque son notas largas, no encima del rolling ni del offbeat)."""
+        if not self.zenon or self.estilo not in ESTILOS_NOTA_LARGA:
             return False
         largo = self.frase if self.frase > 1 else 4
         if compas % largo != largo - 2:

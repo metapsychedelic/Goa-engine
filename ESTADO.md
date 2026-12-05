@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.147.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.147.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.147.2 · La nota larga zenonesque solo con el estilo zenon.** El usuario oía en el bajo offbeat «una nota larga como slide, que suena mal y muy grave» justo antes del remate: era la nota larga zenon (`zenon`, con `caida` por pitch bend), que la seed activa con el módulo «Notas» del bajo en cualquier estilo. Regla del usuario: lo zenonesque son notas largas, no encima del rolling ni del offbeat de nota corta. `bajo.ESTILOS_NOTA_LARGA = ("zenon",)` y `Bajo.zenon_en` devuelve False en los demás estilos (a mano o por seed). App: en el grupo «Zenon: nota larga, caída y arco», los controles de nota larga y caída solo aparecen con el estilo Zenon; el arco sigue en todos. pruebas/aprendido.py: la prueba de la nota larga pasa al estilo zenon y comprueba que rolling, offbeat, full-on y galope no la tienen.
 
 - **0.147.1 · Step sequencer: el Offbeat cae en el contratiempo.** Dos causas, que el usuario oyó como «desfasado». (1) El `corrimiento` de la secuencia (que queda de otro estilo o lo pone la seed con el módulo «Groove») también corría lo escrito en el step sequencer / piano roll: con corrimiento 1 el Offbeat (pasos 2, 6, 10, 14) caía en 3, 7, 11, 15. Ahora `Secuencia.reiniciar` lo deja en 0 para el estilo roll (para correrlo está «Rotar»). (2) A ½ cada paso de la grilla es una corchea, pero la página marcaba los tiempos cada 4 pasos y los patrones de partida estaban escritos para ×1: el Offbeat a ½ caía en los tiempos 2 y 4, encima del bombo. Ahora `PASO_REAL()` da cuántas semicorcheas reales dura un paso; la grilla marca el tiempo donde cae de verdad (cada 2 pasos a ½, cada 8 a ×2), los patrones de partida se escriben en semicorcheas reales (`rellenar`: a ½ el Offbeat va en los pasos impares; a ×2 el patrón dura 32 pasos) y al cambiar de velocidad un aviso dice qué es cada paso. Probado en la app simulada y en el motor (con corrimiento 2, ½ y ×1 suenan en 2, 6, 10, 14).
 

@@ -70,8 +70,8 @@ def main():
     todo &= ok(comp[0] != comp[1] and comp[0] == comp[5], "también en el trote: vuelve a empezar en el compás 6")
 
     print("\nNota larga zenon")
-    out = correr(lambda c: c["bajo"].update(activo=True, salida="BAJO", disparo=0, estilo="rolling", frase=4,
-                                            remates=False, movimiento=0, zenon=1.0, caida=7), 12)
+    out = correr(lambda c: c["bajo"].update(activo=True, salida="BAJO", disparo=0, estilo="zenon", frase=4,
+                                            remates=False, movimiento=0, zenon=1.0, caida=7, gate=0.4), 12)
     ns = notas(out, "BAJO")
     comp = por_compas(ns)
     largas = [(a, b) for a, b, _, _ in ns if b - a > 30]
@@ -81,10 +81,15 @@ def main():
                "va en el compás antes del que cierra la frase")
     bends = [(t, v) for sal, t, tipo, v, _ in out if sal == "BAJO" and tipo == "pitchwheel"]
     todo &= ok(bool(bends) and min(v for _, v in bends) < -3000 and bends[-1][1] == 0, "cae con el pitch bend y vuelve al centro")
-    sin_caida = correr(lambda c: c["bajo"].update(activo=True, salida="BAJO", disparo=0, estilo="rolling", frase=4,
-                                                  remates=False, movimiento=0, zenon=1.0, caida=0), 12)
+    sin_caida = correr(lambda c: c["bajo"].update(activo=True, salida="BAJO", disparo=0, estilo="zenon", frase=4,
+                                                  remates=False, movimiento=0, zenon=1.0, caida=0, arco=0.0), 12)
     todo &= ok(not any(t == "pitchwheel" for _, _, t, _, _ in sin_caida), "con caída 0 no manda pitch bend")
     todo &= ok(all(ns[i][1] <= ns[i + 1][0] for i in range(len(ns) - 1)), "no se pisa con la siguiente")
+    for estilo in ("rolling", "offbeat", "fullon", "galope"):
+        nada = correr(lambda c, e=estilo: c["bajo"].update(activo=True, salida="BAJO", disparo=0, estilo=e, frase=4,
+                                                          remates=False, movimiento=0, zenon=1.0, caida=7), 12)
+        todo &= ok(not any(b - a > 30 for a, b, _, _ in notas(nada, "BAJO")) and not any(t == "pitchwheel" for _, _, t, _, _ in nada),
+                   f"en {estilo} no hay nota larga zenon ni caída (solo en el estilo zenon)")
 
     print("\nBajo zenon: notas largas, a veces sincopadas")
     from goa.bajo import MASCARAS_ZENON
