@@ -960,7 +960,17 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
   if (m) cargarFabrica(m.motor);
   const seed = el("input", {type: "text", value: obj.seed, style: "font-family:ui-monospace,Menlo,monospace", "aria-label": `${titulo} escrita a mano`,
     onchange: (e) => { const v = e.target.value.trim(); if (v && v !== obj.seed) { obj.seed = v; guardar(); renderMotores(); } }});
-  const ab = varianteAB(obj, clave);
+  // «Otra, buscando…»: en las secuencias (no en el step sequencer), un perfil para la parte del tema.
+  const conPerfil = id && id.startsWith("sec") && obj.estilo !== "roll" && PERFILES_APP && PERFILES_APP.length;
+  const perfilDe = () => conPerfil ? leerLocal("perfil:" + clave, "") : "";
+  const buscador = conPerfil ? {perfil: perfilDe, nombre: () => (PERFILES_APP.find((p) => p.id === perfilDe()) || {}).nombre || ""} : null;
+  const ab = varianteAB(obj, clave, buscador);
+  const filaPerfil = conPerfil ? el("div", {className: "campo"}, [
+    campo("Otra, buscando…", segmentado([["", "Libre"], ...PERFILES_APP.map((p) => [p.id, p.nombre])], perfilDe(),
+      (v) => { escribirLocal("perfil:" + clave, v); renderMotores(); }, 3)),
+    ayuda(perfilDe() ? `${buscador.nombre()}: ${PERFILES_APP.find((p) => p.id === perfilDe()).ayuda}. Cada «Otra» prueba cientos de seeds y te trae una que cumple, distinta de las que ya sonaron; también ajusta velocidad y densidad (y en Intro y Break, el largo de las notas).`
+      : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
+  ]) : null;
   const seedCab = el("span", {className: "seed-cab", textContent: obj.seed});
   const clip = id ? nombreClipDe(id) : "";
   // El «Otra» de arriba es el mismo de A/B: la que probabas pasa al historial y la nueva queda en B.
@@ -975,6 +985,7 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
     el("div", {className: "cuerpo"}, [
       m ? el("div", {className: "fila", style: "gap:8px;justify-content:flex-end"}, [pestanaClip(id)]) : null,
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
+      filaPerfil,
       ab,
       typeof obj.ancla === "string" && obj.estilo !== "roll" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
@@ -1243,22 +1254,52 @@ function franjaPatron(i) {
 }
 
 // --- Variante A/B: comparar la guardada con la que estás probando ---
-function varianteAB(obj, clave) {
+function varianteAB(obj, clave, buscador = null) {
   const leer = () => { try { return JSON.parse(leerLocal("ab:" + clave, "null")); } catch (e) { return null; } };
   let v = leer();
   // Si la seed cambió por fuera (otra parte, un clip, deshacer), la que suena pasa a ser la A.
-  if (!v || (obj.seed !== v.a && obj.seed !== v.b)) v = {a: obj.seed, b: null, hist: (v && v.hist) || [], fav: (v && v.fav) || []};
-  const escribir = () => { v.hist = v.hist.filter((x, k, h) => x && x !== v.a && x !== v.b && h.indexOf(x) === k).slice(-8); escribirLocal("ab:" + clave, JSON.stringify(v)); };
-  const oir = (seed) => { obj.seed = seed; escribir(); guardar(); repintar(); };
+  if (!v || (obj.seed !== v.a && obj.seed !== v.b)) v = {a: obj.seed, b: null, hist: (v && v.hist) || [], fav: (v && v.fav) || [], aj: (v && v.aj) || {}};
+  v.aj = v.aj || {};   // «Otra, buscando…»: los ajustes que trajo cada seed (velocidad, densidad…)
+  v.res = v.res || {};  // …y lo que midió Yantra («Intro · 2.5 notas por compás · ¼»)
+  const escribir = () => {
+    v.hist = v.hist.filter((x, k, h) => x && x !== v.a && x !== v.b && h.indexOf(x) === k).slice(-8);
+    const vivas = new Set([v.a, v.b, ...v.hist, ...v.fav]);
+    for (const s of Object.keys(v.aj)) if (!vivas.has(s)) delete v.aj[s];
+    for (const s of Object.keys(v.res)) if (!vivas.has(s)) delete v.res[s];
+    escribirLocal("ab:" + clave, JSON.stringify(v)); };
+  const oir = (seed) => {
+    const aj = v.aj[seed];
+    if (aj) Object.assign(obj, aj);
+    obj.seed = seed; escribir(); guardar(); repintar();
+    if (aj && typeof renderMotores === "function") setTimeout(renderMotores);
+  };
+  let buscando = false;
+  const otraSeed = async () => {
+    const perfil = buscador && buscador.perfil();
+    if (!perfil) { if (v.b) v.hist.push(v.b); v.b = seedNueva(); oir(v.b); return; }
+    if (buscando) return;
+    buscando = true; repintar();
+    try {
+      const r = await api("/api/buscar_seed", {sec: obj, perfil, evitar: [v.a, v.b, ...v.hist].filter(Boolean)});
+      // La A guarda cómo estaba, para volver a ella con sus ajustes.
+      if (!v.aj[v.a]) v.aj[v.a] = Object.fromEntries(Object.keys(r.cambios).filter((k) => k !== "seed").map((k) => [k, obj[k]]));
+      v.aj[r.seed] = r.cambios;
+      v.res[r.seed] = `${r.perfil} · ${r.resumen}${r.cumple ? "" : " · la más cercana"}`;
+      if (v.b) v.hist.push(v.b);
+      v.b = r.seed;
+      aviso(`${r.perfil}: ${r.resumen}${r.cumple ? "" : " (la más cercana que encontré)"}`);
+      buscando = false; oir(v.b);
+    } catch (e) { buscando = false; aviso(e.message || "No se pudo buscar", true); repintar(); }
+  };
   const caja = el("div", {className: "ab"});
   const repintar = () => {
     const oye = obj.seed === v.a ? "a" : "b";
     const boton = (letra, texto, seed) => el("button", {type: "button", className: "ab-op" + (oye === letra ? " oye" : ""), "aria-pressed": oye === letra ? "true" : "false",
       disabled: !seed, onclick: () => seed && oir(seed)}, [
       el("b", {textContent: `${letra.toUpperCase()} · ${texto}`}), el("span", {className: "ab-seed", textContent: seed ? (v.fav.includes(seed) ? "★ " : "") + seed : "—"})]);
-    const otra = el("button", {type: "button", className: "prim", textContent: "Otra", onclick: () => {
-      if (v.b) v.hist.push(v.b);
-      v.b = seedNueva(); oir(v.b); }});
+    const perfil = buscador && buscador.perfil();
+    const otra = el("button", {type: "button", className: "prim", disabled: buscando,
+      textContent: buscando ? "Buscando…" : perfil ? `Otra · ${buscador.nombre()}` : "Otra", onclick: otraSeed});
     const acciones = [];
     if (v.b) {
       acciones.push(el("button", {type: "button", textContent: oye === "b" ? "Quedarme con B" : "Quedarme con A", onclick: () => {
@@ -1271,6 +1312,7 @@ function varianteAB(obj, clave) {
     const sonaron = [...v.fav.filter((x) => x !== v.a && x !== v.b), ...v.hist.slice().reverse().filter((x) => !v.fav.includes(x))].slice(0, 8);
     caja.replaceChildren(
       el("div", {className: "ab-fila"}, [boton("a", "la guardada", v.a), boton("b", "probando", v.b), otra]),
+      v.res[obj.seed] ? el("span", {className: "mut", textContent: `Suena: ${v.res[obj.seed]}`}) : el("span", {hidden: true}),
       el("div", {className: "molde-presets"}, acciones),
       sonaron.length ? el("div", {className: "chips ab-hist"}, [el("span", {className: "mut", textContent: "Sonaron:"}),
         ...sonaron.map((x) => el("button", {type: "button", textContent: (v.fav.includes(x) ? "★ " : "") + x, "aria-label": `Probar ${x}`,
@@ -1540,6 +1582,9 @@ const SENTIDOS_AYUDA = {
   caminata: "Casi siempre avanza uno, a veces retrocede o se queda: un borracho caminando por el patrón.",
   azar: "Cada vuelta toca todos los pasos una vez, en otro orden.",
 };
+// Perfiles de «Otra, buscando…» (goa/perfiles.py, GET /api/perfiles).
+let PERFILES_APP = null;
+fetch("/api/perfiles").then((r) => r.json()).then((d) => { PERFILES_APP = d.perfiles || []; if (cfg && typeof renderMotores === "function") renderMotores(); }).catch(() => {});
 const PINCELES = [["x","● Pasa"],["?","? A veces"]];
 
 function moldeLimpio(m) {

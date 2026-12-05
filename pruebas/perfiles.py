@@ -1,0 +1,50 @@
+"""«Otra, buscando…»: seeds de secuencia por perfil (Intro, Groove, Drop, Break, Clímax).
+
+    python3 -m pruebas.perfiles
+"""
+import random
+
+from goa import perfiles
+from goa.config import normalizar
+from pruebas.huella_sonora import ejemplo
+
+
+def ok(cond, texto):
+    print(("ok   " if cond else "FALLA ") + texto)
+    return cond
+
+
+def main():
+    bien = True
+    cfg = normalizar(ejemplo())
+    for estilo in ("rolling", "arpegio3", "acido", "psytrance"):
+        sec = dict(cfg["secuencia"][0], estilo=estilo, ancla="ritmo,notas,articulacion")
+        for perfil in perfiles.ORDEN:
+            hist, firmas, cumplen = [], set(), 0
+            for k in range(5):
+                r = perfiles.buscar(sec, perfil, hist, random.Random(f"{estilo}{perfil}{k}"))
+                hist.append(r["seed"])
+                cumplen += r["cumple"]
+                # Lo que la app guarda: la secuencia con los cambios, normalizada (la seed vuelve a
+                # decidir lo anclado): lo que puso el perfil tiene que quedar.
+                c = dict(cfg, secuencia=[dict(sec, **r["cambios"])])
+                n = normalizar(c)["secuencia"][0]
+                bien &= ok(all(n[k2] == v for k2, v in r["cambios"].items()), f"{estilo}/{perfil}: lo del perfil queda al guardar") if k == 0 else True
+                notas, m = perfiles.medir(n)
+                firmas.add(perfiles._firma(notas))
+            bien &= ok(cumplen >= 4, f"{estilo}/{perfil}: {cumplen} de 5 cumplen el perfil")
+            bien &= ok(len(set(hist)) == 5 and len(firmas) >= 4, f"{estilo}/{perfil}: variedad ({len(firmas)} ideas distintas en 5)")
+    intro = perfiles.buscar(dict(cfg["secuencia"][0]), "intro", rng=random.Random(1))
+    drop = perfiles.buscar(dict(cfg["secuencia"][0]), "drop", rng=random.Random(1))
+    bien &= ok(intro["cambios"]["pulso"] in (2, 4) and drop["cambios"]["pulso"] == 1, "Intro lenta, Drop a tiempo normal")
+    try:
+        perfiles.buscar(dict(cfg["secuencia"][0], estilo="roll"), "intro")
+        bien &= ok(False, "el step sequencer no busca seeds")
+    except ValueError:
+        bien &= ok(True, "el step sequencer no busca seeds")
+    print("\nTodo bien" if bien else "\nHAY FALLAS")
+    return 0 if bien else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

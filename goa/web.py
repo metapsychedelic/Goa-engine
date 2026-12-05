@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
+from . import __version__, actualizar, anclas, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -448,6 +448,8 @@ def crear_servidor(ctx, puerto):
                 self._json(estado)
             elif self.path == "/api/anclas":
                 self._json(anclas.para_app())
+            elif self.path == "/api/perfiles":
+                self._json({"perfiles": perfiles.para_app()})
             elif self.path == "/api/config":
                 with ctx.candado:
                     ctx.sincronizar()
@@ -531,6 +533,7 @@ def crear_servidor(ctx, puerto):
                 "/api/panico": self._panico,
                 "/api/config": self._config,
                 "/api/roll": self._roll,
+                "/api/buscar_seed": self._buscar_seed,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -767,6 +770,12 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 ctx.motor.aplicar_config(ctx.config)
             self._json({"ok": True, "resumen": resumen})
+
+        def _buscar_seed(self, datos):
+            """«Otra, buscando…»: una seed para la secuencia que manda la app, dentro del perfil
+            (Intro, Groove, Drop, Break, Clímax). No guarda nada: la app pone los cambios y guarda."""
+            evitar = [str(x) for x in (datos.get("evitar") or [])][:16]
+            self._json(perfiles.buscar(datos.get("sec") or {}, str(datos.get("perfil", "")), evitar))
 
         def _roll(self, datos):
             """El editor del piano roll guarda sus notas (y su estado) en una secuencia, sin
