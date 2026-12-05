@@ -1075,7 +1075,7 @@ function panelSecuencia(i) {
         i > 0 && (s.corrimiento || s.complementar || s.separar) ? "con la otra voz" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "swing", "Swing", 0, 0.5, 0.05, (v) => Math.round(v * 200) + " %"),
         campo("Dónde caen los acentos", segmentado([["azar", "Al azar"], ["ciclo", "En ciclo"]], s.acentos_ciclo >= 2 ? "ciclo" : "azar",
-          (v) => { s.acentos_ciclo = v === "ciclo" ? 3 : 0; s.acentos_desfase = 0; renderMotores(); guardar(); }, 2)),
+          (v) => { soltarAncla(s, "acentos_ciclo"); s.acentos_ciclo = v === "ciclo" ? 3 : 0; s.acentos_desfase = 0; renderMotores(); guardar(); }, 2)),
         ...(s.acentos_ciclo >= 2 ? [
           deslizador(s, "acentos_ciclo", "Ciclo", 2, 16, 1, (v) => `cada ${v} semicorcheas${16 % v ? " · cruza la barra" : ""}`,
             () => { if (s.acentos_desfase >= s.acentos_ciclo) s.acentos_desfase = 0; renderMotores(); }),

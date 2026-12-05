@@ -136,13 +136,16 @@ SECUENCIA = {
                     "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango"))),
     "groove": ("Groove", "a tiempo o contratiempo, corrimiento, largo, eco", _sec_groove,
                ("posicion", "corrimiento", "largo", "eco", "eco_huecos", "eco_repeticiones", "eco_caida")),
-    "ritmo": ("Ritmo", "densidad", {"densidad": F(0.7, 0.95, uno=0.4)}),
+    "ritmo": ("Ritmo", "densidad, remate en fusas", {"densidad": F(0.7, 0.95, uno=0.4),
+              "fusas": F(0.1, 0.5, 0.6), "fusas_frase": C(2, 4, 4, 8)}),
     "notas": ("Notas", "pedal, carácter, inercia, saltos, ♭2, octava", {
         "pedal": F(0.2, 0.8), "caracter": C(*g.CARACTERES), "inercia": F(0.2, 0.6, 0.5), "saltos": F(0.1, 0.35, 0.5),
         "semitono": F(0.1, 0.35, 0.6), "octava": C(0, 0, 0, -1, 1), "relacion": C("unisono", "unisono", "unisono", "quinta", "octava", "tercera")}),
-    "articulacion": ("Articulación", "largo de nota, acentos, slides, deslices", {
+    "articulacion": ("Articulación", "largo de nota, acentos (al azar o en ciclo), slides, deslices", {
         "gate": F(0.3, 0.85), "gate_random": F(0.05, 0.3, 0.5), "acentos": F(0.1, 0.6, 0.3), "slide": F(0.05, 0.3, 0.5),
-        "largas": F(0.05, 0.3, 0.6), "deslices": F(0.1, 0.3, 0.6), "vel_random": F(0.05, 0.3, 0.4)}),
+        "largas": F(0.05, 0.3, 0.6), "deslices": F(0.1, 0.3, 0.6), "vel_random": F(0.05, 0.3, 0.4),
+        # Acentos en ciclo (solo acentos, siempre en la rejilla): de 3 sobre el 4/4 la mayoría de las veces.
+        "acentos_ciclo": C(0, 0, 0, 3, 3, 3, 5, 6), "acentos_desfase": I(0, 2), "acentos_octava": F(0.2, 0.6, 0.6)}),
     "movimiento": ("Movimiento", "mutación y variación", {
         "mutacion": F(0.05, 0.35, 0.3), "mutacion_ritmo": F(0.05, 0.25, 0.5), "mutar_cada": C(4, 8, 8, 16),
         "operadores": F(0.2, 0.5, 0.5), "respuesta_par": F(0.2, 0.5, 0.6)}),

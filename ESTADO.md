@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.145.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.145.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.145.1 · Acentos en ciclo y remate en fusas en «La seed también decide».** Con el visto bueno del usuario (pueden cambiar temas guardados con esos módulos marcados): Articulación suma `acentos_ciclo` (0, 3, 5 o 6; 3 la mayoría de las veces y ~30 % al azar como antes), `acentos_desfase` (0-2) y `acentos_octava`; Ritmo suma `fusas` (0 en ~60 %) y `fusas_frase` (2, 4 u 8), como el Ritmo del bajo. Agregar claves cambia el azar de las que vienen después en esos módulos: las secuencias con Articulación o Ritmo anclados suenan distinto. Medido en 200 seeds: ciclo 3 en 85, 6 en 31, 5 en 21, al azar en 63; fusas en 80. App: elegir «Al azar / En ciclo» suelta Articulación.
 
 - **0.145.0 · Acentos en ciclo y remate en fusas en las secuencias.** Aprendido de los MIDIs de batería GM del pack Beatnik Modular 001 «Trance & Goa» (`D:\produccion_musica\loops2\modular_sample_001_goa`, PT_01-PT_29): los redobles (SN-Roll de PT_25, Hi-Roll de PT_24) y los pedales de sinte (PT_46_02: `12 0 0 | 12 0 0 | 13 0 0 | 13 0 0 | 10 0 10 0`) acentúan de a 3 sobre el 4/4, y los fills cierran con fusas en crescendo (77 → 121). (1) Claves de secuencia `acentos_ciclo` (0 = al azar, como siempre; 2-16), `acentos_desfase` (0-15) y `acentos_octava` (0-1): con ciclo, el acento cae cada N semicorcheas contadas desde el inicio del tema (`paso`, no el índice del patrón), así un ciclo de 3 cruza la barra; reemplaza a los acentos al azar y a los del patrón (también en Ácido). Con octava, en esa proporción de pasos del ciclo (azar `acoct`) la nota sube 12 antes del techo; nunca en la figura piano con ♭2. (2) `fusas` (0-1) y `fusas_frase` (1-16, 4 de fábrica), como el remate del bajo: en el último compás de la frase, en esa proporción de frases (azar `fusas:{frase}`), las notas del último tiempo (con más de 60 %, desde el tiempo 3) se parten en dos fusas; la fuerza sube pareja de la normal −35 a la del acento (`motor._fusas`), sin depender de si el paso venía acentuado. Nunca con slide; el ratchet del roll y los redobles al azar siguen como antes. Los tres de acentos van también en el Tocado (`TOCADO_PATRON`). Sin anclar a la seed todavía (no cambian temas guardados). App: en Groove de cada secuencia, «Dónde caen los acentos» (Al azar / En ciclo) con Ciclo, Desfase y Octava en los acentos; «Remate en fusas» con Frase. Con todo en 0 el sonido es idéntico (huella). Pruebas: pruebas/acentos_ciclo.py.
 
