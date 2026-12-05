@@ -1177,16 +1177,24 @@ def recorrer(recorrido, k, largo, seed):
         n = 2 * largo
         j = k % n
         return j if j < largo else n - 1 - j
-    if recorrido == "azar_paso":     # cada paso al azar, sin repetir el paso de recién (no se traba)
-        antes = int(azar_fijo(f"{seed}:paso-azar:{k - 1}") * largo) % largo
-        i = int(azar_fijo(f"{seed}:paso-azar:{k}") * largo) % largo
-        if i == antes:
-            i = (i + 1 + int(azar_fijo(f"{seed}:paso-azar-otro:{k}") * (largo - 1))) % largo
-        return i
+    if recorrido == "azar_paso":     # cada paso al azar, nunca el mismo de recién (no se traba)
+        vuelta, j = divmod(k, 64)
+        return _azar_paso(str(seed), vuelta, largo)[j]
     if recorrido == "caminata":      # caminata: cada paso avanza, retrocede o se queda
         vuelta, j = divmod(k, largo)
         return _caminata(str(seed), vuelta, largo)[j]
     return k % largo
+
+
+@lru_cache(maxsize=512)
+def _azar_paso(seed, vuelta, largo):
+    """64 pasos al azar: cada uno salta a cualquier otro paso (nunca se queda en el mismo)."""
+    pos = 0 if vuelta == 0 else (_azar_paso(seed, vuelta - 1, largo)[-1] if vuelta < 64 else 0)
+    out = []
+    for j in range(64):
+        pos = (pos + 1 + int(azar_fijo(f"{seed}:paso-azar:{vuelta}:{j}") * (largo - 1))) % largo
+        out.append(pos)
+    return tuple(out)
 
 
 @lru_cache(maxsize=512)
