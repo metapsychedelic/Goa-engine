@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.145.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.146.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -21,13 +21,15 @@ Canción, Ajustes).
   intervención de las secuencias están en `motor.py` (`_compas_subida`, `_glitch`, `_filtro_secuencias`)
 - `goa/plantillas.py` (templates de canción de la app)
 - `goa/stomp.py` (el pedal Zoom MS-50G con MIDISTOMP: SysEx, patch borrador, perillas en vivo) · `goa/stomp_efectos.py` (catálogo de los efectos del pack)
-- `herramientas/circuit_cancion.py` (genera los .ncs de la Circuit; `todas carpeta/`)
+- `herramientas/circuit_cancion.py` (genera los .ncs de la Circuit; `todas carpeta/`) · `herramientas/circuit_fills.py` (templates 11-14) y `circuit_fills_t10.py` (template 10): fills de bombo al final de cada escena
 - `herramientas/biblioteca_midi.py` (en el PC: arma biblioteca.json desde la carpeta de MIDIs) · `goa/biblioteca.py` (estilo «biblioteca»)
 - Pruebas: `python3 -m pruebas.<nombre>` (aprendido, biblioteca, escuchar_biblioteca, zenon, cancion, director, dialogo, en_vivo,
   escenas, piloto, progresiones, bajo, generos, armonia, mutaciones, thru, simular, clasico, psytrance, carpeta, fabrica, looper, control, teclado, tocado, circuit, nano, piano, transiciones, roll, caracter, dejavu, modo_energia, acido_estricto, operadores, reglas, marbles, grafo_acordes, neo_riemann, canon, poli, acentos_ciclo).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.146.0 · Templates 10-14: fill de bombo solo al final de cada escena.** Cinco plantillas nuevas (goa/plantillas.py, proyectos 46-50 de la Circuit) con su gemelo en la Circuit, armadas con el usuario por escucha: T10 «Psy fills» (banco original) y, con el banco FROM GOA TO PSYT modificado, T11 Metal Goa (142), T12 Ceremonia tonal (138), T13 Sombra minimal (140) y T14 Full-on solar (145). Truco de la Circuit: cada pista tiene 8 patrones, así que el bombo usa patrones a 1/4 y 1/8 de velocidad (Pattern Sync Rate) y punto de fin para que 16 compases quepan en pocos patrones y el último lleve el fill: P1 vacío · P2-P5 con fill A · P6-P8 con fill B · rise P3-P5. Caja: C2 crash (1 compás; la caja calla hasta el 4 porque cada pista de batería es monofónica) · C3 2 y 4 a 1/4 (7 compases) · C4-C7 ghosts que crecen y se abren en el fill. Percusión: Q2-Q4 transición de la intro (16 compases, reversa o swell al uno) · Q5 break (pocos golpes suaves con reverb y delay, afinados, con probabilidad) · Q6-Q8 redoble del rise (8). Hats: 8 patrones de 2 compases en la grilla (el empuje de un microstep se probó y sonaba fuera de tiempo; solo lo conserva el patrón del Drop de T10, que al usuario le encantó). Reglas del usuario: intro sin ritmo, caja (no clap) que entra con crash en el primer groove, sin congas ni toms, breaks limpios. Banco modificado: 17 lugares que ningún template ni Yantra usaba (internos 0, 2, 8-12, 14, 26-30, 56-59; en Components uno más) con hats, metales, triángulo, cencerro, ride, pandereta, hat con reverb y cuatro tonales de DMS Mechanimal y Zenhiser. Los generadores leen nombres y compases de goa/plantillas.py y se detienen si no coinciden. Pendiente: opción de la parte «el bajo calla X pasos antes del cambio» para que el bajo corte con el fill.
 
 - **0.145.1 · Acentos en ciclo y remate en fusas en «La seed también decide».** Con el visto bueno del usuario (pueden cambiar temas guardados con esos módulos marcados): Articulación suma `acentos_ciclo` (0, 3, 5 o 6; 3 la mayoría de las veces y ~30 % al azar como antes), `acentos_desfase` (0-2) y `acentos_octava`; Ritmo suma `fusas` (0 en ~60 %) y `fusas_frase` (2, 4 u 8), como el Ritmo del bajo. Agregar claves cambia el azar de las que vienen después en esos módulos: las secuencias con Articulación o Ritmo anclados suenan distinto. Medido en 200 seeds: ciclo 3 en 85, 6 en 31, 5 en 21, al azar en 63; fusas en 80. App: elegir «Al azar / En ciclo» suelta Articulación.
 
