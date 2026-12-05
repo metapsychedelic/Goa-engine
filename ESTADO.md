@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.148.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.149.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.149.0 · Registro estándar de los sintetizadores.** Pedido del usuario («afinar el motor al estándar de los sintes»: todo le sonaba 1-2 octavas grave y tenía máquinas en +2). Estándar MIDI: nota 60 = Do central (C4 científico, C3 en Ableton/Roland/Novation). Medido por rol antes del cambio: bajo F2 (41) ✔, pads ~E4 ✔, fx ~F4 ✔, texturas desde C3 ✔, Tocado C4 ✔, pero **las secuencias y el diálogo partían de la raíz del bajo (C2-B2) y sonaban en F2-F3, registro de bajo**. `motor.REGISTRO_MELODICO = 12`: secuencias y diálogo suben una octava (raíz C3-B3, frases alrededor del Do central; la secuencia rolling del ejemplo pasa de mediana F3 a F4). El ejemplo deja la 2.ª secuencia en octava 0 (estaba en 1 para compensar). Pruebas conjunto, pureza, biblioteca y piano al registro nuevo (y biblioteca/piano a «la Circuit solo dispara»). Huella regrabada. **Quien subió octavas por máquina para compensar debe bajarlas una.**
 
 - **0.148.0 · La Circuit solo dispara: la raíz es siempre la tónica del tema.** Pedido del usuario («mejor no leas la nota de la Circuit, solo como disparador»). La nota larga de la Circuit dice CUÁNDO suena todo (sigue siendo el disparo y sin ella no suena nada), nunca qué nota: `Motor.raiz_fija = 36 + nombre_a_clase(musica.tonica)` siempre (de C2 a B2, el registro de la nota larga F2 = 41), y si una escena cambia de tónica la raíz la sigue. `entrada.raiz_fija` / `raiz_nota` quedan en el esquema pero ya no se usan; en Armonía, «Raíz propia» pasa a ser un texto que lo explica y manda a «Octava por máquina». pruebas/raiz.py reescrita (la nota y la octava de la Circuit no cambian nada; la tónica sí). Huella sonora regrabada: solo cambió `cancion_tonalidades` (la escena en G menor ahora suena sobre G y no sobre la F de la Circuit).
 

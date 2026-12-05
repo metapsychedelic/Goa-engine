@@ -278,7 +278,7 @@ canal = 3                 # MicroFreak en canal 3 (pista MIDI 1 de la Circuit)
 estilo = "arpegio3"
 posicion = "onbeat"
 relacion = "quinta"
-octava = 1
+octava = 0                # 0 = registro estándar de los leads (raíz de C3 a B3)
 largo = 13
 gate = 0.4
 pedal = 0.3

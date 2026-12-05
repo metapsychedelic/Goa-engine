@@ -33,6 +33,13 @@ MITAD_COMPAS = 48   # pulso en que se pide el loop de la MC-101 (ver Motor._loop
 log = logging.getLogger("goa")
 
 
+# Registro estándar de los sintetizadores (nota MIDI 60 = Do central = C4 en notación científica;
+# C3 en Ableton/Roland/Novation). La raíz vive de C2 a B2 (36-47), el registro del bajo (65-123 Hz).
+# Las voces melódicas (secuencias y diálogo) suben una octava: con «Octava 0» su raíz queda de C3
+# a B3 y las frases se mueven alrededor del Do central, donde se afinan los leads y arpegios.
+# Pads (centro C3), texturas (desde C3), fx (raíz + 2 octavas) y Tocado (C4) ya estaban ahí.
+REGISTRO_MELODICO = 12
+
 GRADOS_PAR = (6, 4, 2, 7, 1)  # ♭7, 5.ª, ♭3, octava, ♭2 (grados de escala desde la raíz)
 
 
@@ -964,6 +971,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _paso_dialogo(self, paso):
         raiz = self.disparos[self.dialogo.disparo].raiz
+        if raiz is not None:
+            raiz += REGISTRO_MELODICO   # el diálogo, en el registro estándar de los leads
         acorde = None
         if self.conjunto == "solo_pad":
             self.dialogo.paso(paso, self.tick, raiz, self.enviar)   # en la raíz de su nota larga
@@ -1013,6 +1022,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                         self.enviar(s.salida, "note_off", s.canal, n, 0)
                         del s.sonando[n]
             raiz = self.disparos[s.disparo].raiz
+            if raiz is not None:
+                raiz += REGISTRO_MELODICO   # las secuencias, en el registro estándar de los leads
             fuente = paso if self.roll_desde is None else forma.roll(paso, self.roll_desde, self.roll_compases)
             forzar = False
             glitch = self._glitch(s, paso)

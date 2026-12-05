@@ -94,6 +94,7 @@ def main():
     print("En el motor")
     cfg = normalizar(cargar(RAIZ / "config.ejemplo.toml"))
     cfg["entrada"].update(canal_disparo=2, nota_maxima=0)
+    cfg["musica"]["tonica"] = "A"   # la Circuit solo dispara: la raíz es la tónica
     s = dict(cfg["secuencia"][0], estilo="psytrance", figura="piano", disparo=0, activa=True, posicion="todos",
              piano_suena="todos", piano_psy=0.6, piano_melancolia=0.6, densidad=1.0, armonia="libre")
     cfg["secuencia"] = [s]

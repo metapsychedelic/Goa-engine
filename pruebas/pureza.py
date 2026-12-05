@@ -7,6 +7,7 @@ según energía. Si algún ajuste de fábrica empieza a tocar las notas, esta pr
 
 import sys
 
+from goa.motor import REGISTRO_MELODICO
 from goa import generador
 from goa.config import normalizar, secuencia_nueva
 from goa.escalas import Tonalidad
@@ -30,7 +31,7 @@ def tocadas(cfg, compases):
 def esperadas(seed, estilo, pasos):
     pat = generador.generar(seed, estilo, 16, 0.5)
     ton = Tonalidad("F", "frigio")
-    return {k: ton.nota(41, pat[k % 16]["grado"], "escala") + 12 * pat[k % 16].get("octava", 0)
+    return {k: ton.nota(41 + REGISTRO_MELODICO, pat[k % 16]["grado"], "escala") + 12 * pat[k % 16].get("octava", 0)
             for k in range(pasos) if pat[k % 16]["suena"]}
 
 

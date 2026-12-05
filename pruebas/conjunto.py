@@ -8,6 +8,7 @@ import copy
 import sys
 from collections import Counter
 
+from goa.motor import REGISTRO_MELODICO
 from goa import conjunto, forma
 from goa.config import normalizar, secuencia_nueva
 from goa.escalas import Tonalidad
@@ -95,7 +96,7 @@ def probar_viaje():
     iguales = movidas = 0
     for k, n in tocadas.items():
         p = pat_a[k % 16]
-        raiz = _cerca(t.nota(41, grados[(k // 16) % 4], "escala") % 12, 41)   # cerca de la nota larga, como los pads
+        raiz = _cerca(t.nota(41, grados[(k // 16) % 4], "escala") % 12, 41 + REGISTRO_MELODICO)   # cerca de la raíz, una octava arriba (registro de los leads)
         esperada = t.nota(raiz, p["grado"] + 4, "escala") + 12 * p.get("octava", 0)
         if n == esperada:
             iguales += 1

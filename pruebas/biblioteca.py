@@ -12,6 +12,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from goa.motor import REGISTRO_MELODICO
 from goa import biblioteca, generador
 from goa.config import normalizar
 from goa.escalas import ESCALAS
@@ -163,7 +164,7 @@ def main():
     todo &= ok(len(biblioteca.lista("riff")) == 1 and "voces" in biblioteca.lista()[0], "la lista para la app")
 
     print("\nSigue la armonía")
-    f2 = 41   # fa: la nota larga
+    f2 = 41 + REGISTRO_MELODICO   # fa (la tónica), en el registro de los leads
     esc = ESCALAS["frigio"]
     notas = tocar(compases=1)
     esperado = [f2 + esc[g] for g in (0, 2, 4, 1, 6)]
@@ -172,13 +173,13 @@ def main():
     notas = tocar(compases=1, bib_notas="exactas")
     todo &= ok([n for _, n in notas] == [f2 + st for st in (0, 3, 7, 2, 11)],
                "con «notas exactas»: los intervalos del MIDI (re natural, si natural) sobre la nota larga")
-    notas = tocar(compases=2, cambio=(1, 46))   # la nota larga pasa a si♭
+    notas = tocar(compases=2, cambio=(1, 46))   # la nota larga pasa a si♭: solo dispara
     segundo = [n for p, n in notas if p >= 16]
-    todo &= ok(segundo[0] == 46 and segundo != [n for p, n in notas if p < 16],
-               "cuando cambia la nota larga, el loop se mueve con ella")
+    todo &= ok(segundo == [n for p, n in notas if p < 16],
+               "cuando cambia la nota larga, el loop sigue en la tónica (la Circuit solo dispara)")
     notas = tocar(compases=2, cambio=(1, 46), bib_notas="exactas")
     segundo = [n for p, n in notas if p >= 16]
-    todo &= ok(segundo == [46 + st for st in (0, 3, 7, 2, 11)], "también con notas exactas")
+    todo &= ok(segundo == [f2 + st for st in (0, 3, 7, 2, 11)], "también con notas exactas")
     quietos = [n for _, n in tocar(compases=8)]
     con_pads = [n for _, n in tocar(compases=8, _pads=True)]
     todo &= ok(con_pads != quietos and con_pads[:5] == quietos[:5],

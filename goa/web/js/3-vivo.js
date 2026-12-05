@@ -111,7 +111,7 @@ function renderArmonia() {
 // La Circuit solo dispara: su nota larga dice CUÁNDO suena todo; la nota es siempre la tónica
 // del tema (sin octava). La octava de cada máquina va en Ajustes → Conexión MIDI.
 function bloqueRaiz(m) {
-  return ayuda(`La Circuit solo dispara: su nota larga dice cuándo suena todo, pero la nota la pone Yantra: la tónica del tema (${m.tonica}). Si una máquina suena muy grave o muy aguda, ajústala en Ajustes → Conexión MIDI → «Octava por máquina».`);
+  return ayuda(`La Circuit solo dispara: su nota larga dice cuándo suena todo, pero la nota la pone Yantra: la tónica del tema (${m.tonica}), afinada al estándar de los sintes (Do central = nota 60): el bajo de C2 a B2, las secuencias y el diálogo una octava arriba, alrededor del Do central. Con «Octava 0» cada máquina debería sonar en su registro. Si un patch igual suena muy grave o muy agudo, suena muy grave o muy aguda, ajústala en Ajustes → Conexión MIDI → «Octava por máquina».`);
 }
 
 // --- Conjunto armónico: cómo se mueven juntos el bajo, los pads y las secuencias (goa/conjunto.py) ---
