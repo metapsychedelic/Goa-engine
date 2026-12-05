@@ -535,6 +535,7 @@ def crear_servidor(ctx, puerto):
                 "/api/roll": self._roll,
                 "/api/buscar_seed": self._buscar_seed,
                 "/api/desarrollar": self._desarrollar,
+                "/api/desarrollo": self._desarrollo,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -778,18 +779,27 @@ def crear_servidor(ctx, puerto):
             evitar = [str(x) for x in (datos.get("evitar") or [])][:16]
             self._json(perfiles.buscar(datos.get("sec") or {}, str(datos.get("perfil", "")), evitar))
 
+        def _desarrollo(self, datos):
+            """{sec, perfil?, variante?}: la idea de la secuencia en una sección (o en las cinco).
+            No guarda nada: la app la hace sonar en la secuencia para oírla."""
+            sec = datos.get("sec") or {}
+            if datos.get("perfil"):
+                self._json({"version": perfiles.version(sec, str(datos["perfil"]), int(datos.get("variante", 0) or 0))})
+            else:
+                self._json({"versiones": perfiles.desarrollar(sec)})
+
         def _desarrollar(self, datos):
-            """{fila, sec}: la idea de la secuencia (su seed) en las cinco secciones del tema, como
-            clips «Intro · seed», «Groove · seed»… (los de igual nombre se reemplazan)."""
+            """{fila, sec, versiones?}: guarda el desarrollo como clips «Intro · seed», «Groove · seed»…
+            (los de igual nombre se reemplazan). versiones: las que elegiste ([{nombre, cambios}])."""
             fila = int(datos["fila"])
             with ctx.candado:
                 sec = dict(datos.get("sec") or ctx.config["secuencia"][fila])
-            versiones = perfiles.desarrollar(sec)
+            versiones = datos.get("versiones") or perfiles.desarrollar(sec)
             with ctx.candado:
                 clips = ctx.config["clip"]
                 for v in versiones:
                     nombre = f"{v['nombre']} · {sec.get('seed', '')}"[:40]
-                    clip = clip_de(dict(sec, **v["cambios"]), nombre, True)
+                    clip = clip_de(dict(sec, **(v.get("cambios") or {})), nombre, True)
                     v["clip"] = nombre
                     i = next((k for k, c in enumerate(clips) if c.get("nombre") == nombre), None)
                     if i is not None:
@@ -797,7 +807,7 @@ def crear_servidor(ctx, puerto):
                     elif len(clips) < MAX_CLIPS:
                         clips.append(clip)
                     else:
-                        raise ValueError(f"Máximo {MAX_CLIPS} clips: borra algunos para desarrollar esta idea")
+                        raise ValueError(f"Máximo {MAX_CLIPS} clips: borra algunos para guardar este desarrollo")
                 aviso = self._guardar_activa()
             self._json({"ok": True, "aviso": aviso, "versiones": versiones})
 

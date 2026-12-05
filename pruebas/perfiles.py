@@ -56,6 +56,16 @@ def main():
             g, d = (normalizar(dict(cfg, secuencia=[dict(idea, **v[k]["cambios"])]))["secuencia"][0] for k in ("groove", "drop"))
             ng, nd = (set(perfiles.medir(x)[0]) for x in (g, d))
             bien &= ok(ng <= nd, f"{estilo}, desde {desde}: el groove cabe dentro del drop (misma idea, menos notas)")
+    # Variantes de una sección del desarrollo: otro groove / velocidad / notas que se caen, misma seed.
+    sec = dict(cfg["secuencia"][0], seed="VAR-1")
+    for perfil in perfiles.ORDEN:
+        vs = [perfiles.version(sec, perfil, n) for n in range(5)]
+        distintas = {repr(sorted(v["cambios"].items())) for v in vs}
+        bien &= ok(all(v["cambios"]["seed"] == "VAR-1" for v in vs) and len(distintas) >= 3 and sum(v["cumple"] for v in vs) >= 4,
+                   f"{perfil}: {len(distintas)} variantes distintas de 5, misma idea")
+    intro = perfiles.version(sec, "intro", 0)["cambios"]
+    clim = perfiles.version(sec, "climax", 0)["cambios"]
+    bien &= ok(intro["eco"] != "no" and clim["acentos_ciclo"] > 0 and clim["fusas"] > 0, "cada sección con su groove (eco en la intro; fusas y acentos en el clímax)")
     print("\nTodo bien" if bien else "\nHAY FALLAS")
     return 0 if bien else 1
 

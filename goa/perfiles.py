@@ -177,6 +177,26 @@ DENSIDADES = [round(0.2 + 0.05 * k, 2) for k in range(17)]   # 0.2 … 1.0
 NOTAS_POR_COMPAS = {"intro": (1.25, 4), "groove": (5, 9), "drop": (8, 13), "break": (0.5, 2.5), "climax": (10.5, 16)}
 
 
+# El groove propio de cada sección (sin tocar las notas): la variante 0 usa el primero de cada
+# lista; las demás eligen al azar (con la seed, la sección y el número de variante).
+GROOVES = {
+    "intro": {"eco": ["3/16", "1/8", "3/8"], "eco_huecos": [True], "eco_repeticiones": [2, 3], "corrimiento": [0, 0, 2],
+              "acentos": [0.1, 0.2], "fusas": [0.0], "tresillo": [0.0], "acentos_ciclo": [0]},
+    "groove": {"eco": ["no", "no", "3/16"], "corrimiento": [0], "acentos": [0.2, 0.3], "fusas": [0.0, 0.0, 0.15],
+               "tresillo": [0.0], "acentos_ciclo": [0, 0, 3]},
+    "drop": {"eco": ["no"], "corrimiento": [0], "acentos": [0.3, 0.4], "fusas": [0.25, 0.15, 0.35],
+             "tresillo": [0.0, 0.0, 0.1], "acentos_ciclo": [0, 3, 5]},
+    "break": {"eco": ["3/8", "1/4", "3/16"], "eco_huecos": [True], "eco_repeticiones": [3, 2, 4], "corrimiento": [0, 0, 2],
+              "acentos": [0.1], "fusas": [0.0], "tresillo": [0.0], "acentos_ciclo": [0]},
+    "climax": {"eco": ["no"], "corrimiento": [0], "acentos": [0.4, 0.5], "fusas": [0.35, 0.25, 0.5],
+               "tresillo": [0.0, 0.15, 0.25], "acentos_ciclo": [3, 3, 5], "acentos_octava": [0.3, 0.5]},
+}
+CLAVES_DESARROLLO = ("pulso", "densidad", "gate", "largas", "posicion", "filtro", "molde",
+                     "eco", "eco_huecos", "eco_repeticiones", "corrimiento", "acentos", "fusas", "tresillo",
+                     "acentos_ciclo", "acentos_octava")
+POCAS = ("intro", "break", "groove")   # en estas, una variante también cambia QUÉ notas se caen
+
+
 def _opciones(perfil, base):
     """Los ajustes que prueba para `perfil`: cada velocidad del perfil × cada densidad."""
     _, _, ajustes, _ = PERFILES[perfil]
@@ -194,43 +214,61 @@ def _opciones(perfil, base):
                 yield dict(fijos, pulso=pulso, densidad=d, posicion=posicion)
 
 
-def desarrollar(sec):
-    """Las cinco versiones de la secuencia (misma seed). Devuelve [{perfil, nombre, cambios, resumen, cumple}],
-    de Intro a Clímax. La sección en la que ya está la secuencia queda tal cual."""
+def version(sec, perfil, variante=0):
+    """La idea de `sec` (su seed: las mismas notas) en la sección `perfil`.
+    variante 0: la de siempre; 1, 2…: otro groove, otra velocidad y otras notas que se caen."""
+    if perfil not in PERFILES:
+        raise ValueError(f"Perfil desconocido: {perfil!r}")
     if (sec or {}).get("estilo") in SIN_PERFIL:
         raise ValueError("El step sequencer no depende de la seed: escribe las notas en el editor")
+    variante = max(0, int(variante or 0))
     base = _limpia(sec or {})
-    claves = ("pulso", "densidad", "gate", "largas", "posicion")
-    for clave in claves:
+    for clave in CLAVES_DESARROLLO:
         anclas.soltar("secuencia", base, clave)
     original = anclas.anclar("secuencia", _limpia(sec or {}))
     _, medida_original = medir(original)
-    salida = []
-    for perfil in ORDEN:
-        lo, hi = NOTAS_POR_COMPAS[perfil]
-        cumple = lambda m, lo=lo, hi=hi: lo <= m["por_compas"] <= hi   # noqa: E731
-        if cumple(medida_original):
-            valores = {k: original[k] for k in claves}
-            m = medida_original
-            ok = True
+    r = random.Random(f"{base.get('seed', '')}:{perfil}:{variante}")
+    groove = {k: (ops[0] if variante == 0 else r.choice(ops)) for k, ops in GROOVES[perfil].items()}
+    if variante and perfil in POCAS and not original.get("filtro"):
+        # Otras notas que se caen: un filtro al azar (con sentido) sobre los pasos de la idea.
+        groove.update(filtro=True, molde=generador.molde_al_azar(r, "goa"))
+    lo, hi = NOTAS_POR_COMPAS[perfil]
+    cumple = lambda m: lo <= m["por_compas"] <= hi   # noqa: E731
+    previos = {k: original[k] for k in CLAVES_DESARROLLO}
+    if variante == 0 and cumple(medida_original):
+        valores, m, ok = dict(previos, **{k: v for k, v in groove.items() if k not in ("filtro", "molde")}), medida_original, True
+        valores.update({k: original[k] for k in ("pulso", "densidad", "gate", "largas", "posicion")})
+    else:
+        candidatos = []
+        for opcion in _opciones(perfil, base):
+            valores = dict(previos, **groove, **opcion)
+            cand = anclas.anclar("secuencia", _limpia(dict(base, **valores)))
+            cand.update(valores)
+            _, m = medir(cand)
+            candidatos.append((cumple(m), abs(m["por_compas"] - _centro(perfil)), -valores["densidad"], valores, m))
+        buenos = [c for c in candidatos if c[0]]
+        if buenos and variante:
+            elegido = r.choice(buenos)   # variedad: cualquiera que sirva
         else:
-            mejor = None
-            for opcion in _opciones(perfil, base):
-                valores = dict({k: original[k] for k in claves}, **opcion)
-                cand = anclas.anclar("secuencia", _limpia(dict(base, **valores)))
-                cand.update(valores)
-                _, m = medir(cand)
-                sirve = cumple(m)
-                puntaje = (0 if sirve else 1, abs(m["por_compas"] - _centro(perfil)), -valores["densidad"])
-                if mejor is None or puntaje < mejor[0]:
-                    mejor = (puntaje, dict(valores), m, sirve)
-            _, valores, m, ok = mejor
-        vel = {1: "normal", 2: "½", 4: "¼", 8: "⅛"}[valores["pulso"]]
-        salida.append({"perfil": perfil, "nombre": PERFILES[perfil][0],
-                       "cambios": dict(valores, ancla=base.get("ancla", "")),
-                       "resumen": f"{m['por_compas']:.1f} notas por compás · {vel}", "cumple": ok})
-    # Lo que no se cambió para su propia sección sigue con sus módulos anclados.
-    for v in salida:
-        if all(v["cambios"][k] == original[k] for k in claves):
-            v["cambios"]["ancla"] = original.get("ancla", "")
-    return salida
+            elegido = min(buenos or candidatos, key=lambda c: (c[1], c[2]))
+        ok, _, _, valores, m = elegido
+    vel = {1: "normal", 2: "½", 4: "¼", 8: "⅛"}[valores["pulso"]]
+    detalle = [vel]
+    if valores.get("eco", "no") != "no":
+        detalle.append(f"eco {valores['eco']}")
+    if valores.get("fusas"):
+        detalle.append("fusas")
+    if valores.get("tresillo"):
+        detalle.append("tresillos")
+    if valores.get("acentos_ciclo"):
+        detalle.append(f"acentos de {valores['acentos_ciclo']}")
+    if valores.get("filtro") and not original.get("filtro"):
+        detalle.append("otras notas")
+    return {"perfil": perfil, "nombre": PERFILES[perfil][0], "variante": variante,
+            "cambios": dict(valores, ancla=base.get("ancla", ""), seed=base.get("seed", "")),
+            "resumen": f"{m['por_compas']:.1f} notas por compás · " + " · ".join(detalle), "cumple": bool(ok)}
+
+
+def desarrollar(sec):
+    """Las cinco versiones de la idea (misma seed), de Intro a Clímax, variante 0."""
+    return [version(sec, perfil, 0) for perfil in ORDEN]

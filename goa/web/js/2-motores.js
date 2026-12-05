@@ -968,16 +968,6 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
   const filaPerfil = conPerfil ? el("div", {className: "campo"}, [
     campo("Otra, buscando…", segmentado([["", "Libre"], ...PERFILES_APP.map((p) => [p.id, p.nombre])], perfilDe(),
       (v) => { escribirLocal("perfil:" + clave, v); renderMotores(); }, 3)),
-    el("button", {type: "button", textContent: "Desarrollar esta idea en el tema", onclick: async (e) => {
-      e.target.disabled = true; e.target.textContent = "Desarrollando…";
-      try {
-        const r = await api("/api/desarrollar", {fila: parseInt(id.slice(3)), sec: obj});
-        await recargar();
-        clipsAbiertos.add(id); renderMotores();
-        aviso("Clips listos: " + r.versiones.map((v) => `${v.nombre} ${v.resumen.split(" · ")[0].replace(" notas por compás", "")}${v.cumple ? "" : "*"}`).join(" · "));
-      } catch (err) { aviso(err.message || "No se pudo", true); e.target.disabled = false; e.target.textContent = "Desarrollar esta idea en el tema"; }
-    }}),
-    ayuda("Arma la misma idea (esta seed) para Intro, Groove, Drop, Break y Clímax, como clips de esta secuencia: de un clímax saca su intro con menos notas y más lenta, o de una intro su clímax. Las que no alcanzan su sección (el patrón no tiene más notas) quedan marcadas con *."),
     ayuda(perfilDe() ? `${buscador.nombre()}: ${PERFILES_APP.find((p) => p.id === perfilDe()).ayuda}. Cada «Otra» prueba cientos de seeds y te trae una que cumple, distinta de las que ya sonaron; también ajusta velocidad y densidad (y en Intro y Break, el largo de las notas).`
       : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
   ]) : null;
@@ -997,6 +987,7 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
       filaPerfil,
       ab,
+      conPerfil ? bloqueDesarrollo(obj, clave, parseInt(id.slice(3))) : null,
       typeof obj.ancla === "string" && obj.estilo !== "roll" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
         el("div", {className: "cuerpo"}, [el("label", {className: "campo"}, ["Seed (cualquier texto)", seed])])]),
@@ -1592,6 +1583,77 @@ const SENTIDOS_AYUDA = {
   caminata: "Casi siempre avanza uno, a veces retrocede o se queda: un borracho caminando por el patrón.",
   azar: "Cada vuelta toca todos los pasos una vez, en otro orden.",
 };
+// «Desarrollar esta idea»: la misma seed en Intro, Groove, Drop, Break y Clímax (goa/perfiles.py).
+// Se oye cada versión en la misma secuencia (▶), se pide otra variante de una sección (Otra) y,
+// cuando están todas como te gustan, se guardan como clips. «Original» vuelve a como estaba.
+function bloqueDesarrollo(obj, clave, fila) {
+  const k = "des:" + clave;
+  const leer = () => { try { return JSON.parse(leerLocal(k, "null")); } catch (e) { return null; } };
+  let d = leer();
+  if (d && d.base && d.base.seed !== obj.seed) d = null;   // otra idea (otra seed): se empieza de nuevo
+  const caja = el("div", {className: "campo"});
+  const escribir = () => escribirLocal(k, JSON.stringify(d));
+  const oir = (cambios, quien) => {
+    Object.assign(obj, cambios);
+    d.oyendo = quien; escribir(); guardar(); pintar();
+  };
+  const pedir = async (datos) => api("/api/desarrollo", datos);
+  const empezar = async (boton) => {
+    boton.disabled = true; boton.textContent = "Desarrollando…";
+    try {
+      const base = JSON.parse(JSON.stringify(obj));
+      const r = await pedir({sec: base});
+      d = {base, versiones: r.versiones, oyendo: null}; escribir(); pintar();
+    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; boton.textContent = "Desarrollar esta idea"; }
+  };
+  const otra = async (i, boton) => {
+    boton.disabled = true; boton.textContent = "…";
+    try {
+      const v = d.versiones[i];
+      const r = await pedir({sec: d.base, perfil: v.perfil, variante: (v.variante || 0) + 1});
+      d.versiones[i] = r.version;
+      oir(r.version.cambios, r.version.perfil);   // la nueva suena al tiro
+    } catch (e) { aviso(e.message || "No se pudo", true); pintar(); }
+  };
+  const guardarClips = async (boton) => {
+    boton.disabled = true;
+    try {
+      // Primero vuelve a sonar la original (la app manda la configuración entera, que no trae los
+      // clips nuevos: si fuera después, los borraría); después se guardan los clips.
+      Object.assign(obj, d.base); d.oyendo = null; escribir();
+      guardar(); await enviarPendiente();
+      await api("/api/desarrollar", {fila, sec: d.base, versiones: d.versiones.map((v) => ({nombre: v.nombre, cambios: v.cambios}))});
+      await recargar(); clipsAbiertos.add(`sec${fila}`); renderMotores();
+      aviso("Guardado: 5 clips («Intro · seed»…) en esta secuencia; quedó sonando la original");
+    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; }
+  };
+  const pintar = () => {
+    if (!d) {
+      const b = el("button", {type: "button", textContent: "Desarrollar esta idea", onclick: (e) => empezar(e.target)});
+      caja.replaceChildren(el("b", {textContent: "Desarrollo en el tema", style: "font-weight:600"}), b,
+        ayuda("La misma idea (esta seed, sus notas) en Intro, Groove, Drop, Break y Clímax: de un clímax sale su intro con menos notas y más lenta, o al revés. Cada sección trae su groove (eco en la intro, fusas en el drop, acentos en el clímax…). Las oyes aquí mismo con ▶, pides otra variante de la que no te guste y al final las guardas como clips."));
+      return;
+    }
+    const fila_ = (texto, detalle, activo, botones) => el("div", {className: "clip-fila" + (activo ? " oye" : ""), style: activo ? "outline:1px solid var(--acc,#B9A8F5);border-radius:10px" : ""}, [
+      el("div", {style: "display:flex;flex-direction:column;flex:1;min-width:0;padding:6px 8px"}, [el("b", {textContent: (activo ? "♪ " : "") + texto}), el("span", {className: "mut", textContent: detalle})]),
+      ...botones]);
+    const filas = d.versiones.map((v, i) => fila_(v.nombre + (v.variante ? ` · variante ${v.variante + 1}` : ""), v.resumen + (v.cumple ? "" : " · no alcanza"), d.oyendo === v.perfil, [
+      el("button", {type: "button", textContent: "▶", "aria-label": `Oír ${v.nombre}`, onclick: () => oir(v.cambios, v.perfil)}),
+      el("button", {type: "button", textContent: "Otra", "aria-label": `Otra variante de ${v.nombre}`, onclick: (e) => otra(i, e.target)})]));
+    caja.replaceChildren(
+      el("b", {textContent: "Desarrollo en el tema", style: "font-weight:600"}),
+      fila_("Original", "como la tenías", d.oyendo === null, [el("button", {type: "button", textContent: "▶", "aria-label": "Oír la original", onclick: () => oir(d.base, null)})]),
+      ...filas,
+      el("div", {className: "molde-presets"}, [
+        el("button", {type: "button", className: "prim", textContent: "Guardar como clips", onclick: (e) => guardarClips(e.target)}),
+        el("button", {type: "button", textContent: "Empezar de nuevo", onclick: () => { if (d.oyendo !== null) oir(d.base, null); d = null; escribirLocal(k, "null"); pintar(); }}),
+      ]),
+      ayuda("▶ la hace sonar en esta secuencia (entra en el próximo paso). «Otra» trae otra variante de esa sección: otro groove, otra velocidad u otras notas que se caen, siempre con las notas de tu idea."));
+  };
+  pintar();
+  return caja;
+}
+
 // Perfiles de «Otra, buscando…» (goa/perfiles.py, GET /api/perfiles).
 let PERFILES_APP = null;
 fetch("/api/perfiles").then((r) => r.json()).then((d) => { PERFILES_APP = d.perfiles || []; if (cfg && typeof renderMotores === "function") renderMotores(); }).catch(() => {});

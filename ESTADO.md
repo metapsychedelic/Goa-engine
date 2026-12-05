@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.152.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.153.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.153.0 · Desarrollo con groove por sección, variantes y escucha en la tarjeta.** En la tarjeta Variante (con perfiles) hay un bloque «Desarrollo en el tema»: «Desarrollar esta idea» (`POST /api/desarrollo {sec}`) muestra Original + Intro, Groove, Drop, Break y Clímax; ▶ hace sonar esa versión en la misma secuencia (aplica los cambios y guarda, como A/B), «Otra» pide la variante siguiente de esa sección (`POST /api/desarrollo {sec, perfil, variante}` → `perfiles.version`) y la hace sonar; «Guardar como clips» (`/api/desarrollar` con las versiones elegidas) primero devuelve la original (la app manda la config entera, que no trae los clips nuevos) y después guarda los clips. Estado por teléfono en `localStorage des:<clave>` (se reinicia si cambia la seed). `perfiles.GROOVES`: cada sección con su groove sin tocar las notas (Intro/Break eco y corrimiento; Groove acentos; Drop fusas y algún tresillo; Clímax fusas, tresillos, acentos en ciclo y a la octava); variante 0 = el primero de cada lista, las demás al azar con seed:sección:variante, eligiendo cualquier velocidad/densidad que cumpla, y en Intro/Break/Groove un filtro al azar (`molde_al_azar`) para que se caigan otras notas (si la secuencia no tenía filtro propio).
 
 - **0.152.0 · «Desarrollar esta idea en el tema».** Botón en la tarjeta Variante de cada secuencia (bajo «Otra, buscando…»). `POST /api/desarrollar {fila, sec}` → `perfiles.desarrollar`: la MISMA seed en Intro, Groove, Drop, Break y Clímax; solo cambian pulso, densidad, gate/largas (Intro y Break, al centro de su rango) y, en Clímax, posición «todos» si hace falta. Para cada sección prueba velocidades del perfil × densidades 0.2-1.0 y deja la más cercana al centro de notas por compás (`NOTAS_POR_COMPAS`: al desarrollar manda la cantidad, no los saltos, porque el motivo es el mismo). La sección en la que ya está la secuencia queda tal cual: funciona en los dos sentidos (de un clímax saca su intro y al revés). Como la densidad quita notas siempre en el mismo orden, cada versión con menos notas cabe dentro de la de más. Se guardan como clips «Intro · seed»… (los de igual nombre se reemplazan); las que no alcanzan su sección se marcan con * en el aviso. Pruebas en pruebas/perfiles.py.
 
