@@ -776,8 +776,18 @@ ESQUEMA_SECUENCIA = {
     "swing": (float, 0.0, 0.0, 0.5),
     "slide": (float, 0.0, 0.0, 1.0),
     "acentos": (float, 0.0, 0.0, 1.0),
+    # Acentos en ciclo (Beatnik Modular 001 «Trance & Goa»: redobles y pedales acentuados de a 3):
+    # el acento cae cada N semicorcheas, contadas desde el inicio del tema y no desde el patrón,
+    # así un ciclo de 3 cruza la barra y se realinea cada 3 compases. 0 = al azar (como siempre).
+    "acentos_ciclo": (int, 0, 0, 16),
+    "acentos_desfase": (int, 0, 0, 15),
+    "acentos_octava": (float, 0.0, 0.0, 1.0),  # cuántas notas acentuadas del ciclo saltan a la octava
     "saltos": (float, 0.0, 0.0, 1.0),
     "repeticion": (float, 0.0, 0.0, 1.0),
+    # Remate en fusas (igual que el del bajo): en el compás que cierra la frase, las notas del
+    # último tiempo (y con más de 60 %, desde el tiempo 3) se parten en dos fusas, en crescendo.
+    "fusas": (float, 0.0, 0.0, 1.0),
+    "fusas_frase": (int, 4, 1, 16),
     "largas": (float, 0.0, 0.0, 1.0),
     "escala_color": (str, "", None, ("",) + tuple(ESCALAS_COLOR)),  # "" = la de Música
     "filtro": (bool, False, None, None),  # el molde filtra sus notas (apagado: suena todo)
@@ -818,6 +828,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
+                 "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",
                  "marbles_dispersion", "marbles_sesgo", "marbles_pasos", "marbles_notas")
 # Ajustes de una secuencia que el Tocado usa sin tocar el ritmo que grabaste: cómo toma

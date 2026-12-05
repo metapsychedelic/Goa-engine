@@ -152,6 +152,12 @@ class Secuencia:
         self.swing = float(cfg.get("swing", 0.0))
         self.slide = float(cfg.get("slide", 0.0))
         self.acentos = float(cfg.get("acentos", 0.0))
+        ciclo = int(cfg.get("acentos_ciclo", 0))
+        self.acentos_ciclo = ciclo if ciclo >= 2 else 0
+        self.acentos_desfase = int(cfg.get("acentos_desfase", 0))
+        self.acentos_octava = float(cfg.get("acentos_octava", 0.0))
+        self.fusas = float(cfg.get("fusas", 0.0))
+        self.fusas_frase = max(1, int(cfg.get("fusas_frase", 4)))
         self.saltos = float(cfg.get("saltos", 0.0))
         self.repeticion = float(cfg.get("repeticion", 0.0))
         self.largas = float(cfg.get("largas", 0.0))

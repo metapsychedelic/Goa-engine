@@ -1151,6 +1151,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if p.get("semi"):
                 # Figura piano con psy: la ♭2 frigia del acorde que suena (sobre su raíz).
                 nota = _cerca((raiz + 1) % 12, nota)
+            # Acentos en ciclo: cada N semicorcheas desde el inicio del tema (no del patrón).
+            en_ciclo = bool(s.acentos_ciclo) and (paso - s.acentos_desfase) % s.acentos_ciclo == 0
+            if en_ciclo and s.acentos_octava and not p.get("semi") and \
+                    azar_fijo(f"{s.seed}:acoct:{paso % (s.acentos_ciclo * 16)}") < s.acentos_octava:
+                nota += 12   # el pedal acentuado de los packs Goa: 12 0 0 | 12 0 0 (misma nota, otra octava)
             while nota > s.techo and nota - 12 >= 0:
                 nota -= 12  # techo: lo que pasa de la nota más alta baja de octava (misma nota, más grave)
             nota = max(0, min(127, nota))
@@ -1167,6 +1172,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             else:
                 acento = p["acento"] or x["acento"] < s.acentos
                 slide = p.get("slide", False) or x["slide"] < s.slide
+            if s.acentos_ciclo:
+                # En ciclo, el acento va solo donde cae el ciclo (así se oye el 3 contra 4).
+                acento = en_ciclo
             if vecina:
                 slide = False
             azar = random.Random(f"{s.seed}:{paso}")  # determinista: misma seed, mismo resultado
@@ -1246,6 +1254,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 s.sonando[nota] = max(s.sonando[nota], inicio + duracion)
             elif "roll" in p and not slide and (p.get("ratchet", 1) > 1 or p.get("orn")):
                 self._tocar_roll(s, p, inicio, nota, velocidad, duracion, tonalidad)
+            elif not slide and (fusas := _fusas(s, paso, velocidad)) is not None:
+                # Remate en fusas: dos golpes de fusa en crescendo hacia el uno.
+                mitad = TICKS_POR_PASO // 2
+                self._programar(s, inicio, nota, fusas[0], max(1, mitad - 1))
+                self._programar(s, inicio + mitad, nota, fusas[1], max(1, mitad - 1))
             elif not slide and (forzar or x["repeticion"] < s.repeticion):
                 # Repetición (ratchet): dos golpes de fusa en el mismo paso.
                 mitad = TICKS_POR_PASO // 2
@@ -1521,6 +1534,30 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
 VOZ_DOBLE = {"tercera": 2, "cuarta": 3, "quinta": 4, "sexta": 5, "octava": 7}
 
+
+
+def _fusas(s, paso, velocidad):
+    """Remate en fusas de una secuencia (como el del bajo): en el compás que cierra la frase
+    (`fusas_frase`), en esa proporción de frases, las notas del último tiempo (con más de 60 %,
+    desde el tiempo 3) se parten en dos fusas. La fuerza sube pareja hasta el uno (77 → 121 en el
+    pack Beatnik). Devuelve las dos velocidades, o None si este paso no lleva remate."""
+    if not s.fusas or paso < 0:
+        return None
+    largo = s.fusas_frase
+    compas, dentro = divmod(paso, 16)
+    desde = 8 if s.fusas > 0.6 else 12
+    if compas % largo != largo - 1 or dentro < desde:
+        return None
+    if azar_fijo(f"{s.seed}:fusas:{compas // largo}") >= s.fusas:
+        return None
+    golpes = 2 * (16 - desde)
+    j = 2 * (dentro - desde)
+    # La curva no depende de si el paso venía acentuado: de la fuerza normal −35 a la del acento.
+    baja = max(1, min(velocidad, s.velocidad) - 35)
+    alta = max(baja + 1, min(127, max(s.velocidad, s.acento)))
+    def vel(k):
+        return max(1, min(127, round(baja + (alta - baja) * k / (golpes - 1))))
+    return vel(j), vel(j + 1)
 
 def _desfase(s, paso, p):
     """Ticks tarde dentro del paso: swing (pasos impares) más el retraso del patrón."""
