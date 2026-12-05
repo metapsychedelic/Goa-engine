@@ -441,7 +441,8 @@ function pintarControl(d) {
   e.textContent = partes.join(" · ");
 }
 
-function render() {
+function render() { sinSaltos(renderAhora); }
+function renderAhora() {
   renderTocar();
   renderMotores();
   renderArmonia();

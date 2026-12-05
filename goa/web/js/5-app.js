@@ -71,9 +71,8 @@ let externaVista = null;   // version_externa que se vio en la última lectura (
 async function recargar(quieta) {
   cfg = await (await fetch("/api/config")).json();
   // Un cambio desde el nano no mueve la pantalla: queda en el mismo lugar después de redibujar.
-  const y = quieta ? window.scrollY : null;
-  render();
-  if (y !== null) window.scrollTo(0, y);
+  if (quieta) render();   // render() ya deja la pantalla donde estaba (sinSaltos)
+  else { sinSaltosNivel++; try { render(); } finally { sinSaltosNivel--; } }
 }
 
 async function guardarProyecto(nombre, nuevo) {

@@ -10,13 +10,14 @@ function abrirIdeas(i) {
 }
 
 function tarjetaIdeas(titulo, sub, hijos) {
-  return el("div", {className: "card"}, [
+  return el("div", {className: "card", "data-ancla": "ideas-" + titulo}, [
     el("h2", {textContent: titulo}), sub ? el("p", {className: "mut", style: "margin:-4px 0 10px", textContent: sub}) : null,
     el("div", {style: "display:flex;flex-direction:column;gap:12px"}, hijos.filter(Boolean)),
   ].filter(Boolean));
 }
 
-function renderIdeas() {
+function renderIdeas() { sinSaltos(renderIdeasAhora); }
+function renderIdeasAhora() {
   const caja = $("ideas_caja");
   if (!caja || !cfg) return;
   const secs = cfg.secuencia || [];

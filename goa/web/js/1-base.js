@@ -224,10 +224,48 @@ function seedNueva() {
 
 function recordar(det, clave, porDefecto) {
   // Cada grupo se acuerda de si lo dejaste abierto o cerrado (en este teléfono).
+  det.dataset.ancla = clave;   // y sirve de ancla para que la pantalla no salte al redibujar (sinSaltos)
   const g = leerLocal("abierto:" + clave, null);
   det.open = g === null ? porDefecto : g === "1";
   det.addEventListener("toggle", () => escribirLocal("abierto:" + clave, det.open ? "1" : "0"));
   return det;
+}
+
+// --- Que la pantalla no salte al redibujar ---
+// Redibujar (otra seed, guardar, recargar) arma la sección de nuevo: el alto de la página cambia un
+// momento y el navegador mueve la vista. sinSaltos(fn) recuerda dónde estaba lo que tocaste (el
+// elemento con data-ancla más cercano) y, después de redibujar, deja ese mismo elemento a la misma
+// altura de la pantalla. Si no tocaste nada hace poco, usa el primero que se ve arriba.
+let anclaTocada = null, anclaCuando = 0, sinSaltosNivel = 0;
+document.addEventListener("pointerdown", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest("[data-ancla]") : null;
+  anclaTocada = a ? a.dataset.ancla : null; anclaCuando = Date.now();
+}, true);
+function buscarAncla(clave) {
+  if (!clave) return null;
+  for (const n of document.querySelectorAll("[data-ancla]")) if (n.dataset.ancla === clave && n.offsetParent) return n;
+  return null;
+}
+function anclaVisible() {
+  if (anclaTocada && Date.now() - anclaCuando < 10000) { const n = buscarAncla(anclaTocada); if (n) return n; }
+  for (const n of document.querySelectorAll(".vista:not([hidden]) [data-ancla]")) {
+    const r = n.getBoundingClientRect(); if (r.bottom > 80 && n.offsetParent) return n;
+  }
+  return null;
+}
+function sinSaltos(fn) {
+  if (sinSaltosNivel > 0) return fn();   // ya hay uno afuera que se encarga
+  const a = anclaVisible(), clave = a ? a.dataset.ancla : null, arriba = a ? a.getBoundingClientRect().top : 0, y = window.scrollY;
+  const main = document.querySelector("main");
+  if (main) main.style.minHeight = main.offsetHeight + "px";   // que no se encoja mientras se arma
+  sinSaltosNivel++;
+  try { return fn(); }
+  finally {
+    sinSaltosNivel--;
+    const n = buscarAncla(clave);
+    if (n) window.scrollBy(0, n.getBoundingClientRect().top - arriba); else window.scrollTo(0, y);
+    if (main) requestAnimationFrame(() => { main.style.minHeight = ""; });
+  }
 }
 
 function grupo(clave, nombre, resumen, hijos) {

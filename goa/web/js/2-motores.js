@@ -234,7 +234,8 @@ function renderFormacion() {
   caja.append(det);
 }
 
-function renderMotores() {
+function renderMotores() { sinSaltos(renderMotoresAhora); }
+function renderMotoresAhora() {
   renderFormacion();
   renderSelector();
   const panel = $("motor_panel"); panel.innerHTML = "";
@@ -1286,6 +1287,7 @@ function varianteAB(obj, clave, buscador = null) {
     } catch (e) { buscando = false; aviso(e.message || "No se pudo buscar", true); repintar(); }
   };
   const caja = el("div", {className: "ab"});
+  caja.dataset.ancla = "ab:" + clave;   // al tocar Otra / A / B, esta fila queda en su lugar
   const repintar = () => {
     const oye = obj.seed === v.a ? "a" : "b";
     const boton = (letra, texto, seed) => el("button", {type: "button", className: "ab-op" + (oye === letra ? " oye" : ""), "aria-pressed": oye === letra ? "true" : "false",
