@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.146.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.147.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.147.0 · Elegir plantilla con tarjetas y «Partir en limpio».** «Cargar plantilla…» y «Actualizar con la plantilla…» (Tema) usaban `prompt` con la lista en texto y había que escribir el número: ahora son hojas con tarjetas (`tarjetaPlantilla`: forma de la energía `miniPlantilla`, nombre sin «· slot», BPM, partes, duración y descripción en dos líneas), las mismas de «Nuevo tema». Casilla «Partir en limpio» (`casillaLimpio`, recordada aparte: `nuevo:limpio` marcada de fábrica, `plantilla:limpio` desmarcada): POST /api/cancion/plantilla {limpio: true} deja todos los motores y secuencias a fábrica y callados después de poner las partes (`_config_limpia`, la misma de «Limpiar», que ahora la usa), reinicia secuencias, bajo y diálogo; se deshace con «Deshacer». `nuevoTema(…, limpio)`.
 
 - **0.146.0 · Templates 10-14: fill de bombo solo al final de cada escena.** Cinco plantillas nuevas (goa/plantillas.py, proyectos 46-50 de la Circuit) con su gemelo en la Circuit, armadas con el usuario por escucha: T10 «Psy fills» (banco original) y, con el banco FROM GOA TO PSYT modificado, T11 Metal Goa (142), T12 Ceremonia tonal (138), T13 Sombra minimal (140) y T14 Full-on solar (145). Truco de la Circuit: cada pista tiene 8 patrones, así que el bombo usa patrones a 1/4 y 1/8 de velocidad (Pattern Sync Rate) y punto de fin para que 16 compases quepan en pocos patrones y el último lleve el fill: P1 vacío · P2-P5 con fill A · P6-P8 con fill B · rise P3-P5. Caja: C2 crash (1 compás; la caja calla hasta el 4 porque cada pista de batería es monofónica) · C3 2 y 4 a 1/4 (7 compases) · C4-C7 ghosts que crecen y se abren en el fill. Percusión: Q2-Q4 transición de la intro (16 compases, reversa o swell al uno) · Q5 break (pocos golpes suaves con reverb y delay, afinados, con probabilidad) · Q6-Q8 redoble del rise (8). Hats: 8 patrones de 2 compases en la grilla (el empuje de un microstep se probó y sonaba fuera de tiempo; solo lo conserva el patrón del Drop de T10, que al usuario le encantó). Reglas del usuario: intro sin ritmo, caja (no clap) que entra con crash en el primer groove, sin congas ni toms, breaks limpios. Banco modificado: 17 lugares que ningún template ni Yantra usaba (internos 0, 2, 8-12, 14, 26-30, 56-59; en Components uno más) con hats, metales, triángulo, cencerro, ride, pandereta, hat con reverb y cuatro tonales de DMS Mechanimal y Zenhiser. Los generadores leen nombres y compases de goa/plantillas.py y se detienen si no coinciden. Pendiente: opción de la parte «el bajo calla X pasos antes del cambio» para que el bajo corte con el fill.
 

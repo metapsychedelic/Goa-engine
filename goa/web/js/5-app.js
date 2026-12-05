@@ -161,7 +161,7 @@ async function hojaTemas() {
     ]),
   ]);
 }
-async function nuevoTema(clave, nombreSugerido, mapa, sintes) {
+async function nuevoTema(clave, nombreSugerido, mapa, sintes, limpio) {
   const nombre = prompt("Nombre del tema nuevo", nombreSugerido);
   if (!nombre || !nombre.trim()) return false;
   await enviarPendiente();
@@ -174,7 +174,7 @@ async function nuevoTema(clave, nombreSugerido, mapa, sintes) {
       if (!confirm(`Ya hay un tema «${nombre.trim()}». ¿Reemplazarlo?`)) return false;
       r = await api("/api/proyecto/guardar", {nombre: nombre.trim(), nuevo: true, sobrescribir: true});
     }
-    await api("/api/cancion/plantilla", {clave, nuevo: true});
+    await api("/api/cancion/plantilla", {clave, nuevo: true, limpio: !!limpio});
     // En blanco con un mapa: la estructura del mapa (solo armonía); después, como con una
     // plantilla, la tabla del mapa para elegir qué parte hereda, viene pre-armada o copia.
     if (mapa && clave === "blanco") await api("/api/mapa", {clave: mapa, usar_partes: false, sintes: sintes || false});
@@ -191,15 +191,12 @@ async function nuevoTema(clave, nombreSugerido, mapa, sintes) {
 async function bienvenida(primeraVez) {
   let plantillas = [];
   try { plantillas = (await (await fetch("/api/plantillas")).json()).plantillas; } catch (e) {}
-  const mini = (energias) => {
-    const total = energias.reduce((n, x) => n + x[0], 0) || 1;
-    return el("span", {className: "plantilla-mini", "aria-hidden": "true"}, energias.map(([c, e]) =>
-      el("i", {style: `flex:${c} 1 0;height:${Math.round(15 + 85 * e)}%;opacity:${(0.35 + 0.65 * e).toFixed(2)}`})));
-  };
+  const mini = miniPlantilla;
   const opcion = (nombre, info, extra, fn) => el("button", {type: "button", onclick: fn}, [extra || el("span", {className: "plantilla-mini", style: "background:none;border:1px dashed var(--line2)"}),
     el("span", {style: "flex:1;min-width:0"}, [nombre, el("br"), el("span", {className: "mut", style: "font-size:12px", textContent: info})])]);
+  const partirLimpio = casillaLimpio("nuevo:limpio", true);
   let d;
-  const limpio = (n) => n.split(" · slot")[0];
+  const limpio = nombrePlantilla;
   // Mapa (opcional): armonía, qué suena y estilos de cada parte, listo para buscar tus seeds.
   let mapaElegido = "";
   const selMapa = el("select", {"aria-label": "Mapa del tema", onchange: () => { mapaElegido = selMapa.value; infoMapa.textContent = textoMapa(); }});
@@ -219,11 +216,11 @@ async function bienvenida(primeraVez) {
     h3("Mapa"),
     selMapa, infoMapa,
     h3("Empezar desde"),
+    partirLimpio.nodo,
     el("div", {className: "motores-lista", style: "max-height:52vh;overflow:auto;margin-bottom:12px"}, [
-      ...plantillas.map((p) => opcion(limpio(p.nombre), `${p.bpm} BPM · ${p.partes} partes · ${duracionTexto(p.compases, p.bpm)}`, mini(p.energias || []),
-        async () => { if (await nuevoTema(p.clave, limpio(p.nombre), mapaElegido)) d.close(); })),
-      opcion("En blanco", "Una parte de 16 compases y lo que suena ahora; con un mapa, la estructura del mapa (12 partes, unos 5:30)", null,
-        async () => { if (await nuevoTema("blanco", mapaElegido ? (MAPAS.find((m) => m.clave === mapaElegido) || {}).nombre || "Tema nuevo" : "Tema nuevo", mapaElegido)) d.close(); }),
+      ...plantillas.map((p) => tarjetaPlantilla(p, async () => { if (await nuevoTema(p.clave, limpio(p.nombre), mapaElegido, false, partirLimpio.limpio)) d.close(); })),
+      opcion("En blanco", "Una parte de 16 compases y lo que suena ahora (o en limpio); con un mapa, la estructura del mapa (12 partes, unos 5:30)", null,
+        async () => { if (await nuevoTema("blanco", mapaElegido ? (MAPAS.find((m) => m.clave === mapaElegido) || {}).nombre || "Tema nuevo" : "Tema nuevo", mapaElegido, false, partirLimpio.limpio)) d.close(); }),
     ]),
     el("div", {className: "acciones"}, [
       el("button", {type: "button", textContent: "Abrir un tema guardado", onclick: () => { d.close(); escribirLocal("bienvenida", 1); hojaTemas(); }}),

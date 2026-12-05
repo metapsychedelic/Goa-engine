@@ -1326,19 +1326,24 @@ def crear_servidor(ctx, puerto):
                 aviso = self._guardar_activa()
             self._responder(aviso)
 
-        def _limpiar(self, datos):
-            """Limpiar lo que suena (o la parte que editas): todos los motores y las secuencias
-            vuelven a sus valores de fábrica y quedan callados. Quedan sus salidas y canales.
-            Se puede deshacer."""
-            with ctx.candado:
-                actual = ctx.config
+        @staticmethod
+        def _config_limpia(actual):
+            """Todos los motores y las secuencias a fábrica y callados (quedan salidas y canales)."""
             nueva = dict(actual)
             for motor in MOTORES_FABRICA:
                 nueva = fabrica_motor(nueva, motor)
             for seccion in ("pads", "bajo", "dialogo", "fx", "texturas", "looper", "tocado", "obertura", "circuit"):
                 nueva[seccion] = dict(nueva[seccion], activo=False)
             nueva["secuencia"] = [dict(fabrica_secuencia(s), activa=False) for s in actual["secuencia"]]
-            nueva = normalizar(nueva)
+            return normalizar(nueva)
+
+        def _limpiar(self, datos):
+            """Limpiar lo que suena (o la parte que editas): todos los motores y las secuencias
+            vuelven a sus valores de fábrica y quedan callados. Quedan sus salidas y canales.
+            Se puede deshacer."""
+            with ctx.candado:
+                actual = ctx.config
+            nueva = self._config_limpia(actual)
             Motor(nueva, lambda *a: None)  # valida antes de tocar nada
             with ctx.candado:
                 aviso = self._aplicar(nueva, "limpiar")
@@ -1430,7 +1435,16 @@ def crear_servidor(ctx, puerto):
                     ctx.config["cancion"]["activa"] = True
                     ctx.config["forma"]["piloto"] = False
                 ctx.config = normalizar(ctx.config)
+                if datos.get("limpio"):
+                    # Partir en limpio: lo que suena, a fábrica y en silencio (como «Limpiar»).
+                    ctx.editando = None
+                    ctx.config = self._config_limpia(ctx.config)
                 ctx.motor.aplicar_config(ctx.config)
+                if datos.get("limpio"):
+                    for fila in range(len(ctx.config["secuencia"])):
+                        ctx.motor.reiniciar_secuencia(fila)
+                    ctx.motor.reiniciar_bajo()
+                    ctx.motor.reiniciar_dialogo()
                 aviso = self._guardar_activa()
             self._responder(aviso)
 

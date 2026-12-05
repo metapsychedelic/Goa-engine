@@ -133,33 +133,68 @@ async function limpiarTodo() {
     avisoDeshacer(`${nombre}: todo de fábrica y en silencio`, deshacerUltimo);
   } catch (e) { aviso(e.message, true); }
 }
+// --- Elegir una plantilla: tarjetas con nombre, BPM, partes, duración y la forma de su energía ---
+const nombrePlantilla = (n) => n.split(" · slot")[0];
+function miniPlantilla(energias) {
+  return el("span", {className: "plantilla-mini", "aria-hidden": "true"}, (energias || []).map(([c, e]) =>
+    el("i", {style: `flex:${c} 1 0;height:${Math.round(15 + 85 * e)}%;opacity:${(0.35 + 0.65 * e).toFixed(2)}`})));
+}
+function tarjetaPlantilla(p, fn, marcada) {
+  return el("button", {type: "button", onclick: fn, style: marcada ? "background:var(--accbg)" : ""}, [miniPlantilla(p.energias),
+    el("span", {style: "flex:1;min-width:0"}, [nombrePlantilla(p.nombre), el("br"),
+      el("span", {className: "mut", style: "font-size:12px", textContent: `${p.bpm} BPM · ${p.partes} partes · ${duracionTexto(p.compases, p.bpm)}`}), el("br"),
+      el("span", {className: "mut", style: "font-size:11px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden", textContent: p.descripcion.replace(/ En la Circuit:.*$/, "")})])]);
+}
+// Casilla «Partir en limpio», recordada aparte en cada lugar (nuevo tema o cargar en el tema abierto).
+function casillaLimpio(clave, porDefecto) {
+  const estado = {limpio: leerLocal(clave, porDefecto ? "1" : "0") === "1"};
+  const c = el("input", {type: "checkbox", checked: estado.limpio, onchange: () => { estado.limpio = c.checked; escribirLocal(clave, c.checked ? "1" : "0"); }});
+  estado.nodo = el("label", {className: "campo", style: "flex-direction:row;align-items:center;gap:10px"}, [c,
+    el("span", {}, [el("b", {textContent: "Partir en limpio", style: "font-weight:600"}), el("br"),
+      el("span", {className: "mut", style: "font-size:12px", textContent: "Todos los motores a fábrica y en silencio, como «Limpiar» (se puede deshacer)"})])]);
+  return estado;
+}
+async function listaPlantillas() {
+  try { return (await (await fetch("/api/plantillas")).json()).plantillas; } catch (e) { aviso("Sin conexión con la Pi", true); return null; }
+}
 async function cargarPlantilla() {
-  let lista = [];
-  try { lista = (await (await fetch("/api/plantillas")).json()).plantillas; } catch (e) { aviso("Sin conexión con la Pi", true); return; }
+  const lista = await listaPlantillas();
+  if (!lista) return;
   if (!lista.length) { aviso("No hay plantillas", true); return; }
-  const texto = lista.map((p, i) => `${i + 1}. ${p.nombre}: ${p.partes} partes, ${p.compases} compases. ${p.descripcion}`).join("\n");
-  const r = prompt(`¿Qué plantilla?\n${texto}\n\nEscribe el número:`, "1");
-  if (r === null) return;
-  const p = lista[parseInt(r) - 1];
-  if (!p) { aviso("Ese número no está en la lista", true); return; }
-  const f = fotoPartes();
-  await accionParte("/api/cancion/plantilla", {clave: p.clave}, `${p.nombre} cargada: elige qué suena en cada parte`);
-  if (f.parte.length) avisoDeshacer(`${p.nombre} cargada`, () => volverPartes(f));
-  if (cfg.parte.length && confirm(`${p.nombre} cargada. ¿Le pones un mapa (armonía, qué suena y estilos en cada parte)?`)) hojaMapas();
+  const limpio = casillaLimpio("plantilla:limpio", false);
+  let d;
+  const elegir = async (p) => {
+    d.close();
+    const f = fotoPartes();
+    await accionParte("/api/cancion/plantilla", {clave: p.clave, limpio: limpio.limpio},
+      `${nombrePlantilla(p.nombre)} cargada${limpio.limpio ? " y en limpio" : ""}: elige qué suena en cada parte`);
+    if (limpio.limpio) avisoDeshacer(`${nombrePlantilla(p.nombre)} cargada en limpio`, deshacerUltimo);
+    else if (f.parte.length) avisoDeshacer(`${nombrePlantilla(p.nombre)} cargada`, () => volverPartes(f));
+    if (cfg.parte.length && confirm(`${nombrePlantilla(p.nombre)} cargada. ¿Le pones un mapa (armonía, qué suena y estilos en cada parte)?`)) hojaMapas();
+  };
+  d = hoja("Cargar plantilla", "Reemplaza las partes del tema por las de la plantilla (sin escenas: las eliges tú)", [
+    limpio.nodo,
+    el("div", {className: "motores-lista", style: "max-height:58vh;overflow:auto;margin:8px 0 12px"}, lista.map((p) => tarjetaPlantilla(p, () => elegir(p)))),
+    el("div", {className: "acciones"}, [el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()})]),
+  ]);
 }
 
 async function actualizarConPlantilla() {
-  let lista = [];
-  try { lista = (await (await fetch("/api/plantillas")).json()).plantillas; } catch (e) { aviso("Sin conexión con la Pi", true); return; }
+  const lista = await listaPlantillas();
+  if (!lista) return;
   const m = /^\s*Template\s+(\d+)/.exec(cfg.cancion.nombre || "");
   let clave = m ? `template${m[1]}` : null;
   if (!lista.some((p) => p.clave === clave)) {
-    const texto = lista.map((p, i) => `${i + 1}. ${p.nombre}`).join("\n");
-    const r = prompt(`¿De qué plantilla es tu canción?\n${texto}\n\nEscribe el número:`, "1");
-    if (r === null) return;
-    const p = lista[parseInt(r) - 1];
-    if (!p) { aviso("Ese número no está en la lista", true); return; }
-    clave = p.clave;
+    clave = await new Promise((listo) => {
+      let d;
+      d = hoja("¿De qué plantilla es tu tema?", "Para poner al día los largos de sus partes sin perder escenas ni ajustes", [
+        el("div", {className: "motores-lista", style: "max-height:60vh;overflow:auto;margin-bottom:12px"},
+          lista.map((p) => tarjetaPlantilla(p, () => { d.close(); listo(p.clave); }))),
+        el("div", {className: "acciones"}, [el("button", {type: "button", textContent: "Cancelar", onclick: () => d.close()})]),
+      ]);
+      d.addEventListener("close", () => listo(null));
+    });
+    if (!clave) return;
   }
   const nombre = lista.find((p) => p.clave === clave).nombre;
   const fotoAntes = fotoPartes();
