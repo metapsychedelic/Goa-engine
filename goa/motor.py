@@ -1290,13 +1290,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def _roll_suena(self, s, p, i, vuelta):
         """Si la nota del piano roll suena en esta vuelta: su condición y su probabilidad."""
         cond = p.get("cond")
-        if cond == "1:2" and vuelta % 2 or cond == "1:4" and vuelta % 4:
-            return False
-        if cond == "Primera" and vuelta or cond == "No primera" and not vuelta:
-            return False
-        if cond == "Fill" and self.subida is None:
-            return False   # «Fill»: solo en la subida
-        return "prob" not in p or azar_fijo(f"{s.seed}:roll-p:{i}:{vuelta}") < p["prob"]
+        if cond == "No anterior":
+            # Como el !PRE de Elektron: suena solo si la última nota condicionada no sonó.
+            return not getattr(s, "roll_anterior", False)
+        suena = not (cond == "1:2" and vuelta % 2 or cond == "1:4" and vuelta % 4
+                     or cond == "2:2" and vuelta % 2 != 1 or cond == "4:4" and vuelta % 4 != 3
+                     or cond == "Primera" and vuelta or cond == "No primera" and not vuelta
+                     or cond == "Fill" and self.subida is None          # «Fill»: solo en la subida
+                     or cond == "Sin fill" and self.subida is not None)
+        suena = suena and ("prob" not in p or azar_fijo(f"{s.seed}:roll-p:{i}:{vuelta}") < p["prob"])
+        if cond or "prob" in p:
+            s.roll_anterior = suena
+        return suena
 
     def _tocar_roll(self, s, p, inicio, nota, velocidad, duracion, tonalidad):
         """Repeticiones dentro del paso (ratchet) u ornamento de una nota del piano roll."""

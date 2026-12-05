@@ -1766,7 +1766,7 @@ def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None, caracter
 # de la secuencia), art = "" / "C" corta / "L" larga / "S" slide / "A" acento, v = fuerza (%),
 # pr = probabilidad (%), cd = condición, ra = repeticiones dentro del paso, orn = ornamento,
 # al = grados posibles (nota aleatoria), dw = "vez" o "vuelta" (cuándo se sortea).
-CONDICIONES_ROLL = ("Siempre", "1:2", "1:4", "Primera", "No primera", "Fill")
+CONDICIONES_ROLL = ("Siempre", "1:2", "2:2", "1:4", "4:4", "Primera", "No primera", "Fill", "Sin fill", "No anterior")
 ORNAMENTOS_ROLL = ("Ninguno", "Mordente", "Gracia", "Desliz abajo", "Trino")
 LARGO_ROLL_MAX = 128
 

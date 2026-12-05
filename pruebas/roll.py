@@ -107,6 +107,18 @@ def main():
     todo &= ok(len(ons(sal)) == 1, "condición «Primera»: solo la primera vuelta")
     sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "cd": "Fill"}]}, compases=4)
     todo &= ok(len(ons(sal)) == 0, "condición «Fill»: fuera de la subida no suena")
+    # Condiciones del step sequencer (0.144.0).
+    sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "cd": "2:2"}]}, compases=4)
+    t22 = [t // 96 for t, _, _ in ons(sal)]
+    todo &= ok(len(t22) == 2 and all(c % 2 == 1 for c in t22), f"condición 2:2: la otra vuelta (compases {t22})")
+    sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "cd": "4:4"}]}, compases=8)
+    t44 = [t // 96 for t, _, _ in ons(sal)]
+    todo &= ok(t44 == [3, 7], f"condición 4:4: la cuarta de cada cuatro vueltas (compases {t44})")
+    sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "cd": "Sin fill"}]}, compases=2)
+    todo &= ok(len(ons(sal)) == 2, "condición «Sin fill»: fuera de la subida suena siempre")
+    sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "cd": "1:2"}, {"p": 8, "g": 4, "cd": "No anterior"}]}, compases=4)
+    pares = sorted((t // 96, (t % 96) // 6) for t, _, _ in ons(sal))
+    todo &= ok(pares == [(0, 0), (1, 8), (2, 0), (3, 8)], f"«Si la anterior no»: suena cuando la 1:2 calla ({pares})")
     sal, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "pr": 50}]}, compases=32)
     todo &= ok(6 <= len(ons(sal)) <= 26, f"probabilidad 50 %: {len(ons(sal))} de 32")
     sal2, _ = tocar({"largo": 16, "notas": [{"p": 0, "g": 0, "pr": 50}]}, compases=32)
@@ -203,6 +215,9 @@ def servidor():
     html = urllib.request.urlopen(f"http://127.0.0.1:{proyectos.PUERTO}/roll?sec=0").read().decode()
     todo &= ok("Piano roll" in html and "/api/roll" in html and "googleapis" not in html,
                "/roll sirve el editor (con letras locales, sin salir a internet)")
+    html = urllib.request.urlopen(f"http://127.0.0.1:{proyectos.PUERTO}/pasos?sec=0").read().decode()
+    todo &= ok("Step sequencer" in html and "/api/roll" in html and "googleapis" not in html,
+               "/pasos sirve el step sequencer (sin salir a internet)")
     return todo
 
 

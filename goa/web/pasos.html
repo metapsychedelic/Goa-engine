@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yantra · Step sequencer</title>
+<style>
+/* Step sequencer de Yantra: escribe una secuencia de estilo «roll» (las mismas notas que el
+   piano roll: grados sobre la nota larga). El patrón queda fijo arriba; abajo, un panel a la vez. */
+:root{color-scheme:dark;--bg:#0f0d1d;--card:#1a1730;--cell:#241f40;--line:#2f2a52;--ink:#ece8ff;--dim:#9a93c4;--amb:#F2B866;--cyan:#6fe3ff;--red:#ff6b7d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(3vw,12px) 40px}
+button,select,input{font:inherit;color:inherit}
+.pill{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.pill.on{background:var(--amb);color:#1a1100;border-color:var(--amb);font-weight:600}
+.pill:focus-visible,.cell:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sub{font-size:13px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:10px}
+.seg{display:flex;gap:5px;flex-wrap:wrap}.seg .pill{min-height:38px;padding:0 10px;font-size:14px}
+.hint{font-size:12px;color:var(--dim);margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.fijo{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 6px;box-shadow:0 10px 14px -10px #000c}
+.barra{display:flex;gap:8px;align-items:center}
+#titulo{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#estado{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(min-width:700px){.grid{grid-template-columns:repeat(16,minmax(0,1fr))}}
+.cell{position:relative;aspect-ratio:1/1;border-radius:10px;background:var(--cell);border:1px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace;cursor:pointer;transition:transform .06s}
+.cell.beat{background:#2c2650}
+.cell.on{background:var(--amb);color:#1a1100}
+.cell.on.prob{background:linear-gradient(to top,var(--amb) var(--p),#7a5f37 var(--p))}
+.cell.off{opacity:.25;pointer-events:none}
+.cell.cur{border-color:var(--cyan);box-shadow:0 0 0 2px var(--cyan)}
+.cell.now{transform:scale(.9);filter:brightness(1.4)}
+.cell .d{font-size:18px;font-weight:500;line-height:1}
+.cell .m{font-size:10px;line-height:1.1;margin-top:3px;white-space:nowrap}
+.cell .n{position:absolute;top:3px;left:5px;font-size:9px;opacity:.55}
+.cell .sl{position:absolute;right:-5px;top:50%;width:10px;height:3px;background:currentColor;border-radius:2px;opacity:.7}
+.bars{display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.bars .pill{min-height:34px;min-width:38px;padding:0 10px}
+.lenbox{margin-left:auto;display:flex;align-items:center;gap:6px}
+.lenbox .pill{min-width:34px;padding:0}
+.lenbox output{min-width:30px;text-align:center;font-family:ui-monospace,Menlo,monospace}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tabs button{min-height:38px;border:0;border-radius:9px;background:transparent;font-size:14px;cursor:pointer;color:var(--dim)}
+.tabs button.on{background:var(--cyan);color:#001820;font-weight:600}
+.panel{display:none;margin-top:10px}.panel.on{display:block}
+.panel>.card:first-child{margin-top:0}
+
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.strip{display:grid;grid-template-columns:44px repeat(8,minmax(0,1fr)) 44px;gap:5px;margin-top:8px}
+.nb{min-height:58px;border-radius:12px;border:1px solid var(--line);background:var(--cell);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.nb b{font:500 19px ui-monospace,Menlo,monospace}.nb small{font-size:11px;color:var(--dim)}
+.nb.sel{background:var(--cyan);color:#001820;border-color:var(--cyan)}.nb.sel small{color:#003040}
+.nb.oct{font-size:18px;background:var(--card)}
+.stripfoot{display:flex;gap:8px;margin-top:8px}.stripfoot .pill{flex:1}
+
+.lanesel{display:flex;gap:5px;flex-wrap:wrap}.lanesel .pill{min-height:36px;padding:0 10px;font-size:14px}
+.lane{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;height:150px;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+.lane div{position:relative;border-radius:4px;background:#ffffff08}
+.lane div i{position:absolute;left:0;right:0;bottom:0;border-radius:4px;background:var(--cyan)}
+.lane div.apag i{background:#6fe3ff40}.lane div.cur{outline:1px solid var(--cyan)}.lane div.fuera{opacity:.2}
+.lane div.def i{background:#6fe3ff55}
+
+.insp h2{font-size:15px;margin:0 0 4px;font-weight:600}
+.ln{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;margin-top:8px}
+input[type=range]{width:100%;accent-color:var(--amb);height:32px}
+</style></head><body><div class="wrap">
+
+<div class="fijo">
+  <div class="barra">
+    <a class="pill" id="volver" href="/">← Yantra</a>
+    <div style="flex:1"><div id="titulo">Step sequencer</div><div id="estado">Conectando con Yantra…</div></div>
+  </div>
+  <div class="grid" id="grid" aria-label="Pasos"></div>
+  <div class="bars"><span id="pages" class="row" style="gap:5px"></span>
+    <div class="lenbox"><span class="sub">Largo</span><button class="pill" id="lenMenos" aria-label="Más corto">−</button><output id="lenOut"></output><button class="pill" id="lenMas" aria-label="Más largo">+</button></div></div>
+  <div class="tabs" id="tabs">
+    <button data-tab="notas" class="on">Notas</button><button data-tab="carriles">Carriles</button><button data-tab="paso">Paso</button><button data-tab="ajustes">Ajustes</button><button data-tab="psy">Psy</button>
+  </div>
+</div>
+
+<section class="panel on" data-panel="notas">
+  <div class="modes">
+    <button class="pill on" id="mPaso">Paso a paso</button>
+    <button class="pill" id="mPincel">Pincel de nota</button>
+  </div>
+  <div class="strip" id="strip"></div>
+  <div class="stripfoot">
+    <button class="pill" id="silencio">Silencio ▸</button>
+    <button class="pill" id="avanza">Saltar ▸</button>
+  </div>
+  <p class="hint" id="hint"></p>
+</section>
+
+<section class="panel" data-panel="carriles">
+  <div class="lanesel" id="lanesel"></div>
+  <div class="lane" id="lane" aria-label="Carril para dibujar"></div>
+  <p class="hint" id="laneHint"></p>
+</section>
+
+<section class="panel" data-panel="paso"><div class="card insp" id="insp"></div></section>
+
+<section class="panel" data-panel="ajustes">
+  <div class="card"><div class="sub">Dirección</div><div class="seg" id="dir" style="margin-top:6px"></div>
+    <div class="sub" style="margin-top:10px">Velocidad</div><div class="seg" id="vel" style="margin-top:6px"></div></div>
+  <p class="hint">La raíz y la escala son las del tema (Música en Yantra), y el tempo el de la Circuit: las notas se escriben en grados y siguen la armonía solas. La octava, la densidad, el swing y lo demás de la tarjeta de la secuencia se aplican encima.</p>
+</section>
+
+<section class="panel" data-panel="psy">
+<div class="card">
+  <div class="sub">Patrones de partida</div>
+  <div class="seg" id="presets" style="margin-top:6px"></div>
+  <div class="sub" style="margin-top:10px">Transformar</div>
+  <div class="seg" style="margin-top:6px">
+    <button class="pill" id="mutar">Mutar notas</button>
+    <button class="pill" id="rotI">◀ Rotar</button>
+    <button class="pill" id="rotD">Rotar ▶</button>
+    <button class="pill" id="autoMut">Mutar cada 4 vueltas</button>
+    <button class="pill" id="borrar">Borrar todo</button>
+    <button class="pill" id="deshacer">Deshacer</button>
+  </div>
+  <p class="hint">«Mutar cada 4 vueltas» arma tres variantes con 1 o 2 notas cambiadas que Yantra va alternando; el ritmo no se toca.</p>
+</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SEC=Math.max(0,parseInt(new URLSearchParams(location.search).get('sec')||'0',10)||0);
+const ESCALAS={frigio:[0,1,3,5,7,8,10],menor_armonica:[0,2,3,5,7,8,11],frigio_dominante:[0,1,4,5,7,8,10],menor:[0,2,3,5,7,8,10],hungara_menor:[0,2,3,6,7,8,11],dorico:[0,2,3,5,7,9,10],lidio:[0,2,4,6,7,9,11],doble_armonica:[0,1,4,5,7,8,11]};
+const NOMBRES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const PC={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
+const COND=[['Siempre','Siempre'],['1:2','1:2'],['2:2','2:2'],['1:4','1:4'],['4:4','4:4'],['1.ª vuelta','Primera'],['Desde la 2.ª','No primera'],['En la subida','Fill'],['Fuera de la subida','Sin fill'],['Si la anterior no','No anterior']];
+const COND_CORTO={'1:2':'1:2','2:2':'2:2','1:4':'1:4','4:4':'4:4',Primera:'1ª','No primera':'2ª+',Fill:'F','Sin fill':'!F','No anterior':'!P'};
+const DIRS=[['▶ Adelante','adelante'],['◀ Atrás','atras'],['⇄ Ping-pong','pendulo'],['Random','azar_paso'],['Borracho','caminata'],['Barajado','azar']];
+const nuevoPaso=()=>({on:false,deg:0,vel:100,gate:null,cut:50,slide:false,prob:100,cond:'Siempre',rat:1,rnd:0,len:1});
+const S={steps:Array.from({length:64},nuevoPaso),len:16,dir:'adelante',vel:'x1',auto:false,mutSeed:1,usaFiltro:false,
+  tab:'notas',page:0,cur:0,modo:'paso',pincel:0,base:0,carril:'vel',raiz:5,escala:'frigio',gateSec:80,listo:false};
+const hist=[];const snap=()=>{hist.push(JSON.stringify([S.steps,S.len,S.usaFiltro]));if(hist.length>60)hist.shift();};
+const lbl=d=>{const i=((d%7)+7)%7,o=Math.floor(d/7);return (i+1)+(o>0?"'".repeat(o):o<0?",".repeat(-o):'');};
+const nombreNota=d=>{const e=ESCALAS[S.escala]||ESCALAS.frigio;return NOMBRES[(S.raiz+e[((d%7)+7)%7])%12];};
+const rnd=(a,b,r=Math.random)=>a+Math.floor(r()*(b-a+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+/* ---------- patrones psy ---------- */
+const PRESETS={
+ 'Rolling':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&i%4!==0,vel:i%4===1?120:92}));},
+ 'Galope':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&(i%4===2||i%4===3),deg:i===14?-2:0}));},
+ 'Offbeat':()=>{S.len=16;S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16&&i%4===2,len:2}));},
+ 'Ácido 303':()=>{S.len=16;const pool=[0,0,0,1,3,4,7,-1];S.steps.forEach((s,i)=>{Object.assign(s,nuevoPaso());if(i<16&&Math.random()<.72){s.on=true;s.deg=pool[rnd(0,pool.length-1)];s.slide=Math.random()<.25;s.vel=Math.random()<.3?127:88;s.cut=rnd(25,85);}});S.usaFiltro=true;},
+ 'Arpegio Goa':()=>{S.len=16;const a=[0,4,7,4,1,4,7,4,0,4,7,9,7,4,1,4];S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<16,deg:a[i%16],vel:i%4===0?120:92}));},
+ 'Ciclo de 6':()=>{S.len=12;const a=[0,7,3,7,4,7];S.steps.forEach((s,i)=>Object.assign(s,nuevoPaso(),{on:i<12,deg:a[i%6],vel:i%6===0?120:92}));}
+};
+
+/* ---------- arriba: compases y largo ---------- */
+function pintarCompases(){const np=Math.ceil(S.len/16);if(S.page>=np)S.page=np-1;
+ $('pages').innerHTML=[0,1,2,3].map(p=>`<button class="pill${p===S.page?' on':''}" data-p="${p}" ${p>=np?'disabled style="opacity:.35"':''}>${p+1}</button>`).join('');
+ $('lenOut').textContent=S.len;}
+$('pages').onclick=e=>{const p=e.target.closest('[data-p]');if(p&&!p.disabled){S.page=+p.dataset.p;S.cur=S.page*16+(S.cur%16);if(S.cur>=S.len)S.cur=S.page*16;todo(false);}};
+const LARGOS=[3,4,5,6,7,8,10,12,14,16,20,24,28,32,48,64];
+$('lenMenos').onclick=()=>{snap();S.len=[...LARGOS].reverse().find(x=>x<S.len)||S.len;S.cur=Math.min(S.cur,S.len-1);todo();};
+$('lenMas').onclick=()=>{snap();S.len=LARGOS.find(x=>x>S.len)||S.len;todo();};
+
+/* ---------- la grilla ---------- */
+function pintarGrilla(){let h='';
+ for(let k=0;k<16;k++){const i=S.page*16+k,s=S.steps[i];
+  const cls=['cell'];if(k%4===0)cls.push('beat');if(i>=S.len)cls.push('off');if(s.on)cls.push('on');if(s.on&&s.prob<100)cls.push('prob');if(i===S.cur)cls.push('cur');if(i===ahora)cls.push('now');
+  const rn=s.al?'al':s.rnd?(s.rnd===7?'±8va':'±'+s.rnd):'';
+  const marcas=s.on?[rn,s.prob<100?s.prob+'%':'',s.rat>1?'×'+s.rat:'',s.len>1?'↦'+s.len:'',s.cond!=='Siempre'?COND_CORTO[s.cond]:''].filter(Boolean).join(' '):'';
+  h+=`<div class="${cls.join(' ')}" data-i="${i}" style="--p:${s.prob}%;${s.on?'opacity:'+(.45+.55*s.vel/127).toFixed(2):''}"><span class="n">${i+1}</span><span class="d">${s.on?lbl(s.deg):'·'}</span><span class="m">${marcas||'&nbsp;'}</span>${s.on&&s.slide?'<span class="sl"></span>':''}</div>`;}
+ $('grid').innerHTML=h;
+ $('hint').textContent=S.modo==='paso'?'Toca un paso y luego una nota de la tira: el cursor avanza solo. Tocar otra vez el paso elegido lo prende o lo apaga. Desliza arriba o abajo sobre un paso para cambiar su nota.'
+  :'Elige una nota en la tira y toca o arrastra sobre los pasos para pintarla. Tocar un paso con la misma nota lo borra. Deslizar arriba o abajo cambia la nota.';}
+let toque=null;
+const celdaEn=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest('.cell:not(.off)');};
+$('grid').addEventListener('pointerdown',e=>{const c=e.target.closest('.cell:not(.off)');if(!c)return;e.preventDefault();
+ const i=+c.dataset.i,s=S.steps[i];toque={i,x:e.clientX,y:e.clientY,deg0:s.on?s.deg:(S.modo==='pincel'?S.pincel:S.base),modo:null,pintados:new Set()};
+ $('grid').setPointerCapture(e.pointerId);});
+$('grid').addEventListener('pointermove',e=>{if(!toque)return;const dx=e.clientX-toque.x,dy=toque.y-e.clientY;
+ if(!toque.modo){if(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))toque.modo='vert';else if(Math.abs(dx)>14&&S.modo==='pincel')toque.modo='pintar';else return;snap();}
+ if(toque.modo==='vert'){const s=S.steps[toque.i];const d=clamp(toque.deg0+Math.round(dy/22),-7,14);if(!s.on||s.deg!==d){s.on=true;s.deg=d;s.al=undefined;S.cur=toque.i;pintarGrilla();pintarTira();sucio();}}
+ if(toque.modo==='pintar'){const c=celdaEn(e.clientX,e.clientY);if(c){const i=+c.dataset.i;if(!toque.pintados.has(i)){toque.pintados.add(i);Object.assign(S.steps[i],{on:true,deg:S.pincel,al:undefined});pintarGrilla();sucio();}}}});
+const fin=()=>{if(!toque)return;const t=toque;toque=null;
+ if(!t.modo){const s=S.steps[t.i];
+  if(S.modo==='pincel'){snap();S.cur=t.i;if(s.on&&s.deg===S.pincel)s.on=false;else Object.assign(s,{on:true,deg:S.pincel,al:undefined});}
+  else{if(S.cur===t.i){snap();s.on=!s.on;}S.cur=t.i;}}
+ todo();};
+$('grid').addEventListener('pointerup',fin);$('grid').addEventListener('pointercancel',()=>{toque=null;todo();});
+
+/* ---------- tira de notas ---------- */
+function pintarTira(){const s=S.steps[S.cur],marcado=S.modo==='pincel'?S.pincel:(s.on?s.deg:null);
+ let h=`<button class="nb oct" data-o="-1" aria-label="Octava abajo">▼</button>`;
+ for(let k=0;k<8;k++){const d=S.base+k;h+=`<button class="nb${d===marcado?' sel':''}" data-d="${d}"><b>${lbl(d)}</b><small>${nombreNota(d)}</small></button>`;}
+ $('strip').innerHTML=h+`<button class="nb oct" data-o="1" aria-label="Octava arriba">▲</button>`;}
+const avanzar=()=>{S.cur=(S.cur+1)%S.len;S.page=Math.floor(S.cur/16);};
+$('strip').onclick=e=>{const o=e.target.closest('[data-o]');if(o){S.base=clamp(S.base+7*o.dataset.o,-7,7);todo(false);return;}
+ const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d;
+ if(S.modo==='pincel'){S.pincel=d;todo(false);return;}
+ snap();Object.assign(S.steps[S.cur],{on:true,deg:d,al:undefined});avanzar();todo();};
+$('silencio').onclick=()=>{snap();S.steps[S.cur].on=false;avanzar();todo();};
+$('avanza').onclick=()=>{avanzar();todo(false);};
+const ponerModo=m=>{S.modo=m;$('mPaso').classList.toggle('on',m==='paso');$('mPincel').classList.toggle('on',m==='pincel');todo(false);};
+$('mPaso').onclick=()=>ponerModo('paso');$('mPincel').onclick=()=>ponerModo('pincel');
+
+/* ---------- carriles ---------- */
+const CARRILES={vel:['Velocity',1,127],gate:['Gate',5,100],cut:['Filtro',0,100],prob:['Probabilidad',10,100]};
+const valor=(s,k)=>k==='gate'?(s.gate==null?S.gateSec:s.gate):s[k];
+function pintarCarril(){
+ $('lanesel').innerHTML=Object.entries(CARRILES).map(([k,[n]])=>`<button class="pill${k===S.carril?' on':''}" data-c="${k}">${n}</button>`).join('');
+ const [,lo,hi]=CARRILES[S.carril];let h='';
+ for(let k=0;k<16;k++){const i=S.page*16+k,st=S.steps[i],v=valor(st,S.carril);
+  const def=S.carril==='gate'&&st.gate==null||S.carril==='cut'&&!S.usaFiltro;
+  h+=`<div class="${st.on?'':'apag'}${i===S.cur?' cur':''}${i>=S.len?' fuera':''}${def?' def':''}"><i style="height:${((v-lo)/(hi-lo)*100).toFixed(0)}%"></i></div>`;}
+ $('lane').innerHTML=h;
+ $('laneHint').innerHTML={vel:'Arrastra el dedo por las barras: cambia todos los pasos del compás de una vez.',
+  gate:'Las barras claras usan el gate de la tarjeta de la secuencia; al dibujar, cada paso pasa a tener el suyo.',
+  cut:S.usaFiltro?'El filtro se manda por el CC de filtro de la secuencia en cada paso. <button class="pill" id="sinFiltro" style="min-height:32px;margin-top:6px">Quitar la curva de filtro</button>':'Sin curva: el filtro lo maneja el sinte (o el LFO de la secuencia). Al dibujar, Yantra manda el CC de filtro en cada paso.',
+  prob:'Probabilidad de que suene cada paso, en cada vuelta.'}[S.carril];
+ const sf=$('sinFiltro');if(sf)sf.onclick=()=>{snap();S.usaFiltro=false;todo();};}
+$('lanesel').onclick=e=>{const b=e.target.closest('[data-c]');if(b){S.carril=b.dataset.c;pintarCarril();}};
+let carrilAbajo=false;
+const dibujar=e=>{const r=$('lane').getBoundingClientRect(),[,lo,hi]=CARRILES[S.carril];const k=Math.floor((e.clientX-r.left-6)/((r.width-12)/16));if(k<0||k>15)return;
+ const i=S.page*16+k;if(i>=S.len)return;const f=clamp(1-(e.clientY-r.top-6)/(r.height-12),0,1);let v=Math.round(lo+f*(hi-lo));
+ if(S.carril==='prob')v=Math.max(10,Math.round(v/10)*10);else if(S.carril==='gate')v=Math.max(5,Math.round(v/5)*5);
+ if(S.carril==='cut'&&!S.usaFiltro){S.usaFiltro=true;}
+ S.steps[i][S.carril]=v;pintarCarril();sucio();};
+$('lane').addEventListener('pointerdown',e=>{e.preventDefault();snap();carrilAbajo=true;$('lane').setPointerCapture(e.pointerId);dibujar(e);});
+$('lane').addEventListener('pointermove',e=>{if(carrilAbajo)dibujar(e);});
+$('lane').addEventListener('pointerup',()=>{carrilAbajo=false;todo();});$('lane').addEventListener('pointercancel',()=>{carrilAbajo=false;});
+
+/* ---------- detalle del paso ---------- */
+const seg=(nombre,k,ops,val)=>`<div class="ln"><span class="sub">${nombre}</span><div class="seg" data-k="${k}">${ops.map(([t,v])=>`<button class="pill${String(v)===String(val)?' on':''}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+const desl=(nombre,k,min,max,paso,v,suf)=>`<div class="ln"><span class="sub">${nombre}</span><div class="row" style="flex-wrap:nowrap"><input type="range" min="${min}" max="${max}" step="${paso}" value="${v}" data-r="${k}" aria-label="${nombre}"><output style="min-width:48px;text-align:right">${v}${suf}</output></div></div>`;
+function pintarInsp(){const s=S.steps[S.cur];
+ $('insp').innerHTML=`<h2>Paso ${S.cur+1} · ${s.on?lbl(s.deg)+' ('+nombreNota(s.deg)+')':'silencio'}</h2>`+
+  desl('Velocity','vel',1,127,1,s.vel,'')+desl('Gate','gate',5,100,5,valor(s,'gate'),'%')+desl('Filtro','cut',0,100,1,s.cut,'')+desl('Probabilidad','prob',10,100,10,s.prob,'%')+
+  seg('Condición','cond',COND,s.cond)+seg('Slide','slide',[['No',0],['Sí',1]],+s.slide)+
+  seg('Ratchet','rat',[['1',1],['2',2],['3',3],['4',4]],s.rat)+
+  seg('Nota al azar','rnd',[['No',0],['±1',1],['±2',2],['±3',3],['Octava',7]].concat(s.al?[['Lista del piano roll','al']]:[]),s.al?'al':s.rnd)+
+  seg('Largo','len',[['1',1],['2',2],['3',3],['4',4],['8',8],['16',16]],s.len);
+ $('insp').querySelectorAll('input[data-r]').forEach(r=>{r.onpointerdown=()=>snap();r.oninput=()=>{const k=r.dataset.r;s[k]=+r.value;if(k==='cut')S.usaFiltro=true;
+  r.nextElementSibling.textContent=s[k]+({gate:'%',prob:'%'}[k]||'');pintarGrilla();pintarCarril();sucio();};});}
+$('insp').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const k=b.parentElement.dataset.k,raw=b.dataset.v,s=S.steps[S.cur];
+ if(raw==='al')return;snap();
+ if(k==='cond')s.cond=raw;else if(k==='slide')s.slide=raw==='1';else{s[k]=+raw;if(k==='rnd')s.al=undefined;}
+ s.on=true;todo();};
+
+/* ---------- ajustes y psy ---------- */
+function pintarAjustes(){
+ $('dir').innerHTML=DIRS.map(([t,v])=>`<button class="pill${S.dir===v?' on':''}" data-d="${v}">${t}</button>`).join('');
+ $('vel').innerHTML=[['½','½'],['×1','x1'],['×2','x2']].map(([t,v])=>`<button class="pill${S.vel===v?' on':''}" data-x="${v}">${t}</button>`).join('');
+ $('autoMut').classList.toggle('on',S.auto);}
+$('dir').onclick=e=>{const b=e.target.closest('[data-d]');if(b){S.dir=b.dataset.d;todo();}};
+$('vel').onclick=e=>{const b=e.target.closest('[data-x]');if(b){S.vel=b.dataset.x;todo();}};
+$('presets').innerHTML=Object.keys(PRESETS).map(n=>`<button class="pill" data-pr="${n}">${n}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('[data-pr]');if(!b)return;snap();PRESETS[b.dataset.pr]();S.cur=0;S.page=0;todo();};
+function mutarPasos(steps,r){const on=steps.slice(0,S.len).map((s,i)=>s.on?i:-1).filter(i=>i>=0);
+ for(let n=0;n<Math.min(1+Math.floor(r()*2),on.length);n++){const s=steps[on[Math.floor(r()*on.length)]];s.deg=clamp(s.deg+[-2,-1,1,2][Math.floor(r()*4)],-7,14);s.al=undefined;}}
+$('mutar').onclick=()=>{snap();mutarPasos(S.steps,Math.random);todo();};
+const rotar=dir=>{snap();const a=S.steps.slice(0,S.len);const r=dir>0?[a[a.length-1],...a.slice(0,-1)]:[...a.slice(1),a[0]];r.forEach((s,i)=>S.steps[i]=s);todo();};
+$('rotI').onclick=()=>rotar(-1);$('rotD').onclick=()=>rotar(1);
+$('autoMut').onclick=()=>{S.auto=!S.auto;S.mutSeed=rnd(1,1e9);todo();};
+$('borrar').onclick=()=>{snap();S.steps.forEach(s=>Object.assign(s,nuevoPaso()));S.usaFiltro=false;todo();};
+$('deshacer').onclick=()=>{const h=hist.pop();if(!h)return;const [st,l,f]=JSON.parse(h);S.steps=st;S.len=l;S.usaFiltro=f;todo();};
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;pestana();};
+function pestana(){document.querySelectorAll('#tabs [data-tab]').forEach(x=>x.classList.toggle('on',x.dataset.tab===S.tab));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('on',x.dataset.panel===S.tab));}
+
+function todo(cambio=true){pintarCompases();pintarGrilla();pintarTira();pintarCarril();pintarInsp();pintarAjustes();if(cambio)sucio();}
+
+/* ---------- Yantra: leer y guardar la secuencia (el mismo formato que el piano roll) ---------- */
+function aNota(s,i){const n={p:i,g:s.deg,l:Math.min(s.len,S.len-i)};
+ if(s.slide)n.art='S';if(s.gate!=null)n.gt=s.gate/100;if(s.vel!==100)n.v=s.vel;if(s.prob<100)n.pr=s.prob;
+ if(s.cond!=='Siempre')n.cd=s.cond;if(s.rat>1)n.ra=s.rat;if(s.orn)n.orn=s.orn;
+ if(s.al){n.al=s.al;n.dw=s.dw||'vez';}
+ else if(s.rnd===7){n.al=[s.deg,s.deg+7];n.dw='vez';}
+ else if(s.rnd>0){n.al=[];for(let d=s.deg-s.rnd;d<=s.deg+s.rnd;d++)n.al.push(d);n.dw='vez';}
+ return n;}
+function notasDe(steps){const out=[];for(let i=0;i<S.len;i++)if(steps[i].on)out.push(aNota(steps[i],i));return out;}
+function exportar(){const out={largo:S.len,notas:notasDe(S.steps),rot:0,vel:S.vel};
+ if(S.usaFiltro)out.lane=S.steps.slice(0,S.len).map(s=>Math.round(s.cut*10)/1000);
+ if(S.auto){const r=mulberry(S.mutSeed);let cop=JSON.parse(JSON.stringify(S.steps));const vs=[];
+  for(let q=0;q<3;q++){mutarPasos(cop,r);vs.push(notasDe(cop));}out.variantes=vs;out.cada=4;}
+ return out;}
+function importar(sec){let d={};try{d=JSON.parse(sec.roll||'{}')||{};}catch(e){d={};}
+ S.len=clamp(parseInt(d.largo,10)||16,1,64);S.vel=['½','x1','x2'].includes(d.vel)?d.vel:'x1';
+ S.dir=DIRS.some(x=>x[1]===sec.recorrido)?sec.recorrido:'adelante';
+ S.auto=Array.isArray(d.variantes)&&d.variantes.length>0;
+ S.usaFiltro=Array.isArray(d.lane)&&d.lane.some(v=>v!=null);
+ S.steps=Array.from({length:64},nuevoPaso);
+ const rot=parseInt(d.rot,10)||0;
+ (d.notas||[]).forEach(n=>{const p=parseInt(n.p,10);if(!(p>=0&&p<64))return;const i=((p-rot)%S.len+S.len)%S.len;const s=S.steps[i];
+  Object.assign(s,{on:true,deg:parseInt(n.g,10)||0,len:Math.max(1,Math.round(+n.l||1)),slide:n.art==='S',
+   gate:n.gt!=null?Math.round(n.gt*100):n.art==='C'?28:n.art==='L'?98:null,vel:n.v!=null?clamp(Math.round(+n.v),1,127):n.art==='A'?120:100,
+   prob:n.pr!=null?clamp(Math.round(+n.pr/10)*10,10,100):100,cond:COND.some(c=>c[1]===n.cd)?n.cd:'Siempre',rat:clamp(parseInt(n.ra,10)||1,1,4)});
+  if(n.orn)s.orn=n.orn;
+  if(Array.isArray(n.al)&&n.al.length){const a=n.al.map(Number),g=s.deg,k=(a.length-1)/2;
+   if(a.length===2&&a[0]===g&&a[1]===g+7)s.rnd=7;
+   else if(Number.isInteger(k)&&k>=1&&k<=3&&a.every((v,j)=>v===g-k+j))s.rnd=k;
+   else{s.al=a;s.dw=n.dw;}}});
+ if(S.usaFiltro)d.lane.forEach((v,i)=>{if(i<64&&v!=null)S.steps[i].cut=clamp(Math.round(v*100),0,100);});}
+let enviado=null,enviando=false,pendiente=false,ahora=-1;
+const sucio=()=>{pendiente=true;};
+function aviso(t,mal){$('estado').textContent=t;$('estado').style.color=mal?'#FF9A9A':'';}
+function cuerpo(){return JSON.stringify({sec:SEC,roll:JSON.stringify(exportar()),roll_estado:'',recorrido:S.dir});}
+async function guardar(){if(!S.listo||enviando||toque||carrilAbajo||!pendiente)return;
+ const c=cuerpo();if(c===enviado){pendiente=false;return;}
+ enviando=true;pendiente=false;
+ try{const r=await fetch('/api/roll',{method:'POST',headers:{'Content-Type':'application/json'},body:c});const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.error){aviso(d.error||'Yantra no aceptó el cambio',true);}else{enviado=c;aviso('Guardado · lo toca Yantra'+(d.aviso?' · '+d.aviso:''));}}
+ catch(e){pendiente=true;aviso('Sin conexión con Yantra: reintento…',true);}
+ enviando=false;}
+async function cargar(){let cfg;
+ try{cfg=await (await fetch('/api/config')).json();}catch(e){aviso('Sin conexión con Yantra',true);todo(false);return;}
+ const sec=(cfg.secuencia||[])[SEC];if(!sec){aviso('Esa secuencia ya no existe',true);todo(false);return;}
+ $('titulo').textContent=sec.nombre||('Secuencia '+(SEC+1));document.title='Yantra · '+(sec.nombre||'Secuencia')+' · Step sequencer';
+ const mus=cfg.musica||{},en=cfg.entrada||{};
+ S.raiz=en.raiz_fija&&en.raiz_nota!=null?(+en.raiz_nota)%12:(PC[mus.tonica]??5);S.escala=ESCALAS[mus.escala]?mus.escala:'frigio';
+ if(sec.gate!=null)S.gateSec=clamp(Math.round(sec.gate*100),5,100);
+ const nueva=sec.estilo!=='roll'||!sec.roll;
+ if(nueva)PRESETS['Rolling']();else importar(sec);
+ enviado=nueva?null:cuerpo();S.listo=true;pendiente=nueva;
+ aviso(nueva?'Secuencia nueva: parte con un rolling, cámbialo a gusto':'Abierta · lo que cambies suena al tiro');
+ todo(false);}
+async function paso(){if(document.hidden||!S.listo)return;
+ try{const r=await fetch(`/api/patron?sec=${SEC}`);if(!r.ok)return;const d=await r.json();
+  let st=-1;if(d.corriendo&&d.activa&&d.ahora!=null){const f={'½':2,'x1':1,'x2':.5}[S.vel]||1;st=Math.floor(d.ahora/f)%S.len;}
+  if(st!==ahora){ahora=st;document.querySelectorAll('.cell.now').forEach(x=>x.classList.remove('now'));const el=document.querySelector(`.cell[data-i="${st}"]`);if(el)el.classList.add('now');}}catch(e){}}
+setInterval(guardar,400);setInterval(paso,200);
+window.addEventListener('pagehide',()=>{if(S.listo&&cuerpo()!==enviado&&navigator.sendBeacon)navigator.sendBeacon('/api/roll',new Blob([cuerpo()],{type:'application/json'}));});
+window._S=()=>S;
+pestana();cargar();
+}
+</script>
+</div></body></html>

@@ -531,7 +531,7 @@ function panelBajo() {
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
 const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
-  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita", ["roll"]], ["De tus MIDIs", ["biblioteca"]]];
+  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita (step sequencer y piano roll)", ["roll"]], ["De tus MIDIs", ["biblioteca"]]];
 const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca"));   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
 const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos"};  // = generos.POSICION_NECESARIA
@@ -656,10 +656,19 @@ function abrirRoll(s) {
   motorSel = "sec" + i; escribirLocal("motor", motorSel); escribirLocal("volver_roll", motorSel);
   intentar(async () => { await aplicarAntes(); location.href = `/roll?sec=${i}`; });
 }
+function abrirPasos(s) {
+  const i = cfg.secuencia.indexOf(s);
+  motorSel = "sec" + i; escribirLocal("motor", motorSel); escribirLocal("volver_roll", motorSel);
+  intentar(async () => { await aplicarAntes(); location.href = `/pasos?sec=${i}`; });
+}
 function panelRoll(s) {
   return [
-    ayuda(`Piano roll: ${resumenRoll(s)}.`),
-    el("button", {type: "button", className: "prim", textContent: s.roll ? "Abrir el piano roll" : "Escribir la figura en el piano roll", onclick: () => abrirRoll(s)}),
+    ayuda(`Escrita a mano: ${resumenRoll(s)}.`),
+    el("div", {className: "fila", style: "display:flex;gap:8px;flex-wrap:wrap"}, [
+      el("button", {type: "button", className: "prim", textContent: "Step sequencer", onclick: () => abrirPasos(s)}),
+      el("button", {type: "button", className: "prim", textContent: "Piano roll", onclick: () => abrirRoll(s)}),
+    ]),
+    ayuda("Dos editores para las mismas notas: el step sequencer (pasos de 1/16 con velocity, gate, filtro, probabilidad, condiciones, ratchet, nota al azar, dirección y velocidad) y el piano roll (notas largas, arquetipos y generación). Lo que escribes en uno se abre en el otro."),
     ayuda("Escribe notas a mano o genéralas con el motor aprendido de tus MIDIs: arquetipos, pinceles con seed, macros, dibujo de contorno y desarrollo. Cada nota tiene largo, gate, fuerza, probabilidad, condición, repeticiones y adorno; también hay notas aleatorias dentro de la escala, curva de filtro por paso y orden de reproducción. Las notas son grados sobre la nota larga: siguen la armonía, la progresión y la tónica de Yantra. Densidad, octava, techo, swing, mutación y lo demás de abajo se aplican encima, como en cualquier secuencia."),
   ];
 }

@@ -398,6 +398,9 @@ def crear_servidor(ctx, puerto):
                 self._json(secuencia_nueva(ultima))
             elif self.path.split("?")[0] == "/api/rescate":
                 self._json(self._estado_rescate())
+            elif self.path.split("?")[0] in ("/pasos", "/pasos.html"):
+                # El step sequencer: otra forma de escribir una secuencia de estilo «roll».
+                self._estatico((PAGINA.parent / "pasos.html").read_bytes(), "text/html; charset=utf-8", False)
             elif self.path.split("?")[0] in ("/roll", "/roll.html"):
                 # El editor del piano roll (una secuencia de estilo «roll»): página aparte.
                 self._estatico((PAGINA.parent / "roll.html").read_bytes(), "text/html; charset=utf-8", False)

@@ -531,7 +531,7 @@ function renderInsp(){const el=$('insp');const r=selNote();if(!r||S.listen){el.s
   sl('Velocity',1,127,1,f.vel,v=>v,(ff,v)=>ff.vel=v),
   sl('Probabilidad',0,100,5,f.prob,v=>v+' %',(ff,v)=>ff.prob=v));el.appendChild(g2);
  el.appendChild(grp('Articulación',[['Normal',''],['Corta','C'],['Larga','L'],['Slide','S'],['Acento','A']],f.art||'',v=>edit(ff=>ff.art=v)));
- el.appendChild(grp('Condición',[['Siempre','Siempre'],['1:2','1:2'],['1:4','1:4'],['Primera','Primera'],['No primera','No primera'],['Fill','Fill']],f.cond,v=>edit(ff=>ff.cond=v)));
+ el.appendChild(grp('Condición',[['Siempre','Siempre'],['1:2','1:2'],['2:2','2:2'],['1:4','1:4'],['4:4','4:4'],['Primera','Primera'],['No primera','No primera'],['Fill','Fill'],['Sin fill','Sin fill'],['Si la anterior no','No anterior']],f.cond,v=>edit(ff=>ff.cond=v)));
  el.appendChild(grp('Ratchet',[['1',1],['2',2],['3',3],['4',4]],f.rat,v=>edit(ff=>ff.rat=v)));
  el.appendChild(grp('Adorno',[['Ninguno','Ninguno'],['Mordente','Mordente'],['Trino','Trino'],['Desliz abajo','Desliz abajo'],['Gracia','Gracia']],f.orn,v=>edit(ff=>ff.orn=v)));
  if(r.type==='aleatoria'){el.appendChild(grp('Rango aleatorio',[['Acorde','Acorde'],['Escala','Escala'],['±1','±1'],['±2','±2']],f.rng,v=>edit(ff=>ff.rng=v)));
@@ -780,6 +780,18 @@ async function yCargar(){let cfg;
   S.registro=e&&e.registro!=null?!!e.registro:!!(e&&e.reglas);
   S.orden=e&&e.orden?+e.orden:1;   // una figura guardada antes del modelo de orden variable sigue igual
  }catch(err){}}
+ if(nueva&&s.estilo==='roll'&&s.roll){   // escrita en el step sequencer (o sin estado del roll): se abre con sus notas
+  try{const d=JSON.parse(s.roll),ns=d.notas||[];if(ns.length){const c=mk('Goa (tus MIDIs)',rint(),DEFM);c.frozen=true;c.fixed={};
+   const L=Math.max(1,Math.min(64,d.largo|0||16)),rot=d.rot|0;
+   ns.forEach(n=>{const st=((n.p-rot)%L+L)%L;const f=Object.assign({},NDEF,{d:cl((n.g|0)+7,DLO,DHI),len:Math.max(1,Math.min(64-st,Math.round(n.l||1))),
+     art:['S','C','L','A'].includes(n.art)?n.art:'',gate:n.gt!=null?Math.round(n.gt*100):null,vel:n.v!=null?+n.v:100,prob:n.pr!=null?+n.pr:100,
+     cond:n.cd||'Siempre',rat:n.ra|0||1,orn:n.orn||'Ninguno'});
+    if(Array.isArray(n.al)&&n.al.length>1){const w=Math.round((Math.max(...n.al)-Math.min(...n.al))/2);if(w<=3){f.type='aleatoria';f.rng=w>=3?'Escala':w===2?'±2':'±1';f.draw=n.dw==='vuelta'?'Cada vuelta':'Cada vez';}}
+    c.fixed[st]=f;});
+   c.clip.loop=L;c.clip.rot=0;c.clip.rate={'½':'½','x1':'×1','x2':'×2'}[d.vel]||'×1';
+   const modo=Object.keys(REC_Y).find(k=>REC_Y[k]===s.recorrido);if(modo)c.clip.mode=modo;
+   if(Array.isArray(d.lane))c.lane=d.lane.slice(0,64);
+   S.cur=c;nueva=false;}}catch(err){}}
  Y.enviado=nueva?null:yEstado();Y.listo=true;
  yAviso(nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);
  update();explore();yGuardar();}
