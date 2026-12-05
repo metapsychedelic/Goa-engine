@@ -79,7 +79,8 @@ details.card summary::-webkit-details-marker{display:none}
   <label class="fld" style="display:none">Progresión<select id="prog"></select></label>
   <label class="fld" title="Solo para oír en el celular">BPM (celular)<input type="number" id="bpm" min="100" max="170" value="145" style="width:64px"></label>
   <button class="pill" id="undo">Deshacer</button>
-  <button class="pill danger" id="reset">Partir de cero</button>
+  <button class="pill" id="vacio" title="Sin notas del motor: escribes tú desde cero">Empezar vacío</button>
+  <button class="pill danger" id="reset" title="Una base nueva generada por el motor">Base nueva</button>
   <button class="play" id="play" aria-label="Reproducir" style="display:none"><svg id="playIco" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="#fff"/></svg></button>
 </header>
 
@@ -413,7 +414,7 @@ const refresh=()=>{PH=compute(S.listen||S.cur);};
 /* ---------- edición ---------- */
 function toFixed(r){const c=S.cur;if(r.type!=='motor')return c.fixed[r.step];
  const f=Object.assign({},NDEF,{d:dOf(r.midi),len:r.len,art:r.art||''});c.fixed[r.step]=f;return f;}
-function addNote(step,D){const c=S.cur;c.fixed[step]=Object.assign({},NDEF,{d:D,len:Math.min(S.wlen,64-step)});c.blocked=c.blocked.filter(x=>x!==step);}
+function addNote(step,D){const c=S.cur;c.fixed[step]=Object.assign({},NDEF,{d:D,len:Math.min(S.wlen||1,64-step)});c.blocked=c.blocked.filter(x=>x!==step);}
 function removeNote(r){const c=S.cur;if(r.type==='motor'){if(!c.blocked.includes(r.step))c.blocked.push(r.step);}else delete c.fixed[r.step];if(S.sel===r.step)S.sel=null;}
 function moveNote(r,ns,nD){const c=S.cur;const wasMotor=r.type==='motor';const f=Object.assign({},toFixed(r));delete c.fixed[r.step];
  if(wasMotor&&!c.blocked.includes(r.step))c.blocked.push(r.step);f.d=cl(nD,DLO,DHI);ns=cl(ns,0,63);f.len=Math.min(f.len,64-ns);c.fixed[ns]=f;c.blocked=c.blocked.filter(x=>x!==ns);return ns;}
@@ -470,6 +471,7 @@ function drawLane(){const cv=$('lane');const{x,w,h}=fitCanvas(cv);x.clearRect(0,
 (function(){const cv=$('grid');let down=null,lpTimer=null,lastDraw=null;
  const at=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
  const cell=p=>({st:GL.s0+Math.floor((p.x-GL.gut)/GL.sw),D:cl(DHI-Math.floor((p.y-GL.top)/GL.rh),DLO,DHI)});
+ const c0Ocupa=(s2,st)=>{const f=S.cur.fixed[s2];return !!(f&&s2+f.len>st&&down&&down.pintados&&[...down.pintados].some(k=>+k.split(':')[0]===s2));};
  const hit=p=>{const{st,D}=cell(p);for(let s2=st;s2>=Math.max(0,st-16);s2--){const r=PH.rawByStep[s2];if(r&&s2+r.len>st&&dOf(r.midi)===D)return r;}return null;};
  const putContour=p=>{const c=S.cur;if(!c.contour)c.contour=Array(64).fill(null);const st=cl(GL.s0+Math.floor((p.x-GL.gut)/GL.sw),0,63),m=midiOfY(p.y);
   if(lastDraw&&lastDraw.st!==st){const a=Math.min(lastDraw.st,st),b=Math.max(lastDraw.st,st);for(let s2=a;s2<=b;s2++){const t=(s2-lastDraw.st)/(st-lastDraw.st);c.contour[s2]=lastDraw.m+(m-lastDraw.m)*t;}}else c.contour[st]=m;lastDraw={st,m};refresh();drawGrid();updInfo();};
@@ -477,11 +479,19 @@ function drawLane(){const cv=$('lane');const{x,w,h}=fitCanvas(cv);x.clearRect(0,
   if(S.listen){S.listen=null;refresh();renderBanner();}
   if(S.edit==='Dibujar'){snap();down={draw:true};lastDraw=null;putContour(p);return;}
   const r=hit(p);down={p,r,moved:false,mode:null,t:Date.now(),snapped:false};
-  if(r){const xEnd=GL.gut+(r.step+r.len-GL.s0)*GL.sw;down.edge=p.x>xEnd-Math.max(8,GL.sw*.35);}
+  if(r){const xEnd=GL.gut+(r.step+r.len-GL.s0)*GL.sw;down.edge=p.x>xEnd-Math.max(14,GL.sw*.45);}
   clearTimeout(lpTimer);lpTimer=setTimeout(()=>{if(down&&!down.moved){down.long=true;if(down.r){S.sel=down.r.step;}else{const{st,D}=cell(down.p);snap();addNote(st,D);S.sel=st;}refresh();drawGrid();renderInsp();updInfo();if(navigator.vibrate)navigator.vibrate(15);}},450);});
  cv.addEventListener('pointermove',e=>{if(!down)return;const p=at(e);if(down.draw){putContour(p);return;}
-  if(!down.moved&&Math.hypot(p.x-down.p.x,p.y-down.p.y)>6){down.moved=true;clearTimeout(lpTimer);if(down.r){snap();down.snapped=true;down.mode=down.edge?'len':'move';down.cur=down.r.step;}}
-  if(down.moved&&down.r){const c0=cell(p);
+  if(!down.moved&&Math.hypot(p.x-down.p.x,p.y-down.p.y)>6){down.moved=true;clearTimeout(lpTimer);if(down.r){snap();down.snapped=true;down.mode=down.edge?'len':'move';down.cur=down.r.step;}
+   else if(!S.wlen){snap();const{st,D}=cell(down.p);down.mode='len';down.cur=cl(st,0,63);addNote(down.cur,D);refresh();}   // Estirar: la nota sigue al dedo
+   else{snap();down.mode='paint';down.pintados=new Set();}}
+  if(down.mode==='paint'){   // arrastrar sobre lo vacío pinta notas (una por casilla, del largo elegido)
+   const pts=[down.p,p];for(const q of pts){const{st,D}=cell(q);if(st<0||st>63)continue;const k=st+':'+D;if(down.pintados.has(k))continue;
+    const ya=PH.rawByStep[st];if(ya&&dOf(ya.midi)===D)continue;
+    let libre=true;for(let s2=st-1;s2>=Math.max(0,st-(S.wlen||1)+1);s2--){if(c0Ocupa(s2,st))libre=false;}
+    if(libre){addNote(st,D);down.pintados.add(k);}}
+   refresh();drawGrid();updInfo();return;}
+  if(down.moved&&(down.r||down.mode==='len')){const c0=cell(p);
    if(down.mode==='len'){const f=toFixed(PH.rawByStep[down.cur]||down.r);f.len=cl(c0.st-down.cur+1,1,64-down.cur);}
    else{const r0=PH.rawByStep[down.cur];if(!r0)return;const dSt=c0.st-cell(down.p).st;const D0=dOf(down.r.midi)+(c0.D-cell(down.p).D);const nst=cl(down.r.step+dSt,0,63);
     if(nst!==down.cur||dOf(r0.midi)!==D0){down.cur=moveNote(r0,nst,D0);S.sel=down.cur;}}
@@ -516,7 +526,7 @@ function renderInsp(){const el=$('insp');const r=selNote();if(!r||S.listen){el.s
   const inp=w.querySelector('input'),out=w.querySelector('span');let first=true;
   inp.addEventListener('input',()=>{const v=+inp.value;out.textContent=fmt(v);if(first){snap();first=false;}const ff=toFixed(PH.rawByStep[r.step]||r);fn(ff,v);refresh();drawGrid();updInfo();});
   inp.addEventListener('change',()=>{first=true;renderInsp();});return w;};
- g2.append(sl('Largo',1,Math.min(16,64-r.step),1,f.len,v=>v+(v===1?' paso':' pasos'),(ff,v)=>ff.len=v),
+ g2.append(sl('Largo',1,64-r.step,1,f.len,v=>v+(v===1?' paso':' pasos'),(ff,v)=>ff.len=v),
   sl('Gate',5,100,5,f.gate??S.gate,v=>v+' %',(ff,v)=>ff.gate=v),
   sl('Velocity',1,127,1,f.vel,v=>v,(ff,v)=>ff.vel=v),
   sl('Probabilidad',0,100,5,f.prob,v=>v+' %',(ff,v)=>ff.prob=v));el.appendChild(g2);
@@ -558,15 +568,15 @@ function renderBanner(){const bn=$('banner');if(S.listen){bn.className='banner';
  else{bn.className='';bn.innerHTML='';}}
 function renderCur(){const c=S.cur;
  const ar=$('archs');ar.innerHTML='';ARCHS.forEach(a=>{const b=document.createElement('button');const on=a===c.arch;b.className='pill'+(on?' on':'');b.innerHTML=on?`${a} <span class="mono" style="opacity:.75">· ${c.seed}</span>`:a;
-  b.onclick=()=>{snap();if(on){c.seed=rint();c.layers=[];}else c.arch=a;S.listen=null;update();};ar.appendChild(b);});
+  b.onclick=()=>{snap();c.frozen=false;if(on){c.seed=rint();c.layers=[];}else c.arch=a;S.listen=null;update();};ar.appendChild(b);});
  renderPacks();
  brushRow($('rbr'),Object.keys(RGEN),'rb',RGEN);brushRow($('abr'),Object.keys(AGEN),'ab',AGEN);
  $('seedChip').innerHTML=`<span class="seed">seed ${c.seed}${c.layers.length?' · gen '+c.layers.length:''}<button aria-label="Otra versión">${DICE}</button></span>`;
- $('seedChip').querySelector('button').onclick=()=>{snap();c.seed=rint();c.layers=[];S.listen=null;update();};
+ $('seedChip').querySelector('button').onclick=()=>{snap();c.frozen=false;c.seed=rint();c.layers=[];S.listen=null;update();};
  segs($('editMode'),['Editar','Dibujar'],S.edit,o=>{S.edit=o;renderCur();drawGrid();});
  segs($('viewBars'),[['1 comp.',1],['2',2],['4',4]],S.view.bars,o=>{S.view.bars=o;S.view.start=Math.min(S.view.start,4-o);renderCur();drawGrid();});
  $('viewTxt').textContent=S.view.bars===4?'1–4':S.view.bars===1?'compás '+(S.view.start+1):(S.view.start+1)+'–'+(S.view.start+2);
- segs($('wlen'),[['1',1],['2',2],['4',4],['8',8]],S.wlen,o=>{S.wlen=o;renderCur();});
+ segs($('wlen'),[['1',1],['2',2],['4',4],['8',8],['16',16],['↔ Estirar',0]],S.wlen,o=>{S.wlen=o;renderCur();});
  $('clearDraw').style.display=c.contour?'':'none';
  {const el=$('cmode');el.innerHTML='';[['motivo','Mueve el motivo'],['nota','Nota a nota']].forEach(([v,l])=>{const b=document.createElement('button');b.className='pill'+(c.cmode===v?' on':'');b.textContent=l;b.onclick=()=>{snap();c.cmode=v;update();};el.appendChild(b);});}
  const pasos=v=>v+(v===1?' paso':' pasos');if($('lmin')!==DRAG)$('lmin').value=c.lmin;if($('lmax')!==DRAG)$('lmax').value=c.lmax;$('lminTxt').textContent=pasos(c.lmin);$('lmaxTxt').textContent=pasos(c.lmax);
@@ -705,10 +715,11 @@ $('registro').onclick=()=>{S.registro=!S.registro;update();explore();};
 document.querySelectorAll('[data-orden]').forEach(b=>b.onclick=()=>{S.orden=+b.dataset.orden;update();explore();});
 $('par').oninput=e=>{S.par=+e.target.value/100;$('parTxt').textContent=e.target.value+' %';};
 const DEFM={char:.65,ped:.5,dens:.7,move:.35,tens:.45,acid:.15,evo:.4};
+$('vacio').onclick=()=>{snap();const c=S.cur;c.frozen=true;c.fixed={};c.blocked=[];c.contour=null;c.lane=null;S.listen=null;S.sel=null;S.gallery=[];update();};
 $('reset').onclick=()=>{snap();S.cur=mk('Goa (tus MIDIs)',rint(),DEFM);S.listen=null;S.sel=null;S.pass=0;S.fill=false;S.view.start=0;S.gallery=[];update();};
 $('undo').onclick=()=>{const h=hist.pop();if(!h)return;S.cur=JSON.parse(h);S.listen=null;if(S.sel!=null&&!PH.rawByStep[S.sel])S.sel=null;update();};
 window.addEventListener('resize',()=>{drawGrid();renderGal();});
-if(window.innerWidth<700)$('grid').setAttribute('height','330');
+if(window.innerWidth<700)$('grid').setAttribute('height','600');   // filas de ~28 px: cómodas para el dedo
 buildMacros();
 /* ---------- Yantra: esta página edita una secuencia de estilo «Piano roll» ----------
    Cada cambio se guarda en la secuencia (POST /api/roll): las notas que toca el motor
@@ -763,7 +774,7 @@ async function yCargar(){let cfg;
   if(e&&e.cur){S.cur=cloneC(e.cur);S.cur.seed=e.cur.seed;nueva=false;}
   if(e&&Array.isArray(e.packs)&&e.packs.length){S.packs=e.packs;buildGOA(S.packs);}
   if(e&&Array.isArray(e.favs))S.favs=e.favs.map(cloneC);
-  if(e&&e.wlen)S.wlen=e.wlen;if(e&&e.keepArch!=null)S.keepArch=e.keepArch;if(e&&e.par!=null)S.par=e.par;
+  if(e&&e.wlen!=null)S.wlen=e.wlen;if(e&&e.keepArch!=null)S.keepArch=e.keepArch;if(e&&e.par!=null)S.par=e.par;
   // Una figura guardada antes de las reglas sigue igual; la de 0.117.0 (botón) pasa al deslizador.
   S.reglasF=e&&e.reglasF!=null?+e.reglasF:(e&&e.reglas?1:0);
   S.registro=e&&e.registro!=null?!!e.registro:!!(e&&e.reglas);
