@@ -1177,8 +1177,12 @@ def recorrer(recorrido, k, largo, seed):
         n = 2 * largo
         j = k % n
         return j if j < largo else n - 1 - j
-    if recorrido == "azar_paso":     # cada paso al azar (puede repetir)
-        return int(azar_fijo(f"{seed}:paso-azar:{k}") * largo) % largo
+    if recorrido == "azar_paso":     # cada paso al azar, sin repetir el paso de recién (no se traba)
+        antes = int(azar_fijo(f"{seed}:paso-azar:{k - 1}") * largo) % largo
+        i = int(azar_fijo(f"{seed}:paso-azar:{k}") * largo) % largo
+        if i == antes:
+            i = (i + 1 + int(azar_fijo(f"{seed}:paso-azar-otro:{k}") * (largo - 1))) % largo
+        return i
     if recorrido == "caminata":      # caminata: cada paso avanza, retrocede o se queda
         vuelta, j = divmod(k, largo)
         return _caminata(str(seed), vuelta, largo)[j]
@@ -1824,6 +1828,15 @@ def _roll_pasos(notas, largo, rot, vel, lane):
     for a, b in zip(sonando, sonando[1:] + [sonando[0] + total if sonando else 0]):
         patron[a]["roll"] = max(1, min(patron[a]["roll"], b - a))
     return patron
+
+
+def roll_pulso(texto):
+    """Semicorcheas que dura cada paso del editor: 2 a media velocidad («½»), si no 1."""
+    try:
+        d = json.loads(texto) if texto else {}
+    except (TypeError, ValueError):
+        d = {}
+    return 2 if isinstance(d, dict) and d.get("vel") == "½" else 1
 
 
 def roll_patron(texto):

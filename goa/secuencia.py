@@ -93,6 +93,7 @@ class Secuencia:
         self.seed = str(cfg.get("seed", "goa"))
         self.roll = cfg.get("roll", "") or ""   # piano roll: sus notas (JSON)
         self.roll_variantes, self.roll_cada, self.roll_vuelta = [], 0, 0
+        self.roll_pulso = 1   # semicorcheas por paso del editor (2 a media velocidad)
         self.mutacion = float(cfg.get("mutacion", 0.0))
         self.mutar_cada = max(1, int(cfg.get("mutar_cada", 8)))
         # Respuesta en el compás par (de los packs: la variación cae en el 2.º compás de cada
@@ -202,6 +203,9 @@ class Secuencia:
             self.patron, self.roll_variantes, self.roll_cada = generador.roll_patron(self.roll)
             self.roll_vuelta = 0
             self.largo = len(self.patron)
+            # A media velocidad cada paso del editor ocupa 2 semicorcheas: los recorridos (atrás,
+            # péndulo, al azar…) se mueven entre los pasos del editor, no entre las semicorcheas.
+            self.roll_pulso = generador.roll_pulso(self.roll)
             # Lo escrito en el step sequencer / piano roll suena donde se escribió: el corrimiento
             # (que puede quedar de otro estilo o ponerlo la seed con «Groove») no lo mueve.
             # Para correrlo está «Rotar» en el editor.

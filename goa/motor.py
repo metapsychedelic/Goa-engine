@@ -1610,8 +1610,15 @@ def _anotar_huella(s, paso):
 
 
 def _indice(s, paso):
-    """Índice del patrón de `s` en `paso`, con su corrimiento (el patrón entra N pasos tarde)."""
-    return generador.recorrer(s.recorrido, paso - s.corrimiento, s.largo, s.seed)
+    """Índice del patrón de `s` en `paso`, con su corrimiento (el patrón entra N pasos tarde).
+    Si cada paso del editor dura varias semicorcheas (step sequencer a media velocidad), el
+    recorrido elige entre los pasos del editor y cada uno suena entero, en su lugar de la rejilla."""
+    k = paso - s.corrimiento
+    pulso = getattr(s, "roll_pulso", 1)
+    if pulso > 1 and s.recorrido != "adelante" and s.largo % pulso == 0:
+        vuelta, sub = divmod(k, pulso)
+        return generador.recorrer(s.recorrido, vuelta, s.largo // pulso, s.seed) * pulso + sub
+    return generador.recorrer(s.recorrido, k, s.largo, s.seed)
 
 
 CHOCAN = {1, 2, 6, 10, 11}   # segundas, tritono y séptimas (y la misma nota exacta)
