@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.147.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.148.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.148.0 · La Circuit solo dispara: la raíz es siempre la tónica del tema.** Pedido del usuario («mejor no leas la nota de la Circuit, solo como disparador»). La nota larga de la Circuit dice CUÁNDO suena todo (sigue siendo el disparo y sin ella no suena nada), nunca qué nota: `Motor.raiz_fija = 36 + nombre_a_clase(musica.tonica)` siempre (de C2 a B2, el registro de la nota larga F2 = 41), y si una escena cambia de tónica la raíz la sigue. `entrada.raiz_fija` / `raiz_nota` quedan en el esquema pero ya no se usan; en Armonía, «Raíz propia» pasa a ser un texto que lo explica y manda a «Octava por máquina». pruebas/raiz.py reescrita (la nota y la octava de la Circuit no cambian nada; la tónica sí). Huella sonora regrabada: solo cambió `cancion_tonalidades` (la escena en G menor ahora suena sobre G y no sobre la F de la Circuit).
 
 - **0.147.3 · Raíz propia sin octava.** Pedido del usuario: la raíz propia es solo la nota, como la raíz de la escala en la Circuit. Antes el selector iba de E1 a E3 y elegir, por ejemplo, A#1 en vez de A#2 bajaba todo Yantra una octava. Ahora `Motor.raiz_fija = 36 + raiz_nota % 12` (de C2 a B2, el registro de la nota larga de la Circuit, F2 = 41) y la app ofrece las 12 notas sin número de octava. La octava de cada máquina se ajusta en «Octava por máquina» (Ajustes → Conexión MIDI, ±3). Contexto: en el setup del usuario los patches de la MC-101 (y otros) suenan una o dos octavas más graves de lo que Yantra supone: tuvo que subir el bajo +1 y algunos sintes +2; con la Formación (bajo, pulso y a veces contracanto en octava 0) todo quedaba amontonado en los graves. pruebas/raiz.py sigue pasando.
 

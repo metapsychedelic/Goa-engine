@@ -1,4 +1,4 @@
-"""Raíz propia: la Circuit dice cuándo suena (su nota larga), Yantra elige la nota.
+"""La Circuit solo dispara: su nota larga dice cuándo suena; la nota es la tónica del tema.
 
   python3 -m pruebas.raiz
 """
@@ -37,18 +37,20 @@ def main():
     bien = True
     base = ejemplo(True)
     base["entrada"]["nota_maxima"] = 0
-    e_directo = tocar(normalizar(base), 40)                       # la Circuit manda E2
-    fija = copy.deepcopy(base)
-    fija["entrada"].update(raiz_fija=True, raiz_nota=40)
-    e_fija = tocar(normalizar(fija), 45)                          # la Circuit manda A2, pero la raíz es E2
-    bien &= ok(len(e_directo) > 50 and e_directo == e_fija, f"raíz propia E2 con la Circuit en A2 suena igual que la Circuit en E2 ({len(e_fija)} notas)")
-    e_libre = tocar(normalizar(base), 45)
-    bien &= ok(e_libre != e_fija, "sin raíz propia, la Circuit manda (A2 suena distinto)")
-    cambio = tocar(normalizar(fija), 45, cambia_en=3, otra=47)
-    bien &= ok(cambio == e_fija, "aunque la Circuit cambie de nota, con raíz propia nada cambia de altura")
-    vacio = copy.deepcopy(fija)
-    eventos, ref = [], {}
-    m = Motor(normalizar(vacio), lambda sal, tipo, canal, n, v: eventos.append(tipo) if tipo == "note_on" and v > 0 else None)
+    base["musica"]["tonica"] = "E"
+    e_mi = tocar(normalizar(base), 40)                             # la Circuit manda E2
+    e_la = tocar(normalizar(base), 45)                             # la Circuit manda A2
+    bien &= ok(len(e_mi) > 50 and e_mi == e_la, f"la nota de la Circuit no cambia nada: E2 y A2 suenan igual ({len(e_mi)} notas)")
+    bajo = tocar(normalizar(base), 29)                             # la Circuit manda F1, una octava abajo
+    bien &= ok(bajo == e_mi, "tampoco la octava de la nota de la Circuit")
+    cambio = tocar(normalizar(base), 45, cambia_en=3, otra=47)
+    bien &= ok(cambio == e_la, "aunque la Circuit cambie de nota, nada cambia de altura")
+    fa = normalizar(dict(copy.deepcopy(base), musica=dict(base["musica"], tonica="F")))
+    e_fa = tocar(fa, 40)
+    bien &= ok(e_fa != e_mi, "la raíz es la tónica del tema: en F suena distinto que en E")
+    vacio = normalizar(copy.deepcopy(base))
+    eventos = []
+    m = Motor(vacio, lambda sal, tipo, canal, n, v: eventos.append(tipo) if tipo == "note_on" and v > 0 else None)
     m.start()
     for _ in range(4 * 96):
         m.reloj()

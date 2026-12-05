@@ -108,31 +108,10 @@ function renderArmonia() {
 }
 
 
-// Raíz propia (entrada.raiz_fija): la nota larga de la Circuit sigue diciendo CUÁNDO suena todo,
-// pero la nota la eliges aquí. Elegirla iguala la tónica del tema, así la escala cae sobre esa raíz.
+// La Circuit solo dispara: su nota larga dice CUÁNDO suena todo; la nota es siempre la tónica
+// del tema (sin octava). La octava de cada máquina va en Ajustes → Conexión MIDI.
 function bloqueRaiz(m) {
-  const e = cfg.entrada;
-  const opciones = [];
-  // Solo la nota, sin octava (como la raíz de la escala en la Circuit): va en el registro de
-  // la nota larga de la Circuit, de C2 a B2. La octava de cada máquina se ajusta en Ajustes →
-  // Conexión MIDI → «Octava por máquina».
-  const elegida = 36 + (e.raiz_nota % 12);
-  for (let n = 36; n <= 47; n++) opciones.push(el("option", {value: n, textContent: nombreMidi(n).replace(/-?\d+$/, ""), selected: n === elegida}));
-  const sel = el("select", {"aria-label": "Raíz propia", disabled: !e.raiz_fija, onchange: () => {
-    e.raiz_nota = parseInt(sel.value);
-    const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, "");
-    if (TONICAS.some((t) => t[0] === nombre)) m.tonica = nombre;
-    guardar(); renderArmonia(); }});
-  sel.append(...opciones);
-  return el("div", {className: "campo"}, [
-    el("label", {className: "fila", style: "gap:8px;justify-content:flex-start"}, [
-      el("input", {type: "checkbox", checked: !!e.raiz_fija, onchange: (ev) => {
-        e.raiz_fija = ev.target.checked;
-        if (e.raiz_fija) { const nombre = nombreMidi(e.raiz_nota).replace(/-?\d+$/, ""); if (TONICAS.some((t) => t[0] === nombre)) m.tonica = nombre; }
-        guardar(); renderArmonia(); }}),
-      el("b", {textContent: "Raíz propia", style: "font-weight:600"}), sel]),
-    ayuda(e.raiz_fija ? `Todo suena sobre ${nombreMidi(e.raiz_nota).replace(/-?\d+$/, "")}, mande la nota que mande la Circuit: su nota larga solo dice cuándo suena. Sin octava: si una máquina suena muy grave o muy aguda, ajústala en Ajustes → Conexión MIDI → «Octava por máquina».`
-      : "Apagado: la raíz es la nota larga que manda la Circuit. Prendido: eliges la nota aquí y la Circuit solo dice cuándo suena.")]);
+  return ayuda(`La Circuit solo dispara: su nota larga dice cuándo suena todo, pero la nota la pone Yantra: la tónica del tema (${m.tonica}). Si una máquina suena muy grave o muy aguda, ajústala en Ajustes → Conexión MIDI → «Octava por máquina».`);
 }
 
 // --- Conjunto armónico: cómo se mueven juntos el bajo, los pads y las secuencias (goa/conjunto.py) ---
