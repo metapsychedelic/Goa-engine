@@ -353,6 +353,8 @@ function hojaSecuencia(hoja, p, s) {
   const vf = velFijas().has(ck);
   hoja.append(campo(vf ? "Velocidad (la elegiste tú: «Otra» la respeta)" : "Velocidad (la propone «Otra»; si la eliges tú, queda)",
     segmentado([["1", "Normal"], ["2", "½"], ["4", "¼"], ["8", "⅛"]], String(s.pulso || 1), (v) => {
+      // La elegiste tú: ya no la decide la seed (también en la copia de una escena que no suena).
+      if (String(s.ancla || "").split(",").includes("velocidad")) { s.ancla = String(s.ancla).split(",").filter((m) => m !== "velocidad").join(","); aviso("Velocidad: ahora la eliges tú"); }
       s.pulso = parseInt(v, 10);
       if (!velFijas().has(ck)) alternar("ideas_vel", ck);
       guardarCelda(); renderIdeas();

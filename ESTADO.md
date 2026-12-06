@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.158.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.158.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.158.2 · Velocidad en «La seed también decide».** Pedido del usuario (la seed nunca cambiaba ½, ¼, ⅛; solo «Otra idea» de Ideas dentro del rango de la sección). Módulo nuevo de secuencia `velocidad` (`anclas.SECUENCIA`): `pulso` al azar 1/1/1/2/2/4/8 (normal 42 %, ½ 30 %, ¼ y ⅛ ~14 % c/u en 200 seeds). Cada módulo tiene su propio azar (`ancla:<módulo>:<seed>`), así que los demás no cambian. Elegir la velocidad a mano lo suelta (Motores con `soltarAncla`; en Ideas, también en la copia de una escena que no suena). Con «Otra idea · sección», el perfil manda (perfiles suelta los módulos que tocan sus claves).
 
 - **0.158.1 · Relación: anclar las secuencias a su seed.** Pedido del usuario (las dos seeds separadas le eran incómodas). Casilla «🔗 Anclar las secuencias» en la barra de Relación (`vinculo.anclada`): el 🎲 cambia la relación y la seed de TODAS las secuencias activas de la parte (la seleccionada en Ideas; si no, la que suena), menos las celdas fijadas. Cada una recibe `madre·nombre` (`seedHija`): la misma madre da el mismo conjunto. ↶ vuelve todo junto (`rel_hist` guarda la madre y las seeds de antes). En la hoja de la secuencia, con el ancla, «🎲 Todo» hace lo mismo desde ahí. Probado con Playwright: cambia las activas, deja las calladas, ↶ restaura.
 

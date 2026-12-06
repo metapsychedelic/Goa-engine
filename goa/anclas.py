@@ -136,6 +136,9 @@ SECUENCIA = {
                     "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango"))),
     "groove": ("Groove", "a tiempo o contratiempo, corrimiento, largo, eco", _sec_groove,
                ("posicion", "corrimiento", "largo", "eco", "eco_huecos", "eco_repeticiones", "eco_caida")),
+    # Velocidad: cada paso dura 1, 2, 4 u 8 semicorcheas (normal, ½, ¼, ⅛). Al azar, más a menudo
+    # normal y ½ (las que más se usan en psy); siempre en la rejilla.
+    "velocidad": ("Velocidad", "normal, ½, ¼ u ⅛ al azar", {"pulso": C(1, 1, 1, 2, 2, 4, 8)}),
     "ritmo": ("Ritmo", "densidad, remate en fusas", {"densidad": F(0.7, 0.95, uno=0.4),
               "fusas": F(0.1, 0.5, 0.6), "fusas_frase": C(2, 4, 4, 8)}),
     "notas": ("Notas", "pedal, carácter, inercia, saltos, ♭2, octava", {
