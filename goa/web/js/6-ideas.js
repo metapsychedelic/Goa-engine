@@ -168,8 +168,7 @@ function renderIdeasAhora() {
     return;
   }
   if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
-  // La Relación justo encima de la hoja: su 🎲 y «Otra» quedan juntos.
-  caja.replaceChildren(grillaIdeas(partes, secs), barraRelacion(), hojaIdeas(partes, secs));
+  caja.replaceChildren(grillaIdeas(partes, secs), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
 }
@@ -203,9 +202,8 @@ function grillaIdeas(partes, secs) {
   secs.forEach((f) => {
     const marcaFila = sel && sel.modo === "fila" && sel.fila === f.id;
     filas.push(el("button", {type: "button", "aria-label": `${f.nombre}: opciones de la fila`, onclick: () => elegirCelda(sel ? sel.j : 0, f.id, "fila"),
-      style: `font-size:13px;font-weight:600;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;line-height:1.1;border:none;border-radius:8px;min-height:44px;color:${marcaFila ? "#F2B866" : "var(--txt)"};${fijo}`},
-      [f.nombre.length > 4 ? f.nombre.slice(0, 4) : f.nombre,
-       esSec(f) && rolDe(f.nombre) !== "libre" ? el("small", {textContent: ROL_CORTO[rolDe(f.nombre)], style: "font-size:10px;font-weight:500;color:#B9A8F5"}) : null]));
+      style: `font-size:13px;font-weight:600;display:flex;align-items:center;border:none;border-radius:8px;min-height:44px;color:${marcaFila ? "#F2B866" : "var(--txt)"};${fijo}`,
+      textContent: f.nombre.length > 4 ? f.nombre.slice(0, 4) : f.nombre}));
     partes.forEach((p, j) => {
       const x = celdaDe(j, f);
       const perfil = adivinarPerfil(p);
@@ -338,7 +336,11 @@ function hojaSecuencia(hoja, p, s) {
   const sel = ideas.sel, f = filaPorId(sel.fila), ck = celdaClave(sel.j, f);
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
-  if (cfg.vinculo && cfg.vinculo.activo) hoja.append(campoRol(f.nombre));
+  if (s.estilo === "roll") {
+    hoja.append(el("p", {className: "mut", textContent: "Es el step sequencer: sus notas las escribes en el editor, no salen de la seed."}),
+      el("button", {type: "button", textContent: "Abrir el editor", onclick: () => { motorSel = f.id; mostrar("motores"); renderMotores(); }}));
+    return hoja;
+  }
   if (!s.activa) {
     hoja.append(el("p", {className: "mut", textContent: `La ${s.nombre} calla en ${p.nombre}. Préndela para buscarle ideas aquí.`}));
     return hoja;
@@ -347,8 +349,6 @@ function hojaSecuencia(hoja, p, s) {
   const vf = velFijas().has(ck);
   hoja.append(campo(vf ? "Velocidad (la elegiste tú: «Otra» la respeta)" : "Velocidad (la propone «Otra»; si la eliges tú, queda)",
     segmentado([["1", "Normal"], ["2", "½"], ["4", "¼"], ["8", "⅛"]], String(s.pulso || 1), (v) => {
-      // La elegiste tú: ya no la decide la seed (también en la copia de una escena que no suena).
-      if (String(s.ancla || "").split(",").includes("velocidad")) { s.ancla = String(s.ancla).split(",").filter((m) => m !== "velocidad").join(","); aviso("Velocidad: ahora la eliges tú"); }
       s.pulso = parseInt(v, 10);
       if (!velFijas().has(ck)) alternar("ideas_vel", ck);
       guardarCelda(); renderIdeas();
@@ -363,174 +363,22 @@ function hojaSecuencia(hoja, p, s) {
       el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
         onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(s, prev); guardarCelda(); renderIdeas(); }}),
       el("button", {type: "button", "aria-label": "Guardar en mis ideas", textContent: "★", style: "min-width:44px;min-height:44px;color:#F2B866",
-        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: fotoSec(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
+        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: tomar(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
     ])]));
   const perfil = adivinarPerfil(p);
-  if (s.estilo === "roll" && !s.roll_seed)
-    hoja.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "Es un step sequencer escrito a mano: «Otra» lo reemplaza por una idea nueva (↶ trae tus notas)."}));
-  // «Otra»: una seed rehace la secuencia entera (estilo, figura y todos sus parámetros, o un step
-  // sequencer escrito por la seed), sin salir del beat, en cualquier parte del tema: cuántas
-  // notas suenan lo decides con la Densidad de la Relación.
-  if (cfg.vinculo) hoja.append(tickLink());
+  const nombrePerfil = ((PERFILES_APP || []).find((q) => q.id === perfil) || {}).nombre || perfil;
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Mis ideas", style: "min-height:56px;flex:0 0 112px", onclick: () => { ideas.misIdeas = true; renderIdeas(); }}),
     el("button", {type: "button", className: "prim", disabled: ideas.ocupado, style: "min-height:56px;flex:1;font-size:17px;font-weight:700",
-      textContent: ideas.ocupado ? "Buscando…" : linkeados() ? "Otra · 🔗 🎲" : "Otra",
-      onclick: async () => {
-        if (!linkeados()) return todoNuevo(s, ck);
-        await seedRelacion(null);   // el 🎲 primero (redibuja la hoja: la secuencia es la de ahora)
-        const t = ideas.trabajo; todoNuevo(t ? t.obj : s, ck); }}),
+      textContent: ideas.ocupado ? "Buscando…" : `Otra idea · ${nombrePerfil}`, onclick: () => otraSeed(p, s, perfil)}),
   ]));
-  if (s.estilo === "roll") {
-    hoja.append(el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
-      onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}));
-  } else {
-    // Misma idea (mismas notas), otro ritmo: eco, fusas, acentos, otra velocidad u otras notas que se caen.
-    hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
-      textContent: `Otro ritmo · misma idea`, onclick: () => otroRitmo(p, s, perfil)}));
-    hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
-      textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
-  }
+  // Misma idea (mismas notas), otro ritmo: el groove de la sección (eco, fusas, tresillos, acentos),
+  // otra velocidad dentro de su rango u otras notas que se caen. Cada toque, la variante siguiente.
+  hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
+    textContent: `Otro ritmo · misma idea`, onclick: () => otroRitmo(p, s, perfil)}));
+  hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
+    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   return hoja;
-}
-
-// Todo lo de una secuencia (para ↶ y Mis ideas), menos el estado del editor del piano roll.
-const fotoSec = (s) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== "roll_estado"))));
-
-// «Otra»: la secuencia entera nueva (POST /api/todo_nuevo). Con `seed`, esa (anclada a la Relación).
-async function pedirTodoNuevo(s, ck, seed) {
-  const r = await api("/api/todo_nuevo", {sec: s, seed, pulso: ck && velFijas().has(ck) ? (s.pulso || 1) : undefined});
-  Object.assign(s, r.cambios);
-  if (ck) {
-    const res = leerJSON("ideas_res", {}); res[ck + "@" + r.seed] = r.resumen;
-    const claves = Object.keys(res); if (claves.length > 200) delete res[claves[0]];
-    escribirJSON("ideas_res", res);
-  }
-  return r;
-}
-async function todoNuevo(s, ck) {
-  const t = ideas.trabajo;
-  const hist = leerJSON("ideas_hist:" + ck, []);
-  hist.push(fotoSec(s)); escribirJSON("ideas_hist:" + ck, hist.slice(-12));
-  ideas.ocupado = true; renderIdeas();
-  try { await pedirTodoNuevo(s, ck); guardarCelda(t); }
-  catch (e) { aviso(e.message || "No se pudo", true); }
-  ideas.ocupado = false; renderIdeas();
-}
-
-// --- Relación entre secuencias (goa/vinculo.py) ---
-// Arriba de la grilla: prender o apagar, la seed (🎲, ↶), densidad y registro a la vista y, en «más»,
-// los demás ajustes, cada uno con su casilla «seed». Los papeles se eligen en la hoja de cada secuencia.
-const ROLES_APP = [["libre", "Libre"], ["protagonista", "Protagonista"], ["melodico", "Melódico"],
-  ["contrapunto", "Contrapunto"], ["textura", "Textura"], ["pulso", "Pulso"]];
-const ROL_CORTO = {protagonista: "prota", melodico: "melód", contrapunto: "contra", textura: "text", pulso: "pulso"};
-const AJUSTES_REL = [
-  ["encuentro", "Encuentro", "Van separadas y atacan juntas cada 2, 4 u 8 compases (respiran justo antes)"],
-  ["hocket", "Hocket", "El protagonista y su pareja se reparten los pasos: una figura que viaja entre dos máquinas"],
-  ["desfase", "Desfase", "Ciclos de distinto largo (12 o 14 contra 16): se desfasan y vuelven a calzar"],
-  ["contrario", "Contrario", "Cuando el protagonista sube, el contrapunto baja (y al revés)"],
-  ["turnos", "Turnos", "Cada 4 u 8 compases el foco pasa a otra voz; las demás se alivianan"],
-  ["parentesco", "Parentesco", "Acentos compartidos y, más arriba, frases que varían el motivo del protagonista"],
-  ["entrelazado", "Entrelazado", "Cada voz busca los huecos de las que van antes"],
-];
-function rolesDe() {
-  const res = {};
-  String((cfg.vinculo || {}).roles || "").split(",").forEach((x) => { const k = x.lastIndexOf(":"); if (k > 0) res[x.slice(0, k)] = x.slice(k + 1); });
-  return res;
-}
-const rolDe = (nombre) => rolesDe()[nombre] || "libre";
-function ponerRol(nombre, rol) {
-  const r = rolesDe();
-  if (rol === "libre") delete r[nombre]; else r[nombre] = rol;
-  cfg.vinculo.roles = Object.entries(r).map(([n, x]) => `${n}:${x}`).join(",");
-  guardar(); renderIdeas();
-}
-function campoRol(nombre) {
-  return campo("Papel en la relación (vale en todas las partes)", segmentado(ROLES_APP, rolDe(nombre), (v) => ponerRol(nombre, v), 3));
-}
-function barraRelacion() {
-  const v = cfg.vinculo;
-  if (!v) return null;
-  const decide = new Set(String(v.decide || "").split(",").filter(Boolean));
-  const histR = leerJSON("rel_hist", []);
-
-  const pct = (x) => x === 0 ? "apagado" : Math.round(x * 100) + " %";
-  const barra = (k, texto, min, fmt, conSeed) => {
-    const valor = el("span", {textContent: fmt(v[k]), style: "color:var(--mut)"});
-    const r = el("input", {type: "range", min, max: 1, step: 0.05, value: v[k], "aria-label": texto,
-      oninput: () => {
-        v[k] = parseFloat(r.value); valor.textContent = fmt(v[k]);
-        if (conSeed && decide.has(k)) { decide.delete(k); v.decide = [...decide].join(","); if (chk) chk.checked = false; }
-        guardar();
-      }});
-    const chk = conSeed ? el("input", {type: "checkbox", checked: decide.has(k), "aria-label": `La seed decide ${texto.toLowerCase()}`,
-      onchange: () => { chk.checked ? decide.add(k) : decide.delete(k); v.decide = [...decide].join(","); guardar(); }}) : null;
-    return el("div", {className: "campo"}, [
-      el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: texto, style: "font-weight:600"}), valor,
-        conSeed ? el("label", {style: "display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mut);margin-left:auto;min-height:36px"}, [chk, "seed"]) : null]),
-      r]);
-  };
-  const tarjeta = el("div", {className: "card", "data-ancla": "relacion", style: "display:flex;flex-direction:column;gap:10px"});
-  tarjeta.append(el("div", {style: "display:flex;align-items:center;gap:8px"}, [
-    el("b", {style: "font-size:17px;flex:1", textContent: "Relación"}),
-    v.activo ? el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:14px;white-space:nowrap", textContent: v.seed || "—"}) : null,
-    v.activo ? el("button", {type: "button", "aria-label": "La seed anterior", textContent: "↶", disabled: !histR.length, style: "min-width:44px;min-height:44px",
-      onclick: () => { const h = leerJSON("rel_hist", []); const s = h.pop(); escribirJSON("rel_hist", h); if (s) seedRelacion(typeof s === "string" ? s : s.madre); }}) : null,
-    v.activo ? el("button", {type: "button", "aria-label": "Otra seed de relación", textContent: "🎲", style: "min-width:44px;min-height:44px", onclick: dadoRelacion}) : null,
-    el("button", {type: "button", className: v.activo ? "prim" : "", "aria-pressed": v.activo ? "true" : "false", style: "min-height:44px",
-      textContent: v.activo ? "Prendida" : "Apagada", onclick: () => { v.activo = !v.activo; guardar(); renderIdeas(); }}),
-  ].filter(Boolean)));
-
-  if (!v.activo) {
-    tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:13px", textContent: "Apagada: cada secuencia suena como siempre. Prendida, las ideas se relacionan según el papel que le des a cada una (en su hoja) y estos ajustes, para todo el tema."}));
-    return tarjeta;
-  }
-  tarjeta.append(
-    barra("densidad", "Densidad", -1, (x) => x === 0 ? "como viene" : (x > 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + " %", false),
-    barra("registro", "Registro", 0, (x) => x === 0 ? "donde caigan" : x < 0.5 ? `${pct(x)} · un poco separadas` : `${pct(x)} · cada una en su franja`, false));
-  const mas = recordar(el("details", {}, [el("summary", {textContent: "Más ajustes de la relación", style: "min-height:36px;cursor:pointer;color:var(--txt2)"})]), "relacion-mas", false);
-  mas.append(...AJUSTES_REL.map(([k, texto, detalle]) => el("div", {}, [barra(k, texto, 0, pct, true), el("p", {className: "ayuda", style: "margin:0 0 6px", textContent: detalle})])),
-    ayuda("Con la casilla «seed» marcada, ese ajuste lo elige la seed (🎲). Si lo mueves a mano, pasa a ser tuyo. Cada seed prende de 2 a 4 maneras de relacionarse."));
-  tarjeta.append(mas);
-  if (!Object.keys(rolesDe()).length) tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "Todas libres: toca una celda y elige su papel (protagonista, melódico, contrapunto…)."}));
-  return tarjeta;
-}
-
-// La parte donde actúa el ancla: la que trabajas en Ideas, si no la que suena.
-function parteAncla() {
-  if (ideas.sel && cfg.parte && ideas.sel.j < cfg.parte.length) return ideas.sel.j;
-  const c = ultimoEstado && ultimoEstado.cancion;
-  return c && c.parte != null ? c.parte : -1;
-}
-// Link: «Otra» (de la secuencia abierta) y el 🎲 de la Relación se aprietan juntos. Nada más:
-// cada botón hace lo de siempre (`vinculo.anclada`).
-const linkeados = () => !!(cfg.vinculo && cfg.vinculo.anclada);
-function tickLink() {
-  const on = linkeados();
-  return el("label", {style: "display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"}, [
-    el("input", {type: "checkbox", checked: on, "aria-label": "Linkear «Otra» con el dado de la relación",
-      onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
-    el("span", {textContent: on ? "🔗 Linkeados: «Otra» y el 🎲 de la relación van juntos" : "🔗 Linkear «Otra» con el 🎲 de la relación"})]);
-}
-
-// 🎲 de la Relación: una seed nueva (o una anterior, para ↶). Solo la relación. Se guarda al tiro
-// (si después se guarda una celda, su recarga no trae la seed vieja).
-async function seedRelacion(seed) {
-  const v = cfg.vinculo;
-  const decide = String(v.decide || "").split(",").filter(Boolean);
-  try {
-    const r = await api("/api/vinculo/seed", {seed: seed || "", decide});
-    if (!seed) { const h = leerJSON("rel_hist", []); h.push(v.seed); escribirJSON("rel_hist", h.slice(-20)); }
-    v.seed = r.seed; Object.assign(v, r.ajustes);
-    guardar(); await enviarPendiente();
-    renderIdeas();
-  } catch (e) { aviso(e.message || "No se pudo", true); }
-}
-// El 🎲 de la barra: linkeado, aprieta también «Otra» de la secuencia abierta.
-async function dadoRelacion() {
-  await seedRelacion(null);
-  const t = ideas.trabajo;
-  if (linkeados() && t && ideas.sel && ideas.sel.modo === "sec" && esSec(t.f) && prendida(t.f, t.obj)) todoNuevo(t.obj, celdaClave(t.j, t.f));
 }
 
 async function otraSeed(p, s, perfil, libre) {
