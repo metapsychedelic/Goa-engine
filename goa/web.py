@@ -538,6 +538,7 @@ def crear_servidor(ctx, puerto):
                 "/api/desarrollo": self._desarrollo,
                 "/api/desarrollo/partes": self._desarrollo_partes,
                 "/api/parte/escena": self._parte_escena,
+                "/api/ideas/celda": self._ideas_celda,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -790,6 +791,33 @@ def crear_servidor(ctx, puerto):
                 self._json({"version": perfiles.version(sec, str(datos["perfil"]), int(datos.get("variante", 0) or 0))})
             else:
                 self._json({"versiones": perfiles.desarrollar(sec)})
+
+        def _ideas_celda(self, datos):
+            """Ideas: cambia un instrumento en la escena de una parte SIN que esa parte suene
+            (Circuit parada, u otra parte sonando). {parte, motor: "bajo"|"pads"|"sec<i>", valores}."""
+            j, motor = int(datos["parte"]), str(datos["motor"])
+            valores = dict(datos.get("valores") or {})
+            with ctx.candado:
+                if not 0 <= j < len(ctx.config["parte"]):
+                    raise ValueError("Esa parte no existe")
+                ctx.config = dict(ctx.config, escena=list(ctx.config["escena"]))
+                idx = self._escena_de_parte(j)
+                d = json.loads(ctx.config["escena"][idx]["datos"])
+                for sec, n in self._seccion(d, motor):
+                    if n is None:
+                        d[sec] = dict(d.get(sec) or {}, **valores)
+                    else:
+                        lista = d.setdefault("secuencia", [])
+                        while len(lista) <= n:
+                            lista.append(dict(ctx.config["secuencia"][min(len(lista), len(ctx.config["secuencia"]) - 1)], activa=False))
+                        lista[n] = dict(lista[n], **valores)
+                ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(d, ensure_ascii=False, separators=(",", ":")))
+                relanzar = self._cambiar_escenas({idx})
+                aviso = self._guardar_activa() if relanzar is None else None
+            if relanzar is not None:
+                self._escena_lanzar({"indice": relanzar, "compases": 1})
+                return
+            self._json({"ok": True, "aviso": aviso})
 
         def _parte_escena(self, datos):
             """Ideas: la parte tiene que tener escena propia para guardar lo que cambies en ella

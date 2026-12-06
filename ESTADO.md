@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.155.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.155.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.155.2 · Ideas: la hoja siempre tiene sus opciones, y «Otro ritmo · misma idea».** Con la Circuit parada la canción no tiene parte sonando (`cancion.parte` = null), así que la hoja se quedaba en «▶ Ir a…» sin seed ni nada. Ahora la hoja trabaja SIEMPRE: si la parte suena, edita lo que suena (se guarda solo); si no, edita la copia de su escena con `POST /api/ideas/celda {parte, motor, valores}` (nuevo; `guardarCelda()` también la actualiza al tiro en `cfg.escena` para la grilla). Arriba avisa «No suena ahora / Está parado: lo que cambies queda guardado en X» con «▶ Escuchar». Tocar una celda le crea escena si no tenía y, solo si algo suena, salta a esa parte. «Toda la parte» sin sonar: quién suena se guarda en la escena; «Otra» de toda la parte pide ir a la parte (la Formación trabaja sobre lo que suena). Nuevo botón **«Otro ritmo · misma idea»**: `/api/desarrollo {sec, perfil, variante: n}` → el groove de la sección de esa parte (eco, fusas, tresillos, acentos en ciclo), otra velocidad de su rango u otras notas que se caen, con la misma seed; respeta la velocidad fijada; ↶ guarda también el ritmo (`CLAVES_RITMO`). «Otra» pasa a llamarse «Otra idea · <sección>».
 
 - **0.155.1 · Ideas: bajo y pads en la grilla; ocultar o eliminar filas.** `filasIdeas()`: Bajo, Pads y cada secuencia (`sel.fila` = "bajo" | "pads" | "sec<i>"; las selecciones viejas con `i` se migran). Celdas de bajo/pads muestran su estilo/progresión o «calla». Su hoja (`hojaMotor`): Suena/Calla, seed con ↶ y ★, «Otra» (seed nueva), «Editar ›» y «Llevar a todo el tema» → `/api/parte/copiar` con `mantener_activo` nuevo (copia el motor a las otras partes sin cambiar si suena o calla en cada una; no toca celdas fijadas). «Toda la parte» incluye bajo y pads (quién suena y la Formación). Tocar el nombre de una fila (`hojaFila`): «Ocultar de Ideas» (solo en este teléfono; «Mostrar ocultos» los trae), «Editar en Motores ›» y, si es secuencia, «Eliminar del tema» (con confirmación y deshacer). Probado con Playwright (Template 1).
 
