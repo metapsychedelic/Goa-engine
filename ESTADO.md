@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.8** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.9** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.9 · Vuelta atrás del ancla y link simple de botones.** Pedido del usuario: «era solo linkear los botones». Se volvieron 6-ideas.js y 2-motores.js a 0.159.0 (sin el ancla de 0.158.1-0.159.7: nada de seeds `madre·nombre`, ni dado que rehace todas las secuencias, ni casilla en la tarjeta de Motores) y se agregó solo esto: tick «🔗 Linkear «Otra» con el 🎲 de la relación» justo encima de «Otra» en la hoja de la secuencia (`vinculo.anclada`; marcarlo prende la Relación). Linkeados, apretar uno aprieta el otro: «Otra · 🔗 🎲» = 🎲 de la Relación + la «Otra» de siempre; el 🎲 de la barra = su seed + la «Otra» de la secuencia abierta. Cada botón hace exactamente lo de siempre. El 🎲 guarda la Relación al tiro (`enviarPendiente`) antes de que se guarde la celda. La barra de Relación queda entre la grilla y la hoja. Se mantiene 0.159.8 (las Libres no las toca la Relación). Probado: Otra sin link (solo la secuencia), Otra linkeada (las dos), 🎲 linkeado (las dos), 🎲 sin link (solo la relación).
 
 - **0.159.8 · Las secuencias Libres no las toca la Relación.** El usuario notó que «Otra» y el azar ya no cambiaban tanto como antes. Causa: con la Relación prendida y todas en Libre, la primera secuencia pasaba a ser líder y las demás libres participaban igual (parentesco copiaba el motivo del líder, encuentro, desfase, turnos, hocket, contrario, entrelazado): todo se parecía. Ahora Libre = como siempre: solo la afectan la densidad y el registro globales; el líder es solo protagonista o melódico (sin ellos, no hay líder) y la pareja del hocket solo contrapunto o melódico (`Vinculo.participa`). Prueba nueva: todas libres con los 7 ajustes al 90 % suenan idénticas a sin relación.
 
