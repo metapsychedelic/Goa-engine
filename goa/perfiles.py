@@ -103,7 +103,7 @@ def _seed_nueva(r):
     return "".join(r.choice(letras) for _ in range(2)) + "-" + str(r.randint(10, 999))
 
 
-def buscar(sec, perfil, evitar=(), rng=None):
+def buscar(sec, perfil, evitar=(), rng=None, fijos=None):
     """Una seed nueva para `sec` (la secuencia como la tiene la app) dentro de `perfil`.
     Devuelve {"seed", "cambios" (claves a poner en la secuencia), "resumen", "cumple", "probadas"}."""
     if perfil not in PERFILES:
@@ -112,6 +112,7 @@ def buscar(sec, perfil, evitar=(), rng=None):
         raise ValueError("El step sequencer no depende de la seed: escribe las notas en el editor")
     rng = rng or random.Random()
     _, _, ajustes, cumple = PERFILES[perfil]
+    fijos = {k: v for k, v in (fijos or {}).items() if k in ("pulso",)}   # lo que elegiste a mano manda
     base = _limpia(sec or {})
     # Lo que fija el perfil pasa a ser tuyo: se sueltan los módulos de la seed que lo deciden.
     for clave in ajustes:
@@ -130,7 +131,7 @@ def buscar(sec, perfil, evitar=(), rng=None):
         if seed in vistas:
             continue
         vistas.add(seed)
-        valores = {k: f(rng) for k, f in ajustes.items()}
+        valores = dict({k: f(rng) for k, f in ajustes.items()}, **fijos)
         cand = anclas.anclar("secuencia", _limpia(dict(base, seed=seed, **valores)))
         for k, v in valores.items():   # el perfil manda sobre lo que quedó anclado
             cand[k] = v

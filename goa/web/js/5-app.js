@@ -260,6 +260,7 @@ async function estado() {
     const fg = document.getElementById("fx_gesto");
     if (fg) { fg.textContent = d.fx_gesto ? "Último: " + (GESTO_TEXTO[d.fx_gesto] || d.fx_gesto) : "En silencio"; fg.className = "pill" + (d.fx_gesto ? " ok" : ""); }
     pintarCancion(d);
+    if (typeof ideasEstado === "function") ideasEstado(d);
     // Modo canción: si el motor pasó a otra parte, la app muestra lo que suena ahora
     // (si estás escribiendo en un campo, espera a que termines).
     const escribiendo = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.type !== "range";

@@ -205,33 +205,8 @@ async function armarFormacion(seed) {
   } catch (x) { aviso(x.message, true); }
 }
 function renderFormacion() {
-  const caja = $("formacion_caja"); if (!caja) return;
-  caja.innerHTML = "";
-  cfg.formacion = cfg.formacion || {seed: "", motores: "", nombre: "", roles: ""};
-  const f = cfg.formacion;
-  const marcados = new Set(String(f.motores || "").split(",").filter(Boolean));
-  const roles = Object.fromEntries(String(f.roles || "").split(",").filter(Boolean).map((x) => x.split(":")));
-  const otra = el("button", {type: "button", className: "prim", textContent: "Otra", onclick: (e) => {
-    e.preventDefault(); e.stopPropagation();
-    if (f.seed) formacionHistoria.push(f.seed);
-    armarFormacion(seedNueva()); }});
-  const det = recordar(el("details", {className: "card variante-card"}, [
-    el("summary", {}, [
-      el("div", {className: "tit"}, [el("b", {textContent: "Formación"}), el("span", {className: "mut", textContent: f.nombre ? `${f.nombre} · una seed para todos` : "una seed para todos"})]),
-      el("span", {className: "der", style: "font-family:var(--mono, monospace)", textContent: f.seed || ""}), otra]),
-    el("div", {className: "campo"}, [el("b", {textContent: "Quiénes participan", style: "font-weight:600"}),
-      el("div", {style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;font-size:13px"}, idsFormacion().map(([id, nombre]) =>
-        el("label", {style: "display:flex;align-items:center;gap:6px;min-height:36px"}, [
-          el("input", {type: "checkbox", checked: marcados.has(id), "aria-label": `${nombre} participa en la formación`, onchange: (e) => {
-            e.target.checked ? marcados.add(id) : marcados.delete(id);
-            f.motores = idsFormacion().map((x) => x[0]).filter((x) => marcados.has(x)).join(","); guardar(); renderFormacion(); }}),
-          el("span", {textContent: nombre + (roles[id] && marcados.has(id) ? ` · ${ROLES_TEXTO[roles[id]] || roles[id]}` : "")})])))]),
-    ayuda("La primera secuencia marcada es el lead; las demás lo acompañan en sus huecos y en otro registro. Yantra prueba varias combinaciones por dentro y deja la que menos se pisa, en la escena que suena. Lo que no marques no se toca."),
-    el("div", {className: "fila", style: "gap:8px"}, [
-      el("button", {type: "button", textContent: "Volver", disabled: !formacionHistoria.length, onclick: () => armarFormacion(formacionHistoria.pop())}),
-      el("button", {type: "button", textContent: "Rearmar esta", disabled: !f.seed, onclick: () => armarFormacion(f.seed)})]),
-  ]), "formacion", false);
-  caja.append(det);
+  // La Formación vive ahora en Ideas → «Toda la parte» (una seed para las que suenan, sin pisarse).
+  const caja = $("formacion_caja"); if (caja) { caja.innerHTML = ""; caja.hidden = true; }
 }
 
 function renderMotores() { sinSaltos(renderMotoresAhora); }
@@ -981,7 +956,7 @@ function bloqueVariante(obj, clave, id, titulo = "Variante") {
       m && clipsAbiertos.has(id) ? cajaClips(m) : null,
       filaPerfil,
       ab,
-      conPerfil ? el("button", {type: "button", textContent: "Desarrollar en Ideas →", onclick: () => abrirIdeas(parseInt(id.slice(3)))}) : null,
+      conPerfil ? el("button", {type: "button", textContent: "Llevar al tema en Ideas →", onclick: () => abrirIdeas(parseInt(id.slice(3)))}) : null,
       typeof obj.ancla === "string" && obj.estilo !== "roll" ? casillasAncla(obj) : null,
       el("details", {className: "voz"}, [el("summary", {}, [el("span", {textContent: "Escrita a mano"}), el("span", {className: "der", textContent: obj.seed})]),
         el("div", {className: "cuerpo"}, [el("label", {className: "campo"}, ["Seed (cualquier texto)", seed])])]),
@@ -1613,119 +1588,6 @@ function perfilBuscador(clave) {
       : "Libre: cada «Otra» es una seed cualquiera. Elige una parte del tema para que Yantra busque seeds que le queden."),
   ]);
   return {buscador, fila};
-}
-
-// «Desarrollar esta idea»: la misma seed en Intro, Groove, Drop, Break y Clímax (goa/perfiles.py).
-// Se oye cada versión en la misma secuencia (▶), se pide otra variante de una sección (Otra) y,
-// cuando están todas como te gustan, se guardan como clips. «Original» vuelve a como estaba.
-function bloqueDesarrollo(obj, clave, fila) {
-  const k = "des:" + clave;
-  const leer = () => { try { return JSON.parse(leerLocal(k, "null")); } catch (e) { return null; } };
-  let d = leer();
-  if (d && d.base && d.base.seed !== obj.seed) d = null;   // otra idea (otra seed): se empieza de nuevo
-  const caja = el("div", {className: "campo"});
-  const escribir = () => escribirLocal(k, JSON.stringify(d));
-  const oir = (cambios, quien) => {
-    Object.assign(obj, cambios);
-    d.oyendo = quien; escribir(); guardar(); pintar();
-  };
-  const pedir = async (datos) => api("/api/desarrollo", datos);
-  const empezar = async (boton) => {
-    boton.disabled = true; boton.textContent = "Desarrollando…";
-    try {
-      const base = JSON.parse(JSON.stringify(obj));
-      const r = await pedir({sec: base});
-      d = {base, versiones: r.versiones, oyendo: null}; escribir(); pintar();
-    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; boton.textContent = "Desarrollar esta idea"; }
-  };
-  const otra = async (i, boton) => {
-    boton.disabled = true; boton.textContent = "…";
-    try {
-      const v = d.versiones[i];
-      const r = await pedir({sec: d.base, perfil: v.perfil, variante: (v.variante || 0) + 1});
-      d.versiones[i] = r.version;
-      oir(r.version.cambios, r.version.perfil);   // la nueva suena al tiro
-    } catch (e) { aviso(e.message || "No se pudo", true); pintar(); }
-  };
-  // En el tema: cada parte con su sección (adivinada por el nombre y la energía) y «Poner en las partes».
-  const partes = (cfg.parte || []);
-  const OPC_PARTE = [["", "No tocar"], ["callada", "Callada"], ...(PERFILES_APP || []).map((p) => [p.id, p.nombre])];
-  const perfilDeParte = (j) => (d.partes && d.partes[j] !== undefined) ? d.partes[j] : adivinarPerfil(partes[j]);
-  const ponerEnPartes = async (boton) => {
-    boton.disabled = true;
-    try {
-      const lista = partes.map((p, j) => [j, perfilDeParte(j)]).filter(([, pf]) => pf)
-        .map(([j, pf]) => ({parte: j, cambios: pf === "callada" ? null : (d.versiones.find((v) => v.perfil === pf) || {}).cambios || null}));
-      // Primero vuelve a sonar la original (la app manda la configuración entera, sin las escenas nuevas).
-      Object.assign(obj, d.base); d.oyendo = null; escribir();
-      guardar(); await enviarPendiente();
-      const r = await api("/api/desarrollo/partes", {fila, sec: d.base, partes: lista});
-      await recargar();
-      aviso(`La idea quedó en ${lista.length} partes` + (r && r.choques && r.choques.length ? ` · comparten escena (manda la última): ${r.choques.join(", ")}` : ""));
-    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; }
-  };
-  const bloquePartes = () => {
-    if (!partes.length) return null;
-    const filas = partes.map((p, j) => {
-      const pf = perfilDeParte(j);
-      const sel = el("select", {"aria-label": `Sección para ${p.nombre}`, onchange: (e) => { d.partes = d.partes || {}; d.partes[j] = e.target.value; escribir(); pintar(); }},
-        OPC_PARTE.map(([v, t]) => el("option", {value: v, textContent: t, selected: v === pf})));
-      const v = d.versiones.find((x) => x.perfil === pf);
-      sel.style.flex = "1";
-      return el("div", {style: "display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid var(--line)"}, [
-        el("div", {style: "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"}, [
-          el("b", {textContent: `${j + 1}. ${p.nombre}`}),
-          el("span", {className: "mut", style: "font-size:12px", textContent: `${p.compases} c · ${armoniaDeParte(p)}`})]),
-        el("div", {style: "display:flex;gap:6px;align-items:center"}, [sel,
-          el("button", {type: "button", textContent: "▶", disabled: !v, "aria-label": `Oír ${p.nombre}`, onclick: () => v && oir(v.cambios, v.perfil)})])]);
-    });
-    return el("details", {className: "voz"}, [
-      el("summary", {}, [el("span", {textContent: `En el tema (${partes.length} partes)`}), el("span", {className: "der", textContent: "elegir y poner"})]),
-      el("div", {className: "cuerpo", style: "display:flex;flex-direction:column;gap:6px"}, [
-        ayuda("Qué sección de la idea suena en cada parte (Yantra la adivina por el nombre y la energía; cámbiala si quieres), con la armonía de esa parte al lado. «Callada»: esta secuencia no suena en esa parte. «No tocar»: la parte queda como está."),
-        typeof hojaMapas === "function" ? el("button", {type: "button", textContent: "Poner un mapa… (armonía de todas las partes)", onclick: () => hojaMapas()}) : null,
-        ...filas,
-        el("button", {type: "button", className: "prim", textContent: "Poner en las partes", onclick: (e) => ponerEnPartes(e.target)}),
-      ])]);
-  };
-  const guardarClips = async (boton) => {
-    boton.disabled = true;
-    try {
-      // Primero vuelve a sonar la original (la app manda la configuración entera, que no trae los
-      // clips nuevos: si fuera después, los borraría); después se guardan los clips.
-      Object.assign(obj, d.base); d.oyendo = null; escribir();
-      guardar(); await enviarPendiente();
-      await api("/api/desarrollar", {fila, sec: d.base, versiones: d.versiones.map((v) => ({nombre: v.nombre, cambios: v.cambios}))});
-      await recargar(); clipsAbiertos.add(`sec${fila}`); renderMotores();
-      aviso("Guardado: 5 clips («Intro · seed»…) en esta secuencia; quedó sonando la original");
-    } catch (e) { aviso(e.message || "No se pudo", true); boton.disabled = false; }
-  };
-  const pintar = () => {
-    if (!d) {
-      const b = el("button", {type: "button", textContent: "Desarrollar esta idea", onclick: (e) => empezar(e.target)});
-      caja.replaceChildren(el("b", {textContent: "Desarrollo en el tema", style: "font-weight:600"}), b,
-        ayuda("La misma idea (esta seed, sus notas) en Intro, Groove, Drop, Break y Clímax: de un clímax sale su intro con menos notas y más lenta, o al revés. Cada sección trae su groove (eco en la intro, fusas en el drop, acentos en el clímax…). Las oyes aquí mismo con ▶, pides otra variante de la que no te guste y al final las guardas como clips."));
-      return;
-    }
-    const fila_ = (texto, detalle, activo, botones) => el("div", {className: "clip-fila" + (activo ? " oye" : ""), style: activo ? "outline:1px solid var(--acc,#B9A8F5);border-radius:10px" : ""}, [
-      el("div", {style: "display:flex;flex-direction:column;flex:1;min-width:0;padding:6px 8px"}, [el("b", {textContent: (activo ? "♪ " : "") + texto}), el("span", {className: "mut", textContent: detalle})]),
-      ...botones]);
-    const filas = d.versiones.map((v, i) => fila_(v.nombre + (v.variante ? ` · variante ${v.variante + 1}` : ""), v.resumen + (v.cumple ? "" : " · no alcanza"), d.oyendo === v.perfil, [
-      el("button", {type: "button", textContent: "▶", "aria-label": `Oír ${v.nombre}`, onclick: () => oir(v.cambios, v.perfil)}),
-      el("button", {type: "button", textContent: "Otra", "aria-label": `Otra variante de ${v.nombre}`, onclick: (e) => otra(i, e.target)})]));
-    caja.replaceChildren(
-      el("b", {textContent: "Desarrollo en el tema", style: "font-weight:600"}),
-      fila_("Original", "como la tenías", d.oyendo === null, [el("button", {type: "button", textContent: "▶", "aria-label": "Oír la original", onclick: () => oir(d.base, null)})]),
-      ...filas,
-      bloquePartes(),
-      el("div", {className: "molde-presets"}, [
-        el("button", {type: "button", className: "prim", textContent: "Guardar como clips", onclick: (e) => guardarClips(e.target)}),
-        el("button", {type: "button", textContent: "Empezar de nuevo", onclick: () => { if (d.oyendo !== null) oir(d.base, null); d = null; escribirLocal(k, "null"); pintar(); }}),
-      ]),
-      ayuda("▶ la hace sonar en esta secuencia (entra en el próximo paso). «Otra» trae otra variante de esa sección: otro groove, otra velocidad u otras notas que se caen, siempre con las notas de tu idea."));
-  };
-  pintar();
-  return caja;
 }
 
 // Perfiles de «Otra, buscando…» (goa/perfiles.py, GET /api/perfiles).

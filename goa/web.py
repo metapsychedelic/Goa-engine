@@ -537,6 +537,7 @@ def crear_servidor(ctx, puerto):
                 "/api/desarrollar": self._desarrollar,
                 "/api/desarrollo": self._desarrollo,
                 "/api/desarrollo/partes": self._desarrollo_partes,
+                "/api/parte/escena": self._parte_escena,
                 "/api/biblioteca/subir": self._biblioteca_subir,
                 "/api/genero": self._genero,
                 "/api/fabrica": self._fabrica,
@@ -778,7 +779,8 @@ def crear_servidor(ctx, puerto):
             """«Otra, buscando…»: una seed para la secuencia que manda la app, dentro del perfil
             (Intro, Groove, Drop, Break, Clímax). No guarda nada: la app pone los cambios y guarda."""
             evitar = [str(x) for x in (datos.get("evitar") or [])][:16]
-            self._json(perfiles.buscar(datos.get("sec") or {}, str(datos.get("perfil", "")), evitar))
+            fijos = {"pulso": int(datos["pulso"])} if datos.get("pulso") in (1, 2, 4, 8) else None
+            self._json(perfiles.buscar(datos.get("sec") or {}, str(datos.get("perfil", "")), evitar, fijos=fijos))
 
         def _desarrollo(self, datos):
             """{sec, perfil?, variante?}: la idea de la secuencia en una sección (o en las cinco).
@@ -788,6 +790,23 @@ def crear_servidor(ctx, puerto):
                 self._json({"version": perfiles.version(sec, str(datos["perfil"]), int(datos.get("variante", 0) or 0))})
             else:
                 self._json({"versiones": perfiles.desarrollar(sec)})
+
+        def _parte_escena(self, datos):
+            """Ideas: la parte tiene que tener escena propia para guardar lo que cambies en ella
+            (si no tiene, se le crea con lo que suena)."""
+            j = int(datos["indice"])
+            with ctx.candado:
+                if not 0 <= j < len(ctx.config["parte"]):
+                    raise ValueError("Esa parte no existe")
+                ctx.config = dict(ctx.config, escena=list(ctx.config["escena"]))
+                antes = ctx.config["parte"][j]["escena"]
+                idx = self._escena_de_parte(j)
+                if antes < 0:
+                    self._cambiar_escenas({idx})
+                    aviso = self._guardar_activa()
+                else:
+                    aviso = None
+            self._json({"ok": True, "escena": idx, "aviso": aviso})
 
         def _desarrollo_partes(self, datos):
             """{fila, sec, partes: [{parte, cambios | null}]}: pone la idea en las escenas de esas partes
@@ -807,15 +826,24 @@ def crear_servidor(ctx, puerto):
                     if idx in por_escena and por_escena[idx][1] != cambios:
                         choques.add(f"{partes[por_escena[idx][0]]['nombre']} y {partes[j]['nombre']}")
                     por_escena[idx] = (j, cambios)
+                items = {int(i["parte"]): i for i in datos.get("partes") or []}
                 for idx, (j, cambios) in por_escena.items():
                     destino = json.loads(ctx.config["escena"][idx]["datos"])
                     lista = destino.setdefault("secuencia", [])
                     while len(lista) <= fila:
                         lista.append(dict(base, activa=False))
+                    item = items.get(j, {})
                     if cambios is None:
                         lista[fila] = dict(lista[fila], activa=False)
                     else:
-                        lista[fila] = dict(base, **cambios, activa=True)
+                        antes = lista[fila]
+                        nuevo = dict(base, **cambios, activa=True)
+                        if item.get("mantener_activa"):   # Ideas: quién suena en cada parte lo decides tú
+                            nuevo["activa"] = bool(antes.get("activa", True))
+                        for k in item.get("conservar") or []:   # p. ej. la velocidad que elegiste a mano
+                            if k in antes:
+                                nuevo[k] = antes[k]
+                        lista[fila] = nuevo
                     ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(destino, ensure_ascii=False, separators=(",", ":")))
                     cambiadas.add(idx)
                 relanzar = self._cambiar_escenas(cambiadas)

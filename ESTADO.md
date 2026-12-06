@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.154.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.155.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.155.0 · Ideas: el tema como lienzo (la grilla del mockup).** `goa/web/js/6-ideas.js` reescrito. Grilla con las partes del tema en columnas y las secuencias en filas (columna de nombres fija al deslizar; cada celda dice su sección —por `adivinarPerfil`— y velocidad, «calla», «sigue» si la parte no tiene escena, y «fija»). Tocar una celda: `/api/parte/escena` (nuevo: le asegura escena propia) y salta a la parte (canción: `/api/cancion {loop:[j,j], saltar:j}` = «↻ Repitiendo X», que al apagarse devuelve el loop que había; libre: `/api/parte/escuchar`). Mientras la parte no suena, la hoja solo ofrece «▶ Ir a…» (para no editar otra escena); `ideasEstado` (desde `estado()`) redibuja al entrar. Hoja de la celda: Suena/Calla, Esta secuencia / Toda la parte, Velocidad (si la eliges, queda fija: `/api/buscar_seed` recibe `pulso` y `perfiles.buscar(fijos=)` la respeta), seed con ↶ (historial por celda) y ★ (Mis ideas), «Otra · <sección>» (perfil de la parte), «Mis ideas» (★, la misma secuencia en otras partes, «Otra libre»), «Llevar a todo el tema →» (`/api/desarrollo` + `/api/desarrollo/partes` con `mantener_activa` y `conservar:["pulso"]`: no prende ni apaga nada, no toca celdas fijadas, respeta velocidades elegidas). «Toda la parte»: quién suena (tú decides), «Otra» = `/api/formacion` con las que suenan, ↶ = deshacer de la app, «Llevar a todo el tema» para cada una. «+ Sumar instrumento»: secuencia nueva callada en todas las partes menos la actual. «Mapa (armonía)…» abre la hoja de mapas; la hoja muestra la armonía de la parte. **Síntesis:** la tarjeta Formación sale de Motores (vive en «Toda la parte»), se borró `bloqueDesarrollo` (lo reemplaza la grilla) y la tarjeta Variante de la secuencia queda con Otra, A/B, perfiles y «Llevar al tema en Ideas →». Probado con Playwright en modo libre y canción (Template 1, 16 partes): saltar y repetir, Otra guarda en la escena de la parte, Llevar a todo respeta calladas, Sumar, Formación.
 
 - **0.154.2 · Los sliders no se mueven al hacer scroll.** Con el dedo, un slider solo cambia si se arrastra de lado: `touch-action:pan-y` en `input[type=range]` (el gesto vertical mueve la página) y en 1-base.js un vigilante de touchstart/touchmove/touchend en captura que decide el gesto a los 8 px; si es vertical o un toque suelto, devuelve el valor y corta los `input`/`change` antes de que lleguen a la app (`stopImmediatePropagation`). Mouse y teclado como siempre. Medido con toques reales (CDP): vertical → valor igual y la página baja 298 px; toque → igual; horizontal → cambia.
 
