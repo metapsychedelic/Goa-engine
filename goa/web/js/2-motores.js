@@ -1256,6 +1256,18 @@ function varianteAB(obj, clave, buscador = null) {
   let buscando = false;
   const otraSeed = async () => {
     const perfil = buscador && buscador.perfil();
+    const esSecuencia = (cfg.secuencia || []).includes(obj);
+    if (esSecuencia && typeof relAnclada === "function" && relAnclada()) {
+      // Anclada a la Relación: un toque cambia la seed de la relación y la de esta secuencia.
+      try {
+        const r = await api("/api/vinculo/seed", {seed: "", decide: String(cfg.vinculo.decide || "").split(",").filter(Boolean)});
+        const h = leerJSON("rel_hist", []); h.push({madre: cfg.vinculo.seed, secs: {}}); escribirJSON("rel_hist", h.slice(-20));
+        cfg.vinculo.seed = r.seed; Object.assign(cfg.vinculo, r.ajustes);
+        if (v.b) v.hist.push(v.b); v.b = seedHija(r.seed, obj.nombre); oir(v.b);
+        aviso(`Relación ${r.seed} y ${obj.nombre} nuevas`);
+      } catch (e) { aviso(e.message || "No se pudo", true); }
+      return;
+    }
     if (!perfil) { if (v.b) v.hist.push(v.b); v.b = seedNueva(); oir(v.b); return; }
     if (buscando) return;
     buscando = true; repintar();
@@ -1279,8 +1291,10 @@ function varianteAB(obj, clave, buscador = null) {
       disabled: !seed, onclick: () => seed && oir(seed)}, [
       el("b", {textContent: `${letra.toUpperCase()} · ${texto}`}), el("span", {className: "ab-seed", textContent: seed ? (v.fav.includes(seed) ? "★ " : "") + seed : "—"})]);
     const perfil = buscador && buscador.perfil();
+    const esSec = (cfg.secuencia || []).includes(obj) && cfg.vinculo;
+    const conRel = esSec && typeof relAnclada === "function" && relAnclada();
     const otra = el("button", {type: "button", className: "prim", disabled: buscando,
-      textContent: buscando ? "Buscando…" : perfil ? `Otra · ${buscador.nombre()}` : "Otra", onclick: otraSeed});
+      textContent: buscando ? "Buscando…" : conRel ? "Otra · 🔗 + relación" : perfil ? `Otra · ${buscador.nombre()}` : "Otra", onclick: otraSeed});
     const acciones = [];
     if (v.b) {
       acciones.push(el("button", {type: "button", textContent: oye === "b" ? "Quedarme con B" : "Quedarme con A", onclick: () => {
@@ -1291,8 +1305,14 @@ function varianteAB(obj, clave, buscador = null) {
     acciones.push(el("button", {type: "button", textContent: v.fav.includes(actual) ? "★ Favorita" : "☆ Marcar favorita", className: v.fav.includes(actual) ? "activo" : "",
       onclick: () => { v.fav = v.fav.includes(actual) ? v.fav.filter((x) => x !== actual) : v.fav.concat([actual]).slice(-12); escribir(); repintar(); }}));
     const sonaron = [...v.fav.filter((x) => x !== v.a && x !== v.b), ...v.hist.slice().reverse().filter((x) => !v.fav.includes(x))].slice(0, 8);
+    // El ancla con la seed de la Relación (la misma casilla de Ideas): junto a la seed de la secuencia.
+    const ancla = !esSec ? el("span", {hidden: true}) : el("label", {className: "fila", style: "min-height:44px;font-size:13px;justify-content:flex-start;gap:8px"}, [
+      el("input", {type: "checkbox", checked: conRel, "aria-label": "Anclar la seed de la relación a esta seed",
+        onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); repintar(); }}),
+      el("span", {textContent: conRel ? `🔗 Anclada a la relación · ${cfg.vinculo.seed || "—"} (Otra cambia las dos)` : "🔗 Anclar la seed de la relación"})]);
     caja.replaceChildren(
       el("div", {className: "ab-fila"}, [boton("a", "la guardada", v.a), boton("b", "probando", v.b), otra]),
+      ancla,
       v.res[obj.seed] ? el("span", {className: "mut", textContent: `Suena: ${v.res[obj.seed]}`}) : el("span", {hidden: true}),
       el("div", {className: "molde-presets"}, acciones),
       sonaron.length ? el("div", {className: "chips ab-hist"}, [el("span", {className: "mut", textContent: "Sonaron:"}),
