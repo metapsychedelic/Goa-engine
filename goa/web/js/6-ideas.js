@@ -168,7 +168,8 @@ function renderIdeasAhora() {
     return;
   }
   if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
-  caja.replaceChildren(barraRelacion(), grillaIdeas(partes, secs), hojaIdeas(partes, secs));
+  // La Relación justo encima de la hoja: su seed y la de la secuencia quedan juntas.
+  caja.replaceChildren(grillaIdeas(partes, secs), barraRelacion(), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
 }
@@ -339,9 +340,12 @@ function hojaSecuencia(hoja, p, s) {
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
   if (cfg.vinculo && cfg.vinculo.activo) {
     hoja.append(campoRol(f.nombre));
-    if (cfg.vinculo.anclada) hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
-      el("span", {className: "mut", style: "font-size:12px", textContent: `🔗 Anclada a la relación · ${cfg.vinculo.seed || "—"}`}),
-      el("button", {type: "button", textContent: "🎲 Todo", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias",
+    hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
+      el("label", {style: "display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px"}, [
+        el("input", {type: "checkbox", checked: !!cfg.vinculo.anclada, "aria-label": "Anclar la seed de la relación a «Otra»",
+          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; guardar(); renderIdeas(); }}),
+        el("span", {textContent: cfg.vinculo.anclada ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar a la relación"})]),
+      !cfg.vinculo.anclada ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
         onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
   }
   if (!s.activa) {
@@ -379,7 +383,8 @@ function hojaSecuencia(hoja, p, s) {
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Mis ideas", style: "min-height:56px;flex:0 0 112px", onclick: () => { ideas.misIdeas = true; renderIdeas(); }}),
     el("button", {type: "button", className: "prim", disabled: ideas.ocupado, style: "min-height:56px;flex:1;font-size:17px;font-weight:700",
-      textContent: ideas.ocupado ? "Buscando…" : "Otra", onclick: () => todoNuevo(s, ck)}),
+      textContent: ideas.ocupado ? "Buscando…" : relAnclada() ? "Otra · 🔗 con la relación" : "Otra",
+      onclick: () => relAnclada() ? otraAnclada(s, ck, f) : todoNuevo(s, ck)}),
   ]));
   if (s.estilo === "roll") {
     hoja.append(el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
@@ -392,6 +397,25 @@ function hojaSecuencia(hoja, p, s) {
       textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   }
   return hoja;
+}
+
+const relAnclada = () => !!(cfg.vinculo && cfg.vinculo.activo && cfg.vinculo.anclada);
+// Anclada: «Otra» cambia con un toque la seed de la relación y esta secuencia entera
+// (con la seed madre·nombre). Las demás secuencias quedan; «🎲 Todas» las cambia a todas.
+async function otraAnclada(s, ck, f) {
+  const v = cfg.vinculo, t = ideas.trabajo;
+  const hist = leerJSON("ideas_hist:" + ck, []);
+  hist.push(fotoSec(s)); escribirJSON("ideas_hist:" + ck, hist.slice(-12));
+  ideas.ocupado = true; renderIdeas();
+  try {
+    const r = await api("/api/vinculo/seed", {seed: "", decide: String(v.decide || "").split(",").filter(Boolean)});
+    const h = leerJSON("rel_hist", []); h.push({madre: v.seed, secs: {}}); escribirJSON("rel_hist", h.slice(-20));
+    v.seed = r.seed; Object.assign(v, r.ajustes);
+    await pedirTodoNuevo(s, ck, seedHija(r.seed, f.nombre));
+    if (t && !t.vivo) guardarCelda(t);
+    guardar();
+  } catch (e) { aviso(e.message || "No se pudo", true); }
+  ideas.ocupado = false; renderIdeas();
 }
 
 // Todo lo de una secuencia (para ↶ y Mis ideas), menos el estado del editor del piano roll.
