@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.3 · Ideas como en la 0.158.0, más «🎲 Todo nuevo».** Revisión pedida por el usuario: en Ideas las secuencias ya no cambiaban su velocidad como antes. 6-ideas.js vuelve a la 0.158.0 (antes de linkear seeds): «Otra idea · <sección>» busca por perfil (Intro y Break eligen ½/¼/⅛, Groove/Drop/Clímax normal), «Otro ritmo · misma idea», la hoja de las escritas, la Relación arriba sin ancla. Se suma un botón aparte «🎲 Todo nuevo (azar completo)» (el de 0.159.0: estilo y todos sus parámetros, velocidad incluida en cualquier parte, o un step sequencer escrito por la seed), también en las escritas; y en Toda la parte las escritas entran a «Qué cambia» (van con el azar completo). Se mantienen la velocidad por seed (0.158.2) y las Libres fuera de la Relación (0.159.8). Probado: Intro «Otra idea» ¼/½, Groove normal; «Todo nuevo» ⅛, 1, 2… en las dos.
 
 - **0.160.2 · Vuelta a la 0.159.0 + Libres fuera de la Relación + escritas en «Toda la parte».** El usuario quiere el azar completo de «Otra» (0.159.0), que incluye step sequencer / piano roll. El código queda como 0.159.0 (0d57203: Relación, seed que escribe el step sequencer, velocidad por seed, ancla de 0.158.1, «Otra» todo nuevo) más el arreglo de 0.159.8 (`Vinculo.participa`: la Relación no toca las Libres). Sin los links de 0.159.1-0.159.7. Nuevo: en Ideas → Toda la parte, las secuencias escritas (estilo roll) entran en «Qué cambia con «Otra»»: «Otra» les aplica el azar completo (`pedirTodoNuevo`, puede escribirles otro patrón o pasarlas a otro estilo) y el resto va a la Formación como antes. Probado: con A en step sequencer, «Otra · A» la cambió.
 
