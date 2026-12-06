@@ -1585,23 +1585,22 @@ function adivinarPerfil(p) {
 
 // Cómo viene el parche: corte y resonancia del filtro que se mandan al cargarlo (y al cambiarlos).
 function parcheFiltro(s) {
+  // Por defecto, «Como viene el parche»: Yantra no manda nada y queda lo que trae el parche.
+  // «Ajustar»: al cargarlo (y al moverlo) manda ese valor.
   const fila = (clave, nombre) => {
     const on = (s[clave] ?? -1) >= 0;
-    return el("div", {style: "display:flex;flex-direction:column;gap:4px"}, [
-      el("label", {className: "fila", style: "min-height:44px"}, [
-        el("span", {textContent: nombre}),
-        el("input", {type: "checkbox", className: "switch", checked: on, "aria-label": nombre,
-          onchange: (e) => { s[clave] = e.target.checked ? (clave === "parche_corte" ? 100 : 20) : -1; guardar(); renderMotores(); }})]),
+    return el("div", {style: "display:flex;flex-direction:column;gap:6px"}, [
+      campo(nombre, segmentado([["no", "Como viene el parche"], ["si", "Ajustar"]], on ? "si" : "no",
+        (v) => { s[clave] = v === "si" ? (clave === "parche_corte" ? 100 : 20) : -1; guardar(); renderMotores(); }, 2)),
       on ? deslizador(s, clave, nombre, 0, 127, 1, (v) => `${v} (${Math.round(v / 1.27)} %)`) : null,
     ].filter(Boolean));
   };
   return [
-    h3("Cómo viene el parche"),
     fila("parche_corte", "Corte del filtro (cutoff)"),
     fila("parche_resonancia", "Resonancia"),
-    numeroDe(s, "cc_resonancia", "CC de la resonancia", 0, 127),
-    ayuda("Al cargar el parche (y cada vez que mueves esto) Yantra le manda al sinte el corte (por el «CC del filtro» de abajo) y la resonancia. Apagado: no los toca y queda como lo dejó el parche. CC 74 (corte) y 71 (resonancia) en la Circuit Tracks; en la MicroFreak el corte es el 23 y la resonancia el 83."),
-  ];
+    (s.parche_resonancia ?? -1) >= 0 ? numeroDe(s, "cc_resonancia", "CC de la resonancia", 0, 127) : null,
+    ayuda("«Como viene el parche» (lo normal): Yantra no toca el filtro y suena como lo guardaste en el sinte. «Ajustar»: al cargar el parche, y cada vez que lo mueves, le manda ese valor (el corte por el «CC del filtro» de abajo). CC 74 (corte) y 71 (resonancia) en la Circuit Tracks; en la MicroFreak, 23 y 83."),
+  ].filter(Boolean);
 }
 
 // «Otra, buscando…»: el perfil (Intro…Clímax) con que «Otra» busca seeds. Lo comparten la tarjeta

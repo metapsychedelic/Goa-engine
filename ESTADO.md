@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.157.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.157.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.157.1 · Parche: «Como viene el parche» o «Ajustar».** El corte y la resonancia del parche se eligen con dos opciones claras en vez de un interruptor: «Como viene el parche» (por defecto, -1: Yantra no manda nada) o «Ajustar» (aparece el deslizador). El CC de la resonancia solo se muestra al ajustarla.
 
 - **0.157.0 · Cómo viene el parche (corte y resonancia) y el filtro de los sintes de la Circuit en el nano.** (1) Secuencias: claves nuevas `parche_corte` y `parche_resonancia` (-1 = no los toca) y `cc_resonancia` (71; ruteo). `Motor._filtro_de_parches` (desde `_programas`): para cada secuencia que suena manda el corte (por `cc_filtro`) y la resonancia al cargar el parche —3 pulsos después del Program Change si el reloj corre (`cc_pendientes`, para que el sinte ya tenga el parche), al tiro si no— y cada vez que cambian; se reinicia en cada Start. En la app, el grupo de la secuencia pasa a llamarse «Parche y filtro»: Parche (Program Change), «Cómo viene el parche» (corte y resonancia con interruptor y deslizador, CC de la resonancia) y «Movimiento del filtro» (CC, reposo, subida, LFO). (2) nanoKONTROL2: tipos de canal nuevos `circuit_s1` y `circuit_s2` («Circuit Synth 1/2 (filtro)»): fader = resonancia (CC 71), perilla = cutoff (CC 74), por el canal MIDI 1 y 2 de la salida de la Circuit (Programmer's Reference Guide de la Circuit Tracks); M, S y R no hacen nada en esos canales; la salida de la Circuit se abre aunque su motor esté apagado.
 
