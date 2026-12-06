@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.3 · La seed de la Relación ya no vuelve atrás.** Con una celda de una parte que no suena (Circuit parada u otra parte sonando), «Otra · 🔗» guardaba la celda primero: su recarga traía la config del servidor con la seed vieja de la Relación y el `guardar()` siguiente la devolvía. Ahora `otraAnclada` y `seedRelacion` mandan la Relación primero (`guardar(); await enviarPendiente()`) y después guardan las celdas.
 
 - **0.159.2 · El ancla siempre a la vista en la hoja.** El usuario no encontraba el anclaje: la casilla solo aparecía con la Relación prendida. Ahora «🔗 Anclar la seed de la relación» está siempre en la hoja de la secuencia; marcarla prende también la Relación.
 

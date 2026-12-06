@@ -412,10 +412,12 @@ async function otraAnclada(s, ck, f) {
   try {
     const r = await api("/api/vinculo/seed", {seed: "", decide: String(v.decide || "").split(",").filter(Boolean)});
     const h = leerJSON("rel_hist", []); h.push({madre: v.seed, secs: {}}); escribirJSON("rel_hist", h.slice(-20));
-    v.seed = r.seed; Object.assign(v, r.ajustes);
     await pedirTodoNuevo(s, ck, seedHija(r.seed, f.nombre));
+    v.seed = r.seed; Object.assign(v, r.ajustes);
+    // Primero la Relación (toda la config, ya): si la celda se guardara antes, su recarga traería
+    // la seed vieja de la Relación y el guardado siguiente la devolvería.
+    guardar(); await enviarPendiente();
     if (t && !t.vivo) guardarCelda(t);
-    guardar();
   } catch (e) { aviso(e.message || "No se pudo", true); }
   ideas.ocupado = false; renderIdeas();
 }
@@ -541,7 +543,7 @@ async function seedRelacion(seed, decide) {
   try {
     const r = await api("/api/vinculo/seed", {seed: seed ? seed.madre : "", decide: [...decide]});
     const j = parteAncla(), fj = fijas();
-    const antes = {madre: v.seed, seeds: {}};
+    const antes = {madre: v.seed, seeds: {}}, porGuardar = [];
     if (v.anclada) {
       const vivo = j < 0 || suena(j);
       for (const f of filasIdeas(true).filter(esSec)) {
@@ -552,11 +554,14 @@ async function seedRelacion(seed, decide) {
         if (seed && seed.secs) { if (seed.secs[f.nombre]) Object.assign(x, seed.secs[f.nombre]); }
         else if (seed && seed.seeds) x.seed = seed.seeds[f.nombre] || x.seed;
         else await pedirTodoNuevo(x, j >= 0 ? celdaClave(j, f) : null, seedHija(r.seed, f.nombre));   // todo nuevo
-        if (!vivo) guardarCelda({j, f, obj: x, vivo: false});
+        if (!vivo) porGuardar.push({j, f, obj: x, vivo: false});
       }
     }
     if (!seed) { const h = leerJSON("rel_hist", []); h.push(antes); escribirJSON("rel_hist", h.slice(-20)); }
-    v.seed = r.seed; Object.assign(v, r.ajustes); guardar(); renderIdeas();
+    v.seed = r.seed; Object.assign(v, r.ajustes);
+    guardar(); await enviarPendiente();   // la Relación primero (ver otraAnclada)
+    porGuardar.forEach((c) => guardarCelda(c));
+    renderIdeas();
     if (v.anclada) aviso(`Seed ${r.seed}: relación y ${Object.keys(antes.seeds).length} secuencias`);
   } catch (e) { aviso(e.message || "No se pudo", true); }
 }
