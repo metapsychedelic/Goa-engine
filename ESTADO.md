@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.7** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.8** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.8 · Las secuencias Libres no las toca la Relación.** El usuario notó que «Otra» y el azar ya no cambiaban tanto como antes. Causa: con la Relación prendida y todas en Libre, la primera secuencia pasaba a ser líder y las demás libres participaban igual (parentesco copiaba el motivo del líder, encuentro, desfase, turnos, hocket, contrario, entrelazado): todo se parecía. Ahora Libre = como siempre: solo la afectan la densidad y el registro globales; el líder es solo protagonista o melódico (sin ellos, no hay líder) y la pareja del hocket solo contrapunto o melódico (`Vinculo.participa`). Prueba nueva: todas libres con los 7 ajustes al 90 % suenan idénticas a sin relación.
 
 - **0.159.7 · Linkeada, el 🎲 vuelve a rehacer las secuencias.** En 0.159.6 el dado quedó cambiando solo la relación y al usuario le pareció que «no hacía nada» (sin papeles asignados la relación sola casi no se oye). Linkeada: «Otra» cambia relación + esa secuencia, y el 🎲 cambia relación + todas las secuencias activas de la parte. Sin linkear, cada uno lo suyo.
 

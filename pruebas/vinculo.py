@@ -61,6 +61,8 @@ def main():
     bien &= ok(sin == apagado, "con «activo» apagado suena exactamente igual")
     neutra = tocar(con(cfg, activo=True, roles=""), COMPASES)
     bien &= ok(sin == neutra, "activa, todas libres y todo en 0: igual que siempre")
+    libres = tocar(con(cfg, activo=True, roles="", **{a: 0.9 for a in vinculo.AJUSTES}), COMPASES)
+    bien &= ok(sin == libres, "todas libres: la relación no las toca aunque sus ajustes estén altos")
 
     print("Entrelazado")
     v0 = por_voz(cfg, sin)
