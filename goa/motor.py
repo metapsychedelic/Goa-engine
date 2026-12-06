@@ -1369,7 +1369,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             retraso, transporte, invertido = par
             q = v.lider.patron[_indice(v.lider, fuente - retraso)]
             p = generador.nota_canon(q, transporte, invertido)
-        if v.participa(s) and v.encuentro_en(paso) == 0 and v._azar(s, "encuentro", paso // 16) < v.encuentro:
+        if v.encuentro_en(paso) == 0 and v._azar(s, "encuentro", paso // 16) < v.encuentro:
             if not p.get("suena"):
                 for d in range(1, len(s.patron) + 1):   # la última nota de su patrón
                     q = s.patron[_indice(s, fuente - d)]

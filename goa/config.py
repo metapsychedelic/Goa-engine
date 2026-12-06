@@ -284,7 +284,6 @@ ESQUEMA_SECCIONES["formacion"] = {
 ESQUEMA_SECCIONES["vinculo"] = {
     "activo": (bool, False, None, None),
     "roles": (str, "", None, 600),
-    "anclada": (bool, False, None, None),    # el 🎲 de la Relación también cambia las secuencias activas
     "seed": (str, "", None, None),
     "decide": (str, "encuentro,hocket,desfase,contrario,turnos,parentesco,entrelazado", None, 200),
     "densidad": (float, 0.0, -1.0, 1.0),     # a la vista: 0 = como viene
