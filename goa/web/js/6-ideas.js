@@ -337,7 +337,13 @@ function hojaSecuencia(hoja, p, s) {
   const sel = ideas.sel, f = filaPorId(sel.fila), ck = celdaClave(sel.j, f);
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
-  if (cfg.vinculo && cfg.vinculo.activo) hoja.append(campoRol(f.nombre));
+  if (cfg.vinculo && cfg.vinculo.activo) {
+    hoja.append(campoRol(f.nombre));
+    if (cfg.vinculo.anclada) hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
+      el("span", {className: "mut", style: "font-size:12px", textContent: `🔗 Anclada a la relación · ${cfg.vinculo.seed || "—"}`}),
+      el("button", {type: "button", textContent: "🎲 Todo", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias",
+        onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
+  }
   if (s.estilo === "roll") return hojaEscrita(hoja, p, f, s, ck);
   if (!s.activa) {
     hoja.append(el("p", {className: "mut", textContent: `La ${s.nombre} calla en ${p.nombre}. Préndela para buscarle ideas aquí.`}));
@@ -440,13 +446,7 @@ function barraRelacion() {
   if (!v) return null;
   const decide = new Set(String(v.decide || "").split(",").filter(Boolean));
   const histR = leerJSON("rel_hist", []);
-  const pedirSeed = async (seed) => {
-    try {
-      const r = await api("/api/vinculo/seed", {seed, decide: [...decide]});
-      if (!seed) { histR.push(v.seed); escribirJSON("rel_hist", histR.slice(-20)); }
-      v.seed = r.seed; Object.assign(v, r.ajustes); guardar(); renderIdeas();
-    } catch (e) { aviso(e.message || "No se pudo", true); }
-  };
+  const pedirSeed = (seed) => seedRelacion(seed, decide);
   const pct = (x) => x === 0 ? "apagado" : Math.round(x * 100) + " %";
   const barra = (k, texto, min, fmt, conSeed) => {
     const valor = el("span", {textContent: fmt(v[k]), style: "color:var(--mut)"});
@@ -468,11 +468,15 @@ function barraRelacion() {
     el("b", {style: "font-size:17px;flex:1", textContent: "Relación"}),
     v.activo ? el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:14px;white-space:nowrap", textContent: v.seed || "—"}) : null,
     v.activo ? el("button", {type: "button", "aria-label": "La seed anterior", textContent: "↶", disabled: !histR.length, style: "min-width:44px;min-height:44px",
-      onclick: () => { const h = leerJSON("rel_hist", []); const s = h.pop(); escribirJSON("rel_hist", h); if (s) pedirSeed(s); }}) : null,
+      onclick: () => { const h = leerJSON("rel_hist", []); const s = h.pop(); escribirJSON("rel_hist", h); if (s) pedirSeed(typeof s === "string" ? {madre: s} : s); }}) : null,
     v.activo ? el("button", {type: "button", "aria-label": "Otra seed de relación", textContent: "🎲", style: "min-width:44px;min-height:44px", onclick: () => pedirSeed("")}) : null,
     el("button", {type: "button", className: v.activo ? "prim" : "", "aria-pressed": v.activo ? "true" : "false", style: "min-height:44px",
       textContent: v.activo ? "Prendida" : "Apagada", onclick: () => { v.activo = !v.activo; guardar(); renderIdeas(); }}),
   ].filter(Boolean)));
+  if (v.activo) tarjeta.append(el("label", {className: "fila", style: "min-height:44px"}, [
+    el("span", {}, ["🔗 Anclar las secuencias", el("br"), el("span", {className: "mut", style: "font-size:12px",
+      textContent: v.anclada ? `El 🎲 cambia la relación y las secuencias activas de ${(cfg.parte[parteAncla()] || {}).nombre || "lo que suena"} (las fijadas no)` : "El 🎲 cambia solo la relación"})]),
+    el("input", {type: "checkbox", checked: !!v.anclada, onchange: (e) => { v.anclada = e.target.checked; guardar(); renderIdeas(); }})]));
   if (!v.activo) {
     tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:13px", textContent: "Apagada: cada secuencia suena como siempre. Prendida, las ideas se relacionan según el papel que le des a cada una (en su hoja) y estos ajustes, para todo el tema."}));
     return tarjeta;
@@ -486,6 +490,39 @@ function barraRelacion() {
   tarjeta.append(mas);
   if (!Object.keys(rolesDe()).length) tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "Todas libres: toca una celda y elige su papel (protagonista, melódico, contrapunto…)."}));
   return tarjeta;
+}
+
+// La parte donde actúa el ancla: la que trabajas en Ideas, si no la que suena.
+function parteAncla() {
+  if (ideas.sel && cfg.parte && ideas.sel.j < cfg.parte.length) return ideas.sel.j;
+  const c = ultimoEstado && ultimoEstado.cancion;
+  return c && c.parte != null ? c.parte : -1;
+}
+// Seed madre derivada para cada secuencia: misma madre, mismo conjunto completo.
+const seedHija = (madre, nombre) => `${madre}·${nombre}`.slice(0, 40);
+
+// 🎲 de la Relación (seed = null: una nueva; o una anterior para ↶). Con «Anclar», también cambia
+// la seed de todas las secuencias activas de la parte (menos las fijadas); ↶ vuelve todo junto.
+async function seedRelacion(seed, decide) {
+  const v = cfg.vinculo;
+  try {
+    const r = await api("/api/vinculo/seed", {seed: seed ? seed.madre : "", decide: [...decide]});
+    const j = parteAncla(), fj = fijas();
+    const antes = {madre: v.seed, seeds: {}};
+    if (v.anclada) {
+      const vivo = j < 0 || suena(j);
+      for (const f of filasIdeas(true).filter(esSec)) {
+        const x = j < 0 ? f.obj : celdaDe(j, f);
+        if (!x || !prendida(f, x) || (j >= 0 && fj.has(celdaClave(j, f)))) continue;
+        antes.seeds[f.nombre] = x.seed;
+        x.seed = seed && seed.seeds ? (seed.seeds[f.nombre] || x.seed) : seedHija(r.seed, f.nombre);
+        if (!vivo) guardarCelda({j, f, obj: x, vivo: false});
+      }
+    }
+    if (!seed) { const h = leerJSON("rel_hist", []); h.push(antes); escribirJSON("rel_hist", h.slice(-20)); }
+    v.seed = r.seed; Object.assign(v, r.ajustes); guardar(); renderIdeas();
+    if (v.anclada) aviso(`Seed ${r.seed}: relación y ${Object.keys(antes.seeds).length} secuencias`);
+  } catch (e) { aviso(e.message || "No se pudo", true); }
 }
 
 async function otraSeed(p, s, perfil, libre) {
