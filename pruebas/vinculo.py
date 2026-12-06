@@ -243,5 +243,35 @@ def prueba_extras():
     return bien
 
 
+
+
+def prueba_escena_a_mano():
+    """El bajo calla antes de una escena lanzada a mano (entra en el próximo compás)."""
+    from goa.motor import Motor
+    from .transiciones import base as base_partes
+    bien = True
+    print("El bajo calla antes de una escena lanzada a mano")
+    def bajo(calla):
+        cfg = base_partes([])
+        cfg["bajo"].update(activo=True, disparo=cfg["secuencia"][0]["disparo"], calla_antes=calla)
+        cfg = normalizar(cfg)
+        ev = []
+        m = Motor(cfg, lambda *a: ev.append((m.tick,) + a))
+        m.start()
+        m.nota_on(1, 41)
+        for i in range(3 * 96):
+            m.reloj()
+            if m.tick == 16 * 6 + 2 * 6:      # paso 18 (compás 2): lanzo una escena
+                m.lanzar_escena(copy.deepcopy(cfg), 1)
+        sal, canal = cfg["bajo"]["salida"], cfg["bajo"]["canal"] - 1
+        return [t // 6 for t, s, tipo, ch, *_r in ev if tipo == "note_on" and s == sal and ch == canal]
+    sin, con4 = bajo(0), bajo(4)
+    bien &= ok(any(28 <= p < 32 for p in sin), "sin el ajuste, el bajo toca hasta el cambio")
+    bien &= ok(not any(28 <= p < 32 for p in con4), "con 4: calla los 4 pasos antes de la escena")
+    bien &= ok([p for p in con4 if p < 28] == [p for p in sin if p < 28], "antes, igual")
+    bien &= ok(any(p >= 32 for p in con4), "vuelve con la escena nueva")
+    return bien
+
+
 if __name__ == "__main__":
-    sys.exit(0 if (main() & prueba_extras()) else 1)
+    sys.exit(0 if (main() & prueba_extras() & prueba_escena_a_mano()) else 1)

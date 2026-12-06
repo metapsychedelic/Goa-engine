@@ -158,6 +158,12 @@ class FormaMotor:
         tr = self.conductor.transicion
         origen = tr.config(compas) if tr is not None else self.base
         self.conductor.lanzar(origen, destino, compas + 1, compases, indice)
+        # El bajo deja espacio antes de la escena que entra en el próximo compás (si la pediste
+        # dentro de esos últimos pasos, calla desde ya).
+        calla = int((self.config or {}).get("bajo", {}).get("calla_antes", 0) or 0)
+        if calla and self.bajo is not None:
+            fin = (compas + 1) * PASOS_POR_COMPAS
+            self.bajo_calla_desde = max(self.tick // TICKS_POR_PASO + 1, fin - calla)
         self.base = destino
         self.config_en_cola = destino
         self._looper(self.config)   # si llega en el próximo compás, su loop se pide ya

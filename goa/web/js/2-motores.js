@@ -479,7 +479,7 @@ function panelBajo() {
         deslizador(b, "sigue_lead", "Acentos que siguen al lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),
         ayuda("Como en X-Dream: el bajo en semicorcheas suena más fuerte donde ataca el lead (la primera secuencia activa) y más suave donde calla. Con compresión en el bajo se vuelve groove."),
         deslizador(b, "calla_antes", "Calla antes del cambio de escena", 0, 16, 1, (x) => !x ? "no" : `los últimos ${x} paso${x === 1 ? "" : "s"}${x === 4 ? " (un tiempo)" : x === 16 ? " (un compás)" : ""}`),
-        ayuda("Con el tema sonando, el bajo se calla en los últimos pasos de cada parte, justo antes de que entre la siguiente (para que tus fills de la Circuit respiren). 0 = no calla."),
+        ayuda("El bajo se calla en los últimos pasos antes de cada cambio: el de parte con el tema sonando y el de una escena que lanzas (entra en el próximo compás). Para que tus fills de la Circuit respiren. 0 = no calla."),
       ]),
       ["dub", "sub"].includes(b.estilo) ? null : grupo("g-bajo-zenon", "Zenon: nota larga, caída y arco",
         [b.zenon > 0 && b.estilo === "zenon" ? `nota larga ${porcentaje(b.zenon)}${b.caida ? ` · cae ${b.caida} st` : ""}` : "", b.arco > 0 ? `arco ${porcentaje(b.arco)} · ${b.arco_alto} st` : ""].filter(Boolean).join(" · ") || "apagado", [

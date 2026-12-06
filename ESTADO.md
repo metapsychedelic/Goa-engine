@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.161.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.161.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.161.2 · El bajo calla también antes de una escena lanzada a mano.** `lanzar_escena` (la escena entra en el próximo compás) pone `bajo_calla_desde = max(paso siguiente, fin del compás − bajo.calla_antes)`: si la pides dentro de esos últimos pasos, calla desde ya. Antes solo funcionaba en los cambios de parte del tema. Prueba en pruebas/vinculo.py (`prueba_escena_a_mano`): con 4, calla los pasos 28-31 y vuelve con la escena nueva.
 
 - **0.161.1 · Rehecho ordenado (2/2): link de seeds solo en Ideas, paneles juntos, octava por elemento, el bajo calla N pasos y densidad con estructura.** Todo apagado de entrada (huella intacta). (1) Link (`vinculo.anclada`, solo en la tarjeta de la secuencia en Ideas y en la de las escritas): tick «🔗 Linkear con el 🎲 de la Relación»; linkeados, «Otra idea · sección» y «🎲 Todo nuevo» hacen también el 🎲 de la Relación (`seedRelacion`, que guarda la Relación al tiro con `enviarPendiente`), y el 🎲 hace también «Otra idea» en la secuencia abierta (`dadoRelacion`; en una escrita solo si la seed la escribe). Nada en Motores. (2) Ideas: grilla → Relación → hoja. (3) Octava de un elemento: selector −2…+2 en la tarjeta de cada secuencia (`octava_mano`, se suma a la de la seed; ninguna seed la toca), del step sequencer y de bajo/pads (su `octava`). (4) Bajo «Calla antes del cambio de escena» (`bajo.calla_antes` 0-16 pasos; Motores → Bajo y la tarjeta del bajo en Ideas, por parte): con el tema sonando, `Motor.bajo_calla_desde` en el último compás de cada parte, `_paso_bajo` apaga y calla hasta el cambio. (5) Densidad hacia abajo rehecha con estructura (`Vinculo._menos`): cupo de cuántas cosas atacan a la vez (−100 % = una, −50 % = la mitad; Libres y papeles más altos ocupan primero; el protagonista no cede) y aire dentro de cada voz con papel (desde −35 % sin semicorcheas pegadas, desde −70 % al menos dos pasos entre notas; textura un escalón antes; el uno del compás se respeta). Sigue sin tocar a las Libres. (6) Elegir la velocidad a mano en Ideas suelta el módulo «velocidad». Pruebas (`prueba_extras`): octava solo en C; el bajo calla los últimos 4 pasos y vuelve igual en la parte siguiente; densidad: a la vez 2 → 2 → 1, sin semicorcheas pegadas a −50 %, 362 → 287 → 195 notas, protagonista intacto. Navegador: 17 comprobaciones de Ideas y los dos deslizadores del bajo.
 
