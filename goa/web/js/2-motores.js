@@ -1043,7 +1043,7 @@ function panelSecuencia(i) {
       ]),
       grupo("sec-corre", "Cómo corre", [VELOCIDADES_SEC.find((v) => v[0] === String(s.pulso || 1))?.[1] || "Normal",
           SENTIDOS_SEC.find((r) => r[0] === (s.recorrido || "adelante"))?.[1] || "Adelante"].join(" · "), [
-        campo("Velocidad", segmentado(VELOCIDADES_SEC, String(s.pulso || 1), (v) => { s.pulso = parseInt(v); guardar(); renderMotores(); }, 4)),
+        campo("Velocidad", segmentado(VELOCIDADES_SEC, String(s.pulso || 1), (v) => { soltarAncla(s, "pulso"); s.pulso = parseInt(v); guardar(); renderMotores(); }, 4)),
         ayuda("Más lenta: cada paso dura 2, 4 u 8 semicorcheas y las notas se alargan igual. El patrón no cambia, solo se estira."),
         campo("Sentido", segmentado(SENTIDOS_SEC, s.recorrido || "adelante", (v) => { s.recorrido = v; guardar(); renderMotores(); }, 4)),
         ayuda(SENTIDOS_AYUDA[s.recorrido || "adelante"]),

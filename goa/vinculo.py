@@ -18,9 +18,10 @@ globales que valen para todo el tema:
 - parentesco: acentos compartidos con el protagonista y, más arriba, frases que son una
   variación de su motivo (retrasado, transportado o invertido).
 
-Papeles: libre (como siempre), protagonista, melódico (la voz que canta: líneas sin saltos
-grandes, justo debajo del protagonista), contrapunto, textura y pulso. Sin protagonista, el
-melódico manda; si tampoco hay, la primera secuencia que suena.
+Papeles: libre (como siempre: la relación no la toca, salvo la densidad y el registro globales),
+protagonista, melódico (la voz que canta: líneas sin saltos grandes, justo debajo del
+protagonista), contrapunto, textura y pulso. Sin protagonista, el melódico manda; si tampoco
+hay, no hay líder (lo que depende de él no actúa).
 
 La seed de la Relación elige los ajustes que tienen su casilla (`decide`) y, siempre, los
 detalles (cada cuánto se encuentran, el largo de los ciclos, cada cuánto rotan los turnos…).
@@ -113,12 +114,13 @@ class Vinculo:
         activas = [s for s in secuencias if s.activa and s.patron]
         self._activas = activas
         por_rol = lambda *rs: next((s for s in activas if self.rol(s) in rs), None)  # noqa: E731
-        lider = por_rol("protagonista") or por_rol("melodico") or (activas[0] if activas else None)
+        # Solo manda una voz con papel: las libres suenan como siempre (sin líder, nada las toca).
+        lider = por_rol("protagonista") or por_rol("melodico")
         if lider is not self.lider:
             self.lider, self._ultima_lider, self.dir_lider = lider, None, 0
-        resto = [s for s in activas if s is not lider and self.rol(s) not in ("pulso", "textura")]
+        resto = [s for s in activas if s is not lider and self.rol(s) not in ("pulso", "textura", "libre")]
         self.pareja = next((s for s in resto if self.rol(s) == "contrapunto"), None) or \
-            next((s for s in resto if self.rol(s) == "melodico"), None) or (resto[0] if resto else None)
+            next((s for s in resto if self.rol(s) == "melodico"), None)
         if self.registro > 0 and (self._paso_octavas is None or paso - self._paso_octavas >= 16 or paso < self._paso_octavas):
             # Una vez por compás, con lo que de verdad sonó (antes del registro).
             self._paso_octavas = paso
@@ -144,12 +146,16 @@ class Vinculo:
 
     # --- paso a paso -----------------------------------------------------------------------
 
+    def participa(self, s):
+        """Las libres no participan de la relación (solo de la densidad y el registro globales)."""
+        return self.rol(s) != "libre"
+
     def _azar(self, s, que, k):
         return azar_fijo(f"{self.seed}:{s.nombre}:{que}:{k}")
 
     def ciclo(self, s):
         """Desfase: el largo de ciclo propio de esta voz (None = el suyo)."""
-        if self.desfase <= 0 or s is self.lider or s.largo < 4:
+        if self.desfase <= 0 or s is self.lider or s.largo < 4 or not self.participa(s):
             return None
         if self._azar(s, "desfase", 0) >= self.desfase:
             return None
@@ -168,7 +174,7 @@ class Vinculo:
         """Si esta voz toca en esta frase una variación del motivo del líder: (retraso, transporte,
         invertido); None si no."""
         lider = self.lider
-        if lider is None or s is lider or self.parentesco <= 0.3 or self.rol(s) == "pulso":
+        if lider is None or s is lider or self.parentesco <= 0.3 or self.rol(s) in ("pulso", "libre"):
             return None
         frase = paso // 64
         if self._azar(s, "parentesco", frase) >= (self.parentesco - 0.3) / 0.7:
@@ -183,11 +189,13 @@ class Vinculo:
             return False
         rol = self.rol(s)
         lider = self.lider
+        if rol == "libre":   # como siempre: solo la densidad global
+            return self.densidad < 0 and paso % 16 and self._azar(s, "menos", i) < -self.densidad * CALLA[rol] * (0.6 if paso % 4 == 0 else 1.0)
         enc = self.encuentro_en(paso)
         if enc is not None and enc > 0 and s is not lider and self._azar(s, "respira", paso // 16) < self.encuentro:
             return True   # respira justo antes del encuentro
         if self.entrelazado > 0 and CEDE[rol] > 0:
-            antes = [r for r in tocadas if r is not s and PRIORIDAD[self.rol(r)] <= PRIORIDAD[rol]]
+            antes = [r for r in tocadas if r is not s and self.participa(r) and PRIORIDAD[self.rol(r)] <= PRIORIDAD[rol]]
             if any(r.toco is not None and r.toco[0] == paso for r in antes):
                 if self._azar(s, "entrelazado", i) < self.entrelazado * CEDE[rol]:
                     return True
@@ -210,7 +218,7 @@ class Vinculo:
 
     def foco(self, paso):
         """La voz que tiene el foco en este tramo (turnos)."""
-        voces = [s for s in self._activas if self.rol(s) not in ("pulso", "textura")]
+        voces = [s for s in self._activas if self.rol(s) not in ("pulso", "textura", "libre")]
         if not voces:
             return None
         voces.sort(key=lambda s: PRIORIDAD[self.rol(s)])
@@ -228,8 +236,8 @@ class Vinculo:
         rol = self.rol(s)
         previa = getattr(s, "vinc_ultima", None)
         if (self.contrario > 0 and s is not self.lider and previa is not None and self.dir_lider
-                and rol in ("contrapunto", "melodico", "libre", "textura")):
-            peso = {"contrapunto": 1.0, "melodico": 0.5, "libre": 0.5, "textura": 0.4}[rol]
+                and rol in ("contrapunto", "melodico", "textura")):
+            peso = {"contrapunto": 1.0, "melodico": 0.5, "textura": 0.4}[rol]
             mov = nota - previa
             if mov and (mov > 0) == (self.dir_lider > 0) and self._azar(s, "contrario", paso) < self.contrario * peso:
                 espejo = _a_escala(tonalidad, previa - mov)
@@ -249,7 +257,7 @@ class Vinculo:
     def acento(self, s, paso, acento, forzado, tocadas):
         if forzado:
             return True
-        if self.parentesco > 0 and self.lider is not None and s is not self.lider:
+        if self.parentesco > 0 and self.lider is not None and s is not self.lider and self.participa(s):
             t = self.lider.toco
             if t is not None and t[0] == paso and t[2] and self._azar(s, "acento", paso % 64) < self.parentesco:
                 return True
@@ -257,7 +265,7 @@ class Vinculo:
 
     def velocidad(self, s, paso, tocadas):
         """Ajuste de fuerza: con turnos, la voz sin foco va más suave."""
-        if self.turnos <= 0 or self.rol(s) in ("pulso", "textura"):
+        if self.turnos <= 0 or self.rol(s) in ("pulso", "textura", "libre"):
             return 0
         foco = self.foco(paso)
         return 0 if foco is None or foco is s else -round(14 * self.turnos)

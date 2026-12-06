@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.2 · Vuelta a la 0.159.0 + Libres fuera de la Relación + escritas en «Toda la parte».** El usuario quiere el azar completo de «Otra» (0.159.0), que incluye step sequencer / piano roll. El código queda como 0.159.0 (0d57203: Relación, seed que escribe el step sequencer, velocidad por seed, ancla de 0.158.1, «Otra» todo nuevo) más el arreglo de 0.159.8 (`Vinculo.participa`: la Relación no toca las Libres). Sin los links de 0.159.1-0.159.7. Nuevo: en Ideas → Toda la parte, las secuencias escritas (estilo roll) entran en «Qué cambia con «Otra»»: «Otra» les aplica el azar completo (`pedirTodoNuevo`, puede escribirles otro patrón o pasarlas a otro estilo) y el resto va a la Formación como antes. Probado: con A en step sequencer, «Otra · A» la cambió.
 
 - **0.160.1 · Vuelta a la 0.158.0.** El usuario quiere la Relación: el código queda exactamente como la 0.158.0 (e67c7a6: Relación entre secuencias y la seed que escribe el step sequencer), justo antes de que pidiera linkear las seeds. Se sacan 0.158.1-0.159.9 (anclar/linkear seeds, velocidad por seed, «Otra» todo nuevo, Libres fuera de la Relación); siguen en el historial (último: d77fa40).
 

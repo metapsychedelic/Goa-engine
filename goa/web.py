@@ -535,6 +535,7 @@ def crear_servidor(ctx, puerto):
                 "/api/roll": self._roll,
                 "/api/roll/seed": self._roll_seed,
                 "/api/vinculo/seed": self._vinculo_seed,
+                "/api/todo_nuevo": self._todo_nuevo,
                 "/api/buscar_seed": self._buscar_seed,
                 "/api/desarrollar": self._desarrollar,
                 "/api/desarrollo": self._desarrollo,
@@ -816,6 +817,10 @@ def crear_servidor(ctx, puerto):
                         while len(lista) <= n:
                             lista.append(dict(ctx.config["secuencia"][min(len(lista), len(ctx.config["secuencia"]) - 1)], activa=False))
                         lista[n] = dict(lista[n], **valores)
+                        try:   # «La seed también decide»: lo que eligió la seed queda en la escena (se ve en la grilla)
+                            anclas.anclar("secuencia", lista[n])
+                        except (KeyError, TypeError, ValueError):
+                            pass
                         roll_seed.al_dia(lista[n])   # la seed escribe el step sequencer: queda escrito en la escena
                 ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(d, ensure_ascii=False, separators=(",", ":")))
                 relanzar = self._cambiar_escenas({idx})
@@ -970,6 +975,23 @@ def crear_servidor(ctx, puerto):
                 aviso = self._aplicar(nueva, "roll_seed")
                 s = nueva["secuencia"][fila]
             self._responder(aviso, sec={k: s[k] for k in ("seed", "roll", "roll_estado", "recorrido", "roll_seed", "roll_decide", "roll_gen")})
+
+        def _todo_nuevo(self, datos):
+            """Ideas: «Otra» rehace la secuencia entera con una seed (estilo, figura y todos sus
+            parámetros, o un step sequencer escrito por la seed), sin salir del beat. {sec, seed?,
+            pulso?} (pulso: la velocidad que elegiste a mano). No guarda: la app pone los cambios."""
+            sec = datos.get("sec") or {}
+            seed = str(datos.get("seed") or "")[:40] or "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+            fijos = {"pulso": int(datos["pulso"])} if datos.get("pulso") in (1, 2, 4, 8) else None
+            base = normalizar({"secuencia": [sec]})["secuencia"][0] if sec else {}
+            cambios = anclas.todo_nuevo(base, seed, fijos)
+            final = normalizar({"secuencia": [dict(base, **cambios)]})["secuencia"][0]   # el step sequencer queda escrito
+            for k in ("roll", "roll_gen", "recorrido", "roll_estado", "posicion"):
+                cambios[k] = final[k]
+            nombre = final["estilo"] if final["estilo"] not in ("clasico", "psytrance") else f"{final['estilo']} · {final.get('figura', '')}"
+            vel = {1: "", 2: " · ½", 4: " · ¼", 8: " · ⅛"}.get(final["pulso"], "")
+            self._json({"ok": True, "seed": seed, "cambios": cambios,
+                        "resumen": ("step sequencer escrito por la seed" if final["estilo"] == "roll" else nombre) + vel})
 
         def _vinculo_seed(self, datos):
             """Relación: los ajustes que elige una seed (solo los que tienen su casilla). No
