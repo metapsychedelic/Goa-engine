@@ -231,6 +231,40 @@ function recordar(det, clave, porDefecto) {
   return det;
 }
 
+// --- Que los sliders no se muevan al hacer scroll ---
+// Con el dedo, un slider solo cambia si lo arrastras de lado. Si el gesto va hacia arriba o abajo
+// (scroll), o es un toque suelto sobre la barra, el slider vuelve a su valor y no aplica nada.
+// (CSS: touch-action:pan-y deja que el gesto vertical mueva la página.) Mouse y teclado, igual que siempre.
+let deslizando = null;   // {r, x, y, valor, lado: null | "h" | "v"}
+document.addEventListener("touchstart", (e) => {
+  const r = e.target && e.target.closest ? e.target.closest("input[type=range]") : null;
+  if (!r || e.touches.length !== 1) { deslizando = null; return; }
+  const t = e.touches[0];
+  deslizando = {r, x: t.clientX, y: t.clientY, valor: r.value, lado: null};
+}, {capture: true, passive: true});
+document.addEventListener("touchmove", (e) => {
+  const d = deslizando;
+  if (!d || d.lado) return;
+  const t = e.touches[0], dx = Math.abs(t.clientX - d.x), dy = Math.abs(t.clientY - d.y);
+  if (dx < 8 && dy < 8) return;
+  d.lado = dx > dy ? "h" : "v";
+  if (d.lado === "v") d.r.value = d.valor;   // era scroll: vuelve a como estaba
+}, {capture: true, passive: true});
+const cuidarSlider = (e) => {
+  const d = deslizando;
+  if (!d || e.target !== d.r || d.lado === "h") return;
+  d.r.value = d.valor;   // toque suelto o scroll: no cuenta
+  e.stopImmediatePropagation();
+};
+document.addEventListener("input", cuidarSlider, true);
+document.addEventListener("change", cuidarSlider, true);
+document.addEventListener("touchend", () => {
+  const d = deslizando;
+  if (d && d.lado !== "h") d.r.value = d.valor;
+  setTimeout(() => { if (deslizando === d) deslizando = null; }, 0);   // después del change que llega al soltar
+}, {capture: true, passive: true});
+document.addEventListener("touchcancel", () => { if (deslizando) deslizando.r.value = deslizando.valor; deslizando = null; }, {capture: true, passive: true});
+
 // --- Que la pantalla no salte al redibujar ---
 // Redibujar (otra seed, guardar, recargar) arma la sección de nuevo: el alto de la página cambia un
 // momento y el navegador mueve la vista. sinSaltos(fn) recuerda dónde estaba lo que tocaste (el

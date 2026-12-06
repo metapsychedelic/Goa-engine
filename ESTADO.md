@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.154.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.154.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.154.2 · Los sliders no se mueven al hacer scroll.** Con el dedo, un slider solo cambia si se arrastra de lado: `touch-action:pan-y` en `input[type=range]` (el gesto vertical mueve la página) y en 1-base.js un vigilante de touchstart/touchmove/touchend en captura que decide el gesto a los 8 px; si es vertical o un toque suelto, devuelve el valor y corta los `input`/`change` antes de que lleguen a la app (`stopImmediatePropagation`). Mouse y teclado como siempre. Medido con toques reales (CDP): vertical → valor igual y la página baja 298 px; toque → igual; horizontal → cambia.
 
 - **0.154.1 · La pantalla ya no salta al pedir otra seed.** Al tocar «Otra» la app redibujaba la sección (A/B, después `renderMotores` por los ajustes de la seed y después `recargar` cuando la seed cambia lo anclado): el alto de la página cambiaba un momento y la vista saltaba cientos de px arriba o abajo (medido: 545 → 416 → 987 → −222 px). `sinSaltos(fn)` (1-base.js) envuelve `render`, `renderMotores` y `renderIdeas`: recuerda el elemento con `data-ancla` más cercano a lo último que tocaste (o el primero visible), fija el alto de `<main>` mientras se arma y después deja ese elemento a la misma altura. `recordar()` pone `data-ancla` a cada grupo/tarjeta; la fila A/B tiene el suyo (`ab:<clave>`). `recargar(quieta)` usa lo mismo. Medido con Playwright: la fila A/B se queda a ±1 px en 6 «Otra» seguidos con estilo anclado.
 

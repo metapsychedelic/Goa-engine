@@ -44,7 +44,7 @@ h3{margin:0;font-size:13px;font-weight:650;color:var(--txt2)}
 .pill.mal{background:var(--badbg);color:var(--bad)}
 label.campo,div.campo{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--txt2)}
 select,input[type=text],input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);color:var(--txt);padding:0 12px;font:inherit;width:100%}
-input[type=range]{width:100%;accent-color:var(--acc);min-height:28px;margin:0}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:28px;margin:0;touch-action:pan-y}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);margin:0;flex:none}
 .seg{display:grid;gap:6px}
 .seg input{position:absolute;opacity:0;pointer-events:none}
