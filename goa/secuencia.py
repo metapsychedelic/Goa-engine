@@ -60,7 +60,7 @@ class Secuencia:
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
         self.tal_cual = self.estilo == "biblioteca" and self.bib["tal_cual"]
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
-        self.octava = int(cfg.get("octava", 0))
+        self.octava = int(cfg.get("octava", 0)) + int(cfg.get("octava_mano", 0))   # la de la seed + la tuya
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
         self.doble = cfg.get("doble", "")          # voz doble paralela: tercera, cuarta, quinta, sexta, octava
         # Deslices (opcional, 0 = apagado): notas de gracia, ligados y notas que respiran

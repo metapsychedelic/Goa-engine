@@ -168,7 +168,8 @@ function renderIdeasAhora() {
     return;
   }
   if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
-  caja.replaceChildren(barraRelacion(), grillaIdeas(partes, secs), hojaIdeas(partes, secs));
+  // La Relación justo encima de la hoja: el 🎲 y las «Otra» de la tarjeta quedan juntos.
+  caja.replaceChildren(grillaIdeas(partes, secs), barraRelacion(), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
 }
@@ -312,6 +313,15 @@ function hojaMotor(hoja, p, f) {
     textContent: x.suenan === false ? "Están activos pero en silencio («Suenan» apagado): solo guían la armonía. Toca «● Suena» para oírlos."
       : "«Armonía según la energía» está prendida: en las partes fuertes se callan solos. Toca «● Suena» para que suenen donde tú digas."}));
   if (!x.activo) { hoja.append(el("p", {className: "mut", textContent: `El ${f.nombre.toLowerCase()} calla en ${p.nombre}.`})); return hoja; }
+  hoja.append(campoOctava(x, "octava"));
+  if (f.id === "bajo") {   // el bajo deja espacio antes del cambio de escena (en esta parte)
+    const fmt = (x) => !x ? "no" : `los últimos ${x} paso${x === 1 ? "" : "s"}${x === 4 ? " (un tiempo)" : x === 16 ? " (un compás)" : ""}`;
+    const valor = el("span", {textContent: fmt(x.calla_antes || 0), style: "color:var(--mut)"});
+    const r = el("input", {type: "range", min: 0, max: 16, step: 1, value: x.calla_antes || 0, "aria-label": "Calla antes del cambio de escena",
+      oninput: () => { valor.textContent = fmt(parseInt(r.value, 10)); },
+      onchange: () => { x.calla_antes = parseInt(r.value, 10); guardarCelda(); }});
+    hoja.append(el("label", {className: "campo"}, [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: "Calla antes del cambio de escena", style: "font-weight:600"}), valor]), r]));
+  }
   const hist = leerJSON("ideas_hist:" + ck, []);
   hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
     el("div", {style: "display:flex;flex-direction:column;gap:2px;min-width:0"}, [
@@ -347,10 +357,13 @@ function hojaSecuencia(hoja, p, s) {
   const vf = velFijas().has(ck);
   hoja.append(campo(vf ? "Velocidad (la elegiste tú: «Otra» la respeta)" : "Velocidad (la propone «Otra»; si la eliges tú, queda)",
     segmentado([["1", "Normal"], ["2", "½"], ["4", "¼"], ["8", "⅛"]], String(s.pulso || 1), (v) => {
+      // La elegiste tú: ya no la decide la seed (también en la copia de una escena que no suena).
+      if (String(s.ancla || "").split(",").includes("velocidad")) s.ancla = String(s.ancla).split(",").filter((m) => m !== "velocidad").join(",");
       s.pulso = parseInt(v, 10);
       if (!velFijas().has(ck)) alternar("ideas_vel", ck);
       guardarCelda(); renderIdeas();
     }, 4)));
+  hoja.append(campoOctava(s, "octava_mano"));
   const hist = leerJSON("ideas_hist:" + ck, []);
   const resumen = leerJSON("ideas_res", {})[ck + "@" + s.seed] || "";
   hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
@@ -361,14 +374,17 @@ function hojaSecuencia(hoja, p, s) {
       el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
         onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(s, prev); guardarCelda(); renderIdeas(); }}),
       el("button", {type: "button", "aria-label": "Guardar en mis ideas", textContent: "★", style: "min-width:44px;min-height:44px;color:#F2B866",
-        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: tomar(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
+        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: fotoSec(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
     ])]));
   const perfil = adivinarPerfil(p);
   const nombrePerfil = ((PERFILES_APP || []).find((q) => q.id === perfil) || {}).nombre || perfil;
+  if (cfg.vinculo) hoja.append(tickLink());
+  const link = linkeados();
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Mis ideas", style: "min-height:56px;flex:0 0 112px", onclick: () => { ideas.misIdeas = true; renderIdeas(); }}),
     el("button", {type: "button", className: "prim", disabled: ideas.ocupado, style: "min-height:56px;flex:1;font-size:17px;font-weight:700",
-      textContent: ideas.ocupado ? "Buscando…" : `Otra idea · ${nombrePerfil}`, onclick: () => otraSeed(p, s, perfil)}),
+      textContent: ideas.ocupado ? "Buscando…" : `Otra idea · ${nombrePerfil}${link ? " · 🔗🎲" : ""}`,
+      onclick: async () => { if (link) await seedRelacion(""); otraSeed(p, objActual(s), perfil); }}),
   ]));
   // Misma idea (mismas notas), otro ritmo: el groove de la sección (eco, fusas, tresillos, acentos),
   // otra velocidad dentro de su rango u otras notas que se caen. Cada toque, la variante siguiente.
@@ -377,7 +393,8 @@ function hojaSecuencia(hoja, p, s) {
   // Azar completo: otro estilo y todos sus parámetros, velocidad incluida (o un step sequencer
   // escrito por la seed), sin salir del beat y sin mirar la sección.
   hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
-    textContent: "🎲 Todo nuevo (azar completo)", onclick: () => todoNuevo(s, ck)}));
+    textContent: `🎲 Todo nuevo (azar completo)${link ? " · 🔗🎲" : ""}`,
+    onclick: async () => { if (link) await seedRelacion(""); todoNuevo(objActual(s), ck); }}));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
     textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   return hoja;
@@ -388,6 +405,7 @@ function hojaSecuencia(hoja, p, s) {
 function hojaEscrita(hoja, p, f, s, ck) {
   const abrir = el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
     onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }});
+  hoja.append(campoOctava(s, "octava_mano"));
   if (!s.roll_seed) {
     hoja.append(el("p", {className: "mut", style: "margin:0", textContent: "Step sequencer escrito a mano: sus notas no salen de la seed."}),
       el("button", {type: "button", className: "prim", style: "min-height:52px;font-weight:700", textContent: "Que la seed lo escriba",
@@ -405,8 +423,12 @@ function hojaEscrita(hoja, p, f, s, ck) {
     el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
       onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(s, prev); guardarCelda(); renderIdeas(); }}),
   ]));
-  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: "Otra",
-    onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); h.push({seed: s.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12)); s.seed = seedNueva(); guardarCelda(); renderIdeas(); }}),
+  if (cfg.vinculo) hoja.append(tickLink());
+  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: linkeados() ? "Otra · 🔗🎲" : "Otra",
+    onclick: async () => {
+      if (linkeados()) await seedRelacion("");
+      const x = objActual(s), t = ideas.trabajo;
+      const h = leerJSON("ideas_hist:" + ck, []); h.push({seed: x.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12)); x.seed = seedNueva(); guardarCelda(t); renderIdeas(); }}),
     el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
     textContent: "🎲 Todo nuevo (azar completo)", onclick: () => todoNuevo(s, ck)}),
     abrir);
@@ -448,13 +470,7 @@ function barraRelacion() {
   if (!v) return null;
   const decide = new Set(String(v.decide || "").split(",").filter(Boolean));
   const histR = leerJSON("rel_hist", []);
-  const pedirSeed = async (seed) => {
-    try {
-      const r = await api("/api/vinculo/seed", {seed, decide: [...decide]});
-      if (!seed) { histR.push(v.seed); escribirJSON("rel_hist", histR.slice(-20)); }
-      v.seed = r.seed; Object.assign(v, r.ajustes); guardar(); renderIdeas();
-    } catch (e) { aviso(e.message || "No se pudo", true); }
-  };
+  const pedirSeed = (seed) => seed ? seedRelacion(seed) : dadoRelacion();
   const pct = (x) => x === 0 ? "apagado" : Math.round(x * 100) + " %";
   const barra = (k, texto, min, fmt, conSeed) => {
     const valor = el("span", {textContent: fmt(v[k]), style: "color:var(--mut)"});
@@ -513,6 +529,58 @@ async function todoNuevo(s, ck) {
   try { await pedirTodoNuevo(s, ck); guardarCelda(t); }
   catch (e) { aviso(e.message || "No se pudo", true); }
   ideas.ocupado = false; renderIdeas();
+}
+
+// Octava de un solo elemento: sube o baja esa secuencia (o el bajo, o los pads) sin tocar su seed
+// ni las demás. En las secuencias es `octava_mano`, que se suma a la de la seed y ninguna seed cambia.
+function campoOctava(x, clave) {
+  const op = [["-2", "−2"], ["-1", "−1"], ["0", "0"], ["1", "+1"], ["2", "+2"]];
+  return campo("Octava (solo esta; la seed no la cambia)", segmentado(op, String(x[clave] || 0), (v) => {
+    x[clave] = parseInt(v, 10); guardarCelda(); renderIdeas();
+  }, 5));
+}
+
+// --- Link (solo en la tarjeta de la secuencia en Ideas) ---
+// Un tick, apagado de entrada (`vinculo.anclada`). Linkeados, apretar uno aprieta el otro: las
+// «Otra» de la tarjeta (Otra idea, Todo nuevo) hacen también el 🎲 de la Relación, y el 🎲 hace
+// también «Otra idea» en la secuencia abierta. Cada botón hace exactamente lo de siempre.
+const linkeados = () => !!(cfg.vinculo && cfg.vinculo.anclada);
+function tickLink() {
+  const on = linkeados();
+  return el("label", {style: "display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"}, [
+    el("input", {type: "checkbox", checked: on, "aria-label": "Linkear las seeds de la tarjeta con el dado de la relación",
+      onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
+    el("span", {textContent: on ? `🔗 Linkeada con la Relación (${cfg.vinculo.seed || "—"}): sus seeds cambian juntas` : "🔗 Linkear con el 🎲 de la Relación"})]);
+}
+// La secuencia de la tarjeta tal como está ahora (después de redibujar, la de una parte que no
+// suena es una copia nueva).
+const objActual = (s) => (ideas.trabajo && ideas.trabajo.obj) || s;
+// 🎲 de la Relación: una seed nueva ("") o una anterior (↶). Se guarda al tiro: si después se
+// guarda una celda, su recarga ya trae la seed nueva.
+async function seedRelacion(seed) {
+  const v = cfg.vinculo;
+  const decide = String(v.decide || "").split(",").filter(Boolean);
+  try {
+    const r = await api("/api/vinculo/seed", {seed: seed || "", decide});
+    if (!seed) { const h = leerJSON("rel_hist", []); h.push(v.seed); escribirJSON("rel_hist", h.slice(-20)); }
+    v.seed = r.seed; Object.assign(v, r.ajustes);
+    guardar(); await enviarPendiente();
+    renderIdeas();
+  } catch (e) { aviso(e.message || "No se pudo", true); }
+}
+// El 🎲 de la barra: linkeado, hace también «Otra idea» en la secuencia abierta.
+async function dadoRelacion() {
+  await seedRelacion("");
+  const t = ideas.trabajo;
+  if (!linkeados() || !t || !ideas.sel || ideas.sel.modo !== "sec" || !t.f || !esSec(t.f) || !prendida(t.f, t.obj)) return;
+  if (t.obj.estilo === "roll") {   // la «Otra» de su tarjeta: otra seed (solo si la seed escribe)
+    if (!t.obj.roll_seed) return;
+    const ck = celdaClave(t.j, t.f), h = leerJSON("ideas_hist:" + ck, []);
+    h.push({seed: t.obj.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12));
+    t.obj.seed = seedNueva(); guardarCelda(t); return renderIdeas();
+  }
+  const p = cfg.parte[t.j];
+  otraSeed(p, t.obj, adivinarPerfil(p));
 }
 
 async function otraSeed(p, s, perfil, libre) {

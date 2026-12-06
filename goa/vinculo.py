@@ -4,7 +4,9 @@ Cada secuencia sigue armando sus notas con su propia seed (lo de siempre); la Re
 cómo conviven, paso a paso, según el papel de cada una (lo eliges tú) y unos pocos ajustes
 globales que valen para todo el tema:
 
-- densidad (−1 a 1, 0 = como viene): menos o más notas en el conjunto, repartidas por papel.
+- densidad (−1 a 1, 0 = como viene): hacia abajo, menos cosas atacando a la vez (un cupo) y aire
+  dentro de cada voz con papel (sin notas pegadas); hacia arriba, más notas de las que su
+  densidad dejaba pasar.
 - registro: cuánto se separan en altura (cada voz en su franja: pulso y textura abajo, el
   contrapunto al medio, el melódico arriba y el protagonista encima).
 - entrelazado: cada voz busca los huecos de las que van antes (no ataca donde ellas atacan).
@@ -45,7 +47,6 @@ PRIORIDAD = {"protagonista": 0, "melodico": 1, "contrapunto": 2, "libre": 3, "te
 ALTURA = {"pulso": 0, "textura": 1, "contrapunto": 2, "libre": 2, "melodico": 3, "protagonista": 4}
 # Cuánto cede cada papel ante el resto (entrelazado, densidad negativa).
 CEDE = {"protagonista": 0.0, "melodico": 0.5, "contrapunto": 1.0, "libre": 0.8, "textura": 1.0, "pulso": 0.5}
-CALLA = {"protagonista": 0.5, "melodico": 0.8, "contrapunto": 1.0, "libre": 1.0, "textura": 1.2, "pulso": 0.6}
 
 
 def roles_de(texto):
@@ -98,6 +99,7 @@ class Vinculo:
         self.ciclo_factor = r.choice((0.75, 0.875, 0.625))
         self._octavas = {}
         self._activas = []
+        self._paso_actual = 0
         self._paso_octavas = None
         self.lider = None          # la secuencia que manda (protagonista, melódico o la primera)
         self.pareja = None         # con quién hace el hocket
@@ -126,6 +128,7 @@ class Vinculo:
         self.pareja = next((s for s in resto if self.rol(s) == "contrapunto"), None) or \
             next((s for s in resto if self.rol(s) == "melodico"), None)
         self._con_papel = any(self.participa(s) for s in activas)
+        self._paso_actual = paso
         if self.registro > 0 and (self._paso_octavas is None or paso - self._paso_octavas >= 16 or paso < self._paso_octavas):
             # Una vez por compás, con lo que de verdad sonó (antes del registro).
             self._paso_octavas = paso
@@ -227,10 +230,32 @@ class Vinculo:
             foco = self.foco(paso)
             if foco is not None and foco is not s and self._azar(s, "turno", i) < 0.6 * self.turnos:
                 return True
-        if self.densidad < 0 and paso % 16:
-            if self._azar(s, "menos", i) < -self.densidad * CALLA[rol] * (0.6 if paso % 4 == 0 else 1.0):
-                return True
+        if self.densidad < 0 and self._menos(s, rol, paso, tocadas):
+            return True
         return False
+
+    def _menos(self, s, rol, paso, tocadas):
+        """Densidad hacia abajo, con estructura (no al azar): el conjunto queda menos lleno y con
+        espacio para cada sonido.
+        1) Cupo: cuántas cosas atacan a la vez. Con −100 % una sola; con −50 % la mitad de las que
+           suenan. Las Libres y las de papel más alto ya ocuparon su lugar; el protagonista no cede.
+        2) Aire en cada voz: desde −35 % una voz con papel no repite en el paso siguiente a su nota
+           (nada de semicorcheas seguidas) y desde −70 % deja al menos dos pasos entre notas. La
+           textura cede un escalón antes. El protagonista y el uno del compás no se tocan."""
+        d = -self.densidad
+        if rol != "protagonista":
+            cupo = max(1, round(len(self._activas) * (1 - d)))
+            atacan = sum(1 for r in tocadas if r is not s and r.toco is not None and r.toco[0] == paso)
+            if atacan >= cupo:
+                return True
+        if rol == "protagonista" or paso % 16 == 0:
+            return False
+        nivel = d + (0.2 if rol == "textura" else 0.0)
+        ultima = getattr(s, "vinc_ult_paso", None)
+        if ultima is None or ultima >= paso:
+            return False
+        hueco = 3 if nivel >= 0.7 else 2 if nivel >= 0.35 else 1
+        return paso - ultima < hueco
 
     def foco(self, paso):
         """La voz que tiene el foco en este tramo (turnos)."""
@@ -294,6 +319,7 @@ class Vinculo:
                 self.dir_lider = 1 if nota > self._ultima_lider else -1
             self._ultima_lider = nota
         s.vinc_ultima = getattr(s, "vinc_cruda", nota)   # sin el registro: la línea propia
+        s.vinc_ult_paso = self._paso_actual
 
 
 def _suena(s, paso):

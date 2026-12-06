@@ -96,6 +96,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         # Efectos de subida de la parte de la canción que suena (ver _efectos_parte)
         self.roll_desde, self.roll_compases = None, 0
         self.hueco_desde = None
+        self.bajo_calla_desde = None   # el bajo calla desde este paso hasta el fin de la parte
         self.tension_pc, self.tension_fin, self.resolver_en = None, None, None
         self.saltar_parte_a = None  # parte pedida desde la app (entra en el próximo compás)
         self.fx = None
@@ -988,6 +989,10 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _paso_bajo(self, paso):
         """El bajo toca la raíz del acorde (guiada) o la de su nota larga (libre)."""
+        if self.bajo_calla_desde is not None and paso >= self.bajo_calla_desde:
+            if paso == self.bajo_calla_desde:
+                self.bajo.apagar(self.enviar)   # «El bajo calla los últimos N pasos» de la parte
+            return
         if self.bajo.sigue_lead > 0:
             lead = next((s for s in self.secuencias if s.activa), None)
             self.bajo.lead_toca = None if lead is None else (lead.toco is not None and lead.toco[0] == paso)

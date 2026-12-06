@@ -175,5 +175,73 @@ def main():
     return bien
 
 
+
+
+def prueba_extras():
+    """Octava de un elemento y «el bajo calla los últimos N pasos»."""
+    from goa.motor import Motor
+    from .transiciones import base as base_partes
+    bien = True
+    print("Octava de un solo elemento")
+    cfg = base()
+    sin = por_voz(cfg, tocar(cfg, 8))
+    c = copy.deepcopy(cfg)
+    c["secuencia"][2]["octava_mano"] = 1
+    c = normalizar(c)
+    con_oct = por_voz(c, tocar(c, 8))
+    sube = [b - a for (_, a), (_, b) in zip(sin["C"], con_oct["C"])]
+    bien &= ok(con_oct["A"] == sin["A"] and con_oct["B"] == sin["B"], "las demás no cambian")
+    bien &= ok(sube and all(d in (12, 0) for d in sube) and 12 in sube, "C sube una octava (salvo lo que su techo dobla)")
+    c["secuencia"][2]["seed"] = "otra-seed"
+    bien &= ok(normalizar(c)["secuencia"][2]["octava_mano"] == 1, "otra seed no toca tu octava")
+
+    print("El bajo calla los últimos N pasos")
+    def bajo_en(partes, compases=16, calla=0):
+        cfg = base_partes(partes)
+        cfg["bajo"].update(activo=True, disparo=cfg["secuencia"][0]["disparo"], calla_antes=calla)
+        cfg["cancion"]["activa"] = True
+        cfg = normalizar(cfg)
+        ev = []
+        m = Motor(cfg, lambda *a: ev.append((m.tick,) + a))
+        m.start()
+        m.nota_on(1, 41)
+        for _ in range(compases * 96):
+            m.reloj()
+        sal, canal = cfg["bajo"]["salida"], cfg["bajo"]["canal"] - 1
+        return [t // 6 for t, s, tipo, ch, *_r in ev if tipo == "note_on" and s == sal and ch == canal]
+    # Partes de 2 compases: A termina en el paso 32 (el bajo del ejemplo toca los primeros 4 compases).
+    normal = bajo_en([dict(nombre="A", compases=2), dict(nombre="B", compases=2)])
+    corta = bajo_en([dict(nombre="A", compases=2), dict(nombre="B", compases=2)], calla=4)
+    bien &= ok(any(28 <= p < 32 for p in normal), "sin el ajuste, el bajo toca al final de la parte")
+    bien &= ok(not any(28 <= p < 32 for p in corta), "con 4: calla los últimos 4 pasos")
+    bien &= ok([p for p in corta if p < 28] == [p for p in normal if p < 28], "antes de eso, todo igual")
+    bien &= ok([p for p in corta if 32 <= p < 60] == [p for p in normal if 32 <= p < 60], "en la parte siguiente vuelve igual que siempre")
+
+    print("Densidad global con estructura")
+    cfg = base()
+    roles = "A:protagonista,B:contrapunto,C:melodico"
+    def ataques(d):
+        c = con(cfg, activo=True, roles=roles, densidad=d)
+        for m in ("pads", "bajo", "dialogo", "fx", "texturas"):   # solo las secuencias (comparten canales)
+            c[m]["activo"] = False
+        c = normalizar(c)
+        v = por_voz(c, tocar(c, 16))
+        por_paso = {}
+        for k, lista in v.items():
+            for p, _ in lista:
+                por_paso.setdefault(p, set()).add(k)
+        return v, max((len(x) for x in por_paso.values()), default=0)
+    v0, m0 = ataques(0.0)
+    v5, m5 = ataques(-0.5)
+    v10, m10 = ataques(-1.0)
+    bien &= ok(m5 <= 2 and m10 <= 1, f"a la vez: como viene {m0}, con −50 % {m5}, con −100 % {m10}")
+    pegadas = lambda l: sum(1 for (a, _), (b, _) in zip(l, l[1:]) if b - a == 1)  # noqa: E731
+    bien &= ok(pegadas(v5["B"]) == 0 and pegadas(v5["C"]) == 0, f"−50 %: sin semicorcheas pegadas (B {pegadas(v0['B'])}→0, C {pegadas(v0['C'])}→0)")
+    bien &= ok(v5["A"] == v0["A"], "el protagonista no cede")
+    total = lambda v: sum(len(x) for x in v.values())  # noqa: E731
+    bien &= ok(total(v0) > total(v5) > total(v10) > 0, f"menos lleno de a poco: {total(v0)} → {total(v5)} → {total(v10)} notas")
+    return bien
+
+
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    sys.exit(0 if (main() & prueba_extras()) else 1)

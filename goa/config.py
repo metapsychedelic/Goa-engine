@@ -201,6 +201,7 @@ ESQUEMA_SECCIONES["bajo"] = {
     # lead (la primera secuencia activa): más fuerte donde ella ataca, más suave donde calla.
     "sigue_lead": (float, 0.0, 0.0, 1.0),
     "seed": (str, "B-0001", None, None),
+    "calla_antes": (int, 0, 0, 16),   # calla los últimos N pasos antes del cambio de parte/escena (0 = no)
 }
 
 ESQUEMA_SECCIONES["forma"] = {
@@ -698,6 +699,7 @@ ESQUEMA_SECUENCIA = {
     "posicion": (str, "offbeat", None, generador.POSICIONES),
     "relacion": (str, "unisono", None, tuple(generador.RELACIONES)),
     "octava": (int, 0, -3, 3),
+    "octava_mano": (int, 0, -3, 3),   # tu ajuste de octava: se suma y ninguna seed lo toca
     "techo": (int, 127, 36, 127),           # nota más alta: lo que pasa baja de octava (127 = sin techo)
     "doble": (str, "", None, ("", "tercera", "cuarta", "quinta", "sexta", "octava")),  # voz paralela
     "deslices": (float, 0.0, 0.0, 1.0),       # notas de gracia, ligados y notas que respiran (0 = apagado)

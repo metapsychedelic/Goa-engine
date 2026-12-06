@@ -497,6 +497,7 @@ class FormaMotor:
         en el último compás (la parte siguiente resuelve en la i) y hueco en el último
         tiempo. Los pads que suben y el corte de bajo los aplica el conductor."""
         self.roll_desde, self.roll_compases, self.hueco_desde = None, 0, None
+        self.bajo_calla_desde = None
         self.tension_pc = self.tension_fin = None
         if self.resolver_en == compas:
             self.origen_progresion = compas  # después de la tensión, la progresión parte en su i
@@ -521,6 +522,9 @@ class FormaMotor:
             fin = (compas + 1) * PASOS_POR_COMPAS
             if p.get("hueco"):
                 self.hueco_desde = fin - 4
+            calla = int((self.config or {}).get("bajo", {}).get("calla_antes", 0) or 0)
+            if calla and self.bajo is not None:
+                self.bajo_calla_desde = fin - calla   # el bajo deja espacio antes del cambio
             if p.get("tension"):
                 self.tension_pc = (self.tonalidad.tonica + raiz_tension(self.tonalidad.intervalos)) % 12
                 self.tension_fin = fin
