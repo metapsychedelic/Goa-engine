@@ -214,7 +214,7 @@ function renderMotoresAhora() {
   renderFormacion();
   renderSelector();
   const panel = $("motor_panel"); panel.innerHTML = "";
-  if (motorSel === "pads") panel.append(...panelPads());
+  if (motorSel === "pads") panel.append(...panelPads().filter(Boolean));
   else if (motorSel === "bajo") panel.append(...panelBajo());
   else if (motorSel === "dialogo") panel.append(...panelDialogo());
   else if (motorSel === "fx") panel.append(...panelFx());
@@ -317,6 +317,12 @@ function panelPads() {
   pulso.querySelector("input").addEventListener("change", () => renderMotores());
   return [
     cabMotor("Pads y drones", `${p.salida} · canal ${p.canal} · ${p.suenan ? "guían la armonía" : "callados, solo guían"}`, p, "activo", null, botonFabricaMotor("pads")),
+    // ¿Por qué no suenan? Activos pero mudos: «Suenan» apagado, o la energía los calla en las partes fuertes.
+    p.activo && (!p.suenan || (cfg.forma && cfg.forma.pads_por_energia)) ? el("div", {className: "nota-aviso", style: "display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid #F2B866;border-radius:12px;padding:8px 10px"}, [
+      el("span", {style: "font-size:13px", textContent: !p.suenan ? "Están activos pero en silencio: solo guían la armonía («Suenan» apagado)."
+        : "«Armonía según la energía» está prendida: en las partes fuertes (energía alta) se callan solos."}),
+      el("button", {type: "button", className: "prim", textContent: "Que suenen", onclick: () => {
+        p.suenan = true; if (cfg.forma) cfg.forma.pads_por_energia = false; guardar(); renderMotores(); aviso("Pads sonando"); }})]) : null,
     campo("Textura", segmentado([["acordes","Acordes"],["nota","Nota sola"],["raiz_acorde","Raíz + acorde"]], p.textura || "acordes",
       (v) => { p.textura = v; renderMotores(); guardar(); }, 3)),
     ayuda(p.textura === "nota" ? "Solo la raíz de cada acorde, grave: una guía clara de la progresión para programar encima."

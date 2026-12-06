@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.156.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.156.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.156.1 · Pads activos que no suenan: se ve por qué y se arregla de un toque.** Los pads pueden estar activos y mudos de dos maneras: «Suenan» apagado (solo guían la armonía; la casilla estaba escondida en el grupo «Notas») o «Armonía según la energía» (`forma.pads_por_energia`: con energía ≥ 0,75 `forma.armonia_por_energia` los calla solos). En Motores → Pads, si están activos y mudos aparece un aviso con el motivo y «Que suenen» (suenan = true y apaga pads_por_energia). En Ideas, «● Suena» de los pads hace lo mismo (y avisa), y la celda muestra «guía (mudo)». `panelPads()` ahora se filtra (`filter(Boolean)`) para que un elemento condicional no aparezca como «null».
 
 - **0.156.0 · El mapa es solo guía de armonía; en «Toda la parte» eliges qué muta.** (1) Mapas: modo nuevo **«Solo armonía»** (`"guia"`, el de por defecto, también al crear un tema desde un mapa): cada parte toma la armonía del mapa; la que ya tenía lo suyo lo conserva y la que no tiene nada recibe una escena callada (`mapas._escena_callada`: secuencias, bajo, pads y diálogo apagados) para llenarla en Ideas — no hereda lo de la parte anterior. «Hereda», «Pre-armado» y «Copia» siguen como opciones; botón «Todo solo armonía». `_modo` acepta un modo como texto para todas las partes. (2) Ideas → Toda la parte: además de quién suena, «Qué cambia con «Otra»»: cada instrumento que suena es ⟳ Muta o ＝ Queda (`localStorage ideas_quedan`, por instrumento); «Otra · A, B» y «Llevar a todo el tema» usan solo los que mutan (`/api/formacion` solo cambia los motores que recibe). Probado: con el Bajo en «Queda», «Otra» cambió A y dejó el bajo igual.
 

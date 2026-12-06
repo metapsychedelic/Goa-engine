@@ -213,7 +213,7 @@ function grillaIdeas(partes, secs) {
       const nombre = (PERFILES_APP || []).find((q) => q.id === perfil);
       const quees = esSec(f) ? (nombre ? nombre.nombre : perfil) + (x && VEL_CORTA[x.pulso] ? " " + VEL_CORTA[x.pulso] : "")
         : f.id === "bajo" ? nombreBajo(x && x.estilo) : nombreProgresion(x && x.progresion);
-      const texto = !x ? "sigue" : calla ? "calla" : quees;
+      const texto = !x ? "sigue" : calla ? "calla" : (f.id === "pads" && x.suenan === false) ? "guía (mudo)" : quees;
       filas.push(el("button", {type: "button", className: "ideas-celda" + (marcada ? " sel" : ""),
         "aria-label": `${f.nombre} en ${p.nombre}: ${texto}`, onclick: () => elegirCelda(j, f.id, "sec"),
         style: `height:56px;border-radius:10px;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;`
@@ -292,8 +292,24 @@ function hojaFila(hoja, f) {
 // Bajo y pads: suena o calla, otra seed (↶, ★) y llevarlo a todo el tema (sin prender ni apagar nada).
 function hojaMotor(hoja, p, f) {
   const sel = ideas.sel, ck = celdaClave(sel.j, f), x = ideas.trabajo.obj;
-  hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], x.activo ? "si" : "no",
-    (v) => { x.activo = v === "si"; guardarCelda(); renderIdeas(); }, 2));
+  // Pads: «Suena» es que suenen de verdad. Activos pero con «Suenan» apagado solo guían la
+  // armonía en silencio, y con «Armonía según la energía» se callan solos en las partes fuertes.
+  const padsMudos = f.id === "pads" && x.activo && (x.suenan === false || (cfg.forma && cfg.forma.pads_por_energia));
+  hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], x.activo && x.suenan !== false ? "si" : "no",
+    (v) => {
+      x.activo = v === "si";
+      if (f.id === "pads" && x.activo) {
+        x.suenan = true;
+        if (cfg.forma && cfg.forma.pads_por_energia) {   // si no, en las partes fuertes se volverían a callar solos
+          cfg.forma.pads_por_energia = false; guardar();
+          aviso("Apagué «Armonía según la energía» (Tema): ahora los pads suenan donde tú digas");
+        }
+      }
+      guardarCelda(); renderIdeas();
+    }, 2));
+  if (padsMudos) hoja.append(el("p", {className: "mut", style: "margin:0;font-size:12px",
+    textContent: x.suenan === false ? "Están activos pero en silencio («Suenan» apagado): solo guían la armonía. Toca «● Suena» para oírlos."
+      : "«Armonía según la energía» está prendida: en las partes fuertes se callan solos. Toca «● Suena» para que suenen donde tú digas."}));
   if (!x.activo) { hoja.append(el("p", {className: "mut", textContent: `El ${f.nombre.toLowerCase()} calla en ${p.nombre}.`})); return hoja; }
   const hist = leerJSON("ideas_hist:" + ck, []);
   hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
