@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.158.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.0 · «Otra» en Ideas = la secuencia entera nueva.** Idea del usuario: una seed en Ideas recorre internamente TODOS los parámetros de la secuencia, incluidos estilos, subestilos y el step sequencer / piano roll, menos lo que saca del beat; da lo mismo la sección (la cantidad de notas la decide la Densidad global de la Relación). `anclas.todo_nuevo(sec, seed, fijos)`: 1/12 de las veces un step sequencer escrito por la seed (`roll_seed`, decide lo de fábrica + velocidad), si no `ancla` = todos los módulos de «La seed también decide» (estilo, del estilo, groove, velocidad, ritmo, notas, articulación, movimiento) con `anclar`; siempre `swing`, `tresillo` y `tresillo_subida` en 0. `POST /api/todo_nuevo {sec, seed?, pulso?}` (no guarda; devuelve cambios con el roll ya escrito y un resumen). En la hoja de la secuencia: «Otra» (antes «Otra idea · sección», que buscaba por perfil) llama a `todoNuevo`; ↶ y ★ guardan la secuencia completa (`fotoSec`, sin `roll_estado`); la velocidad elegida a mano en la celda se respeta; las secuencias escritas usan la misma hoja (aviso si eran a mano, «Abrir el editor»). Con la Relación anclada, el 🎲 hace «Otra» con `madre·nombre` en cada secuencia activa (↶ devuelve las secuencias completas). Se quitó `hojaEscrita`. `/api/ideas/celda` ancla la secuencia al guardarla en una escena que no suena (la grilla muestra lo que eligió la seed). Pruebas en pruebas/vinculo.py (12 estilos en 60 seeds, 6 escritas, sin swing ni tresillos).
 
 - **0.158.2 · Velocidad en «La seed también decide».** Pedido del usuario (la seed nunca cambiaba ½, ¼, ⅛; solo «Otra idea» de Ideas dentro del rango de la sección). Módulo nuevo de secuencia `velocidad` (`anclas.SECUENCIA`): `pulso` al azar 1/1/1/2/2/4/8 (normal 42 %, ½ 30 %, ¼ y ⅛ ~14 % c/u en 200 seeds). Cada módulo tiene su propio azar (`ancla:<módulo>:<seed>`), así que los demás no cambian. Elegir la velocidad a mano lo suelta (Motores con `soltarAncla`; en Ideas, también en la copia de una escena que no suena). Con «Otra idea · sección», el perfil manda (perfiles suelta los módulos que tocan sus claves).
 

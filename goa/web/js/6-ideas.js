@@ -344,7 +344,6 @@ function hojaSecuencia(hoja, p, s) {
       el("button", {type: "button", textContent: "🎲 Todo", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias",
         onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
   }
-  if (s.estilo === "roll") return hojaEscrita(hoja, p, f, s, ck);
   if (!s.activa) {
     hoja.append(el("p", {className: "mut", textContent: `La ${s.nombre} calla en ${p.nombre}. Préndela para buscarle ideas aquí.`}));
     return hoja;
@@ -369,48 +368,54 @@ function hojaSecuencia(hoja, p, s) {
       el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
         onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(s, prev); guardarCelda(); renderIdeas(); }}),
       el("button", {type: "button", "aria-label": "Guardar en mis ideas", textContent: "★", style: "min-width:44px;min-height:44px;color:#F2B866",
-        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: tomar(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
+        onclick: () => { const f = leerJSON("ideas_favs", []); if (!f.some((x) => x.seed === s.seed)) { f.unshift({seed: s.seed, cambios: fotoSec(s), texto: `${s.nombre} · ${p.nombre}${resumen ? " · " + resumen : ""}`}); escribirJSON("ideas_favs", f.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
     ])]));
   const perfil = adivinarPerfil(p);
-  const nombrePerfil = ((PERFILES_APP || []).find((q) => q.id === perfil) || {}).nombre || perfil;
+  if (s.estilo === "roll" && !s.roll_seed)
+    hoja.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "Es un step sequencer escrito a mano: «Otra» lo reemplaza por una idea nueva (↶ trae tus notas)."}));
+  // «Otra»: una seed rehace la secuencia entera (estilo, figura y todos sus parámetros, o un step
+  // sequencer escrito por la seed), sin salir del beat, en cualquier parte del tema: cuántas
+  // notas suenan lo decides con la Densidad de la Relación.
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Mis ideas", style: "min-height:56px;flex:0 0 112px", onclick: () => { ideas.misIdeas = true; renderIdeas(); }}),
     el("button", {type: "button", className: "prim", disabled: ideas.ocupado, style: "min-height:56px;flex:1;font-size:17px;font-weight:700",
-      textContent: ideas.ocupado ? "Buscando…" : `Otra idea · ${nombrePerfil}`, onclick: () => otraSeed(p, s, perfil)}),
+      textContent: ideas.ocupado ? "Buscando…" : "Otra", onclick: () => todoNuevo(s, ck)}),
   ]));
-  // Misma idea (mismas notas), otro ritmo: el groove de la sección (eco, fusas, tresillos, acentos),
-  // otra velocidad dentro de su rango u otras notas que se caen. Cada toque, la variante siguiente.
-  hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
-    textContent: `Otro ritmo · misma idea`, onclick: () => otroRitmo(p, s, perfil)}));
-  hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
-    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
+  if (s.estilo === "roll") {
+    hoja.append(el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
+      onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}));
+  } else {
+    // Misma idea (mismas notas), otro ritmo: eco, fusas, acentos, otra velocidad u otras notas que se caen.
+    hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
+      textContent: `Otro ritmo · misma idea`, onclick: () => otroRitmo(p, s, perfil)}));
+    hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
+      textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
+  }
   return hoja;
 }
 
-// Step sequencer / piano roll: escrita a mano o, con «La seed escribe el patrón», cada seed escribe
-// otro patrón (goa/roll_seed.py). Lo retocas en el editor; solo se reescribe al pedir otra.
-function hojaEscrita(hoja, p, f, s, ck) {
-  const abrir = el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
-    onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }});
-  if (!s.roll_seed) {
-    hoja.append(el("p", {className: "mut", style: "margin:0", textContent: "Step sequencer escrito a mano: sus notas no salen de la seed."}),
-      el("button", {type: "button", className: "prim", style: "min-height:52px;font-weight:700", textContent: "Que la seed lo escriba",
-        onclick: () => { s.roll_seed = true; s.roll_gen = ""; guardarCelda(); renderIdeas(); aviso("La seed escribe el patrón: tus notas de antes se van (Deshacer las trae)"); }}),
-      abrir);
-    return hoja;
+// Todo lo de una secuencia (para ↶ y Mis ideas), menos el estado del editor del piano roll.
+const fotoSec = (s) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== "roll_estado"))));
+
+// «Otra»: la secuencia entera nueva (POST /api/todo_nuevo). Con `seed`, esa (anclada a la Relación).
+async function pedirTodoNuevo(s, ck, seed) {
+  const r = await api("/api/todo_nuevo", {sec: s, seed, pulso: ck && velFijas().has(ck) ? (s.pulso || 1) : undefined});
+  Object.assign(s, r.cambios);
+  if (ck) {
+    const res = leerJSON("ideas_res", {}); res[ck + "@" + r.seed] = r.resumen;
+    const claves = Object.keys(res); if (claves.length > 200) delete res[claves[0]];
+    escribirJSON("ideas_res", res);
   }
+  return r;
+}
+async function todoNuevo(s, ck) {
+  const t = ideas.trabajo;
   const hist = leerJSON("ideas_hist:" + ck, []);
-  hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
-    el("div", {style: "display:flex;flex-direction:column;gap:2px;min-width:0"}, [
-      el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:18px", textContent: s.seed}),
-      el("span", {className: "mut", style: "font-size:12px", textContent: "la seed escribe el step sequencer"})]),
-    el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
-      onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); s.seed = prev.seed; guardarCelda(); renderIdeas(); }}),
-  ]));
-  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: "Otra",
-    onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); h.push({seed: s.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12)); s.seed = seedNueva(); guardarCelda(); renderIdeas(); }}),
-    abrir);
-  return hoja;
+  hist.push(fotoSec(s)); escribirJSON("ideas_hist:" + ck, hist.slice(-12));
+  ideas.ocupado = true; renderIdeas();
+  try { await pedirTodoNuevo(s, ck); guardarCelda(t); }
+  catch (e) { aviso(e.message || "No se pudo", true); }
+  ideas.ocupado = false; renderIdeas();
 }
 
 // --- Relación entre secuencias (goa/vinculo.py) ---
@@ -516,8 +521,11 @@ async function seedRelacion(seed, decide) {
       for (const f of filasIdeas(true).filter(esSec)) {
         const x = j < 0 ? f.obj : celdaDe(j, f);
         if (!x || !prendida(f, x) || (j >= 0 && fj.has(celdaClave(j, f)))) continue;
+        (antes.secs = antes.secs || {})[f.nombre] = fotoSec(x);
         antes.seeds[f.nombre] = x.seed;
-        x.seed = seed && seed.seeds ? (seed.seeds[f.nombre] || x.seed) : seedHija(r.seed, f.nombre);
+        if (seed && seed.secs) { if (seed.secs[f.nombre]) Object.assign(x, seed.secs[f.nombre]); }
+        else if (seed && seed.seeds) x.seed = seed.seeds[f.nombre] || x.seed;
+        else await pedirTodoNuevo(x, j >= 0 ? celdaClave(j, f) : null, seedHija(r.seed, f.nombre));   // todo nuevo
         if (!vivo) guardarCelda({j, f, obj: x, vivo: false});
       }
     }

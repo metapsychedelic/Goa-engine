@@ -337,3 +337,36 @@ def distinto(enviada, nueva):
 def para_app():
     """Lo que necesita la app: por motor, [módulo, texto, detalle, claves]."""
     return {motor: [[m, *_partes(d)[:2], list(_partes(d)[3])] for m, d in mods.items()] for motor, mods in MOTORES.items()}
+
+
+# --- Todo nuevo: una seed rehace la secuencia completa (Ideas) ---
+# Sortea el tipo (todos los estilos y figuras, o el step sequencer / piano roll escrito por la
+# seed) y recorre todos sus módulos. Nada que saque del beat: sin swing ni tresillos (lo de los
+# módulos ya queda en la rejilla: a tiempo, contratiempo o corrido por semicorcheas).
+TODOS_LOS_MODULOS = tuple(SECUENCIA)
+FUERA_DEL_BEAT = {"swing": 0.0, "tresillo": 0.0, "tresillo_subida": False}
+PROB_ESCRITA = 1 / 12   # cuántas veces sale un step sequencer escrito por la seed
+
+
+def todo_nuevo(sec, seed, fijos=None):
+    """La secuencia `sec` rehecha entera por `seed`: devuelve los cambios (dict). `fijos`: lo que
+    elegiste a mano y se respeta (p. ej. {"pulso": 2})."""
+    from . import roll_seed
+    r = random.Random(f"todo:{seed}")
+    base = dict(sec, seed=seed, **FUERA_DEL_BEAT)
+    if r.random() < PROB_ESCRITA:
+        cambios = dict(FUERA_DEL_BEAT, seed=seed, estilo="roll", posicion="todos", roll_seed=True, roll_gen="",
+                       roll_decide=roll_seed.DECIDE_FABRICA + ",velocidad", ancla="")
+        if "pulso" not in (fijos or {}):
+            cambios["pulso"] = 1    # en el step sequencer la velocidad la decide su propia seed
+    else:
+        base.update(estilo="rolling", ancla=",".join(TODOS_LOS_MODULOS), roll_seed=False)
+        anclar("secuencia", base)
+        claves = {"estilo", "seed", "ancla", "roll_seed"} | set(FUERA_DEL_BEAT)
+        for m in TODOS_LOS_MODULOS:
+            claves |= set(_partes(SECUENCIA[m])[3])
+        cambios = {k: base[k] for k in claves if k in base}
+    cambios.update(fijos or {})
+    if fijos and "pulso" in fijos and "velocidad" in str(cambios.get("ancla", "")):
+        cambios["ancla"] = ",".join(m for m in cambios["ancla"].split(",") if m != "velocidad")
+    return cambios
