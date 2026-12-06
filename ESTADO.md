@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.156.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.157.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.157.0 · Cómo viene el parche (corte y resonancia) y el filtro de los sintes de la Circuit en el nano.** (1) Secuencias: claves nuevas `parche_corte` y `parche_resonancia` (-1 = no los toca) y `cc_resonancia` (71; ruteo). `Motor._filtro_de_parches` (desde `_programas`): para cada secuencia que suena manda el corte (por `cc_filtro`) y la resonancia al cargar el parche —3 pulsos después del Program Change si el reloj corre (`cc_pendientes`, para que el sinte ya tenga el parche), al tiro si no— y cada vez que cambian; se reinicia en cada Start. En la app, el grupo de la secuencia pasa a llamarse «Parche y filtro»: Parche (Program Change), «Cómo viene el parche» (corte y resonancia con interruptor y deslizador, CC de la resonancia) y «Movimiento del filtro» (CC, reposo, subida, LFO). (2) nanoKONTROL2: tipos de canal nuevos `circuit_s1` y `circuit_s2` («Circuit Synth 1/2 (filtro)»): fader = resonancia (CC 71), perilla = cutoff (CC 74), por el canal MIDI 1 y 2 de la salida de la Circuit (Programmer's Reference Guide de la Circuit Tracks); M, S y R no hacen nada en esos canales; la salida de la Circuit se abre aunque su motor esté apagado.
 
 - **0.156.1 · Pads activos que no suenan: se ve por qué y se arregla de un toque.** Los pads pueden estar activos y mudos de dos maneras: «Suenan» apagado (solo guían la armonía; la casilla estaba escondida en el grupo «Notas») o «Armonía según la energía» (`forma.pads_por_energia`: con energía ≥ 0,75 `forma.armonia_por_energia` los calla solos). En Motores → Pads, si están activos y mudos aparece un aviso con el motivo y «Que suenen» (suenan = true y apaga pads_por_energia). En Ideas, «● Suena» de los pads hace lo mismo (y avisa), y la celda muestra «guía (mudo)». `panelPads()` ahora se filtra (`filter(Boolean)`) para que un elemento condicional no aparezca como «null».
 

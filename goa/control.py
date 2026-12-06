@@ -106,13 +106,19 @@ OPCIONES = {
     "circuit": {"cc74": (("cc",), 74, "filtro maestro (CC 74)"), "reverb_s1": (("circuit",), "reverb_s1", "reverb Synth 1"),
                 "reverb_s2": (("circuit",), "reverb_s2", "reverb Synth 2"), "delay_s1": (("circuit",), "delay_s1", "delay Synth 1"),
                 "delay_s2": (("circuit",), "delay_s2", "delay Synth 2")},
+    # Los sintes de la Circuit Tracks: CC 74 (frecuencia del filtro) y CC 71 (resonancia),
+    # Synth 1 por el canal MIDI 1 y Synth 2 por el 2 (Programmer's Reference Guide).
+    "circuit_s1": {"cc74": (("cc",), 74, "cutoff Synth 1 (CC 74)"), "cc71": (("cc",), 71, "resonancia Synth 1 (CC 71)")},
+    "circuit_s2": {"cc74": (("cc",), 74, "cutoff Synth 2 (CC 74)"), "cc71": (("cc",), 71, "resonancia Synth 2 (CC 71)")},
 }
+CANAL_CIRCUIT = {"circuit_s1": 1, "circuit_s2": 2}
 DEFECTO = {"secuencia": ("densidad", "mutacion"), "pads": ("voces", "variacion"), "bajo": ("densidad", "filtro_max"),
            "dialogo": ("densidad", "oscuridad"), "fx": ("filtro_reposo", "locura"), "texturas": ("densidad", "profundidad"),
            "looper": ("cc74", "cc71"), "obertura": ("densidad_cuerdas", "viva"), "tocado": ("densidad", "mutacion"),
-           "circuit": ("cc74", "reverb_s1")}
+           "circuit": ("cc74", "reverb_s1"), "circuit_s1": ("cc71", "cc74"), "circuit_s2": ("cc71", "cc74")}
 NOMBRE_MOTOR = {"pads": "Pads", "bajo": "Bajo", "dialogo": "Diálogo", "fx": "FX", "texturas": "Texturas",
-                "looper": "Looper", "obertura": "Obertura", "tocado": "Tocado", "circuit": "Circuit"}
+                "looper": "Looper", "obertura": "Obertura", "tocado": "Tocado", "circuit": "Circuit",
+                "circuit_s1": "Circuit Synth 1", "circuit_s2": "Circuit Synth 2"}
 # De fábrica (lo que había antes de poder elegir): las secuencias por su nombre.
 FABRICA = ("pads", "bajo", "sec:A", "sec:B", "dialogo", "fx", "texturas", "looper")
 
@@ -312,6 +318,8 @@ class Control:
 
     def _cc_del_motor(self, canal, numero, valor):
         seccion, _ = canal["motor"]
+        if seccion in CANAL_CIRCUIT:   # Synth 1 o 2 de la Circuit: por su canal MIDI
+            return {"salida": self.ctx.config["circuit"]["salida"], "canal": CANAL_CIRCUIT[seccion], "cc": numero, "valor": valor}
         datos = self.ctx.config[seccion]
         # La Circuit: su filtro maestro va por el canal de proyecto.
         return {"salida": datos["salida"], "canal": datos.get("canal_control", datos.get("canal")), "cc": numero, "valor": valor}
@@ -324,6 +332,8 @@ class Control:
             return False
         seccion, fila = canal["motor"]
         cfg = self.ctx.config
+        if seccion in CANAL_CIRCUIT:
+            return False   # los sintes de la Circuit no se prenden ni apagan desde acá
         if seccion == "secuencia":
             return bool(cfg["secuencia"][fila]["activa"])
         return bool(cfg[seccion]["activo"])
@@ -333,6 +343,8 @@ class Control:
         if canal is None:
             return None
         seccion, fila = canal["motor"]
+        if seccion in CANAL_CIRCUIT:
+            return None
         return [seccion, fila, canal["activo"], bool(valor)]
 
     def _boton(self, cc):
@@ -400,6 +412,8 @@ class Control:
             return
         seccion, fila = canal["motor"]
         cfg = self.ctx.config
+        if seccion in CANAL_CIRCUIT:
+            return   # sin seed
         if seccion == "looper":
             clip = cfg["looper"]["clip"] % 16 + 1
             self._api("/api/ajuste", {"cambios": [["looper", None, "clip", clip]]})

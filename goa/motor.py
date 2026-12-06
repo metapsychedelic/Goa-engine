@@ -86,6 +86,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.puente = None          # (tonalidad nueva, base de los pads, paso del cambio) durante un acorde puente
         self.version_base = 0       # sube cuando la canción cambia de parte (la app se recarga)
         self.programas = {}         # (salida, canal) -> último Program Change mandado
+        self.parches = {}           # (salida, canal) -> (cc, valor)… del filtro del parche ya mandados
+        self.cc_pendientes = []     # [(tick, salida, canal, cc, valor)]: CC un instante después del Program Change
         self.looper_enviado = None  # (salida, canal, clip o -parar) del último Program Change del looper
         self.looper_pendiente = None  # (clave, programa o None, volumen o None, compás en que entra)
         self.looper_mudo = None       # (salida, canal) si el motor bajó el volumen de la pista
@@ -571,11 +573,38 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 pedidos.setdefault((seccion["salida"], int(seccion.get("canal", 1)) - 1), programa)
         for clave in [c for c in self.programas if c not in pedidos]:
             del self.programas[clave]   # nadie lo pide: al prenderse otra vez, lo vuelve a mandar
+        recien = set()
         for (salida, canal), programa in pedidos.items():
             if self.programas.get((salida, canal)) != programa:
                 self.programas[(salida, canal)] = programa
                 self.enviar(salida, "program_change", canal, programa - 1, 0)
+                recien.add((salida, canal))
                 log.info("Program Change %d a %s canal %d", programa, salida, canal + 1)
+        self._filtro_de_parches(config, recien)
+
+    def _filtro_de_parches(self, config, recien):
+        """Cómo viene el parche de cada secuencia que suena: corte y resonancia por CC. Se
+        mandan al cargar el parche (un instante después del Program Change, para que el sinte
+        ya lo tenga) y cada vez que los cambias."""
+        pedidos = {}
+        for s in config.get("secuencia", []):
+            if not s.get("activa") or not s.get("salida"):
+                continue
+            ccs = tuple((int(cc), int(v)) for cc, v in ((s.get("cc_filtro", 74), s.get("parche_corte", -1)),
+                                                        (s.get("cc_resonancia", 71), s.get("parche_resonancia", -1))) if int(v) >= 0)
+            if ccs:
+                pedidos.setdefault((s["salida"], int(s.get("canal", 1)) - 1), ccs)
+        for clave in [c for c in self.parches if c not in pedidos]:
+            del self.parches[clave]
+        for (salida, canal), ccs in pedidos.items():
+            if self.parches.get((salida, canal)) == ccs and (salida, canal) not in recien:
+                continue
+            self.parches[(salida, canal)] = ccs
+            for cc, v in ccs:
+                if self.corriendo and (salida, canal) in recien:
+                    self.cc_pendientes.append((self.tick + 3, salida, canal, cc, v))
+                else:
+                    self.enviar(salida, "control_change", canal, cc, v)
 
     def _looper(self, config=None, ya=False):
         """Looper de la MC-101: Program Change 0-15 = slot 1-16 en el canal de la pista.
@@ -674,6 +703,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def start(self):
         log.info("Start")
         self.programas = {}  # en cada Start se vuelven a mandar (por si cambiaste el parche a mano)
+        self.parches = {}
         self.looper_enviado = None
         # Una transición a medias termina de una vez: arranca en la escena pedida.
         self.conductor.reiniciar()
@@ -724,6 +754,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if not self.corriendo:
             return
         self.tick += 1
+        if self.cc_pendientes:
+            ya = [c for c in self.cc_pendientes if c[0] <= self.tick]
+            self.cc_pendientes = [c for c in self.cc_pendientes if c[0] > self.tick]
+            for _t, salida, canal, cc, v in ya:
+                self.enviar(salida, "control_change", canal, cc, v)
         if self.looper_pendiente is not None:
             self._looper_pulso()
         self._apagar_vencidas()

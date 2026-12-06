@@ -358,11 +358,14 @@ const OPCIONES_NANO = {
   looper: [["cc74", "filtro (CC 74)"], ["cc71", "resonancia (CC 71)"], ["nivel", "nivel"]],
   obertura: [["densidad_cuerdas", "intensidad (densidad de cuerdas)"], ["viva", "desarrollo (orquestación viva)"], ["humanizar", "humanizar"], ["swing", "swing"], ["nivel_cuerdas", "nivel de cuerdas"], ["nivel_cuernos", "nivel de cuernos"], ["nivel_coro", "nivel del coro"]],
   tocado: [["densidad", "densidad"], ["mutacion", "mutación"], ["gate", "largo de nota (gate)"], ["huecos", "huecos"], ["dejavu_valor", "déjà vu (repetir o nuevo)"]],
-  circuit: [["cc74", "filtro maestro (CC 74)"], ["reverb_s1", "reverb Synth 1"], ["reverb_s2", "reverb Synth 2"], ["delay_s1", "delay Synth 1"], ["delay_s2", "delay Synth 2"]]};
-const DEFECTO_NANO = {"secuencia": ["densidad", "mutacion"], "pads": ["voces", "variacion"], "bajo": ["densidad", "filtro_max"], "dialogo": ["densidad", "oscuridad"], "fx": ["filtro_reposo", "locura"], "texturas": ["densidad", "profundidad"], "looper": ["cc74", "cc71"], "obertura": ["densidad_cuerdas", "viva"], "tocado": ["densidad", "mutacion"], "circuit": ["cc74", "reverb_s1"]};
+  circuit: [["cc74", "filtro maestro (CC 74)"], ["reverb_s1", "reverb Synth 1"], ["reverb_s2", "reverb Synth 2"], ["delay_s1", "delay Synth 1"], ["delay_s2", "delay Synth 2"]],
+  circuit_s1: [["cc74", "cutoff Synth 1 (CC 74)"], ["cc71", "resonancia Synth 1 (CC 71)"]],
+  circuit_s2: [["cc74", "cutoff Synth 2 (CC 74)"], ["cc71", "resonancia Synth 2 (CC 71)"]]};
+const DEFECTO_NANO = {"secuencia": ["densidad", "mutacion"], "pads": ["voces", "variacion"], "bajo": ["densidad", "filtro_max"], "dialogo": ["densidad", "oscuridad"], "fx": ["filtro_reposo", "locura"], "texturas": ["densidad", "profundidad"], "looper": ["cc74", "cc71"], "obertura": ["densidad_cuerdas", "viva"], "tocado": ["densidad", "mutacion"], "circuit": ["cc74", "reverb_s1"], "circuit_s1": ["cc71", "cc74"], "circuit_s2": ["cc71", "cc74"]};
 const FABRICA_NANO = ["pads", "bajo", "sec:A", "sec:B", "dialogo", "fx", "texturas", "looper"];
 const MOTORES_NANO = [["pads", "Pads"], ["bajo", "Bajo"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"],
-  ["looper", "Looper"], ["obertura", "Obertura"], ["tocado", "Tocado"], ["circuit", "Circuit"]];
+  ["looper", "Looper"], ["obertura", "Obertura"], ["tocado", "Tocado"], ["circuit", "Circuit"],
+  ["circuit_s1", "Circuit Synth 1 (filtro)"], ["circuit_s2", "Circuit Synth 2 (filtro)"]];
 const nanoAbiertos = new Set();   // canales con «Personalizar» abierto
 
 function tipoNano(ref) { return ref && ref.startsWith("sec:") ? "secuencia" : ref; }

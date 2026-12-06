@@ -667,6 +667,11 @@ ESQUEMA_SECUENCIA = {
     "salida": (str, "FM-1", None, None),
     "canal": (int, 1, 1, 16),
     "programa": (int, 0, 0, 128),
+    # Cómo viene el parche: al cargarlo (y cada vez que cambian) se mandan el corte y la
+    # resonancia del filtro por CC (cc_filtro y cc_resonancia). -1 = no los toca.
+    "parche_corte": (int, -1, -1, 127),
+    "parche_resonancia": (int, -1, -1, 127),
+    "cc_resonancia": (int, 71, 0, 127),
     "genero": (str, "goa", None, generos.ORDEN),
     "armonia": (str, "general", None, armonia.MODOS_MOTOR),
     "estilo": (str, "rolling", None, generador.ESTILOS),
@@ -1245,6 +1250,8 @@ def _salidas(cfg):
             ref = cfg["control"].get(f"canal{n}", "")
             if ref in ("looper", "circuit"):
                 claves.append(cfg[ref]["salida"])
+            elif ref in ("circuit_s1", "circuit_s2"):   # filtro y resonancia de los sintes de la Circuit
+                claves.append(cfg["circuit"]["salida"])
     if any(p.get("scatter") for p in cfg.get("parte", [])) and cfg.get("cancion", {}).get("activa"):
         claves.append(cfg["scatter"]["salida"])
     if cfg["teclado"]["activo"] and cfg["teclado"]["perillas"]:

@@ -1140,7 +1140,10 @@ function panelSecuencia(i) {
         ] : []),
         armoniaPropia(s, () => renderMotores()),
       ]),
-      grupo("sec-sonido", "Sonido del sinte", [`filtro CC ${s.cc_filtro}`, s.subida_filtro ? "se abre en las subidas" : "", lfoResumen(s) === "apagado" ? "" : lfoResumen(s), s.fx ? "la interviene el FX" : ""].filter(Boolean).join(" · "), [
+      grupo("sec-sonido", "Parche y filtro", [s.programa ? `parche ${s.programa}` : "", s.parche_corte >= 0 ? `corte ${s.parche_corte}` : "", s.parche_resonancia >= 0 ? `reso ${s.parche_resonancia}` : "", `filtro CC ${s.cc_filtro}`, s.subida_filtro ? "se abre en las subidas" : "", lfoResumen(s) === "apagado" ? "" : lfoResumen(s), s.fx ? "la interviene el FX" : ""].filter(Boolean).join(" · "), [
+        programaDe(s),
+        ...parcheFiltro(s),
+        h3("Movimiento del filtro"),
         el("div", {className: "dos"}, [numeroDe(s, "cc_filtro", "CC del filtro (0-127)", 0, 127), numeroDe(s, "filtro_reposo", "Reposo (0-127)", 0, 127)]),
         ayuda("El reposo es dónde vuelve el filtro después de una subida: ponlo donde tienes la perilla del sinte. CC 74 = corte en la MC-101 y en la FM-1 con Shrub; en la MicroFreak es el 23."),
         el("label", {className: "fila", style: "min-height:44px"}, [
@@ -1163,7 +1166,6 @@ function panelSecuencia(i) {
       grupo("sec-midi", "Salida MIDI", salidaTexto(s), [
         el("div", {className: "dos"}, [texto("nombre", "Nombre", {maxLength: 12}), destinoDe(s, renderMotores)]),
         el("div", {className: "dos"}, [numeroDe(s, "canal", "Canal MIDI", 1, 16, renderMotores), numeroDe(s, "disparo", "Canal de su nota larga (0 = general)", 0, 16, renderMotores)]),
-        programaDe(s),
         el("button", {type: "button", textContent: "Eliminar secuencia", style: "color:var(--bad);border-color:var(--badline)",
           onclick: async () => { cfg.secuencia.splice(i, 1); motorSel = "pads"; render(); await enviarConfig(); avisoDeshacer(`Secuencia ${s.nombre} eliminada`, deshacerUltimo); }}),
       ]),
@@ -1579,6 +1581,27 @@ function adivinarPerfil(p) {
   if (/groove|drive|build|tensi/.test(n)) return "groove";
   const e = ((p.energia ?? 0.5) + (p.energia_fin ?? p.energia ?? 0.5)) / 2;
   return e < 0.3 ? "intro" : e < 0.6 ? "groove" : e < 0.85 ? "drop" : "climax";
+}
+
+// Cómo viene el parche: corte y resonancia del filtro que se mandan al cargarlo (y al cambiarlos).
+function parcheFiltro(s) {
+  const fila = (clave, nombre) => {
+    const on = (s[clave] ?? -1) >= 0;
+    return el("div", {style: "display:flex;flex-direction:column;gap:4px"}, [
+      el("label", {className: "fila", style: "min-height:44px"}, [
+        el("span", {textContent: nombre}),
+        el("input", {type: "checkbox", className: "switch", checked: on, "aria-label": nombre,
+          onchange: (e) => { s[clave] = e.target.checked ? (clave === "parche_corte" ? 100 : 20) : -1; guardar(); renderMotores(); }})]),
+      on ? deslizador(s, clave, nombre, 0, 127, 1, (v) => `${v} (${Math.round(v / 1.27)} %)`) : null,
+    ].filter(Boolean));
+  };
+  return [
+    h3("Cómo viene el parche"),
+    fila("parche_corte", "Corte del filtro (cutoff)"),
+    fila("parche_resonancia", "Resonancia"),
+    numeroDe(s, "cc_resonancia", "CC de la resonancia", 0, 127),
+    ayuda("Al cargar el parche (y cada vez que mueves esto) Yantra le manda al sinte el corte (por el «CC del filtro» de abajo) y la resonancia. Apagado: no los toca y queda como lo dejó el parche. CC 74 (corte) y 71 (resonancia) en la Circuit Tracks; en la MicroFreak el corte es el 23 y la resonancia el 83."),
+  ];
 }
 
 // «Otra, buscando…»: el perfil (Intro…Clímax) con que «Otra» busca seeds. Lo comparten la tarjeta
