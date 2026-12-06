@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.1 · Vuelta a la 0.158.0.** El usuario quiere la Relación: el código queda exactamente como la 0.158.0 (e67c7a6: Relación entre secuencias y la seed que escribe el step sequencer), justo antes de que pidiera linkear las seeds. Se sacan 0.158.1-0.159.9 (anclar/linkear seeds, velocidad por seed, «Otra» todo nuevo, Libres fuera de la Relación); siguen en el historial (último: d77fa40).
 
 - **0.160.0 · Vuelta a la 0.157.1.** A pedido del usuario se volvió todo el código a la 0.157.1 (ee788e3): se sacaron la Relación entre secuencias, la seed que escribe el step sequencer, la velocidad en «La seed también decide», «Otra» todo nuevo en Ideas y los links de seeds (0.158.0-0.159.9). Siguen en el historial de git (último: d77fa40) por si se quiere rescatar algo, de a una cosa y simple.
 

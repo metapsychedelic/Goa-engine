@@ -123,6 +123,19 @@ details.card summary::-webkit-details-marker{display:none}
   </div>
 </div>
 
+<!-- SEED DE YANTRA -->
+<div class="card" style="margin-top:14px" id="ySeedCard">
+  <div class="head"><h2>Seed de Yantra</h2><button class="pill" id="sdOn" aria-pressed="false">Apagado</button></div>
+  <div class="row" style="gap:8px;margin-top:4px">
+    <span class="seed"><output id="sdSeed"></output></span>
+    <button class="pill" id="sdAtras" aria-label="La seed anterior">↶</button>
+    <button class="pill" id="sdOtra">🎲 Otra</button>
+  </div>
+  <details style="margin-top:8px"><summary class="sub" style="cursor:pointer;min-height:32px">Qué decide la seed</summary>
+    <div id="sdDecide" style="display:flex;flex-direction:column;gap:2px;margin-top:6px"></div></details>
+  <div class="hint" id="sdHint" style="margin-top:6px"></div>
+</div>
+
 <!-- GENERADOR -->
 <div class="card" style="margin-top:14px">
   <div class="head"><h2>Generador</h2><div class="row"><span id="seedChip"></span><button class="pill" id="save">Guardar en favoritas</button></div></div>
@@ -759,6 +772,45 @@ async function yGuardar(){if(!Y.listo||Y.enviando||DRAG)return;
   else{Y.enviado=est;yAviso(`Guardado · lo toca la secuencia ${Y.nombre||''}${d.aviso?' · '+d.aviso:''}`);}
  }catch(e){yAviso('Sin conexión con Yantra: reintento…',true);}
  Y.enviando=false;}
+function yDesdeRoll(s){if(s.estilo!=='roll'||!s.roll)return false;   // escrita en el step sequencer (o sin estado del roll): se abre con sus notas
+  try{const d=JSON.parse(s.roll),ns=d.notas||[];if(ns.length){const c=mk('Goa (tus MIDIs)',rint(),DEFM);c.frozen=true;c.fixed={};
+   const L=Math.max(1,Math.min(64,d.largo|0||16)),rot=d.rot|0;
+   ns.forEach(n=>{const st=((n.p-rot)%L+L)%L;const f=Object.assign({},NDEF,{d:cl((n.g|0)+7,DLO,DHI),len:Math.max(1,Math.min(64-st,Math.round(n.l||1))),
+     art:['S','C','L','A'].includes(n.art)?n.art:'',gate:n.gt!=null?Math.round(n.gt*100):null,vel:n.v!=null?+n.v:100,prob:n.pr!=null?+n.pr:100,
+     cond:n.cd||'Siempre',rat:n.ra|0||1,orn:n.orn||'Ninguno'});
+    if(Array.isArray(n.al)&&n.al.length>1){const w=Math.round((Math.max(...n.al)-Math.min(...n.al))/2);if(w<=3){f.type='aleatoria';f.rng=w>=3?'Escala':w===2?'±2':'±1';f.draw=n.dw==='vuelta'?'Cada vuelta':'Cada vez';}}
+    c.fixed[st]=f;});
+   c.clip.loop=L;c.clip.rot=0;c.clip.rate={'½':'½','x1':'×1','x2':'×2'}[d.vel]||'×1';
+   const modo=Object.keys(REC_Y).find(k=>REC_Y[k]===s.recorrido);if(modo)c.clip.mode=modo;
+   if(Array.isArray(d.lane))c.lane=d.lane.slice(0,64);
+   if(Array.isArray(d.variantes)&&d.variantes.length&&d.cada)c.clip.mut=d.cada|0;   // muta cada N vueltas (sus variantes)
+   S.cur=c;return true;}}catch(err){}return false;}
+/* La seed de la secuencia escribe el patrón (goa/roll_seed.py): cada seed, otro patrón en la
+   grilla (fijado: es tuyo para retocar); solo se reescribe al pedir otra (🎲) o volver (↶). */
+const ASPECTOS=[['ritmo','Ritmo (dónde caen las notas)'],['alturas','Alturas'],['largos','Largos (notas largas y cortas)'],
+ ['articulacion','Acentos, slides y gate'],['azar','Probabilidad, condiciones y nota al azar'],['adornos','Ratchets y adornos'],
+ ['filtro','Curva del filtro'],['variantes','Variantes (muta cada N vueltas)'],['largo','Largo del loop'],
+ ['velocidad','Velocidad (½ · ×1 · ×2)'],['sentido','Sentido (adelante, atrás, péndulo…)']];
+const SD={on:false,seed:'',decide:[],hist:[],ocupado:false};
+function ySeedLeer(s){SD.on=!!s.roll_seed;SD.seed=s.seed||'';SD.decide=String(s.roll_decide||'').split(',').filter(Boolean);ySeedPintar();}
+function ySeedPintar(){$('sdOn').textContent=SD.on?'Prendido':'Apagado';$('sdOn').classList.toggle('on',SD.on);$('sdOn').setAttribute('aria-pressed',SD.on);
+ $('sdSeed').textContent=SD.on?'seed '+SD.seed:'la seed no escribe';$('sdOtra').disabled=!SD.on||SD.ocupado;$('sdAtras').disabled=!SD.on||SD.ocupado||!SD.hist.length;
+ $('sdDecide').innerHTML=ASPECTOS.map(([k,x])=>`<label style="display:flex;gap:10px;align-items:center;min-height:36px"><input type="checkbox" data-a="${k}"${SD.decide.includes(k)?' checked':''}${SD.on?'':' disabled'}> ${x}</label>`).join('');
+ $('sdHint').textContent=SD.on?'Cada seed escribe otro patrón, a tiempo y en la armonía del tema. Lo que retoques queda hasta que pidas otra; lo que no marques en «Qué decide» queda como lo tenías.'
+  :'Prende para que la seed de la secuencia (la misma de Ideas y de su tarjeta) escriba el patrón. Tus notas de ahora se reemplazan: «Deshacer» las trae.';}
+async function ySeedPedir(extra){if(!Y.listo||SD.ocupado)return;SD.ocupado=true;ySeedPintar();
+ try{await yGuardar();
+  const r=await fetch('/api/roll/seed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({sec:Y.sec},extra))});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.error)yAviso(d.error||'Yantra no aceptó el cambio',true);
+  else{snap();if(yDesdeRoll(Object.assign({estilo:'roll'},d.sec))){S.listen=null;update();}
+   ySeedLeer(d.sec);Y.enviado=null;yGuardar();yAviso(SD.on?`Seed ${SD.seed} · lo toca Yantra`:'La seed ya no escribe: el patrón queda como está');}}
+ catch(e){yAviso('Sin conexión con Yantra',true);}
+ SD.ocupado=false;ySeedPintar();}
+$('sdOn').onclick=()=>ySeedPedir({activo:!SD.on});
+$('sdOtra').onclick=()=>{SD.hist.push(SD.seed);SD.hist=SD.hist.slice(-20);ySeedPedir({otra:true});};
+$('sdAtras').onclick=()=>{const x=SD.hist.pop();if(x)ySeedPedir({seed:x});};
+$('sdDecide').onchange=()=>ySeedPedir({decide:[...$('sdDecide').querySelectorAll('input:checked')].map(x=>x.dataset.a)});
 async function yCargar(){let cfg;
  try{cfg=await (await fetch('/api/config')).json();}catch(e){yAviso('Sin conexión con Yantra',true);update();explore();return;}
  const s=(cfg.secuencia||[])[Y.sec];
@@ -780,18 +832,8 @@ async function yCargar(){let cfg;
   S.registro=e&&e.registro!=null?!!e.registro:!!(e&&e.reglas);
   S.orden=e&&e.orden?+e.orden:1;   // una figura guardada antes del modelo de orden variable sigue igual
  }catch(err){}}
- if(nueva&&s.estilo==='roll'&&s.roll){   // escrita en el step sequencer (o sin estado del roll): se abre con sus notas
-  try{const d=JSON.parse(s.roll),ns=d.notas||[];if(ns.length){const c=mk('Goa (tus MIDIs)',rint(),DEFM);c.frozen=true;c.fixed={};
-   const L=Math.max(1,Math.min(64,d.largo|0||16)),rot=d.rot|0;
-   ns.forEach(n=>{const st=((n.p-rot)%L+L)%L;const f=Object.assign({},NDEF,{d:cl((n.g|0)+7,DLO,DHI),len:Math.max(1,Math.min(64-st,Math.round(n.l||1))),
-     art:['S','C','L','A'].includes(n.art)?n.art:'',gate:n.gt!=null?Math.round(n.gt*100):null,vel:n.v!=null?+n.v:100,prob:n.pr!=null?+n.pr:100,
-     cond:n.cd||'Siempre',rat:n.ra|0||1,orn:n.orn||'Ninguno'});
-    if(Array.isArray(n.al)&&n.al.length>1){const w=Math.round((Math.max(...n.al)-Math.min(...n.al))/2);if(w<=3){f.type='aleatoria';f.rng=w>=3?'Escala':w===2?'±2':'±1';f.draw=n.dw==='vuelta'?'Cada vuelta':'Cada vez';}}
-    c.fixed[st]=f;});
-   c.clip.loop=L;c.clip.rot=0;c.clip.rate={'½':'½','x1':'×1','x2':'×2'}[d.vel]||'×1';
-   const modo=Object.keys(REC_Y).find(k=>REC_Y[k]===s.recorrido);if(modo)c.clip.mode=modo;
-   if(Array.isArray(d.lane))c.lane=d.lane.slice(0,64);
-   S.cur=c;nueva=false;}}catch(err){}}
+ if(nueva&&yDesdeRoll(s))nueva=false;
+ ySeedLeer(s);
  Y.enviado=nueva?null:yEstado();Y.listo=true;
  yAviso(nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);
  update();explore();yGuardar();}
