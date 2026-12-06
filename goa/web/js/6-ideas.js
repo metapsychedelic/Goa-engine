@@ -11,17 +11,33 @@ const COLOR_PERFIL = {
   break: ["#22252E", "#C9C5DD"], climax: ["#3A2A12", "#F8D9A4"],
 };
 const VEL_CORTA = {1: "", 2: "½", 4: "¼", 8: "⅛"};
+const COLOR_MOTOR = {bajo: ["#1E2B22", "#BFF2CF"], pads: ["#2A2234", "#E6C9F2"]};
+
+// Las filas de la grilla: bajo, pads y cada secuencia (menos las que ocultaste en este teléfono).
+// fila.id: "bajo" | "pads" | "sec<i>" · fila.clave: estable aunque cambie el orden (para ocultar/fijar).
+function filasIdeas(conOcultas) {
+  const ocultas = new Set(leerJSON("ideas_ocultas", []));
+  const filas = [];
+  if (cfg.bajo) filas.push({id: "bajo", clave: "bajo", nombre: "Bajo", obj: cfg.bajo, on: "activo"});
+  if (cfg.pads) filas.push({id: "pads", clave: "pads", nombre: "Pads", obj: cfg.pads, on: "activo"});
+  (cfg.secuencia || []).forEach((x, i) => filas.push({id: "sec" + i, clave: "sec-" + x.nombre, nombre: x.nombre, obj: x, on: "activa", i}));
+  return conOcultas ? filas : filas.filter((f) => !ocultas.has(f.clave));
+}
+const filaPorId = (id) => filasIdeas(true).find((f) => f.id === id);
+const esSec = (f) => f && f.id.startsWith("sec");
 
 // Estado en este teléfono.
 const ideas = {
-  sel: (() => { try { return JSON.parse(leerLocal("ideas_sel", "null")); } catch (e) { return null; } })(),   // {j, i, modo: "sec"|"parte"}
+  sel: (() => {   // {j, fila: "bajo"|"pads"|"sec<i>", modo: "sec"|"parte"|"fila"}
+    try { const v = JSON.parse(leerLocal("ideas_sel", "null")); if (v && v.fila === undefined && v.i !== undefined) v.fila = "sec" + v.i; return v; } catch (e) { return null; }
+  })(),
   misIdeas: false,
   ocupado: false,
   ultimaParte: undefined,
 };
 const leerJSON = (k, d) => { try { return JSON.parse(leerLocal(k, "")) ?? d; } catch (e) { return d; } };
 const escribirJSON = (k, v) => escribirLocal(k, JSON.stringify(v));
-const celdaClave = (j, i) => `${j}:${(cfg.secuencia[i] || {}).nombre || i}`;
+const celdaClave = (j, f) => `${j}:${typeof f === "object" ? f.clave : (filaPorId(f) || {}).clave || f}`;
 const fijas = () => new Set(leerJSON("ideas_fijas", []));
 const velFijas = () => new Set(leerJSON("ideas_vel", []));
 const repetir = () => leerLocal("ideas_repetir", "1") === "1";
@@ -34,7 +50,7 @@ const tomar = (o) => Object.fromEntries(CLAVES_IDEA.filter((k) => k in o).map((k
 
 function abrirIdeas(i) {
   const c = ultimoEstado && ultimoEstado.cancion;
-  ideas.sel = {j: c && c.parte != null ? c.parte : 0, i, modo: "sec"};
+  ideas.sel = {j: c && c.parte != null ? c.parte : 0, fila: "sec" + i, modo: "sec"};
   escribirJSON("ideas_sel", ideas.sel);
   mostrar("ideas"); renderIdeas();
 }
@@ -51,12 +67,15 @@ function suena(j) {
   const p = (cfg.parte || [])[j];
   return !!(p && p.escena >= 0 && d.editando && d.editando.escena === p.escena);
 }
-function secDe(j, i) {
-  if (suena(j)) return cfg.secuencia[i];
+// Cómo está una fila en la parte j: lo que suena (si es esa parte) o lo guardado en su escena.
+function celdaDe(j, f) {
+  if (suena(j)) return f.obj;
   const d = datosEscena(j);
   if (!d) return null;   // la parte no tiene escena: sigue lo que suena
-  return (d.secuencia || [])[i] || {activa: false};
+  if (esSec(f)) return (d.secuencia || [])[f.i] || {activa: false};
+  return d[f.id] || null;
 }
+const prendida = (f, x) => !!(x && x[f.on]);
 
 // Ir a una parte para trabajarla: le asegura escena propia y salta (en canción, la repite).
 async function irAParte(j) {
@@ -100,8 +119,8 @@ async function cambiarRepetir() {
   renderIdeas();
 }
 
-function elegirCelda(j, i, modo) {
-  ideas.sel = {j, i: i ?? (ideas.sel ? ideas.sel.i : 0), modo: modo || (ideas.sel ? ideas.sel.modo : "sec")};
+function elegirCelda(j, fila, modo) {
+  ideas.sel = {j, fila: fila ?? (ideas.sel ? ideas.sel.fila : "sec0"), modo: modo || (ideas.sel ? ideas.sel.modo : "sec")};
   ideas.misIdeas = false;
   escribirJSON("ideas_sel", ideas.sel);
   if (!suena(j)) irAParte(j); else renderIdeas();
@@ -112,18 +131,18 @@ function renderIdeasAhora() {
   const caja = $("ideas_caja");
   if (!caja || !cfg) return;
   const partes = cfg.parte || [];
-  const secs = cfg.secuencia || [];
-  if (!partes.length || !secs.length) {
+  const secs = filasIdeas();
+  if (!partes.length || !filasIdeas(true).length) {
     caja.replaceChildren(el("div", {className: "card"}, [
       el("h2", {textContent: "Ideas"}),
       el("p", {className: "mut", textContent: !partes.length
         ? "Este tema todavía no tiene partes. Carga una plantilla o arma las partes en Tema, y aquí aparece la grilla del tema."
-        : "Todavía no hay secuencias: agrega una en Motores."}),
+        : "Todavía no hay instrumentos: agrega una secuencia en Motores."}),
       el("button", {type: "button", textContent: !partes.length ? "Ir a Tema" : "Ir a Motores",
         onclick: () => { mostrar(!partes.length ? "cancion" : "motores"); render(); }})]));
     return;
   }
-  if (ideas.sel && (ideas.sel.j >= partes.length || ideas.sel.i >= secs.length)) ideas.sel = null;
+  if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
   caja.replaceChildren(grillaIdeas(partes, secs), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
@@ -155,22 +174,27 @@ function grillaIdeas(partes, secs) {
       style: `font-size:11px;line-height:1.2;padding:4px 2px;border-radius:8px;border:${marca ? "2px solid #F2B866" : "1px solid transparent"};background:${marca ? "#F2B866" : "none"};color:${marca ? "#0B0A14" : (c && c.parte === j ? "#F2B866" : "var(--txt2)")};font-weight:${c && c.parte === j ? 700 : 500};min-height:40px`,
       textContent: (c && c.parte === j ? "♪ " : "") + p.nombre}));
   });
-  secs.forEach((s, i) => {
-    filas.push(el("div", {style: `font-size:13px;font-weight:600;display:flex;align-items:center;${fijo}`}, [s.nombre]));
+  secs.forEach((f) => {
+    const marcaFila = sel && sel.modo === "fila" && sel.fila === f.id;
+    filas.push(el("button", {type: "button", "aria-label": `${f.nombre}: opciones de la fila`, onclick: () => elegirCelda(sel ? sel.j : 0, f.id, "fila"),
+      style: `font-size:13px;font-weight:600;display:flex;align-items:center;border:none;border-radius:8px;min-height:44px;color:${marcaFila ? "#F2B866" : "var(--txt)"};${fijo}`,
+      textContent: f.nombre.length > 4 ? f.nombre.slice(0, 4) : f.nombre}));
     partes.forEach((p, j) => {
-      const x = secDe(j, i);
+      const x = celdaDe(j, f);
       const perfil = adivinarPerfil(p);
-      const [fondo, tinta] = COLOR_PERFIL[perfil] || COLOR_PERFIL.groove;
-      const calla = x && !x.activa;
-      const marcada = sel && sel.modo === "sec" && sel.j === j && sel.i === i;
+      const [fondo, tinta] = esSec(f) ? (COLOR_PERFIL[perfil] || COLOR_PERFIL.groove) : COLOR_MOTOR[f.id];
+      const calla = x && !prendida(f, x);
+      const marcada = sel && sel.modo === "sec" && sel.j === j && sel.fila === f.id;
       const nombre = (PERFILES_APP || []).find((q) => q.id === perfil);
-      const texto = !x ? "sigue" : calla ? "calla" : (nombre ? nombre.nombre : perfil) + (VEL_CORTA[x.pulso] ? " " + VEL_CORTA[x.pulso] : "");
+      const quees = esSec(f) ? (nombre ? nombre.nombre : perfil) + (x && VEL_CORTA[x.pulso] ? " " + VEL_CORTA[x.pulso] : "")
+        : f.id === "bajo" ? nombreBajo(x && x.estilo) : nombreProgresion(x && x.progresion);
+      const texto = !x ? "sigue" : calla ? "calla" : quees;
       filas.push(el("button", {type: "button", className: "ideas-celda" + (marcada ? " sel" : ""),
-        "aria-label": `${s.nombre} en ${p.nombre}: ${texto}`, onclick: () => elegirCelda(j, i, "sec"),
+        "aria-label": `${f.nombre} en ${p.nombre}: ${texto}`, onclick: () => elegirCelda(j, f.id, "sec"),
         style: `height:56px;border-radius:10px;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;`
           + (calla || !x ? `background:none;border:1px dashed var(--line2);color:var(--txt3)` : `background:${fondo};border:none;color:${tinta}`)
           + (marcada ? ";outline:3px solid #F2B866;outline-offset:1px" : "")},
-        [el("span", {textContent: texto}), fj.has(celdaClave(j, i)) ? el("span", {style: "font-size:10px;opacity:.8", textContent: "fija"}) : null]));
+        [el("span", {textContent: texto, style: "max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"}), fj.has(celdaClave(j, f)) ? el("span", {style: "font-size:10px;opacity:.8", textContent: "fija"}) : null]));
     });
   });
   const grilla = el("div", {className: "ideas-grilla", style: `display:grid;grid-template-columns:${cols};gap:6px;align-items:stretch;min-width:max-content`}, filas);
@@ -179,6 +203,8 @@ function grillaIdeas(partes, secs) {
     el("div", {style: "overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch"}, [grilla]),
     el("div", {style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center"}, [
       el("button", {type: "button", textContent: "+ Sumar instrumento", onclick: sumarInstrumento}),
+      leerJSON("ideas_ocultas", []).length ? el("button", {type: "button", textContent: `Mostrar ocultos (${leerJSON("ideas_ocultas", []).length})`,
+        onclick: () => { escribirJSON("ideas_ocultas", []); renderIdeas(); }}) : null,
       typeof hojaMapas === "function" ? el("button", {type: "button", textContent: "Mapa (armonía)…", onclick: () => hojaMapas()}) : null,
       el("span", {className: "mut", style: "font-size:12px", textContent: partes.length > 4 ? "desliza → " + partes.length + " partes" : ""})].filter(Boolean)),
   ]);
@@ -188,20 +214,22 @@ function hojaIdeas(partes, secs) {
   const sel = ideas.sel;
   const hoja = el("div", {className: "card", "data-ancla": "ideas-hoja", style: "display:flex;flex-direction:column;gap:12px"});
   if (!sel) {
-    hoja.append(el("p", {className: "mut", textContent: "Toca una celda (una secuencia en una parte) para buscarle ideas, o el nombre de una parte para trabajar todas las secuencias de esa parte juntas."}));
+    hoja.append(el("p", {className: "mut", textContent: "Toca una celda (un instrumento en una parte) para trabajarla, el nombre de una parte para todas juntas, o el nombre de un instrumento para ocultarlo o eliminarlo."}));
     return hoja;
   }
   const p = partes[sel.j];
+  const f = filaPorId(sel.fila);
+  if (sel.modo === "fila") return hojaFila(hoja, f);
   const modoParte = sel.modo === "parte";
-  const s = secs[sel.i];
-  const fija = fijas().has(celdaClave(sel.j, sel.i));
+  const s = f.obj;
+  const fija = fijas().has(celdaClave(sel.j, f));
   hoja.append(el("div", {style: "display:flex;justify-content:space-between;align-items:center;gap:8px"}, [
     el("div", {style: "display:flex;flex-direction:column;gap:2px"}, [
-      el("b", {style: "font-size:17px", textContent: modoParte ? `${p.nombre} · toda la parte` : `${s.nombre} · ${p.nombre}`}),
+      el("b", {style: "font-size:17px", textContent: modoParte ? `${p.nombre} · toda la parte` : `${f.nombre} · ${p.nombre}`}),
       el("span", {className: "mut", style: "font-size:12px", textContent: armoniaDeParte(p)})]),
     modoParte ? null : el("button", {type: "button", "aria-pressed": fija ? "true" : "false", className: fija ? "prim" : "",
       textContent: fija ? "Fijada" : "Fijar", title: "Una celda fijada no la cambia «Llevar a todo el tema»",
-      onclick: () => { alternar("ideas_fijas", celdaClave(sel.j, sel.i)); renderIdeas(); }}),
+      onclick: () => { alternar("ideas_fijas", celdaClave(sel.j, f)); renderIdeas(); }}),
   ].filter(Boolean)));
   if (!suena(sel.j)) {
     hoja.append(
@@ -209,19 +237,64 @@ function hojaIdeas(partes, secs) {
       el("button", {type: "button", className: "prim", disabled: ideas.ocupado, textContent: `▶ Ir a ${p.nombre}`, onclick: () => irAParte(sel.j)}));
     return hoja;
   }
-  hoja.append(segmentado([["sec", "Esta secuencia"], ["parte", "Toda la parte"]], sel.modo,
+  hoja.append(segmentado([["sec", "Este instrumento"], ["parte", "Toda la parte"]], sel.modo,
     (v) => { ideas.sel = Object.assign({}, sel, {modo: v}); escribirJSON("ideas_sel", ideas.sel); renderIdeas(); }, 2));
   if (modoParte) return hojaParte(hoja, p, secs);
+  if (!esSec(f)) return hojaMotor(hoja, p, f);
   return hojaSecuencia(hoja, p, s);
 }
 
+// La fila entera (tocar el nombre): ocultarla de Ideas o, si es una secuencia, eliminarla del tema.
+function hojaFila(hoja, f) {
+  hoja.append(el("b", {style: "font-size:17px", textContent: f.nombre}),
+    el("p", {className: "mut", style: "margin:0", textContent: esSec(f) ? "Una secuencia del tema." : `El ${f.nombre.toLowerCase()} del tema.`}),
+    el("button", {type: "button", textContent: `Ocultar ${f.nombre} de Ideas`, onclick: () => {
+      alternar("ideas_ocultas", f.clave); ideas.sel = null; escribirJSON("ideas_sel", null); renderIdeas();
+      aviso(`${f.nombre} quedó oculto aquí (sigue sonando igual). «Mostrar ocultos» lo trae de vuelta.`); }}),
+    el("button", {type: "button", textContent: "Editar en Motores ›", onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}),
+    esSec(f) ? el("button", {type: "button", textContent: `Eliminar la secuencia ${f.nombre} del tema`, style: "color:var(--bad);border-color:var(--badline)",
+      onclick: async () => {
+        if (!confirm(`¿Eliminar la secuencia ${f.nombre} de todo el tema? Se puede deshacer.`)) return;
+        cfg.secuencia.splice(f.i, 1); ideas.sel = null; escribirJSON("ideas_sel", null);
+        render(); await enviarConfig(); avisoDeshacer(`Secuencia ${f.nombre} eliminada`, deshacerUltimo);
+      }}) : el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: `Para que el ${f.nombre.toLowerCase()} no suene en una parte, tócalo en esa parte y elige «Calla».`}));
+  return hoja;
+}
+
+// Bajo y pads: suena o calla, otra seed (↶, ★) y llevarlo a todo el tema (sin prender ni apagar nada).
+function hojaMotor(hoja, p, f) {
+  const sel = ideas.sel, ck = celdaClave(sel.j, f), x = f.obj;
+  hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], x.activo ? "si" : "no",
+    (v) => { x.activo = v === "si"; guardar(); renderIdeas(); }, 2));
+  if (!x.activo) { hoja.append(el("p", {className: "mut", textContent: `El ${f.nombre.toLowerCase()} calla en ${p.nombre}.`})); return hoja; }
+  const hist = leerJSON("ideas_hist:" + ck, []);
+  hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
+    el("div", {style: "display:flex;flex-direction:column;gap:2px;min-width:0"}, [
+      el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:18px", textContent: x.seed}),
+      el("span", {className: "mut", style: "font-size:12px", textContent: f.id === "bajo" ? nombreBajo(x.estilo) : nombreProgresion(x.progresion)})]),
+    el("div", {style: "display:flex;gap:6px"}, [
+      el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
+        onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(x, prev); guardar(); renderIdeas(); }}),
+      el("button", {type: "button", "aria-label": "Guardar en mis ideas", textContent: "★", style: "min-width:44px;min-height:44px;color:#F2B866",
+        onclick: () => { const fv = leerJSON("ideas_favs", []); if (!fv.some((y) => y.seed === x.seed && y.motor === f.id)) { fv.unshift({motor: f.id, seed: x.seed, cambios: tomar(x), texto: `${f.nombre} · ${p.nombre}`}); escribirJSON("ideas_favs", fv.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
+    ])]));
+  hoja.append(el("div", {style: "display:flex;gap:8px"}, [
+    el("button", {type: "button", textContent: "Editar ›", style: "min-height:56px;flex:0 0 112px", onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}),
+    el("button", {type: "button", className: "prim", style: "min-height:56px;flex:1;font-size:17px;font-weight:700", textContent: "Otra",
+      onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); h.push(tomar(x)); escribirJSON("ideas_hist:" + ck, h.slice(-12)); x.seed = seedNueva(); guardar(); renderIdeas(); }}),
+  ]));
+  hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
+    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
+  return hoja;
+}
+
 function hojaSecuencia(hoja, p, s) {
-  const sel = ideas.sel, ck = celdaClave(sel.j, sel.i);
+  const sel = ideas.sel, f = filaPorId(sel.fila), ck = celdaClave(sel.j, f);
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardar(); renderIdeas(); }, 2));
   if (s.estilo === "roll") {
     hoja.append(el("p", {className: "mut", textContent: "Es el step sequencer: sus notas las escribes en el editor, no salen de la seed."}),
-      el("button", {type: "button", textContent: "Abrir el editor", onclick: () => { motorSel = `sec${sel.i}`; mostrar("motores"); renderMotores(); }}));
+      el("button", {type: "button", textContent: "Abrir el editor", onclick: () => { motorSel = f.id; mostrar("motores"); renderMotores(); }}));
     return hoja;
   }
   if (!s.activa) {
@@ -256,12 +329,12 @@ function hojaSecuencia(hoja, p, s) {
       textContent: ideas.ocupado ? "Buscando…" : `Otra · ${nombrePerfil}`, onclick: () => otraSeed(p, s, perfil)}),
   ]));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
-    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([sel.i])}));
+    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   return hoja;
 }
 
 async function otraSeed(p, s, perfil, libre) {
-  const sel = ideas.sel, ck = celdaClave(sel.j, sel.i);
+  const sel = ideas.sel, ck = celdaClave(sel.j, filaPorId(sel.fila));
   const hist = leerJSON("ideas_hist:" + ck, []);
   hist.push(tomar(s)); escribirJSON("ideas_hist:" + ck, hist.slice(-12));
   if (libre) { s.seed = seedNueva(); guardar(); ideas.misIdeas = false; renderIdeas(); return; }
@@ -284,7 +357,7 @@ function hojaMisIdeas(hoja, p, s) {
     style: "display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 12px;text-align:left"},
     [el("span", {textContent: texto}), el("span", {className: "mut", style: "font-size:12px", textContent: detalle})]);
   const usar = (cambios) => {
-    const ck = celdaClave(sel.j, sel.i);
+    const ck = celdaClave(sel.j, filaPorId(sel.fila));
     const h = leerJSON("ideas_hist:" + ck, []); h.push(tomar(s)); escribirJSON("ideas_hist:" + ck, h.slice(-12));
     const c = Object.assign({}, cambios);
     if (velFijas().has(ck)) delete c.pulso;
@@ -293,12 +366,13 @@ function hojaMisIdeas(hoja, p, s) {
   hoja.append(el("div", {style: "display:flex;justify-content:space-between;align-items:center"}, [
     el("b", {textContent: `Mis ideas · ${s.nombre} · ${p.nombre}`}),
     el("button", {type: "button", "aria-label": "Cerrar", textContent: "✕", onclick: () => { ideas.misIdeas = false; renderIdeas(); }})]));
-  const favs = leerJSON("ideas_favs", []);
+  const favs = leerJSON("ideas_favs", []).filter((x) => !x.motor);
   hoja.append(el("span", {className: "mut", style: "font-size:11px;text-transform:uppercase;letter-spacing:.6px", textContent: "Guardadas con ★"}));
   if (!favs.length) hoja.append(el("span", {className: "mut", style: "font-size:12px", textContent: "Todavía no guardas ninguna: toca ★ cuando algo te guste."}));
   favs.slice(0, 12).forEach((f) => hoja.append(fila(`★ ${f.seed}`, f.texto, () => usar(f.cambios))));
+  const fl = filaPorId(sel.fila);
   const otras = (cfg.parte || []).map((q, k) => [q, k]).filter(([, k]) => k !== sel.j)
-    .map(([q, k]) => [q, secDe(k, sel.i)]).filter(([, x]) => x && x.activa && x.seed);
+    .map(([q, k]) => [q, celdaDe(k, fl)]).filter(([, x]) => x && x.activa && x.seed);
   hoja.append(el("span", {className: "mut", style: "font-size:11px;text-transform:uppercase;letter-spacing:.6px", textContent: "De otras partes"}));
   if (!otras.length) hoja.append(el("span", {className: "mut", style: "font-size:12px", textContent: `La ${s.nombre} todavía no suena en otras partes.`}));
   otras.slice(0, 10).forEach(([q, x]) => hoja.append(fila(`${s.nombre} · ${q.nombre}`, x.seed, () => usar(tomar(x)))));
@@ -311,10 +385,10 @@ function hojaMisIdeas(hoja, p, s) {
 function hojaParte(hoja, p, secs) {
   hoja.append(el("span", {className: "mut", style: "font-size:12px", textContent: "Quién suena aquí (tú decides)"}));
   hoja.append(el("div", {style: `display:grid;grid-template-columns:repeat(${Math.min(secs.length, 4)},minmax(0,1fr));gap:6px`},
-    secs.map((s) => el("button", {type: "button", "aria-pressed": s.activa ? "true" : "false", className: s.activa ? "prim" : "",
-      style: "min-height:44px", textContent: (s.activa ? "● " : "○ ") + s.nombre,
-      onclick: () => { s.activa = !s.activa; guardar(); renderIdeas(); }}))));
-  const suenan = secs.map((s, i) => [s, i]).filter(([s]) => s.activa && s.estilo !== "roll");
+    secs.map((f) => { const on = !!f.obj[f.on]; return el("button", {type: "button", "aria-pressed": on ? "true" : "false", className: on ? "prim" : "",
+      style: "min-height:44px", textContent: (on ? "● " : "○ ") + f.nombre,
+      onclick: () => { f.obj[f.on] = !on; guardar(); renderIdeas(); }}); })));
+  const suenan = secs.filter((f) => f.obj[f.on] && f.obj.estilo !== "roll");
   const f = cfg.formacion || {};
   hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
     el("div", {style: "display:flex;flex-direction:column;gap:2px"}, [
@@ -329,13 +403,13 @@ function hojaParte(hoja, p, secs) {
       ideas.ocupado = true; renderIdeas();
       try {
         await enviarPendiente();
-        await api("/api/formacion", {seed: seedNueva(), motores: suenan.map(([, i]) => `sec${i}`)});
+        await api("/api/formacion", {seed: seedNueva(), motores: suenan.map((f) => f.id)});
         await recargar(true);
       } catch (e) { aviso(e.message || "No se pudo", true); }
       ideas.ocupado = false; renderIdeas();
     }}));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
-    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo(suenan.map(([, i]) => i))}));
+    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo(suenan.map((f) => f.id))}));
   return hoja;
 }
 
@@ -350,16 +424,20 @@ async function llevarATodo(filas) {
     await enviarPendiente();
     const fj = fijas(), vf = velFijas();
     let partesTocadas = 0;
-    for (const i of filas) {
-      const s = cfg.secuencia[i];
-      const r = await api("/api/desarrollo", {sec: s});
-      const por = Object.fromEntries(r.versiones.map((v) => [v.perfil, v]));
-      const lista = (cfg.parte || []).map((p, k) => [p, k]).filter(([, k]) => k !== sel.j && !fj.has(celdaClave(k, i)))
-        .map(([p, k]) => ({parte: k, cambios: (por[adivinarPerfil(p)] || por.groove).cambios, mantener_activa: true,
-          conservar: vf.has(celdaClave(k, i)) ? ["pulso"] : []}));
-      if (!lista.length) continue;
-      await api("/api/desarrollo/partes", {fila: i, sec: s, partes: lista});
-      partesTocadas = Math.max(partesTocadas, lista.length);
+    for (const id of filas) {
+      const f = filaPorId(id);
+      const destinos = (cfg.parte || []).map((p, k) => [p, k]).filter(([, k]) => k !== sel.j && !fj.has(celdaClave(k, f)));
+      if (!destinos.length) continue;
+      if (!esSec(f)) {   // bajo y pads: el mismo en todas las partes (cada una sigue sonando o callando como estaba)
+        await api("/api/parte/copiar", {desde: sel.j, hacia: destinos.map(([, k]) => k), motores: [f.id], mantener_activo: true});
+      } else {
+        const r = await api("/api/desarrollo", {sec: f.obj});
+        const por = Object.fromEntries(r.versiones.map((v) => [v.perfil, v]));
+        const lista = destinos.map(([p, k]) => ({parte: k, cambios: (por[adivinarPerfil(p)] || por.groove).cambios, mantener_activa: true,
+          conservar: vf.has(celdaClave(k, f)) ? ["pulso"] : []}));
+        await api("/api/desarrollo/partes", {fila: f.i, sec: f.obj, partes: lista});
+      }
+      partesTocadas = Math.max(partesTocadas, destinos.length);
     }
     await recargar(true);
     aviso(partesTocadas ? `Listo: la idea quedó adaptada en ${partesTocadas} partes (las calladas siguen calladas)` : "No había partes para cambiar (todas fijadas)");
@@ -379,7 +457,7 @@ async function sumarInstrumento() {
     const lista = (cfg.parte || []).map((p, k) => k).filter((k) => k !== j).map((k) => ({parte: k, cambios: null}));
     if (lista.length) await api("/api/desarrollo/partes", {fila: i, sec: cfg.secuencia[i], partes: lista});
     await recargar(true);
-    ideas.sel = {j, i, modo: "sec"}; escribirJSON("ideas_sel", ideas.sel);
+    ideas.sel = {j, fila: "sec" + i, modo: "sec"}; escribirJSON("ideas_sel", ideas.sel);
     mostrar("ideas"); renderIdeas();
     aviso(`Secuencia ${cfg.secuencia[i].nombre}: suena solo en ${cfg.parte[j] ? cfg.parte[j].nombre : "esta parte"}`);
   } catch (e) { aviso(e.message || "No se pudo", true); }

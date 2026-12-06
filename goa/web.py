@@ -1696,17 +1696,24 @@ def crear_servidor(ctx, puerto):
                     if idx == origen:
                         continue   # la misma escena: ya tiene lo mismo
                     destino = json.loads(ctx.config["escena"][idx]["datos"])
+                    mantener = bool(datos.get("mantener_activo"))   # Ideas: quién suena en cada parte lo decides tú
                     for motor in motores:
                         for sec, n in self._seccion(fuente, motor):
                             if n is None:
                                 if sec in fuente:
+                                    antes = destino.get(sec)
                                     destino[sec] = copy.deepcopy(fuente[sec])
+                                    if mantener and isinstance(antes, dict) and isinstance(destino[sec], dict) and "activo" in antes:
+                                        destino[sec]["activo"] = antes["activo"]
                             else:
                                 lista = destino.setdefault("secuencia", [])
                                 if n < len(fuente.get("secuencia", [])):
                                     while len(lista) <= n:
                                         lista.append(dict(fuente["secuencia"][len(lista)], activa=False))
+                                    antes = lista[n]
                                     lista[n] = copy.deepcopy(fuente["secuencia"][n])
+                                    if mantener and "activa" in antes:
+                                        lista[n]["activa"] = antes["activa"]
                     ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(destino, ensure_ascii=False, separators=(",", ":")))
                     cambiadas.add(idx)
                     compartidas |= {p["nombre"] for k, p in enumerate(partes) if p["escena"] == idx and k not in hacia}
