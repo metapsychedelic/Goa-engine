@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.2 · El ancla siempre a la vista en la hoja.** El usuario no encontraba el anclaje: la casilla solo aparecía con la Relación prendida. Ahora «🔗 Anclar la seed de la relación» está siempre en la hoja de la secuencia; marcarla prende también la Relación.
 
 - **0.159.1 · Ancla opcional en la hoja y paneles contiguos.** Pedido del usuario: con un toque cambiar la seed de la relación y la de la secuencia. En la hoja de la secuencia (Relación prendida) hay una casilla «🔗 Anclar a la relación» (`vinculo.anclada`, la misma de la barra); anclada, el botón principal pasa a «Otra · 🔗 con la relación» (`otraAnclada`): seed nueva de la relación (con sus ajustes) y la secuencia entera nueva con `madre·nombre`; las demás quedan («🎲 Todas» las cambia a todas). ↶ de la secuencia la devuelve completa; ↶ de la Relación devuelve su seed. La barra de Relación ahora va entre la grilla y la hoja, así sus seeds quedan juntas. Ojo: en 1-base.js ya existe `anclada(o, k)` (anclas de la seed): la de la relación se llama `relAnclada`.
 

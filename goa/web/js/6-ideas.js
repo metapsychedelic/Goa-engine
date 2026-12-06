@@ -338,14 +338,16 @@ function hojaSecuencia(hoja, p, s) {
   const sel = ideas.sel, f = filaPorId(sel.fila), ck = celdaClave(sel.j, f);
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
-  if (cfg.vinculo && cfg.vinculo.activo) {
-    hoja.append(campoRol(f.nombre));
+  if (cfg.vinculo && cfg.vinculo.activo) hoja.append(campoRol(f.nombre));
+  if (cfg.vinculo) {
+    // Siempre a la vista: anclar prende también la Relación (sin ella no hay seed que anclar).
+    const an = relAnclada();
     hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
       el("label", {style: "display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px"}, [
-        el("input", {type: "checkbox", checked: !!cfg.vinculo.anclada, "aria-label": "Anclar la seed de la relación a «Otra»",
-          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; guardar(); renderIdeas(); }}),
-        el("span", {textContent: cfg.vinculo.anclada ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar a la relación"})]),
-      !cfg.vinculo.anclada ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
+        el("input", {type: "checkbox", checked: an, "aria-label": "Anclar la seed de la relación a «Otra»",
+          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
+        el("span", {textContent: an ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar la seed de la relación"})]),
+      !an ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
         onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
   }
   if (!s.activa) {
