@@ -269,8 +269,6 @@ function hojaIdeas(partes, secs) {
   }
   hoja.append(segmentado([["sec", "Este instrumento"], ["parte", "Toda la parte"]], sel.modo,
     (v) => { ideas.sel = Object.assign({}, sel, {modo: v}); escribirJSON("ideas_sel", ideas.sel); renderIdeas(); }, 2));
-  const ancla = cajaAncla();
-  if (ancla) hoja.append(ancla);
   if (modoParte) return hojaParte(hoja, p, secs);
   if (!esSec(f)) return hojaMotor(hoja, p, f);
   return hojaSecuencia(hoja, p, s);
@@ -326,6 +324,7 @@ function hojaMotor(hoja, p, f) {
       el("button", {type: "button", "aria-label": "Guardar en mis ideas", textContent: "★", style: "min-width:44px;min-height:44px;color:#F2B866",
         onclick: () => { const fv = leerJSON("ideas_favs", []); if (!fv.some((y) => y.seed === x.seed && y.motor === f.id)) { fv.unshift({motor: f.id, seed: x.seed, cambios: tomar(x), texto: `${f.nombre} · ${p.nombre}`}); escribirJSON("ideas_favs", fv.slice(0, 40)); aviso("Guardada en Mis ideas"); } }}),
     ])]));
+  hoja.append(cajaAncla());
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Editar ›", style: "min-height:56px;flex:0 0 112px", onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}),
     el("button", {type: "button", className: "prim", style: "min-height:56px;flex:1;font-size:17px;font-weight:700", textContent: relAnclada() ? "Otra · 🔗 con la relación" : "Otra",
@@ -378,6 +377,7 @@ function hojaSecuencia(hoja, p, s) {
   // «Otra»: una seed rehace la secuencia entera (estilo, figura y todos sus parámetros, o un step
   // sequencer escrito por la seed), sin salir del beat, en cualquier parte del tema: cuántas
   // notas suenan lo decides con la Densidad de la Relación.
+  hoja.append(cajaAncla());
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Mis ideas", style: "min-height:56px;flex:0 0 112px", onclick: () => { ideas.misIdeas = true; renderIdeas(); }}),
     el("button", {type: "button", className: "prim", disabled: ideas.ocupado, style: "min-height:56px;flex:1;font-size:17px;font-weight:700",
@@ -402,13 +402,10 @@ function hojaSecuencia(hoja, p, s) {
 function cajaAncla() {
   if (!cfg.vinculo) return null;
   const an = relAnclada();
-  return (el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
-      el("label", {style: "display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px"}, [
-        el("input", {type: "checkbox", checked: an, "aria-label": "Anclar la seed de la relación a «Otra»",
-          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
-        el("span", {textContent: an ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar la seed de la relación"})]),
-      !an ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
-        onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
+  return el("label", {style: "display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"}, [
+    el("input", {type: "checkbox", checked: an, "aria-label": "Linkear con la relación",
+      onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
+    el("span", {textContent: an ? `🔗 Linkeada: «Otra» cambia también la relación (${cfg.vinculo.seed || "—"})` : "🔗 Linkear con la relación"})]);
 }
 
 // Anclada: una seed nueva para la Relación (con sus ajustes), guardada primero. La usan todas las «Otra».
@@ -525,10 +522,7 @@ function barraRelacion() {
     el("button", {type: "button", className: v.activo ? "prim" : "", "aria-pressed": v.activo ? "true" : "false", style: "min-height:44px",
       textContent: v.activo ? "Prendida" : "Apagada", onclick: () => { v.activo = !v.activo; guardar(); renderIdeas(); }}),
   ].filter(Boolean)));
-  if (v.activo) tarjeta.append(el("label", {className: "fila", style: "min-height:44px"}, [
-    el("span", {}, ["🔗 Anclar las secuencias", el("br"), el("span", {className: "mut", style: "font-size:12px",
-      textContent: v.anclada ? `El 🎲 cambia la relación y las secuencias activas de ${(cfg.parte[parteAncla()] || {}).nombre || "lo que suena"} (las fijadas no)` : "El 🎲 cambia solo la relación"})]),
-    el("input", {type: "checkbox", checked: !!v.anclada, onchange: (e) => { v.anclada = e.target.checked; guardar(); renderIdeas(); }})]));
+  if (v.activo) tarjeta.append(cajaAncla());   // el mismo tick que está junto a «Otra»
   if (!v.activo) {
     tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:13px", textContent: "Apagada: cada secuencia suena como siempre. Prendida, las ideas se relacionan según el papel que le des a cada una (en su hoja) y estos ajustes, para todo el tema."}));
     return tarjeta;
@@ -561,7 +555,7 @@ async function seedRelacion(seed, decide) {
     const r = await api("/api/vinculo/seed", {seed: seed ? seed.madre : "", decide: [...decide]});
     const j = parteAncla(), fj = fijas();
     const antes = {madre: v.seed, seeds: {}}, porGuardar = [];
-    if (v.anclada) {
+    if (seed && seed.secs) {   // ↶ de una tirada vieja que también cambió secuencias
       const vivo = j < 0 || suena(j);
       for (const f of filasIdeas(true).filter(esSec)) {
         const x = j < 0 ? f.obj : celdaDe(j, f);
@@ -693,6 +687,7 @@ function hojaParte(hoja, p, secs) {
     el("button", {type: "button", "aria-label": "Deshacer", textContent: "↶", style: "min-width:44px;min-height:44px",
       onclick: () => { const b = $("deshacer"); if (b && !b.disabled) b.click(); }}),
   ]));
+  hoja.append(cajaAncla());
   hoja.append(el("button", {type: "button", className: "prim", disabled: ideas.ocupado || mutan.length < 1, style: "min-height:56px;font-size:17px;font-weight:700",
     textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${mutan.map((f) => f.nombre).join(", ")}${relAnclada() ? " · 🔗" : ""}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
     onclick: async () => {

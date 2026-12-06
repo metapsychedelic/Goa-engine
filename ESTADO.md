@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.5** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.6** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.6 · Ideas: un solo tick «🔗 Linkear con la relación», pegado a «Otra».** Lo que el usuario quería, simple: en Ideas hay dos seeds (el 🎲 de la Relación y «Otra» de la secuencia) y un tick que las linkea: marcado, «Otra» cambia también la seed de la Relación. El tick (`cajaAncla`, `vinculo.anclada`) va justo encima de «Otra» en cada hoja (secuencia, bajo, pads, toda la parte) y el mismo en la barra de Relación (reemplaza a «Anclar las secuencias»). El 🎲 de la Relación vuelve a cambiar SOLO la relación (se quitó «🎲 Todas» y que el dado anclado rehiciera las secuencias; ↶ de tiradas viejas aún las devuelve).
 
 - **0.159.5 · En Ideas, toda «Otra» respeta el ancla.** La casilla del ancla (`cajaAncla`) va en todas las hojas de Ideas (secuencia, bajo, pads y toda la parte), bajo «Este instrumento / Toda la parte». Anclada, cualquier «Otra» cambia primero la seed de la Relación (`relacionNueva`: la pide, la guarda y espera) y después lo suyo: secuencia (todo nuevo con `madre·nombre`), bajo y pads (`madre·Bajo`), toda la parte (la Formación con la seed madre). Los botones lo dicen («Otra · 🔗 con la relación», «· 🔗»).
 
