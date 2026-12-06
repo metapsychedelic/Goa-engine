@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.4** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.4 · Ideas: «Otra» = azar completo (el concepto de 0.159.0), sin anclas.** Pedido del usuario: volver al full random, con piano roll y step, sin tocar lo que rompe el beat. 6-ideas.js = el de 0.159.0 sin el ancla de 0.158.1 (sin «Anclar las secuencias», sin «🎲 Todo», el 🎲 de la Relación cambia solo la relación) + las escritas en «Toda la parte» (azar completo). «Otra» (`todoNuevo` → `/api/todo_nuevo` → `anclas.todo_nuevo`): estilo, figura, groove, velocidad, ritmo, notas, articulación y movimiento, o 1/12 un step sequencer escrito por la seed; swing y tresillos en 0; la figura psy «tresillo» (con retraso dentro del paso) nunca sale; lo demás queda en la rejilla (contratiempo, corrido por semicorcheas, eco 3/16, fusas). Respeta la velocidad elegida a mano en la celda. Probado: 12 «Otra» → galope, ambient, largas, psy chill, step sequencer, psytrance, euclidiano, rolling; velocidades 1, ½, ¼, ⅛; swing y tresillo siempre 0; ↶ vuelve exacto.
 
 - **0.160.3 · Ideas como en la 0.158.0, más «🎲 Todo nuevo».** Revisión pedida por el usuario: en Ideas las secuencias ya no cambiaban su velocidad como antes. 6-ideas.js vuelve a la 0.158.0 (antes de linkear seeds): «Otra idea · <sección>» busca por perfil (Intro y Break eligen ½/¼/⅛, Groove/Drop/Clímax normal), «Otro ritmo · misma idea», la hoja de las escritas, la Relación arriba sin ancla. Se suma un botón aparte «🎲 Todo nuevo (azar completo)» (el de 0.159.0: estilo y todos sus parámetros, velocidad incluida en cualquier parte, o un step sequencer escrito por la seed), también en las escritas; y en Toda la parte las escritas entran a «Qué cambia» (van con el azar completo). Se mantienen la velocidad por seed (0.158.2) y las Libres fuera de la Relación (0.159.8). Probado: Intro «Otra idea» ¼/½, Groove normal; «Todo nuevo» ⅛, 1, 2… en las dos.
 
