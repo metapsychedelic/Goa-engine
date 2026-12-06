@@ -405,7 +405,7 @@ function cajaAncla() {
   return el("label", {style: "display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"}, [
     el("input", {type: "checkbox", checked: an, "aria-label": "Linkear con la relación",
       onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
-    el("span", {textContent: an ? `🔗 Linkeada: «Otra» cambia también la relación (${cfg.vinculo.seed || "—"})` : "🔗 Linkear con la relación"})]);
+    el("span", {textContent: an ? `🔗 Linkeada (${cfg.vinculo.seed || "—"}): «Otra» y el 🎲 cambian las dos` : "🔗 Linkear con la relación"})]);
 }
 
 // Anclada: una seed nueva para la Relación (con sus ajustes), guardada primero. La usan todas las «Otra».
@@ -555,7 +555,7 @@ async function seedRelacion(seed, decide) {
     const r = await api("/api/vinculo/seed", {seed: seed ? seed.madre : "", decide: [...decide]});
     const j = parteAncla(), fj = fijas();
     const antes = {madre: v.seed, seeds: {}}, porGuardar = [];
-    if (seed && seed.secs) {   // ↶ de una tirada vieja que también cambió secuencias
+    if (v.anclada || (seed && seed.secs)) {   // linkeada: el 🎲 también rehace las secuencias activas
       const vivo = j < 0 || suena(j);
       for (const f of filasIdeas(true).filter(esSec)) {
         const x = j < 0 ? f.obj : celdaDe(j, f);
