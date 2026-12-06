@@ -26,7 +26,6 @@ from .pads import ACORDES, Pads, _cerca
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO, Secuencia, celda_molde
 from .obertura import Obertura
 from .texturas import Texturas
-from .vinculo import Vinculo
 from .tocado import Tocado
 
 MITAD_COMPAS = 48   # pulso en que se pide el loop de la MC-101 (ver Motor._looper)
@@ -64,7 +63,6 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._octavas, self._no_melodicas, self._transpuestas = {}, set(), {}
         self._fijar_octavas(config)
         self.secuencias = []
-        self.vinculo = None   # Relación entre secuencias (goa/vinculo.py)
         self.conjunto, self.viaje, self._indices = "motores", None, {}
         self.disparos = {}
         self.corriendo = False
@@ -255,9 +253,6 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         tonalidad = (tonalidad_bajo if escala_mel == musica.get("escala", "frigio")
                      else Tonalidad(musica.get("tonica", "F"), escala_mel))
         secuencias = [Secuencia(c) for c in config.get("secuencia", [])]
-        vinc_cfg = config.get("vinculo")
-        if self.vinculo is None or vinc_cfg != (self.config_aplicada or {}).get("vinculo"):
-            self.vinculo = Vinculo(vinc_cfg)
         for s in secuencias:
             color = f"raga:{s.raga}" if s.raga else s.escala_color  # la raga manda sobre la escala de color
             if color:
@@ -1047,13 +1042,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _tocar_paso_secuencias(self, paso, solo_canal=None):
         tocadas = []   # las secuencias ya tocadas en este paso (la primera activa es la referencia)
-        # Relación entre secuencias (opcional, goa/vinculo.py): deciden en orden de papel.
-        v = self.vinculo if self.vinculo is not None and self.vinculo.activo else None
-        lista = self.secuencias
-        if v is not None:
-            v.preparar(self.secuencias, paso)
-            lista = v.orden(self.secuencias)
-        for s in lista:
+        for s in self.secuencias:
             if solo_canal is not None and s.disparo != solo_canal:
                 continue
             referencia = next((r for r in tocadas if r.activa and (not s.complementa or r.nombre == s.complementa)), None)
@@ -1078,8 +1067,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if glitch is not None:
                 fuente = fuente if glitch[0] is None else glitch[0]
                 forzar = glitch[1]
-            ciclo = v.ciclo(s) if v is not None else None   # Relación · desfase: su propio largo de ciclo
-            i = _indice(s, fuente if ciclo is None else fuente % (ciclo * s.pulso))
+            i = _indice(s, fuente)
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
             pasa = generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
@@ -1134,14 +1122,10 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                         p = s.patron[i]
                         x = s.extra[p.get("fuente", i) % len(s.extra)]
                     p = generador.operar(op, p, paso, azar_fijo(f"{s.seed}:op-oct:{frase}:{paso % 16}"))
-            forzado = False
-            if v is not None and s.activa:
-                p, forzado = self._vinculo_antes(v, s, paso, fuente, p)
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
-            umbral = s.densidad if v is None else v.umbral_densidad(s, s.densidad)
-            if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
-                    or not p["suena"] or x["densidad"] >= umbral))):
+            if (raiz is None or not s.activa or celda == "-" or not pasa
+                    or not p["suena"] or x["densidad"] >= s.densidad):
                 s.slide_previo = False
                 continue
             if "roll" in p:
@@ -1163,9 +1147,6 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if azar_c < umbral:
                     s.slide_previo = False
                     continue
-            if v is not None and v.calla(s, paso, i, tocadas, forzado):
-                s.slide_previo = False
-                continue
             voz = None
             if self.viaje is not None:
                 # Viaje: el motivo entero sobre la nota de su papel en el acorde que le toca.
@@ -1229,8 +1210,6 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if en_ciclo and s.acentos_octava and not p.get("semi") and \
                     azar_fijo(f"{s.seed}:acoct:{paso % (s.acentos_ciclo * 16)}") < s.acentos_octava:
                 nota += 12   # el pedal acentuado de los packs Goa: 12 0 0 | 12 0 0 (misma nota, otra octava)
-            if v is not None:
-                nota = v.nota(s, paso, nota, tonalidad)   # contrario, línea del melódico y registro
             while nota > s.techo and nota - 12 >= 0:
                 nota -= 12  # techo: lo que pasa de la nota más alta baja de octava (misma nota, más grave)
             nota = max(0, min(127, nota))
@@ -1250,22 +1229,16 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if s.acentos_ciclo:
                 # En ciclo, el acento va solo donde cae el ciclo (así se oye el 3 contra 4).
                 acento = en_ciclo
-            if v is not None:
-                acento = v.acento(s, paso, acento, forzado, tocadas)
             if vecina:
                 slide = False
             azar = random.Random(f"{s.seed}:{paso}")  # determinista: misma seed, mismo resultado
             velocidad = (s.acento if acento else s.velocidad) + round(s.vel_random * 30 * azar.uniform(-1, 1))
             if "vel_mult" in p:
                 velocidad = round(velocidad * p["vel_mult"])   # figura piano: ecos y melancolía más suaves
-            if v is not None:
-                velocidad += v.velocidad(s, paso, tocadas)
             velocidad = max(1, min(127, velocidad))
             # Para las voces que la complementan o se separan: el ataque y si es fuerte
             # (acento o tiempo del compás).
             s.toco = (paso, nota, acento or paso % 4 == 0, _desfase(s, paso, p))
-            if v is not None:
-                v.toco(s, nota)
             gate = s.gate * p.get("gate_mult", 1.0)
             gate = max(0.05, min(1.0, gate * (1 + s.gate_random * azar.uniform(-1, 1))))
             duracion = max(1, round(TICKS_POR_PASO * gate))
@@ -1360,24 +1333,6 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if s.eco and not slide:
                 self._eco(s, paso, inicio, nota, velocidad, duracion)
             s.slide_previo = slide
-
-    def _vinculo_antes(self, v, s, paso, fuente, p):
-        """Relación: parentesco (una frase que varía el motivo del líder) y encuentro (en el uno
-        del encuentro ataca aunque su patrón calle). Devuelve (paso del patrón, forzado)."""
-        par = v.parentesco_de(s, paso)
-        if par is not None and v.lider.patron:
-            retraso, transporte, invertido = par
-            q = v.lider.patron[_indice(v.lider, fuente - retraso)]
-            p = generador.nota_canon(q, transporte, invertido)
-        if v.encuentro_en(paso) == 0 and v._azar(s, "encuentro", paso // 16) < v.encuentro:
-            if not p.get("suena"):
-                for d in range(1, len(s.patron) + 1):   # la última nota de su patrón
-                    q = s.patron[_indice(s, fuente - d)]
-                    if q.get("suena"):
-                        p = dict(q)
-                        break
-            return p, bool(p.get("suena"))
-        return p, False
 
     def _tresillo(self, s, paso):
         """Cuánto tresillo tiene la secuencia en este paso (0 = semicorcheas, 1 = tresillos) o None.

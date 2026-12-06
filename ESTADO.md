@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.7** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.8** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.8 · Restauración exacta de la 0.157.1.** El usuario quiere volver a la versión de antes de esta sesión (ee788e3: Ideas con grilla, Otra idea por sección, Otro ritmo; sin Relación ni seed del step sequencer). Todo lo de 0.158.0-0.160.7 sigue en el historial.
 
 - **0.160.7 · Prueba: restauración exacta de la 0.159.0.** El usuario quiere probar la 0.159.0 (0d57203). Si pide volver, la vuelta es a la 0.160.6 (= 0.158.0 exacta, e67c7a6).
 
