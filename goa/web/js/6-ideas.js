@@ -269,6 +269,8 @@ function hojaIdeas(partes, secs) {
   }
   hoja.append(segmentado([["sec", "Este instrumento"], ["parte", "Toda la parte"]], sel.modo,
     (v) => { ideas.sel = Object.assign({}, sel, {modo: v}); escribirJSON("ideas_sel", ideas.sel); renderIdeas(); }, 2));
+  const ancla = cajaAncla();
+  if (ancla) hoja.append(ancla);
   if (modoParte) return hojaParte(hoja, p, secs);
   if (!esSec(f)) return hojaMotor(hoja, p, f);
   return hojaSecuencia(hoja, p, s);
@@ -326,8 +328,13 @@ function hojaMotor(hoja, p, f) {
     ])]));
   hoja.append(el("div", {style: "display:flex;gap:8px"}, [
     el("button", {type: "button", textContent: "Editar ›", style: "min-height:56px;flex:0 0 112px", onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }}),
-    el("button", {type: "button", className: "prim", style: "min-height:56px;flex:1;font-size:17px;font-weight:700", textContent: "Otra",
-      onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); h.push(tomar(x)); escribirJSON("ideas_hist:" + ck, h.slice(-12)); x.seed = seedNueva(); guardarCelda(); renderIdeas(); }}),
+    el("button", {type: "button", className: "prim", style: "min-height:56px;flex:1;font-size:17px;font-weight:700", textContent: relAnclada() ? "Otra · 🔗 con la relación" : "Otra",
+      onclick: async () => {
+        const h = leerJSON("ideas_hist:" + ck, []); h.push(tomar(x)); escribirJSON("ideas_hist:" + ck, h.slice(-12));
+        const t = ideas.trabajo;
+        try { const madre = await relacionNueva(); x.seed = madre ? seedHija(madre, f.nombre) : seedNueva(); }
+        catch (e) { x.seed = seedNueva(); aviso(e.message || "La relación no cambió", true); }
+        guardarCelda(t); renderIdeas(); }}),
   ]));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
     textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
@@ -339,17 +346,6 @@ function hojaSecuencia(hoja, p, s) {
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
   if (cfg.vinculo && cfg.vinculo.activo) hoja.append(campoRol(f.nombre));
-  if (cfg.vinculo) {
-    // Siempre a la vista: anclar prende también la Relación (sin ella no hay seed que anclar).
-    const an = relAnclada();
-    hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
-      el("label", {style: "display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px"}, [
-        el("input", {type: "checkbox", checked: an, "aria-label": "Anclar la seed de la relación a «Otra»",
-          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
-        el("span", {textContent: an ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar la seed de la relación"})]),
-      !an ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
-        onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
-  }
   if (!s.activa) {
     hoja.append(el("p", {className: "mut", textContent: `La ${s.nombre} calla en ${p.nombre}. Préndela para buscarle ideas aquí.`}));
     return hoja;
@@ -401,6 +397,30 @@ function hojaSecuencia(hoja, p, s) {
   return hoja;
 }
 
+// El ancla con la Relación, en todas las hojas de Ideas: marcada, cualquier «Otra» de Ideas cambia
+// también la seed de la Relación. Marcarla prende la Relación (sin ella no hay seed que anclar).
+function cajaAncla() {
+  if (!cfg.vinculo) return null;
+  const an = relAnclada();
+  return (el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line2);border-radius:12px;padding:6px 10px"}, [
+      el("label", {style: "display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px"}, [
+        el("input", {type: "checkbox", checked: an, "aria-label": "Anclar la seed de la relación a «Otra»",
+          onchange: (e) => { cfg.vinculo.anclada = e.target.checked; if (e.target.checked) cfg.vinculo.activo = true; guardar(); renderIdeas(); }}),
+        el("span", {textContent: an ? `🔗 Anclada · relación ${cfg.vinculo.seed || "—"}` : "🔗 Anclar la seed de la relación"})]),
+      !an ? null : el("button", {type: "button", textContent: "🎲 Todas", style: "min-height:44px", "aria-label": "Otra seed para la relación y todas las secuencias activas",
+        onclick: () => seedRelacion(null, new Set(String(cfg.vinculo.decide || "").split(",").filter(Boolean)))})]));
+}
+
+// Anclada: una seed nueva para la Relación (con sus ajustes), guardada primero. La usan todas las «Otra».
+async function relacionNueva() {
+  if (!relAnclada()) return null;
+  const v = cfg.vinculo;
+  const r = await api("/api/vinculo/seed", {seed: "", decide: String(v.decide || "").split(",").filter(Boolean)});
+  const h = leerJSON("rel_hist", []); h.push({madre: v.seed, secs: {}}); escribirJSON("rel_hist", h.slice(-20));
+  v.seed = r.seed; Object.assign(v, r.ajustes);
+  guardar(); await enviarPendiente();
+  return r.seed;
+}
 const relAnclada = () => !!(cfg.vinculo && cfg.vinculo.activo && cfg.vinculo.anclada);
 // Anclada: «Otra» cambia con un toque la seed de la relación y esta secuencia entera
 // (con la seed madre·nombre). Las demás secuencias quedan; «🎲 Todas» las cambia a todas.
@@ -410,14 +430,11 @@ async function otraAnclada(s, ck, f) {
   hist.push(fotoSec(s)); escribirJSON("ideas_hist:" + ck, hist.slice(-12));
   ideas.ocupado = true; renderIdeas();
   try {
-    const r = await api("/api/vinculo/seed", {seed: "", decide: String(v.decide || "").split(",").filter(Boolean)});
-    const h = leerJSON("rel_hist", []); h.push({madre: v.seed, secs: {}}); escribirJSON("rel_hist", h.slice(-20));
-    await pedirTodoNuevo(s, ck, seedHija(r.seed, f.nombre));
-    v.seed = r.seed; Object.assign(v, r.ajustes);
     // Primero la Relación (toda la config, ya): si la celda se guardara antes, su recarga traería
     // la seed vieja de la Relación y el guardado siguiente la devolvería.
-    guardar(); await enviarPendiente();
-    if (t && !t.vivo) guardarCelda(t);
+    const madre = await relacionNueva();
+    await pedirTodoNuevo(s, ck, seedHija(madre, f.nombre));
+    guardarCelda(t);
   } catch (e) { aviso(e.message || "No se pudo", true); }
   ideas.ocupado = false; renderIdeas();
 }
@@ -677,12 +694,13 @@ function hojaParte(hoja, p, secs) {
       onclick: () => { const b = $("deshacer"); if (b && !b.disabled) b.click(); }}),
   ]));
   hoja.append(el("button", {type: "button", className: "prim", disabled: ideas.ocupado || mutan.length < 1, style: "min-height:56px;font-size:17px;font-weight:700",
-    textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${mutan.map((f) => f.nombre).join(", ")}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
+    textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${mutan.map((f) => f.nombre).join(", ")}${relAnclada() ? " · 🔗" : ""}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
     onclick: async () => {
       ideas.ocupado = true; renderIdeas();
       try {
         await enviarPendiente();
-        await api("/api/formacion", {seed: seedNueva(), motores: mutan.map((f) => f.id)});
+        const madre = await relacionNueva();   // anclada: también la Relación
+        await api("/api/formacion", {seed: madre || seedNueva(), motores: mutan.map((f) => f.id)});
         await recargar(true);
       } catch (e) { aviso(e.message || "No se pudo", true); }
       ideas.ocupado = false; renderIdeas();

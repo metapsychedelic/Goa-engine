@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.159.4** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.159.5** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.159.5 · En Ideas, toda «Otra» respeta el ancla.** La casilla del ancla (`cajaAncla`) va en todas las hojas de Ideas (secuencia, bajo, pads y toda la parte), bajo «Este instrumento / Toda la parte». Anclada, cualquier «Otra» cambia primero la seed de la Relación (`relacionNueva`: la pide, la guarda y espera) y después lo suyo: secuencia (todo nuevo con `madre·nombre`), bajo y pads (`madre·Bajo`), toda la parte (la Formación con la seed madre). Los botones lo dicen («Otra · 🔗 con la relación», «· 🔗»).
 
 - **0.159.4 · El ancla también en la tarjeta de la secuencia (Motores).** El usuario cambia la seed de la secuencia en la tarjeta Variante (A/B · Otra) de Motores, no en la hoja de Ideas, y ahí no estaba el ancla. `varianteAB`: para secuencias, casilla «🔗 Anclar la seed de la relación» bajo la fila A/B (la misma `vinculo.anclada`; marcarla prende la Relación); anclada, «Otra · 🔗 + relación» pide seed nueva a la Relación (`/api/vinculo/seed`) y la B pasa a `madre·nombre`. Usa `relAnclada`, `seedHija`, `leerJSON` de 6-ideas.js (globales en tiempo de ejecución).
 
