@@ -168,7 +168,8 @@ function renderIdeasAhora() {
     return;
   }
   if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
-  caja.replaceChildren(barraRelacion(), grillaIdeas(partes, secs), hojaIdeas(partes, secs));
+  // La Relación justo encima de la hoja: las dos seeds juntas (la grilla arriba).
+  caja.replaceChildren(grillaIdeas(partes, secs), barraRelacion(), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
 }

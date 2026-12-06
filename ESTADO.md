@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.4** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.160.5** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.160.5 · Paneles de seeds juntos.** En Ideas el orden es grilla → Relación → hoja de la secuencia: la barra de Relación (su 🎲) queda pegada a la hoja (su «Otra»), sin la línea de tiempo entre medio.
 
 - **0.160.4 · Ideas: «Otra» = azar completo (el concepto de 0.159.0), sin anclas.** Pedido del usuario: volver al full random, con piano roll y step, sin tocar lo que rompe el beat. 6-ideas.js = el de 0.159.0 sin el ancla de 0.158.1 (sin «Anclar las secuencias», sin «🎲 Todo», el 🎲 de la Relación cambia solo la relación) + las escritas en «Toda la parte» (azar completo). «Otra» (`todoNuevo` → `/api/todo_nuevo` → `anclas.todo_nuevo`): estilo, figura, groove, velocidad, ritmo, notas, articulación y movimiento, o 1/12 un step sequencer escrito por la seed; swing y tresillos en 0; la figura psy «tresillo» (con retraso dentro del paso) nunca sale; lo demás queda en la rejilla (contratiempo, corrido por semicorcheas, eco 3/16, fusas). Respeta la velocidad elegida a mano en la celda. Probado: 12 «Otra» → galope, ambient, largas, psy chill, step sequencer, psytrance, euclidiano, rolling; velocidades 1, ½, ¼, ⅛; swing y tresillo siempre 0; ↶ vuelve exacto.
 
