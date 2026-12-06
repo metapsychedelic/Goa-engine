@@ -39,6 +39,12 @@ PIANO = ("piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_sep
 
 class Secuencia:
     def __init__(self, cfg):
+        if cfg.get("estilo") == "roll" and cfg.get("roll_seed") and cfg.get("roll_gen") != cfg.get("seed"):
+            # La seed escribe el patrón y cambió (p. ej. una escena guardada sin normalizar):
+            # se escribe aquí mismo, igual que al guardar (goa/roll_seed.py).
+            from . import roll_seed
+            cfg = dict(cfg)
+            roll_seed.al_dia(cfg)
         self.nombre = cfg.get("nombre", "?")
         self.activa = cfg.get("activa", True)
         self.salida = cfg["salida"]

@@ -168,7 +168,7 @@ function renderIdeasAhora() {
     return;
   }
   if (ideas.sel && (ideas.sel.j >= partes.length || !filaPorId(ideas.sel.fila))) ideas.sel = null;
-  caja.replaceChildren(grillaIdeas(partes, secs), hojaIdeas(partes, secs));
+  caja.replaceChildren(barraRelacion(), grillaIdeas(partes, secs), hojaIdeas(partes, secs));
   const s = caja.querySelector(".ideas-celda.sel, .ideas-col.sel");
   if (s) s.scrollIntoView({block: "nearest", inline: "center"});
 }
@@ -202,8 +202,9 @@ function grillaIdeas(partes, secs) {
   secs.forEach((f) => {
     const marcaFila = sel && sel.modo === "fila" && sel.fila === f.id;
     filas.push(el("button", {type: "button", "aria-label": `${f.nombre}: opciones de la fila`, onclick: () => elegirCelda(sel ? sel.j : 0, f.id, "fila"),
-      style: `font-size:13px;font-weight:600;display:flex;align-items:center;border:none;border-radius:8px;min-height:44px;color:${marcaFila ? "#F2B866" : "var(--txt)"};${fijo}`,
-      textContent: f.nombre.length > 4 ? f.nombre.slice(0, 4) : f.nombre}));
+      style: `font-size:13px;font-weight:600;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;line-height:1.1;border:none;border-radius:8px;min-height:44px;color:${marcaFila ? "#F2B866" : "var(--txt)"};${fijo}`},
+      [f.nombre.length > 4 ? f.nombre.slice(0, 4) : f.nombre,
+       esSec(f) && rolDe(f.nombre) !== "libre" ? el("small", {textContent: ROL_CORTO[rolDe(f.nombre)], style: "font-size:10px;font-weight:500;color:#B9A8F5"}) : null]));
     partes.forEach((p, j) => {
       const x = celdaDe(j, f);
       const perfil = adivinarPerfil(p);
@@ -336,11 +337,8 @@ function hojaSecuencia(hoja, p, s) {
   const sel = ideas.sel, f = filaPorId(sel.fila), ck = celdaClave(sel.j, f);
   hoja.append(segmentado([["si", "● Suena"], ["no", "Calla"]], s.activa ? "si" : "no",
     (v) => { s.activa = v === "si"; guardarCelda(); renderIdeas(); }, 2));
-  if (s.estilo === "roll") {
-    hoja.append(el("p", {className: "mut", textContent: "Es el step sequencer: sus notas las escribes en el editor, no salen de la seed."}),
-      el("button", {type: "button", textContent: "Abrir el editor", onclick: () => { motorSel = f.id; mostrar("motores"); renderMotores(); }}));
-    return hoja;
-  }
+  if (cfg.vinculo && cfg.vinculo.activo) hoja.append(campoRol(f.nombre));
+  if (s.estilo === "roll") return hojaEscrita(hoja, p, f, s, ck);
   if (!s.activa) {
     hoja.append(el("p", {className: "mut", textContent: `La ${s.nombre} calla en ${p.nombre}. Préndela para buscarle ideas aquí.`}));
     return hoja;
@@ -379,6 +377,115 @@ function hojaSecuencia(hoja, p, s) {
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
     textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   return hoja;
+}
+
+// Step sequencer / piano roll: escrita a mano o, con «La seed escribe el patrón», cada seed escribe
+// otro patrón (goa/roll_seed.py). Lo retocas en el editor; solo se reescribe al pedir otra.
+function hojaEscrita(hoja, p, f, s, ck) {
+  const abrir = el("button", {type: "button", textContent: "Abrir el editor ›", style: "min-height:48px",
+    onclick: () => { motorSel = f.id; escribirLocal("motor", f.id); mostrar("motores"); renderMotores(); }});
+  if (!s.roll_seed) {
+    hoja.append(el("p", {className: "mut", style: "margin:0", textContent: "Step sequencer escrito a mano: sus notas no salen de la seed."}),
+      el("button", {type: "button", className: "prim", style: "min-height:52px;font-weight:700", textContent: "Que la seed lo escriba",
+        onclick: () => { s.roll_seed = true; s.roll_gen = ""; guardarCelda(); renderIdeas(); aviso("La seed escribe el patrón: tus notas de antes se van (Deshacer las trae)"); }}),
+      abrir);
+    return hoja;
+  }
+  const hist = leerJSON("ideas_hist:" + ck, []);
+  hoja.append(el("div", {style: "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2,#0F0D1D);border-radius:12px;padding:8px 12px"}, [
+    el("div", {style: "display:flex;flex-direction:column;gap:2px;min-width:0"}, [
+      el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:18px", textContent: s.seed}),
+      el("span", {className: "mut", style: "font-size:12px", textContent: "la seed escribe el step sequencer"})]),
+    el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
+      onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); s.seed = prev.seed; guardarCelda(); renderIdeas(); }}),
+  ]));
+  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: "Otra",
+    onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); h.push({seed: s.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12)); s.seed = seedNueva(); guardarCelda(); renderIdeas(); }}),
+    abrir);
+  return hoja;
+}
+
+// --- Relación entre secuencias (goa/vinculo.py) ---
+// Arriba de la grilla: prender o apagar, la seed (🎲, ↶), densidad y registro a la vista y, en «más»,
+// los demás ajustes, cada uno con su casilla «seed». Los papeles se eligen en la hoja de cada secuencia.
+const ROLES_APP = [["libre", "Libre"], ["protagonista", "Protagonista"], ["melodico", "Melódico"],
+  ["contrapunto", "Contrapunto"], ["textura", "Textura"], ["pulso", "Pulso"]];
+const ROL_CORTO = {protagonista: "prota", melodico: "melód", contrapunto: "contra", textura: "text", pulso: "pulso"};
+const AJUSTES_REL = [
+  ["encuentro", "Encuentro", "Van separadas y atacan juntas cada 2, 4 u 8 compases (respiran justo antes)"],
+  ["hocket", "Hocket", "El protagonista y su pareja se reparten los pasos: una figura que viaja entre dos máquinas"],
+  ["desfase", "Desfase", "Ciclos de distinto largo (12 o 14 contra 16): se desfasan y vuelven a calzar"],
+  ["contrario", "Contrario", "Cuando el protagonista sube, el contrapunto baja (y al revés)"],
+  ["turnos", "Turnos", "Cada 4 u 8 compases el foco pasa a otra voz; las demás se alivianan"],
+  ["parentesco", "Parentesco", "Acentos compartidos y, más arriba, frases que varían el motivo del protagonista"],
+  ["entrelazado", "Entrelazado", "Cada voz busca los huecos de las que van antes"],
+];
+function rolesDe() {
+  const res = {};
+  String((cfg.vinculo || {}).roles || "").split(",").forEach((x) => { const k = x.lastIndexOf(":"); if (k > 0) res[x.slice(0, k)] = x.slice(k + 1); });
+  return res;
+}
+const rolDe = (nombre) => rolesDe()[nombre] || "libre";
+function ponerRol(nombre, rol) {
+  const r = rolesDe();
+  if (rol === "libre") delete r[nombre]; else r[nombre] = rol;
+  cfg.vinculo.roles = Object.entries(r).map(([n, x]) => `${n}:${x}`).join(",");
+  guardar(); renderIdeas();
+}
+function campoRol(nombre) {
+  return campo("Papel en la relación (vale en todas las partes)", segmentado(ROLES_APP, rolDe(nombre), (v) => ponerRol(nombre, v), 3));
+}
+function barraRelacion() {
+  const v = cfg.vinculo;
+  if (!v) return null;
+  const decide = new Set(String(v.decide || "").split(",").filter(Boolean));
+  const histR = leerJSON("rel_hist", []);
+  const pedirSeed = async (seed) => {
+    try {
+      const r = await api("/api/vinculo/seed", {seed, decide: [...decide]});
+      if (!seed) { histR.push(v.seed); escribirJSON("rel_hist", histR.slice(-20)); }
+      v.seed = r.seed; Object.assign(v, r.ajustes); guardar(); renderIdeas();
+    } catch (e) { aviso(e.message || "No se pudo", true); }
+  };
+  const pct = (x) => x === 0 ? "apagado" : Math.round(x * 100) + " %";
+  const barra = (k, texto, min, fmt, conSeed) => {
+    const valor = el("span", {textContent: fmt(v[k]), style: "color:var(--mut)"});
+    const r = el("input", {type: "range", min, max: 1, step: 0.05, value: v[k], "aria-label": texto,
+      oninput: () => {
+        v[k] = parseFloat(r.value); valor.textContent = fmt(v[k]);
+        if (conSeed && decide.has(k)) { decide.delete(k); v.decide = [...decide].join(","); if (chk) chk.checked = false; }
+        guardar();
+      }});
+    const chk = conSeed ? el("input", {type: "checkbox", checked: decide.has(k), "aria-label": `La seed decide ${texto.toLowerCase()}`,
+      onchange: () => { chk.checked ? decide.add(k) : decide.delete(k); v.decide = [...decide].join(","); guardar(); }}) : null;
+    return el("div", {className: "campo"}, [
+      el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: texto, style: "font-weight:600"}), valor,
+        conSeed ? el("label", {style: "display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mut);margin-left:auto;min-height:36px"}, [chk, "seed"]) : null]),
+      r]);
+  };
+  const tarjeta = el("div", {className: "card", "data-ancla": "relacion", style: "display:flex;flex-direction:column;gap:10px"});
+  tarjeta.append(el("div", {style: "display:flex;align-items:center;gap:8px"}, [
+    el("b", {style: "font-size:17px;flex:1", textContent: "Relación"}),
+    v.activo ? el("span", {style: "font-family:ui-monospace,Menlo,monospace;font-size:14px;white-space:nowrap", textContent: v.seed || "—"}) : null,
+    v.activo ? el("button", {type: "button", "aria-label": "La seed anterior", textContent: "↶", disabled: !histR.length, style: "min-width:44px;min-height:44px",
+      onclick: () => { const h = leerJSON("rel_hist", []); const s = h.pop(); escribirJSON("rel_hist", h); if (s) pedirSeed(s); }}) : null,
+    v.activo ? el("button", {type: "button", "aria-label": "Otra seed de relación", textContent: "🎲", style: "min-width:44px;min-height:44px", onclick: () => pedirSeed("")}) : null,
+    el("button", {type: "button", className: v.activo ? "prim" : "", "aria-pressed": v.activo ? "true" : "false", style: "min-height:44px",
+      textContent: v.activo ? "Prendida" : "Apagada", onclick: () => { v.activo = !v.activo; guardar(); renderIdeas(); }}),
+  ].filter(Boolean)));
+  if (!v.activo) {
+    tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:13px", textContent: "Apagada: cada secuencia suena como siempre. Prendida, las ideas se relacionan según el papel que le des a cada una (en su hoja) y estos ajustes, para todo el tema."}));
+    return tarjeta;
+  }
+  tarjeta.append(
+    barra("densidad", "Densidad", -1, (x) => x === 0 ? "como viene" : (x > 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + " %", false),
+    barra("registro", "Registro", 0, (x) => x === 0 ? "donde caigan" : x < 0.5 ? `${pct(x)} · un poco separadas` : `${pct(x)} · cada una en su franja`, false));
+  const mas = recordar(el("details", {}, [el("summary", {textContent: "Más ajustes de la relación", style: "min-height:36px;cursor:pointer;color:var(--txt2)"})]), "relacion-mas", false);
+  mas.append(...AJUSTES_REL.map(([k, texto, detalle]) => el("div", {}, [barra(k, texto, 0, pct, true), el("p", {className: "ayuda", style: "margin:0 0 6px", textContent: detalle})])),
+    ayuda("Con la casilla «seed» marcada, ese ajuste lo elige la seed (🎲). Si lo mueves a mano, pasa a ser tuyo. Cada seed prende de 2 a 4 maneras de relacionarse."));
+  tarjeta.append(mas);
+  if (!Object.keys(rolesDe()).length) tarjeta.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "Todas libres: toca una celda y elige su papel (protagonista, melódico, contrapunto…)."}));
+  return tarjeta;
 }
 
 async function otraSeed(p, s, perfil, libre) {

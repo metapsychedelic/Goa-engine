@@ -648,7 +648,9 @@ function abrirPasos(s) {
 }
 function panelRoll(s) {
   return [
-    ayuda(`Escrita a mano: ${resumenRoll(s)}.`),
+    ayuda(s.roll_seed ? `La seed ${s.seed} la escribe: ${resumenRoll(s)}. Cada «Otra» escribe otro patrón; lo que retoques en el editor queda hasta la próxima.` : `Escrita a mano: ${resumenRoll(s)}.`),
+    casilla(s, "roll_seed", "La seed escribe el patrón", "Ritmo, alturas, largos, acentos, probabilidad, adornos, filtro y variantes salen de la seed (en el editor eliges qué decide)",
+      () => { s.roll_gen = ""; renderMotores(); }),
     el("div", {className: "fila", style: "display:flex;gap:8px;flex-wrap:wrap"}, [
       el("button", {type: "button", className: "prim", textContent: "Step sequencer", onclick: () => abrirPasos(s)}),
       el("button", {type: "button", className: "prim", textContent: "Piano roll", onclick: () => abrirRoll(s)}),
