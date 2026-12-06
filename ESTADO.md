@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.161.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.161.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.161.3 · Link y azar completo también en «Toda la parte».** El usuario trabaja en Ideas → Toda la parte y ahí no estaban. Se suma el tick «🔗 Linkear con el 🎲 de la Relación» y un botón «🎲 Todo nuevo · …» (azar completo para cada secuencia que muta, otra seed para bajo y pads). Linkeados: «Otra · …» y «Todo nuevo» hacen también el 🎲 de la Relación, y el 🎲 hace también «Otra» de la parte (`otraParte(j, todo)`, que ahora es una función). Probado en el navegador: 5 comprobaciones.
 
 - **0.161.2 · El bajo calla también antes de una escena lanzada a mano.** `lanzar_escena` (la escena entra en el próximo compás) pone `bajo_calla_desde = max(paso siguiente, fin del compás − bajo.calla_antes)`: si la pides dentro de esos últimos pasos, calla desde ya. Antes solo funcionaba en los cambios de parte del tema. Prueba en pruebas/vinculo.py (`prueba_escena_a_mano`): con 4, calla los pasos 28-31 y vuelve con la escena nueva.
 

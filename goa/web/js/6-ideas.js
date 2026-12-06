@@ -572,6 +572,7 @@ async function seedRelacion(seed) {
 async function dadoRelacion() {
   await seedRelacion("");
   const t = ideas.trabajo;
+  if (linkeados() && ideas.sel && ideas.sel.modo === "parte" && suena(ideas.sel.j)) return otraParte(ideas.sel.j, false);
   if (!linkeados() || !t || !ideas.sel || ideas.sel.modo !== "sec" || !t.f || !esSec(t.f) || !prendida(t.f, t.obj)) return;
   if (t.obj.estilo === "roll") {   // la «Otra» de su tarjeta: otra seed (solo si la seed escribe)
     if (!t.obj.roll_seed) return;
@@ -693,25 +694,39 @@ function hojaParte(hoja, p, secs) {
     el("button", {type: "button", "aria-label": "Deshacer", textContent: "↶", style: "min-width:44px;min-height:44px",
       onclick: () => { const b = $("deshacer"); if (b && !b.disabled) b.click(); }}),
   ]));
+  if (cfg.vinculo) hoja.append(tickLink());
+  const link = linkeados(), nombres = mutan.map((f) => f.nombre).join(", ");
   hoja.append(el("button", {type: "button", className: "prim", disabled: ideas.ocupado || mutan.length < 1, style: "min-height:56px;font-size:17px;font-weight:700",
-    textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${mutan.map((f) => f.nombre).join(", ")}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
-    onclick: async () => {
-      ideas.ocupado = true; renderIdeas();
-      try {
-        await enviarPendiente();
-        // Las escritas no van a la Formación: reciben el azar completo (puede escribirles otro patrón).
-        const escritas = mutan.filter((f) => esSec(f) && de(f).estilo === "roll");
-        const resto = mutan.filter((f) => !escritas.includes(f));
-        for (const f of escritas) await pedirTodoNuevo(f.obj, celdaClave(j, f));
-        if (escritas.length) { guardar(); await enviarPendiente(); }
-        if (resto.length) await api("/api/formacion", {seed: seedNueva(), motores: resto.map((f) => f.id)});
-        await recargar(true);
-      } catch (e) { aviso(e.message || "No se pudo", true); }
-      ideas.ocupado = false; renderIdeas();
-    }}));
+    textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${nombres}${link ? " · 🔗🎲" : ""}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
+    onclick: async () => { if (link) await seedRelacion(""); otraParte(j, false); }}));
+  // Azar completo para toda la parte: cada una por su lado, con todos los estilos (piano roll y
+  // step incluidos) y parámetros, sin salir del beat. El bajo y los pads, otra seed.
+  if (mutan.length) hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
+    textContent: `🎲 Todo nuevo · ${nombres}${link ? " · 🔗🎲" : ""}`,
+    onclick: async () => { if (link) await seedRelacion(""); otraParte(j, true); }}));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
     textContent: "Llevar a todo el tema →", onclick: () => llevarATodo(mutan.map((f) => f.id))}));
   return hoja;
+}
+
+// «Otra» de toda la parte (la que suena): la Formación para lo que muta (las escritas, azar
+// completo). Con `todo`, azar completo para cada secuencia que muta y otra seed para bajo y pads.
+async function otraParte(j, todo) {
+  const secs = filasIdeas(true), quedan = new Set(leerJSON("ideas_quedan", []));
+  const mutan = secs.filter((f) => f.obj && f.obj[f.on] && !quedan.has(f.clave));
+  if (!mutan.length || ideas.ocupado) return;
+  ideas.ocupado = true; renderIdeas();
+  try {
+    await enviarPendiente();
+    const azar = mutan.filter((f) => esSec(f) && (todo || f.obj.estilo === "roll"));
+    const resto = mutan.filter((f) => !azar.includes(f));
+    for (const f of azar) await pedirTodoNuevo(f.obj, celdaClave(j, f));
+    if (todo) for (const f of resto) f.obj.seed = seedNueva();
+    if (azar.length || todo) { guardar(); await enviarPendiente(); }
+    if (!todo && resto.length) await api("/api/formacion", {seed: seedNueva(), motores: resto.map((f) => f.id)});
+    await recargar(true);
+  } catch (e) { aviso(e.message || "No se pudo", true); }
+  ideas.ocupado = false; renderIdeas();
 }
 
 // «Llevar a todo el tema»: en cada otra parte, la misma idea adaptada a su sección. No prende ni
