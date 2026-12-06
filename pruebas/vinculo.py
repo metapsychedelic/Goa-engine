@@ -149,6 +149,19 @@ def main():
     apagada["secuencia"][1].update(roll_seed=False, seed="P-9")
     bien &= ok(normalizar(apagada)["secuencia"][1]["roll"] == c3["secuencia"][1]["roll"],
                "con «La seed escribe» apagado, la seed no toca lo escrito")
+    print("Todo nuevo (Otra en Ideas)")
+    from goa import anclas
+    s0 = dict(cfg["secuencia"][0], swing=0.3, tresillo=0.5)
+    resultados = [normalizar({"secuencia": [dict(s0, **anclas.todo_nuevo(s0, f"N{k}"))]})["secuencia"][0] for k in range(60)]
+    estilos = {r["estilo"] for r in resultados}
+    bien &= ok(len(estilos) >= 8, f"recorre los estilos ({len(estilos)} distintos en 60 seeds)")
+    bien &= ok(all(r["swing"] == 0 and r["tresillo"] == 0 for r in resultados), "nunca sale del beat (sin swing ni tresillos)")
+    escritas = [r for r in resultados if r["estilo"] == "roll"]
+    bien &= ok(bool(escritas) and all(r["roll_seed"] and json.loads(r["roll"])["notas"] for r in escritas),
+               f"a veces sale un step sequencer escrito por la seed ({len(escritas)} de 60)")
+    bien &= ok(len({r["pulso"] for r in resultados}) >= 3, "también cambia la velocidad")
+    bien &= ok(all(anclas.todo_nuevo(s0, f"N{k}", {"pulso": 2})["pulso"] == 2 for k in range(20)), "la velocidad elegida a mano se respeta")
+    bien &= ok(anclas.todo_nuevo(s0, "N1") == anclas.todo_nuevo(s0, "N1"), "misma seed, misma secuencia")
     return bien
 
 
