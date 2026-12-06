@@ -278,6 +278,26 @@ ESQUEMA_SECCIONES["formacion"] = {
     "roles": (str, "", None, 300),      # «sec0:lead,sec1:contra,bajo:bajo» (para mostrarlos)
 }
 
+# Relación entre secuencias (goa/vinculo.py): vale para todo el tema (no es de una escena).
+# Con «activo» apagado, todo suena como siempre. `roles`: el papel de cada secuencia por su
+# nombre («A:protagonista,B:pulso»; las que no están, libres), igual en todas las partes.
+ESQUEMA_SECCIONES["vinculo"] = {
+    "activo": (bool, False, None, None),
+    "roles": (str, "", None, 600),
+    "anclada": (bool, False, None, None),    # el 🎲 de la Relación también cambia las secuencias activas
+    "seed": (str, "", None, None),
+    "decide": (str, "encuentro,hocket,desfase,contrario,turnos,parentesco,entrelazado", None, 200),
+    "densidad": (float, 0.0, -1.0, 1.0),     # a la vista: 0 = como viene
+    "registro": (float, 0.0, 0.0, 1.0),      # a la vista: cuánto se separan las voces en altura
+    "encuentro": (float, 0.0, 0.0, 1.0),
+    "hocket": (float, 0.0, 0.0, 1.0),
+    "desfase": (float, 0.0, 0.0, 1.0),
+    "contrario": (float, 0.0, 0.0, 1.0),
+    "turnos": (float, 0.0, 0.0, 1.0),
+    "parentesco": (float, 0.0, 0.0, 1.0),
+    "entrelazado": (float, 0.0, 0.0, 1.0),
+}
+
 ESQUEMA_SECCIONES["texturas"] = {
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     "activo": (bool, False, None, None),
@@ -826,6 +846,11 @@ ESQUEMA_SECUENCIA = {
     # estado del editor (macros, notas fijas, pinceles) para volver a abrirlo igual.
     "roll": (str, "", None, 60000),
     "roll_estado": (str, "", None, 120000),
+    # La seed escribe el step sequencer / piano roll (goa/roll_seed.py): `roll_gen` es la seed
+    # que escribió lo que hay (si la seed cambia, se vuelve a escribir) y `roll_decide` lo que decide.
+    "roll_seed": (bool, False, None, None),
+    "roll_gen": (str, "", None, None),
+    "roll_decide": (str, "ritmo,alturas,largos,articulacion,azar,adornos,filtro,variantes", None, 200),
 }
 
 # El Tocado arma su melodía con una secuencia del estilo elegido: lleva los mismos
@@ -949,6 +974,9 @@ def normalizar(cfg):
         {k: _valor(k, (s or {}).get(k), e) for k, e in ESQUEMA_SECUENCIA.items()}
         for s in secuencias[:MAX_SECUENCIAS]
     ]
+    from . import roll_seed
+    for s in limpia["secuencia"]:
+        roll_seed.al_dia(s)   # la seed escribe el step sequencer: si cambió, queda escrito
     clips = cfg.get("clip") or []
     if not isinstance(clips, list):
         raise ConfigError("clip debe ser una lista")

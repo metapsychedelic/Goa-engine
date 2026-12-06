@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos
+from . import __version__, actualizar, anclas, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -533,6 +533,9 @@ def crear_servidor(ctx, puerto):
                 "/api/panico": self._panico,
                 "/api/config": self._config,
                 "/api/roll": self._roll,
+                "/api/roll/seed": self._roll_seed,
+                "/api/vinculo/seed": self._vinculo_seed,
+                "/api/todo_nuevo": self._todo_nuevo,
                 "/api/buscar_seed": self._buscar_seed,
                 "/api/desarrollar": self._desarrollar,
                 "/api/desarrollo": self._desarrollo,
@@ -763,6 +766,9 @@ def crear_servidor(ctx, puerto):
                 aviso = self._aplicar(nueva, "config")
             # Lo que decide la seed: si cambió algo que la app no tiene (o se soltó un módulo), que se recargue.
             recargar = bool(sueltos) or (isinstance(datos, dict) and anclas.distinto(datos, nueva))
+            # La seed escribió un step sequencer: la app trae las notas nuevas (si no, las pisaría al guardar).
+            recargar = recargar or any(isinstance(a, dict) and a.get("roll_gen") != b["roll_gen"]
+                                       for a, b in zip((datos or {}).get("secuencia") or [], nueva["secuencia"]))
             extra = {"recargar": True} if recargar else {}
             if sueltos:
                 extra["sueltos"] = [f"{anclas.NOMBRES[motor]} · {anclas.MOTORES[motor][m][0]}" for motor, m in sueltos]
@@ -811,6 +817,11 @@ def crear_servidor(ctx, puerto):
                         while len(lista) <= n:
                             lista.append(dict(ctx.config["secuencia"][min(len(lista), len(ctx.config["secuencia"]) - 1)], activa=False))
                         lista[n] = dict(lista[n], **valores)
+                        try:   # «La seed también decide»: lo que eligió la seed queda en la escena (se ve en la grilla)
+                            anclas.anclar("secuencia", lista[n])
+                        except (KeyError, TypeError, ValueError):
+                            pass
+                        roll_seed.al_dia(lista[n])   # la seed escribe el step sequencer: queda escrito en la escena
                 ctx.config["escena"][idx] = dict(ctx.config["escena"][idx], datos=json.dumps(d, ensure_ascii=False, separators=(",", ":")))
                 relanzar = self._cambiar_escenas({idx})
                 aviso = self._guardar_activa() if relanzar is None else None
@@ -934,6 +945,60 @@ def crear_servidor(ctx, puerto):
                                                                              for k in ("estilo", "roll", "roll_estado", "recorrido")})
                 aviso = self._aplicar(final, "roll")
             self._responder(aviso)
+
+        def _roll_seed(self, datos):
+            """La seed escribe el step sequencer / piano roll. {sec, activo?, decide?, otra?}:
+            prende o apaga «La seed escribe el patrón», elige qué decide y, con `otra`, pide una
+            seed nueva. Devuelve la secuencia (sus notas nuevas) para que el editor las abra."""
+            fila = int(datos.get("sec", -1))
+            with ctx.candado:
+                ctx.sincronizar()
+                actual = ctx.config
+                if not 0 <= fila < len(actual.get("secuencia", [])):
+                    raise ValueError("Esa secuencia ya no existe")
+                nueva = dict(actual, secuencia=[dict(s) for s in actual["secuencia"]])
+                s = nueva["secuencia"][fila]
+                s["estilo"], s["posicion"] = "roll", "todos"
+                antes = (s.get("roll_seed"), s.get("roll_decide"))
+                if "activo" in datos:
+                    s["roll_seed"] = bool(datos["activo"])
+                if "decide" in datos:
+                    s["roll_decide"] = ",".join(a for a in (datos.get("decide") or []) if a in roll_seed.ASPECTOS)
+                if datos.get("otra"):
+                    s["seed"] = "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+                if datos.get("seed"):
+                    s["seed"] = str(datos["seed"])[:40]
+                if s.get("roll_seed") and (datos.get("otra") or datos.get("seed") or (s["roll_seed"], s["roll_decide"]) != antes):
+                    s["roll_gen"] = ""   # que la seed vuelva a escribir
+                nueva = normalizar(nueva)
+                Motor(nueva, lambda *a: None)  # valida antes de tocar nada
+                aviso = self._aplicar(nueva, "roll_seed")
+                s = nueva["secuencia"][fila]
+            self._responder(aviso, sec={k: s[k] for k in ("seed", "roll", "roll_estado", "recorrido", "roll_seed", "roll_decide", "roll_gen")})
+
+        def _todo_nuevo(self, datos):
+            """Ideas: «Otra» rehace la secuencia entera con una seed (estilo, figura y todos sus
+            parámetros, o un step sequencer escrito por la seed), sin salir del beat. {sec, seed?,
+            pulso?} (pulso: la velocidad que elegiste a mano). No guarda: la app pone los cambios."""
+            sec = datos.get("sec") or {}
+            seed = str(datos.get("seed") or "")[:40] or "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+            fijos = {"pulso": int(datos["pulso"])} if datos.get("pulso") in (1, 2, 4, 8) else None
+            base = normalizar({"secuencia": [sec]})["secuencia"][0] if sec else {}
+            cambios = anclas.todo_nuevo(base, seed, fijos)
+            final = normalizar({"secuencia": [dict(base, **cambios)]})["secuencia"][0]   # el step sequencer queda escrito
+            for k in ("roll", "roll_gen", "recorrido", "roll_estado", "posicion"):
+                cambios[k] = final[k]
+            nombre = final["estilo"] if final["estilo"] not in ("clasico", "psytrance") else f"{final['estilo']} · {final.get('figura', '')}"
+            vel = {1: "", 2: " · ½", 4: " · ¼", 8: " · ⅛"}.get(final["pulso"], "")
+            self._json({"ok": True, "seed": seed, "cambios": cambios,
+                        "resumen": ("step sequencer escrito por la seed" if final["estilo"] == "roll" else nombre) + vel})
+
+        def _vinculo_seed(self, datos):
+            """Relación: los ajustes que elige una seed (solo los que tienen su casilla). No
+            guarda: la app los pone y guarda."""
+            seed = str(datos.get("seed") or "")[:40] or "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+            decide = [d for d in (datos.get("decide") or []) if d in vinculo.AJUSTES]
+            self._json({"ok": True, "seed": seed, "ajustes": vinculo.de_la_seed(seed, decide=decide)})
 
         def _genero(self, datos):
             """Aplica un perfil de género: a todo, o a un motor (parte = pads, dialogo o secuencia + indice)."""

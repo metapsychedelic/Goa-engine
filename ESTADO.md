@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.160.8** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.161.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.161.0 · Rehecho ordenado sobre la 0.157.1, todo opcional (1/4): Relación, seed que escribe el step sequencer, velocidad por seed, «Todo nuevo», escritas en Toda la parte.** Base: 0.160.8 (= 0.157.1). Se traen de las versiones ya probadas: la Relación (goa/vinculo.py, barra en Ideas, apagada), la seed que escribe step sequencer / piano roll (goa/roll_seed.py, casilla apagada por secuencia, pestaña Seed y tarjeta en los editores), el módulo «Velocidad» de «La seed también decide» (desmarcado), «🎲 Todo nuevo (azar completo)» como botón APARTE en Ideas (no reemplaza «Otra idea · sección» ni «Otro ritmo»; `anclas.todo_nuevo`, `/api/todo_nuevo`, sin swing ni tresillos) y las escritas en «Toda la parte» (azar completo). Cambio de regla en la Relación (pedido del usuario): **solo cambia las secuencias con papel**; las Libres suenan idénticas (ni densidad ni registro las tocan) y sirven de referencia: deciden primero (`orden`), entran en el entrelazado y en el registro como fijas, y si no hay protagonista ni melódico la guía es la primera que suena (se la escucha, no se la toca). Pruebas: papel solo en C con todo al 90 % → A y B idénticas, C cambia; todas libres con densidad −0,9 y registro 1 → idéntico. Huella sonora intacta.
 
 - **0.160.8 · Restauración exacta de la 0.157.1.** El usuario quiere volver a la versión de antes de esta sesión (ee788e3: Ideas con grilla, Otra idea por sección, Otro ritmo; sin Relación ni seed del step sequencer). Todo lo de 0.158.0-0.160.7 sigue en el historial.
 
