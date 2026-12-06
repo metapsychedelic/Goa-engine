@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.155.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.156.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.156.0 · El mapa es solo guía de armonía; en «Toda la parte» eliges qué muta.** (1) Mapas: modo nuevo **«Solo armonía»** (`"guia"`, el de por defecto, también al crear un tema desde un mapa): cada parte toma la armonía del mapa; la que ya tenía lo suyo lo conserva y la que no tiene nada recibe una escena callada (`mapas._escena_callada`: secuencias, bajo, pads y diálogo apagados) para llenarla en Ideas — no hereda lo de la parte anterior. «Hereda», «Pre-armado» y «Copia» siguen como opciones; botón «Todo solo armonía». `_modo` acepta un modo como texto para todas las partes. (2) Ideas → Toda la parte: además de quién suena, «Qué cambia con «Otra»»: cada instrumento que suena es ⟳ Muta o ＝ Queda (`localStorage ideas_quedan`, por instrumento); «Otra · A, B» y «Llevar a todo el tema» usan solo los que mutan (`/api/formacion` solo cambia los motores que recibe). Probado: con el Bajo en «Queda», «Otra» cambió A y dejó el bajo igual.
 
 - **0.155.2 · Ideas: la hoja siempre tiene sus opciones, y «Otro ritmo · misma idea».** Con la Circuit parada la canción no tiene parte sonando (`cancion.parte` = null), así que la hoja se quedaba en «▶ Ir a…» sin seed ni nada. Ahora la hoja trabaja SIEMPRE: si la parte suena, edita lo que suena (se guarda solo); si no, edita la copia de su escena con `POST /api/ideas/celda {parte, motor, valores}` (nuevo; `guardarCelda()` también la actualiza al tiro en `cfg.escena` para la grilla). Arriba avisa «No suena ahora / Está parado: lo que cambies queda guardado en X» con «▶ Escuchar». Tocar una celda le crea escena si no tenía y, solo si algo suena, salta a esa parte. «Toda la parte» sin sonar: quién suena se guarda en la escena; «Otra» de toda la parte pide ir a la parte (la Formación trabaja sobre lo que suena). Nuevo botón **«Otro ritmo · misma idea»**: `/api/desarrollo {sec, perfil, variante: n}` → el groove de la sección de esa parte (eco, fusas, tresillos, acentos en ciclo), otra velocidad de su rango u otras notas que se caen, con la misma seed; respeta la velocidad fijada; ↶ guarda también el ritmo (`CLAVES_RITMO`). «Otra» pasa a llamarse «Otra idea · <sección>».
 

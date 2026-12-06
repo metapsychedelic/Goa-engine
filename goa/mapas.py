@@ -365,13 +365,17 @@ def _config_de_parte(cfg, mapa, var, energia, seeds):
 
 
 def _modo(sintes, i, n):
-    """Qué hace la parte i: "hereda", "armado" o el índice de la parte pre-armada que copia."""
+    """Qué hace la parte i: "guia", "hereda", "armado" o el índice de la parte pre-armada que copia."""
     if isinstance(sintes, (list, tuple)):
         m = sintes[i] if i < len(sintes) else "hereda"
+    elif isinstance(sintes, str):
+        m = sintes
     else:
         m = "armado" if sintes else "hereda"
     if m is True or m == "armado":
         return "armado"
+    if m == "guia":
+        return "guia"
     if isinstance(m, int) and not isinstance(m, bool) and 0 <= m < n and m != i:
         return m
     return "hereda"
@@ -443,7 +447,26 @@ def aplicar(cfg, clave, usar_partes=True, tipos=None, sintes=False):
             origen = escenas[partes[modo]["escena"]]
             poner(idx, dict(_con_armonia(origen, musicas[idx]), nombre=partes[idx]["nombre"][:24],
                             energia=partes[idx].get("energia", 0.5)))
-    # 3) Las que heredan: solo la armonía
+    # 3) Solo guía de armonía: la parte que ya tiene lo suyo lo conserva (con esta armonía); la
+    #    que no tiene nada queda en silencio (secuencias, bajo, pads y diálogo callados) hasta que
+    #    tú la llenes (en Ideas, o con «Pre-armado»). No hereda lo de la parte anterior.
+    for idx, modo in enumerate(modos):
+        if modo != "guia":
+            continue
+        parte, musica = partes[idx], musicas[idx]
+        i = parte.get("escena", -1) if propias else -1
+        if 0 <= i < len(escenas) and dueno.get(i) in (None, musica):
+            escenas[i] = _con_armonia(escenas[i], musica)
+            dueno[i] = musica
+        elif len(escenas) < forma.MAX_ESCENAS:
+            if 0 <= i < len(escenas):
+                nueva = dict(_con_armonia(escenas[i], musica), nombre=parte["nombre"][:24])
+            else:
+                nueva = _escena_callada(cfg, parte, musica)
+            escenas.append(nueva)
+            parte["escena"] = len(escenas) - 1
+            dueno[parte["escena"]] = musica
+    # 4) Las que heredan: solo la armonía (suena lo que venía de la parte anterior)
     for idx, modo in enumerate(modos):
         if modo != "hereda":
             continue
@@ -477,6 +500,18 @@ def aplicar(cfg, clave, usar_partes=True, tipos=None, sintes=False):
             parte["escena"] = nuevo[parte["escena"]]
     escenas = [escenas[i] for i in orden]
     return partes, escenas, dict(cfg["musica"], **musicas[0]) if musicas else dict(cfg["musica"])
+
+
+def _escena_callada(cfg, parte, musica):
+    """Una escena de solo armonía donde no suena nada con notas: para llenarla tú."""
+    c = json.loads(json.dumps(cfg))
+    c["musica"] = dict(c["musica"], **musica)
+    for s in c["secuencia"]:
+        s["activa"] = False
+    for m in ("bajo", "pads", "dialogo"):
+        if isinstance(c.get(m), dict):
+            c[m]["activo"] = False
+    return dict(forma.escena_de(c, parte["nombre"]), armonia_propia=True, energia=parte.get("energia", 0.5))
 
 
 def _con_armonia(escena, musica):

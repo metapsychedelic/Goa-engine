@@ -448,6 +448,18 @@ function hojaParte(hoja, p, secs) {
       style: "min-height:44px", textContent: (on ? "● " : "○ ") + f.nombre,
       onclick: () => { x[f.on] = !on; guardarCelda({j, f, obj: {[f.on]: !on}, vivo}); renderIdeas(); }}); })));
   const suenan = secs.filter((f) => de(f)[f.on] && de(f).estilo !== "roll");
+  // Qué entra en la seed conjunta: de lo que suena, lo que marcas «Muta». Lo que marcas «Queda»
+  // sigue tal cual (por ejemplo, el bajo como está mientras sigues mutando los sintes).
+  const quedan = new Set(leerJSON("ideas_quedan", []));
+  const mutan = suenan.filter((f) => !quedan.has(f.clave));
+  if (suenan.length) {
+    hoja.append(el("span", {className: "mut", style: "font-size:12px", textContent: "Qué cambia con «Otra» (toca para dejarlo como está)"}));
+    hoja.append(el("div", {style: `display:grid;grid-template-columns:repeat(${Math.min(suenan.length, 4)},minmax(0,1fr));gap:6px`},
+      suenan.map((f) => { const muta = !quedan.has(f.clave); return el("button", {type: "button", "aria-pressed": muta ? "true" : "false",
+        style: `min-height:44px;${muta ? "border-color:#B9A8F5;color:var(--txt)" : "color:var(--txt3);border-style:dashed"}`,
+        textContent: (muta ? "⟳ " : "＝ ") + f.nombre + (muta ? "" : " queda"),
+        onclick: () => { alternar("ideas_quedan", f.clave); renderIdeas(); }}); })));
+  }
   if (!vivo) {
     hoja.append(el("p", {className: "mut", style: "margin:0;font-size:12px", textContent: "«Otra» para toda la parte busca entre lo que está sonando: ve a esta parte para usarla."}),
       el("button", {type: "button", className: "prim", disabled: ideas.ocupado, textContent: `▶ Ir a ${p.nombre}`, onclick: () => irAParte(j)}));
@@ -463,19 +475,19 @@ function hojaParte(hoja, p, secs) {
     el("button", {type: "button", "aria-label": "Deshacer", textContent: "↶", style: "min-width:44px;min-height:44px",
       onclick: () => { const b = $("deshacer"); if (b && !b.disabled) b.click(); }}),
   ]));
-  hoja.append(el("button", {type: "button", className: "prim", disabled: ideas.ocupado || suenan.length < 1, style: "min-height:56px;font-size:17px;font-weight:700",
-    textContent: ideas.ocupado ? "Buscando…" : suenan.length ? "Otra" : "Prende al menos una secuencia",
+  hoja.append(el("button", {type: "button", className: "prim", disabled: ideas.ocupado || mutan.length < 1, style: "min-height:56px;font-size:17px;font-weight:700",
+    textContent: ideas.ocupado ? "Buscando…" : mutan.length ? `Otra · ${mutan.map((f) => f.nombre).join(", ")}` : suenan.length ? "Marca algo que mute" : "Prende al menos un instrumento",
     onclick: async () => {
       ideas.ocupado = true; renderIdeas();
       try {
         await enviarPendiente();
-        await api("/api/formacion", {seed: seedNueva(), motores: suenan.map((f) => f.id)});
+        await api("/api/formacion", {seed: seedNueva(), motores: mutan.map((f) => f.id)});
         await recargar(true);
       } catch (e) { aviso(e.message || "No se pudo", true); }
       ideas.ocupado = false; renderIdeas();
     }}));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
-    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo(suenan.map((f) => f.id))}));
+    textContent: "Llevar a todo el tema →", onclick: () => llevarATodo(mutan.map((f) => f.id))}));
   return hoja;
 }
 

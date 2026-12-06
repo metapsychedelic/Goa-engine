@@ -1108,10 +1108,12 @@ function tablaMapa(partes, tipos, modos, alCambiar, alCambiarModo) {
   const selModo = (p, i) => {
     const sel = el("select", {"aria-label": `Sintes de ${p.nombre}`, style: "font-size:12px;padding:2px 4px;max-width:150px",
       onchange: () => { modos[i] = /^\d+$/.test(sel.value) ? parseInt(sel.value) : sel.value; alCambiarModo(); }});
+    sel.append(el("option", {value: "guia", textContent: "Solo armonía", selected: modos[i] === "guia"}));
     sel.append(el("option", {value: "hereda", textContent: "Hereda", selected: modos[i] === "hereda"}));
     sel.append(el("option", {value: "armado", textContent: "Pre-armado", selected: modos[i] === "armado"}));
     partes.forEach((q, k) => { if (k !== i && modos[k] === "armado") sel.append(el("option", {value: String(k), textContent: `Copia: ${q.nombre}`, selected: modos[i] === k})); });
     const nota = modos[i] === "armado" ? p.suenan.map((x) => SUENA_TXT[x] || x).join(", ")
+      : modos[i] === "guia" ? "guía: lo tuyo se queda; si no hay nada, en silencio"
       : modos[i] === "hereda" ? "sigue con lo de la parte anterior" : "lo de esa parte, con esta armonía";
     return [sel, el("br"), el("span", {className: "mut", style: "font-size:11px", textContent: nota})];
   };
@@ -1151,7 +1153,7 @@ function hojaMapa(m, opciones = {}) {
   const enMias = cfg.parte.length ? MAPAS_EN_PARTES[m.clave] : null;
   const tipos = enMias ? enMias.map((p) => p.tipo) : null;
   let ultimas = enMias || m.partes;
-  const modos = ultimas.map((_p, i) => (opciones.nuevo && i === 0 ? "armado" : "hereda"));
+  const modos = ultimas.map(() => "guia");   // por defecto el mapa es solo una guía de armonía: no llena nada
   const caja = el("div");
   const limpiar = () => modos.forEach((x, i) => { if (typeof x === "number" && modos[x] !== "armado") modos[i] = "hereda"; });
   const pintar = (partes) => { ultimas = partes; limpiar(); caja.replaceChildren(tablaMapa(partes, tipos, modos, rehacer, () => pintar(ultimas))); };
@@ -1160,6 +1162,7 @@ function hojaMapa(m, opciones = {}) {
   };
   const todos = (f) => { ultimas.forEach((p, i) => { modos[i] = f(p, i); }); pintar(ultimas); };
   const rapidos = el("div", {className: "fila", style: "flex-wrap:wrap;gap:6px;margin-bottom:8px"}, [
+    el("button", {type: "button", textContent: "Todo solo armonía", onclick: () => todos(() => "guia")}),
     el("button", {type: "button", textContent: "Todo hereda", onclick: () => todos(() => "hereda")}),
     el("button", {type: "button", textContent: "Todo pre-armado", onclick: () => todos(() => "armado")}),
     el("button", {type: "button", textContent: "Clímax pre-armado, lo de antes lo copia", onclick: () => {
@@ -1171,7 +1174,7 @@ function hojaMapa(m, opciones = {}) {
   pintar(ultimas);
   let d;
   const poner = async (usar) => {
-    const reemplaza = modos.some((x) => x !== "hereda");
+    const reemplaza = modos.some((x) => x !== "hereda" && x !== "guia");
     if (usar && !opciones.nuevo && !confirm(`Las partes de «${cfg.cancion.nombre || "tu tema"}» toman la armonía del mapa ${m.nombre}.${reemplaza ? " En las pre-armadas y las copias, lo que guardaste se reemplaza." : " Tus secuencias se quedan como están."} ¿Seguir?`)) return;
     if (!usar) { d.close(); await nuevoTema("blanco", m.nombre, m.clave, modos); return; }
     try {
@@ -1185,7 +1188,7 @@ function hojaMapa(m, opciones = {}) {
     h3(enMias ? `En tus partes (${cfg.parte.length})` : "Su estructura"),
     rapidos,
     caja,
-    ayuda("«Hereda»: la parte sigue con lo que venía sonando y solo cambia la armonía; al entrar a editarla arranca así y desde ahí la evolucionas. «Pre-armado»: trae sintes y bajo del mapa. «Copia: …»: arranca con lo de esa parte pre-armada (por ejemplo, el clímax) y le vas sacando cosas."
+    ayuda("«Solo armonía» (lo normal): el mapa es una guía; cada parte toma su armonía, lo que ya tenía se queda y la que está vacía queda en silencio para que la llenes tú (en Ideas). «Hereda»: además suena lo que venía de la parte anterior. «Pre-armado»: trae secuencias, bajo y pads del mapa. «Copia: …»: arranca con lo de esa parte pre-armada (por ejemplo, el clímax) y le vas sacando cosas."
       + (enMias ? " El tipo de cada parte lo reconoce Yantra por su nombre, energía y largo; si no te calza, cámbialo." : "")),
     el("div", {className: "acciones"}, [
       enMias ? el("button", {type: "button", className: "ancho", textContent: opciones.nuevo ? "Listo" : "Ponerlo en mis partes", onclick: () => poner(true)}) : null,
