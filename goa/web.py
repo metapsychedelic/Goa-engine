@@ -975,6 +975,25 @@ def crear_servidor(ctx, puerto):
                         raise ValueError("No hay notas escritas para usar de molde")
                     s["roll_molde"], s["roll_seed"], s["roll_gen"] = s["roll"], True, s.get("seed", "")
                     antes = (s["roll_seed"], s.get("roll_decide"))
+                elif datos.get("molde") == "biblioteca":
+                    # Un clip de tu biblioteca de MIDIs pasa a ser el molde (y lo escrito ahora).
+                    biblioteca.cargar()
+                    clip = biblioteca._cache["por_id"].get(str(datos.get("clip", "")))
+                    if clip is None:
+                        raise ValueError("Ese clip no está en tu biblioteca")
+                    molde = roll_seed.molde_de_clip(clip, datos.get("voz", "alta"), int(datos.get("desde", 0) or 0),
+                                                    int(datos.get("compases", 4) or 4))
+                    if not molde["notas"]:
+                        raise ValueError("Ese tramo del clip no tiene notas")
+                    texto = json.dumps(molde, separators=(",", ":"))
+                    s["roll"], s["roll_molde"], s["roll_seed"], s["roll_gen"] = texto, texto, True, s.get("seed", "")
+                    antes = (s["roll_seed"], s.get("roll_decide"))
+                    try:   # el editor abre lo nuevo (pierde su figura, no sus favoritas)
+                        estado = json.loads(s.get("roll_estado") or "{}")
+                        if isinstance(estado, dict) and estado.pop("cur", None) is not None:
+                            s["roll_estado"] = json.dumps(estado, separators=(",", ":")) if estado else ""
+                    except ValueError:
+                        s["roll_estado"] = ""
                 elif datos.get("molde") == "quitar":
                     s["roll_molde"] = ""
                 if s.get("roll_seed") and (datos.get("otra") or datos.get("seed") or (s["roll_seed"], s["roll_decide"]) != antes):

@@ -103,6 +103,15 @@ input[type=range]{width:100%;accent-color:var(--amb);height:32px}
     <button class="pill on" id="sdOtra" style="min-width:110px">🎲 Otra</button>
   </div>
   <div class="row" style="margin-top:8px"><button class="pill sm" id="sdMolde" aria-pressed="false">📌 Usar lo escrito como molde</button></div>
+  <details id="sdBib" style="margin-top:8px"><summary class="sub" style="cursor:pointer;min-height:36px">📂 Molde desde tu biblioteca de MIDIs</summary>
+    <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+      <select id="sdBibTipo" aria-label="Tipo de clip" style="min-height:40px"></select>
+      <select id="sdBibClip" aria-label="Clip de la biblioteca" style="min-height:40px;max-width:100%"></select>
+      <select id="sdBibDesde" aria-label="Desde qué compás" style="min-height:40px"></select>
+      <button class="pill sm" id="sdBibUsar">Usar como molde</button>
+    </div>
+    <p class="hint" id="sdBibInfo" style="margin-top:4px"></p>
+  </details>
   <details id="sdMas" style="margin-top:10px"><summary class="sub" style="cursor:pointer;min-height:32px">Qué decide la seed</summary>
     <div id="sdDecide" style="display:flex;flex-direction:column;gap:2px;margin-top:6px"></div></details>
   <p class="hint" id="sdHint"></p>
@@ -322,6 +331,26 @@ $('sdAtras').onclick=()=>{const s=SD.hist.pop();if(s)pedirSeed({seed:s});};
 function pintarMolde(){const b=$('sdMolde');b.textContent=SD.molde?'📌 Molde puesto · quitar':'📌 Usar lo escrito como molde';
  b.classList.toggle('on',SD.molde);b.setAttribute('aria-pressed',SD.molde);b.disabled=SD.ocupado;
  b.title='Lo que está escrito ahora queda de molde: la seed respeta su ritmo, largos y acentos y solo escribe otras alturas';}
+/* Molde desde la biblioteca de MIDIs (goa/biblioteca.py): el clip elegido queda escrito y de
+   molde; cada seed toca su ritmo con otras alturas. Hasta 4 compases desde el que elijas. */
+const BIB={tipo:'melodia',clips:[]};
+async function bibCargar(){const info=$('sdBibInfo');
+ try{const d=await (await fetch('/api/biblioteca?tipo='+encodeURIComponent(BIB.tipo))).json();
+  const r=d.resumen||{total:0,tipos:{},nombres_tipo:{}};
+  if(!r.total){info.textContent='Tu biblioteca está vacía: súbela en Ajustes → Biblioteca (la arma herramientas/biblioteca_midi.py en el PC).';
+   $('sdBibTipo').innerHTML='';$('sdBibClip').innerHTML='';$('sdBibDesde').innerHTML='';$('sdBibUsar').disabled=true;return;}
+  $('sdBibTipo').innerHTML=Object.entries(r.nombres_tipo).map(([k,t])=>`<option value="${k}"${k===BIB.tipo?' selected':''}>${t} (${r.tipos[k]||0})</option>`).join('');
+  BIB.clips=d.clips||[];
+  $('sdBibClip').innerHTML=BIB.clips.map((c,i)=>`<option value="${i}">${(c.n||'?').replace(/</g,'&lt;')} · ${c.compases} comp.${c.pk?' · '+c.pk.replace(/</g,'&lt;'):''}</option>`).join('');
+  bibDesde();$('sdBibUsar').disabled=!BIB.clips.length;
+  info.textContent=BIB.clips.length?'Las notas van en grados: siguen la escala y la armonía del tema. Después, cada seed (🎲) toca su ritmo con otras alturas.':'No hay clips de ese tipo.';}
+ catch(e){info.textContent='Sin conexión con Yantra';}}
+function bibDesde(){const c=BIB.clips[+$('sdBibClip').value||0];const n=c?Math.max(1,c.compases-Math.min(4,c.compases)+1):1;
+ $('sdBibDesde').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i}">desde el compás ${i+1}</option>`).join('');}
+$('sdBib').addEventListener('toggle',()=>{if($('sdBib').open)bibCargar();});
+$('sdBibTipo').onchange=()=>{BIB.tipo=$('sdBibTipo').value;bibCargar();};
+$('sdBibClip').onchange=bibDesde;
+$('sdBibUsar').onclick=()=>{const c=BIB.clips[+$('sdBibClip').value||0];if(c)pedirSeed({molde:'biblioteca',clip:c.id,desde:+$('sdBibDesde').value||0});};
 $('sdMolde').onclick=()=>pedirSeed({molde:SD.molde?'quitar':'fijar'});
 $('sdDecide').onchange=()=>{const d=[...$('sdDecide').querySelectorAll('input:checked')].map(x=>x.dataset.a);pedirSeed({decide:d});};
 

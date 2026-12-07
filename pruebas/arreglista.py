@@ -53,6 +53,25 @@ def prueba_molde():
     return todo
 
 
+CLIP = {"id": "c1", "n": "Lead psy 1", "pk": "Kit", "tipo": "melodia", "tags": [], "tonica": "F", "escala": "frigio",
+        "compases": 8, "voces": {"alta": [[k * 4 + 2, 2, (k % 3), 1, 0, 90 + (k % 2) * 20] for k in range(32)]}}
+
+
+def prueba_molde_biblioteca():
+    todo = True
+    print("\nMolde desde la biblioteca de MIDIs")
+    m = roll_seed.molde_de_clip(CLIP, "alta", 2, 4)
+    todo &= ok(m["largo"] == 64 and len(m["notas"]) == 16, "4 compases desde el compás 3: 16 notas en 64 pasos")
+    todo &= ok(m["notas"][0] == {"p": 2, "g": 9, "l": 2, "v": 90} and m["notas"][1].get("art") == "A",
+               "paso, grado con su octava, largo y fuerza del MIDI; las más fuertes con acento")
+    corto = dict(CLIP, compases=1)
+    todo &= ok(roll_seed.molde_de_clip(corto, "alta", 5, 4)["largo"] == 16, "un clip de 1 compás: 1 compás")
+    v = roll_seed.desde_molde(m, "Q")
+    todo &= ok([(n["p"], n["l"]) for n in v["notas"]] == [(n["p"], n["l"]) for n in m["notas"]],
+               "y la seed toca su ritmo con otras alturas")
+    return todo
+
+
 def prueba_carriles():
     todo = True
     print("\nRelación: carriles de registro por estilo")
@@ -179,6 +198,7 @@ def prueba_generos():
 
 if __name__ == "__main__":
     todo = prueba_molde()
+    todo &= prueba_molde_biblioteca()
     todo &= prueba_carriles()
     todo &= prueba_rotacion()
     todo &= prueba_respiro()

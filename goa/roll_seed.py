@@ -120,6 +120,32 @@ def _largos(notas, largo, r):
     return notas
 
 
+def molde_de_clip(clip, voz="alta", desde=0, compases=4):
+    """Un clip de la biblioteca de MIDIs como molde (el roll en grados sobre la nota larga):
+    hasta 4 compases desde `desde`. Las notas guardan su paso, su largo y su fuerza; las más
+    fuertes del clip van con acento."""
+    notas = clip["voces"].get(voz) or clip["voces"]["alta"]
+    total = clip["compases"]
+    compases = max(1, min(4, compases, total))
+    desde = max(0, min(desde, total - compases))
+    largo, inicio = compases * 16, desde * 16
+    fuerzas = [n[5] for n in notas]
+    acento = max(fuerzas) - 4 if fuerzas and max(fuerzas) - min(fuerzas) >= 8 else 999
+    res, usados = [], set()
+    for paso, dura, grado, octava, _st, vel in sorted(notas, key=lambda n: (n[0], -n[2] - 7 * n[3])):
+        k = paso - inicio
+        if not 0 <= k < largo or k in usados:   # una nota por paso (la más aguda)
+            continue
+        usados.add(k)
+        q = {"p": k, "g": max(-7, min(14, grado + 7 * octava)), "l": max(1, min(largo - k, dura))}
+        if vel >= acento:
+            q["art"] = "A"
+        if vel != 100:
+            q["v"] = max(1, min(127, vel))
+        res.append(q)
+    return {"largo": largo, "notas": res, "rot": 0, "vel": "x1"}
+
+
 def desde_molde(molde, seed):
     """Alturas nuevas sobre el ritmo del molde (dict del roll). Devuelve el roll nuevo (dict).
     Las notas guardan todo lo del molde (paso, largo, acentos, slides, gate, probabilidad…) y
