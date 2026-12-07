@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.162.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.162.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.162.3 · Biblioteca en Ideas: al vuelo, con flechas y sin volver a la primera opción.** El bloque «📂 Cargar un … de tu biblioteca» se quedaba en el primer clip (cada render volvía a pedir la lista y la armaba desde cero). Ahora el estado vive en `BIB_IDEAS` (tipo, clip elegido por tipo, compás de inicio por clip) y la lista de cada tipo se pide una vez (se olvida al subir otra biblioteca). Elegir un clip en la lista, con ◀ ▶ (dan la vuelta) o cambiar «desde el compás» lo aplica al tiro: queda escrito y de molde y suena (sin botón «Usar»). La lista numera (3/12 · nombre…) y la ayuda dice «▶ Suena: …»; la secuencia guarda `bib_molde` (id del clip) para mostrar cuál está puesto. Navegador: 5 clips de prueba, elegir el 3.º, ▶ ▶ (4.º, 5.º), ▶ vuelve al 1.º, ◀ al 5.º; cada vez se guarda y la lista queda en el elegido.
 
 - **0.162.2 · Cargar un clip de la biblioteca en Ideas, según el papel.** En la hoja de cada secuencia en Ideas (normal o escrita): «📂 Cargar un Lead de tu biblioteca de MIDIs» (el título y el tipo que propone siguen el papel en la Relación: Lead y Respuesta → Melodías, Riff y Pulso → Riffs, Atmósfera → Largas; abierto si tiene papel). Tipo, clip, desde qué compás y «Usar como molde»: la secuencia pasa a step sequencer con el clip escrito y de molde (GET `/api/biblioteca/molde?id=&desde=`). Con molde, la hoja lo dice («📌 Con molde… · Quitar molde»), «Otra · mismo ritmo, otras notas» y «🎲 Todo nuevo (respeta el molde)» (`anclas.todo_nuevo` con molde solo cambia la seed: mismo ritmo, otras alturas). Pruebas: pruebas/arreglista.py (37). Navegador con plantilla y biblioteca de prueba: papel Lead → «Cargar un Lead…» con Melodías; molde guardado; Otra y Todo nuevo mantienen el ritmo y cambian notas.
 

@@ -862,6 +862,7 @@ ESQUEMA_SECUENCIA = {
     # «Desde un clip»: un clip tuyo que la seed respeta (su ritmo, largos y articulación); la
     # seed solo escribe otras alturas. Vacío = la seed escribe todo (lo de siempre).
     "roll_molde": (str, "", None, 60000),
+    "bib_molde": (str, "", None, 24),   # id del clip de la biblioteca que dio el molde (para mostrarlo)
 }
 
 # El Tocado arma su melodía con una secuencia del estilo elegido: lleva los mismos

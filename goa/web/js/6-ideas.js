@@ -406,48 +406,77 @@ function hojaSecuencia(hoja, p, s) {
 // ritmo, sus largos y sus acentos con otras notas (siempre en la escala y la armonía del tema).
 // Según el papel en la Relación, qué tipo de clip propone primero.
 const BIB_POR_ROL = {protagonista: "melodia", melodico: "riff", contrapunto: "melodia", textura: "largas", pulso: "riff"};
-const BIB_IDEAS = {tipo: "melodia", ultimoRol: null};
+// Estado que sobrevive a cada render: el tipo, el clip elegido (por tipo) y el compás de inicio;
+// la lista de clips de cada tipo se pide una vez (no vuelve a la primera opción al redibujar).
+const BIB_IDEAS = {tipo: "melodia", ultimoRol: null, elegido: {}, desde: {}, cache: {}, resumen: null, pidiendo: null};
+async function bibPedir(tipo) {
+  if (BIB_IDEAS.cache[tipo]) return BIB_IDEAS.cache[tipo];
+  const d = await (await fetch("/api/biblioteca?tipo=" + encodeURIComponent(tipo))).json();
+  BIB_IDEAS.resumen = d.resumen || {total: 0, tipos: {}, nombres_tipo: {}};
+  BIB_IDEAS.cache[tipo] = d.clips || [];
+  return BIB_IDEAS.cache[tipo];
+}
+// Al vuelo: elegir un clip (lista o flechas) lo escribe y lo deja de molde en la secuencia, y suena.
+async function bibAplicar(s, c, desde) {
+  const d = await (await fetch(`/api/biblioteca/molde?id=${encodeURIComponent(c.id)}&desde=${desde || 0}`)).json();
+  if (d.error) throw new Error(d.error);
+  const x = objActual(s), t = ideas.trabajo, texto = JSON.stringify(d.molde);
+  Object.assign(x, {estilo: "roll", posicion: "todos", roll: texto, roll_molde: texto, roll_seed: true, roll_gen: x.seed, roll_estado: "", bib_molde: c.id});
+  guardarCelda(t); renderIdeas();
+}
 function bloqueBiblioteca(s, rol) {
   rol = rol || "libre";
   if (rol !== BIB_IDEAS.ultimoRol) { BIB_IDEAS.ultimoRol = rol; if (BIB_POR_ROL[rol]) BIB_IDEAS.tipo = BIB_POR_ROL[rol]; }
   const papel = rol !== "libre" ? (ROLES_APP.find((r) => r[0] === rol) || [, ""])[1] : "";
   const titulo = papel ? `📂 Cargar un ${papel} de tu biblioteca de MIDIs` : "📂 Desde un clip de tu biblioteca de MIDIs";
   const caja = recordar(el("details", {}, [el("summary", {textContent: titulo, style: "min-height:40px;cursor:pointer;color:var(--txt2)"})]), "ideas-bib", !!papel);
-  const tipo = el("select", {"aria-label": "Tipo de clip", style: "min-height:44px"});
-  const clip = el("select", {"aria-label": "Clip", style: "min-height:44px;max-width:100%"});
-  const desde = el("select", {"aria-label": "Desde qué compás", style: "min-height:44px"});
-  const info = el("p", {className: "ayuda", style: "margin:4px 0 0"});
-  let clips = [];
-  const ponerDesde = () => { const c = clips[+clip.value || 0]; const n = c ? Math.max(1, c.compases - Math.min(4, c.compases) + 1) : 1;
-    desde.replaceChildren(...Array.from({length: n}, (_, i) => el("option", {value: String(i), textContent: `desde el compás ${i + 1}`}))); };
-  const usar = el("button", {type: "button", className: "prim", style: "min-height:48px", textContent: "Usar como molde", disabled: true,
-    onclick: async () => {
-      const c = clips[+clip.value || 0]; if (!c) return;
-      try {
-        const d = await (await fetch(`/api/biblioteca/molde?id=${encodeURIComponent(c.id)}&desde=${desde.value || 0}`)).json();
-        if (d.error) throw new Error(d.error);
-        const x = objActual(s), t = ideas.trabajo, texto = JSON.stringify(d.molde);
-        Object.assign(x, {estilo: "roll", posicion: "todos", roll: texto, roll_molde: texto, roll_seed: true, roll_gen: x.seed, roll_estado: ""});
-        guardarCelda(t); renderIdeas(); aviso(`Molde: ${d.nombre}. «Otra» toca su ritmo con otras notas`);
-      } catch (e) { aviso(e.message || "No se pudo", true); }
-    }});
-  const cargar = async () => {
-    try {
-      const d = await (await fetch("/api/biblioteca?tipo=" + encodeURIComponent(BIB_IDEAS.tipo))).json();
-      const r = d.resumen || {total: 0, tipos: {}, nombres_tipo: {}};
-      if (!r.total) { info.textContent = "Tu biblioteca está vacía: súbela en Ajustes → Biblioteca (la arma herramientas/biblioteca_midi.py en el PC)."; return; }
-      tipo.replaceChildren(...Object.entries(r.nombres_tipo).map(([k, t]) => el("option", {value: k, textContent: `${t} (${r.tipos[k] || 0})`, selected: k === BIB_IDEAS.tipo})));
-      clips = d.clips || [];
-      clip.replaceChildren(...clips.map((c, i) => el("option", {value: String(i), textContent: `${c.n} · ${c.compases} comp.${c.pk ? " · " + c.pk : ""}`})));
-      ponerDesde(); usar.disabled = !clips.length;
-      info.textContent = clips.length ? "Hasta 4 compases del clip quedan escritos y de molde: «Otra» y el azar mantienen su ritmo y cambian las notas." : "No hay clips de ese tipo.";
-    } catch (e) { info.textContent = "Sin conexión con Yantra"; }
+  const cuerpo = el("div", {style: "display:flex;flex-direction:column;gap:8px;margin-top:6px"});
+  caja.append(cuerpo);
+  const pintar = () => {
+    const tipo = BIB_IDEAS.tipo, clips = BIB_IDEAS.cache[tipo], r = BIB_IDEAS.resumen;
+    if (!clips || !r) { cuerpo.replaceChildren(el("p", {className: "ayuda", textContent: "Cargando tu biblioteca…"})); return; }
+    if (!r.total) { cuerpo.replaceChildren(el("p", {className: "ayuda", textContent: "Tu biblioteca está vacía: súbela en Ajustes → Biblioteca (la arma herramientas/biblioteca_midi.py en el PC)."})); return; }
+    const x = objActual(s);
+    const puesto = clips.findIndex((c) => c.id === x.bib_molde && String(x.roll_molde || "").trim());
+    let i = clips.findIndex((c) => c.id === BIB_IDEAS.elegido[tipo]);
+    if (i < 0) i = puesto >= 0 ? puesto : 0;
+    const c = clips[i];
+    const ocupado = () => BIB_IDEAS.pidiendo;
+    const ir = async (k, desde) => {
+      if (!clips.length || ocupado()) return;
+      const n = (k + clips.length) % clips.length, cc = clips[n];
+      BIB_IDEAS.elegido[tipo] = cc.id;
+      if (desde == null) desde = Math.min(BIB_IDEAS.desde[cc.id] || 0, Math.max(0, cc.compases - Math.min(4, cc.compases)));
+      BIB_IDEAS.desde[cc.id] = desde;
+      BIB_IDEAS.pidiendo = cc.id;
+      try { await bibAplicar(s, cc, desde); aviso(`Suena: ${cc.n}`); }
+      catch (e) { aviso(e.message || "No se pudo", true); }
+      finally { BIB_IDEAS.pidiendo = null; renderIdeas(); }
+    };
+    const selTipo = el("select", {"aria-label": "Tipo de clip", style: "min-height:44px",
+      onchange: async (e) => { BIB_IDEAS.tipo = e.target.value; pintar(); await bibPedir(BIB_IDEAS.tipo).catch(() => null); pintar(); }},
+      Object.entries(r.nombres_tipo).map(([k, t]) => el("option", {value: k, textContent: `${t} (${r.tipos[k] || 0})`, selected: k === tipo})));
+    if (!clips.length) { cuerpo.replaceChildren(selTipo, el("p", {className: "ayuda", textContent: "No hay clips de ese tipo."})); return; }
+    const lista = el("select", {"aria-label": "Clip", style: "min-height:48px;flex:1;min-width:0",
+      onchange: (e) => ir(+e.target.value)},
+      clips.map((cc, k) => el("option", {value: String(k), selected: k === i, textContent: `${k + 1}/${clips.length} · ${cc.n} · ${cc.compases} comp.${cc.pk ? " · " + cc.pk : ""}`})));
+    const flecha = (txt, d, aria) => el("button", {type: "button", textContent: txt, "aria-label": aria, disabled: !!ocupado(),
+      style: "min-width:52px;min-height:48px;font-size:20px", onclick: () => ir(i + d)});
+    const nDesde = Math.max(1, c.compases - Math.min(4, c.compases) + 1);
+    const desdeSel = el("select", {"aria-label": "Desde qué compás", style: "min-height:44px", onchange: (e) => ir(i, +e.target.value)},
+      Array.from({length: nDesde}, (_, k) => el("option", {value: String(k), selected: k === (BIB_IDEAS.desde[c.id] || 0), textContent: `desde el compás ${k + 1}`})));
+    const estado = ocupado() ? "Cargando…" : puesto === i ? `▶ Suena: ${c.n}` : "Elige con la lista o las flechas: suena al tiro";
+    cuerpo.replaceChildren(selTipo,
+      el("div", {style: "display:flex;gap:6px;align-items:center"}, [flecha("◀", -1, "Clip anterior"), lista, flecha("▶", 1, "Clip siguiente")]),
+      desdeSel,
+      el("p", {className: "ayuda", style: "margin:0", textContent: estado + " · Hasta 4 compases quedan escritos y de molde: «Otra» y el azar mantienen su ritmo y cambian las notas."}));
   };
-  tipo.onchange = () => { BIB_IDEAS.tipo = tipo.value; cargar(); };
-  clip.onchange = ponerDesde;
-  caja.addEventListener("toggle", () => { if (caja.open) cargar(); });
-  if (caja.open) cargar();
-  caja.append(el("div", {style: "display:flex;flex-direction:column;gap:8px;margin-top:6px"}, [tipo, clip, desde, usar, info]));
+  pintar();
+  const pedir = async () => { try { await bibPedir(BIB_IDEAS.tipo); } catch (e) { BIB_IDEAS.resumen = BIB_IDEAS.resumen || {total: 0, tipos: {}, nombres_tipo: {}}; } pintar(); };
+  if (!BIB_IDEAS.cache[BIB_IDEAS.tipo] || !BIB_IDEAS.resumen) {
+    if (caja.open) pedir();
+    caja.addEventListener("toggle", () => { if (caja.open && !BIB_IDEAS.cache[BIB_IDEAS.tipo]) pedir(); });
+  }
   return caja;
 }
 

@@ -753,6 +753,7 @@ function botonSubirBiblioteca() {
       if (!r.ok) throw new Error(d.error || "No se pudo subir la biblioteca");
       aviso(`Biblioteca: ${d.resumen.total} clips`);
       for (const k of Object.keys(bibClave)) delete bibClave[k];
+      if (typeof BIB_IDEAS !== "undefined") { BIB_IDEAS.cache = {}; BIB_IDEAS.resumen = null; }   // Ideas vuelve a pedir la lista
       cargarBiblioteca(true);
     } catch (e) { aviso(e.message, true); }
     input.value = "";
