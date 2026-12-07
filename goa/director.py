@@ -22,6 +22,12 @@ hace a lo más un cambio por período y suma dos que tocan el bajo:
 - **Arco del bajo:** las notas largas del bajo empiezan (o dejan) de arquear.
 - **Bajo se abre:** el filtro automático del bajo sube un tramo.
 
+Con «Rotación cada 4 compases» (`rotacion`, apagada de fábrica) suma un cambio chico que no
+espera al período: cada 4 compases una secuencia se calla o se aliviana (la mitad de sus notas)
+y a los 4 compases vuelve; a veces no pasa nada. En los temas analizados algo entra, sale o se
+filtra cada ~4 compases, mientras el período mueve lo grande. Nunca deja callada a la única
+secuencia que suena.
+
 Una secuencia congelada, o con «El director la varía» apagado (las nuevas), queda fuera.
 
 No toca la configuración: cambia los motores que suenan y todo vuelve solo al
@@ -68,6 +74,7 @@ class Director:
         self.reiniciar()
 
     def reiniciar(self):
+        self.rotacion = []  # [(clave, índice, cambios)]: el cambio chico de los 4 compases
         self.efectos = []   # [(tipo, objetivo, extra)]
         self.memoria = {}   # índice de secuencia -> últimos patrones (uno por período)
 
@@ -106,6 +113,35 @@ class Director:
 
     def aplicar(self, motor):
         """Pone los cambios del período en los motores (también en los recién armados)."""
+        self._aplicar_periodo(motor)
+        for clave, i, cambios in self.rotacion:   # después del período: guarda lo que el período dejó
+            if i < len(motor.secuencias):
+                s = motor.secuencias[i]
+                self._poner(s, clave, {k: f(s) for k, f in cambios.items()})
+
+    def _quitar_rotacion(self, motor):
+        for clave, i, _ in self.rotacion:
+            if i < len(motor.secuencias):
+                self._sacar(motor.secuencias[i], clave)
+        self.rotacion = []
+
+    def _elegir_rotacion(self, motor, compas, semilla):
+        r = random.Random(f"director-rotacion:{semilla}:{compas}")
+        suenan = [i for i, s in enumerate(motor.secuencias) if s.activa and s.patron]
+        posibles = [i for i in suenan if not motor.secuencias[i].bloqueada
+                    and getattr(motor.secuencias[i], "director", True)]
+        if len(suenan) < 2 or not posibles or r.random() < 0.25:
+            return []   # a veces no pasa nada (el oído también necesita que algo se quede)
+        i = r.choice(posibles)
+        if r.random() < 0.5:
+            cambios = {"densidad": lambda s: 0.0}
+            que = "calla"
+        else:
+            cambios = {"densidad": lambda s: round(s.densidad * 0.5, 3)}
+            que = "aliviana"
+        return [(("rotacion", que), i, cambios)]
+
+    def _aplicar_periodo(self, motor):
         for tipo, objetivo, extra in self.efectos:
             clave = (tipo, objetivo)
             if tipo in ("hermana", "recuerdo"):
@@ -144,6 +180,7 @@ class Director:
                         self._poner(v, clave, {"golpes": max(1, v.golpes - 1)})
 
     def quitar(self, motor):
+        self._quitar_rotacion(motor)
         for tipo, objetivo, _ in self.efectos:
             clave = (tipo, objetivo)
             for s in motor.secuencias:
@@ -156,9 +193,15 @@ class Director:
 
     # --- Cada compás ---
 
-    def compas(self, motor, compas, variacion, periodo, semilla, un_cambio=False):
-        """Al inicio de cada compás. En el borde de un período cambia lo que hace."""
+    def compas(self, motor, compas, variacion, periodo, semilla, un_cambio=False, rotacion=False):
+        """Al inicio de cada compás. En el borde de un período cambia lo que hace; con
+        `rotacion`, cada 4 compases cambia también el cambio chico."""
+        borde_rot = compas > 0 and compas % 4 == 0
+        if borde_rot or not rotacion:
+            self._quitar_rotacion(motor)   # primero lo chico: así deshace sobre lo del período
         if compas <= 0 or compas % periodo:
+            if rotacion and borde_rot:
+                self.rotacion = self._elegir_rotacion(motor, compas, semilla)
             self.aplicar(motor)
             return
         self.quitar(motor)
@@ -166,6 +209,8 @@ class Director:
             self.memoria.setdefault(i, deque(maxlen=4)).append(copy.deepcopy(s.patron))
         if variacion > 0:
             self.efectos = self._elegir(motor, random.Random(f"director:{semilla}:{compas}"), variacion, compas, un_cambio)
+        if rotacion:
+            self.rotacion = self._elegir_rotacion(motor, compas, semilla)
         self.aplicar(motor)
 
     def _elegir(self, motor, rng, variacion, compas, un_cambio=False):
@@ -225,6 +270,9 @@ class Director:
 
     def descripcion(self, motor):
         textos = []
+        for (_, que), i, _ in self.rotacion:
+            if i < len(motor.secuencias):
+                textos.append(f"{motor.secuencias[i].nombre}: se {que} 4 compases")
         nombre = lambda i: motor.secuencias[i].nombre if i < len(motor.secuencias) else "?"  # noqa: E731
         for tipo, objetivo, _ in self.efectos:
             if tipo == "hermana":

@@ -1925,7 +1925,8 @@ function panelFx() {
     campo("Carácter de los gestos · qué gestos aparecen y cuántos", segmentado(GENEROS, x.genero, (v) => cambiarGenero(v, {parte: "fx"}), 3)),
     ayuda({goa: "Goa: zaps, ácido y glitches, todos a la mano.", psytrance: "Psytrance: zaps y glitches, algo de ácido.", psy_chill: "Psy chill: sobre todo burbujas, pocos zaps.",
       chillgressive: "Chillgressive: de todo, un poco menos seguido.", chillout: "Chillout: burbujas y algún zap, espaciados.",
-      zenon: "Zenon: glitches, barridos y ecos, pocos y sin escaleras.", ambient: "Ambient: solo burbujas, muy de vez en cuando."}[x.genero]),
+      zenon: "Zenon: glitches, barridos y ecos, pocos y sin escaleras.", ambient: "Ambient: solo burbujas, muy de vez en cuando.", fullon: "Full-on: zaps, ácido y gates, con energía.",
+      uk_psy: "UK psy: zaps, glitches y gates, secos."}[x.genero]),
     bloqueVariante(x, "fx", null),
     el("div", {className: "card principales"}, [
       deslizador(x, "locura", "Locura", 0, 1, 0.05, (v) => v === 0 ? "solo subidas y fondo" : v < 0.3 ? `poca (${porcentaje(v)})` : v < 0.7 ? `media (${porcentaje(v)})` : `mucha (${porcentaje(v)})`),

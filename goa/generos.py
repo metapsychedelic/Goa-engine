@@ -71,6 +71,31 @@ GENEROS = {
         "llamada": {"golpes": 3, "gate": 0.35, "oscuridad": 0.85},
         "respuesta": {"golpes": 2, "gate": 0.35, "oscuridad": 0.85},
     },
+    # Full-on (0.162): de la colección analizada (Outsiders, Imaginarium, Avalon): 142-146 BPM,
+    # bajo full-on que camina, armonía casi pedal (la i y cada tanto la iv), secuencias que
+    # esquivan el bombo. Pide 142-146 BPM en la Circuit.
+    "fullon": {
+        "nombre": "Full-on",
+        "musica": {"escala": "menor", "desplazamiento": 0.0, "tension": 0.5},
+        "pads": {"progresion": "pedal_iv", "acorde": "menor_add9", "cambia_cada": 4, "apertura": "abierta",
+                 "ataque": "ligado", "drone": False, "rasgueo": 1, "pulso": 0, "variacion": 0.1, "suspensiones": 0.2},
+        "dialogo": {"rejilla": "semicorcheas", "espacio": 2, "evolucion": 0.5, "mutar_cada": 4},
+        "llamada": {"golpes": 3, "gate": 0.45, "oscuridad": 0.7},
+        "respuesta": {"golpes": 2, "gate": 0.45, "oscuridad": 0.7},
+    },
+    # UK psy / hipnótico (0.162): Braincell, Tristan, Spirit Architect: 143-146 BPM, rolling,
+    # riff en ciclo de 3 que gira sobre el compás, armonía quieta, algo cambia cada 4 compases
+    # (prende la rotación del director). Pide 145 BPM en la Circuit.
+    "uk_psy": {
+        "nombre": "UK psy / hipnótico",
+        "musica": {"escala": "frigio", "desplazamiento": 0.0, "tension": 0.4},
+        "forma": {"rotacion": True},
+        "pads": {"progresion": "pedal_VII", "acorde": "menor_add9", "cambia_cada": 4, "apertura": "abierta",
+                 "ataque": "ligado", "drone": False, "rasgueo": 1, "pulso": 0, "variacion": 0.05, "suspensiones": 0.2},
+        "dialogo": {"rejilla": "semicorcheas", "espacio": 2, "evolucion": 0.4, "mutar_cada": 4},
+        "llamada": {"golpes": 2, "gate": 0.4, "oscuridad": 0.85},
+        "respuesta": {"golpes": 2, "gate": 0.4, "oscuridad": 0.85},
+    },
     "ambient": {
         "nombre": "Ambient",
         "musica": {"escala": "lidio", "desplazamiento": 0.6, "tension": 0.1},
@@ -92,6 +117,9 @@ SECUENCIAS = {
     "zenon": {"posicion": "todos", "largo": 16, "gate": 0.4, "pedal": 0.6, "swing": 0.08, "largas": 0.0,
               "figura": "ciclo", "ciclo": 5, "respuesta_par": 0.4},
     "ambient": {"posicion": "todos", "largo": 13, "gate": 1.0, "pedal": 0.4, "swing": 0.0, "largas": 1.0},
+    "fullon": {"posicion": "offbeat", "largo": 16, "gate": 0.55, "pedal": 0.5, "swing": 0.0, "largas": 0.0},
+    "uk_psy": {"posicion": "todos", "largo": 16, "gate": 0.45, "pedal": 0.6, "swing": 0.0, "largas": 0.0,
+               "figura": "ciclo", "ciclo": 3},
 }
 for _g, _s in SECUENCIAS.items():
     _s["estilo"] = ESTILOS_POR_GENERO[_g][0]
@@ -112,6 +140,10 @@ BAJO = {
               "evolucion": 0.15, "swing": 0.08, "slide": 0.0, "arco": 0.5},
     "ambient": {"estilo": "sub", "gate": 1.0, "movimiento": 0.0, "frase": 4, "octava": -1,
                 "evolucion": 0.2, "swing": 0.0, "slide": 0.0, "arco": 0.0},
+    "fullon": {"estilo": "fullon", "gate": 0.5, "movimiento": 0.4, "frase": 4, "octava": 0,
+               "evolucion": 0.3, "swing": 0.0, "slide": 0.0, "arco": 0.0},
+    "uk_psy": {"estilo": "rolling", "gate": 0.5, "movimiento": 0.1, "frase": 4, "octava": 0,
+               "evolucion": 0.2, "swing": 0.0, "slide": 0.0, "arco": 0.0},
 }
 
 # Estilos de bajo que muestra cada género (el primero es el que pone al elegir el género).
@@ -123,6 +155,8 @@ ESTILOS_BAJO_POR_GENERO = {
     "chillout": ("dub", "offbeat", "sub"),
     "zenon": ("zenon", "trote", "offbeat", "sincopado", "dub"),
     "ambient": ("sub", "dub"),
+    "fullon": ("fullon", "rolling", "galope", "saltado"),
+    "uk_psy": ("rolling", "galope", "fullon", "saltado"),
 }
 
 # Estilos de secuencia que necesitan sonar también en el tiempo.
@@ -170,8 +204,8 @@ def aplicar(cfg, genero, parte=None, indice=None):
     if parte is None:
         nueva["musica"].update(perfil["musica"], genero=genero)
         # Lo del género que vive en la forma (Zenon: un cambio a la vez y espacio para el
-        # bombo); los otros géneros lo apagan.
-        nueva["forma"].update(perfil.get("forma", {"un_cambio": False, "espacio_bombo": 0.0}))
+        # bombo; UK psy: rotación cada 4 compases); los otros géneros lo apagan.
+        nueva["forma"].update({"un_cambio": False, "espacio_bombo": 0.0, "rotacion": False, **perfil.get("forma", {})})
         for s in nueva.get("secuencia") or []:
             s.update(SECUENCIAS[genero], genero=genero)
     return nueva

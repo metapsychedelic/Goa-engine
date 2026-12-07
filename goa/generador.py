@@ -54,6 +54,8 @@ ESTILOS_POR_GENERO = {
     "chillout": ("largas", "euclidiano", "arpegio3"),
     "zenon": ("clasico", "psytrance", "euclidiano"),
     "ambient": ("ambient", "largas", "arpegio3"),
+    "fullon": ("psytrance", "rolling", "acido", "arpegio3"),
+    "uk_psy": ("clasico", "psytrance", "acido", "rolling"),
 }
 
 # Notas para los estilos lentos: casi siempre raíz y quinta, algo de octava y color.

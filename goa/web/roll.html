@@ -131,6 +131,7 @@ details.card summary::-webkit-details-marker{display:none}
     <button class="pill" id="sdAtras" aria-label="La seed anterior">↶</button>
     <button class="pill" id="sdOtra">🎲 Otra</button>
   </div>
+  <div class="row" style="gap:8px;margin-top:6px"><button class="pill sm" id="sdMolde" aria-pressed="false">📌 Usar lo escrito como molde</button></div>
   <details style="margin-top:8px"><summary class="sub" style="cursor:pointer;min-height:32px">Qué decide la seed</summary>
     <div id="sdDecide" style="display:flex;flex-direction:column;gap:2px;margin-top:6px"></div></details>
   <div class="hint" id="sdHint" style="margin-top:6px"></div>
@@ -791,12 +792,13 @@ const ASPECTOS=[['ritmo','Ritmo (dónde caen las notas)'],['alturas','Alturas'],
  ['articulacion','Acentos, slides y gate'],['azar','Probabilidad, condiciones y nota al azar'],['adornos','Ratchets y adornos'],
  ['filtro','Curva del filtro'],['variantes','Variantes (muta cada N vueltas)'],['largo','Largo del loop'],
  ['velocidad','Velocidad (½ · ×1 · ×2)'],['sentido','Sentido (adelante, atrás, péndulo…)']];
-const SD={on:false,seed:'',decide:[],hist:[],ocupado:false};
-function ySeedLeer(s){SD.on=!!s.roll_seed;SD.seed=s.seed||'';SD.decide=String(s.roll_decide||'').split(',').filter(Boolean);ySeedPintar();}
+const SD={on:false,seed:'',decide:[],hist:[],ocupado:false,molde:false};
+function ySeedLeer(s){SD.on=!!s.roll_seed;SD.molde=!!(s.roll_molde||'').trim();SD.seed=s.seed||'';SD.decide=String(s.roll_decide||'').split(',').filter(Boolean);ySeedPintar();}
 function ySeedPintar(){$('sdOn').textContent=SD.on?'Prendido':'Apagado';$('sdOn').classList.toggle('on',SD.on);$('sdOn').setAttribute('aria-pressed',SD.on);
  $('sdSeed').textContent=SD.on?'seed '+SD.seed:'la seed no escribe';$('sdOtra').disabled=!SD.on||SD.ocupado;$('sdAtras').disabled=!SD.on||SD.ocupado||!SD.hist.length;
  $('sdDecide').innerHTML=ASPECTOS.map(([k,x])=>`<label style="display:flex;gap:10px;align-items:center;min-height:36px"><input type="checkbox" data-a="${k}"${SD.decide.includes(k)?' checked':''}${SD.on?'':' disabled'}> ${x}</label>`).join('');
- $('sdHint').textContent=SD.on?'Cada seed escribe otro patrón, a tiempo y en la armonía del tema. Lo que retoques queda hasta que pidas otra; lo que no marques en «Qué decide» queda como lo tenías.'
+ yMoldePintar();
+ $('sdHint').textContent=SD.on&&SD.molde?'Molde puesto: cada seed toca el ritmo, los largos y los acentos de tu molde y solo cambia las alturas (mismo dibujo, otros intervalos, o el motivo corrido por la escala).':SD.on?'Cada seed escribe otro patrón, a tiempo y en la armonía del tema. Lo que retoques queda hasta que pidas otra; lo que no marques en «Qué decide» queda como lo tenías.'
   :'Prende para que la seed de la secuencia (la misma de Ideas y de su tarjeta) escriba el patrón. Tus notas de ahora se reemplazan: «Deshacer» las trae.';}
 async function ySeedPedir(extra){if(!Y.listo||SD.ocupado)return;SD.ocupado=true;ySeedPintar();
  try{await yGuardar();
@@ -810,6 +812,10 @@ async function ySeedPedir(extra){if(!Y.listo||SD.ocupado)return;SD.ocupado=true;
 $('sdOn').onclick=()=>ySeedPedir({activo:!SD.on});
 $('sdOtra').onclick=()=>{SD.hist.push(SD.seed);SD.hist=SD.hist.slice(-20);ySeedPedir({otra:true});};
 $('sdAtras').onclick=()=>{const x=SD.hist.pop();if(x)ySeedPedir({seed:x});};
+function yMoldePintar(){const b=$('sdMolde');b.textContent=SD.molde?'📌 Molde puesto · quitar':'📌 Usar lo escrito como molde';
+ b.classList.toggle('on',SD.molde);b.setAttribute('aria-pressed',SD.molde);b.disabled=SD.ocupado;
+ b.title='Lo que está escrito ahora queda de molde: la seed respeta su ritmo, largos y acentos y solo escribe otras alturas';}
+$('sdMolde').onclick=()=>ySeedPedir({molde:SD.molde?'quitar':'fijar'});
 $('sdDecide').onchange=()=>ySeedPedir({decide:[...$('sdDecide').querySelectorAll('input:checked')].map(x=>x.dataset.a)});
 async function yCargar(){let cfg;
  try{cfg=await (await fetch('/api/config')).json();}catch(e){yAviso('Sin conexión con Yantra',true);update();explore();return;}

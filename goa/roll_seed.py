@@ -15,6 +15,12 @@ variantes que se alternan.
 
 `roll_decide` dice qué aspectos decide la seed (ASPECTOS). Lo que no decide queda como estaba
 en lo escrito (p. ej. sin «ritmo», la seed cambia las notas pero no dónde caen).
+
+Molde (`roll_molde`, «Desde un clip»): un clip tuyo (escrito, grabado o importado) que la seed
+respeta. Cada seed toca exactamente su ritmo, sus largos y su articulación, y solo escribe otras
+alturas: el mismo dibujo (sube, baja, repite) con otros intervalos, en el rango del clip, o el
+motivo entero corrido por la escala. Así el carácter lo pones tú con un ejemplo real y la seed
+hace variaciones sin inventar ritmos. Sin molde, todo como siempre.
 """
 
 import json
@@ -114,9 +120,52 @@ def _largos(notas, largo, r):
     return notas
 
 
+def desde_molde(molde, seed):
+    """Alturas nuevas sobre el ritmo del molde (dict del roll). Devuelve el roll nuevo (dict).
+    Las notas guardan todo lo del molde (paso, largo, acentos, slides, gate, probabilidad…) y
+    cambian su grado: o el mismo contorno con otros saltos (1 o 2 grados, la repetición se
+    respeta), o el motivo corrido por la escala. Siempre dentro del rango del molde ± 2 grados."""
+    r = random.Random(f"rollmolde:{seed}")
+    notas = sorted((dict(n) for n in molde.get("notas") or [] if isinstance(n, dict)), key=lambda n: n.get("p", 0))
+    if not notas:
+        return dict(molde)
+    gs = [int(n.get("g", 0)) for n in notas]
+    lo, hi = max(-7, min(gs) - 2), min(14, max(gs) + 2)
+    if r.random() < 0.35 and hi > lo:
+        corre = r.choice((-2, -1, 1, 2, 3))   # el motivo entero, corrido por la escala
+        nuevos = [max(lo, min(hi, g + corre)) for g in gs]
+    else:
+        g = max(lo, min(hi, gs[0] + r.choice((-2, -1, 0, 1, 2))))
+        nuevos = [g]
+        for a, b in zip(gs, gs[1:]):
+            sentido = (b > a) - (b < a)
+            if sentido == 0:
+                paso = 0 if r.random() < 0.8 else r.choice((-1, 1))
+            else:
+                paso = sentido * r.choice((1, 1, 2, abs(b - a))) if abs(b - a) <= 7 else sentido * abs(b - a)
+            g = g + paso
+            if g > hi or g < lo:   # se sale del rango: vuelve hacia adentro (mismo dibujo, otra octava)
+                g = g - 7 if g > hi else g + 7
+                g = max(lo, min(hi, g))
+            nuevos.append(g)
+    res = []
+    for n, g in zip(notas, nuevos):
+        q = dict(n, g=int(g))
+        if isinstance(q.get("al"), list):   # nota al azar: se corre con la nota
+            q["al"] = [int(x) + int(g) - int(n.get("g", 0)) for x in q["al"]]
+        res.append(q)
+    out = {k: v for k, v in molde.items() if k not in ("notas", "variantes")}
+    out["notas"] = res
+    return out
+
+
 def generar(sec, seed, decide=None, actual=None):
     """El patrón de una secuencia roll para esa seed: (roll como dict, recorrido).
-    `sec`: la secuencia (normalizada). `actual`: lo escrito hasta ahora (dict del roll)."""
+    `sec`: la secuencia (normalizada). `actual`: lo escrito hasta ahora (dict del roll).
+    Con molde, la seed solo escribe alturas sobre el ritmo del molde (`desde_molde`)."""
+    molde = _leer(sec.get("roll_molde", ""))
+    if molde.get("notas"):
+        return desde_molde(molde, seed), sec.get("recorrido") or "adelante"
     decide = decide_de(sec.get("roll_decide", DECIDE_FABRICA)) if decide is None else set(decide)
     actual = actual if actual is not None else _leer(sec.get("roll", ""))
     r = random.Random(f"rollseed:{seed}")

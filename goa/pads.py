@@ -29,6 +29,10 @@ PASOS_POR_COMPAS = 16
 # Grados de la escala (0 = i) por acorde de cada progresión.
 PROGRESIONES = {
     "i_bII": [0, 1],                 # frigio: la tensión oscura del psytrance
+    # Casi pedal (0.162, colección analizada): el bajo pasa la mitad del tiempo en la raíz y
+    # cada tanto va a la 4.ª o a la 7.ª (♭VII en frigio y menor, la sensible en las armónicas).
+    "pedal_iv": [0, 0, 0, 3],
+    "pedal_VII": [0, 0, 0, 6],
     "i_bVI_bVII": [0, 5, 6],         # épica, para clímax
     "i_v": [0, 4],                   # con menor armónica suena i–V, sabor oriental
     "drone_modal": [0, 1, 0, 6],     # la raíz queda fija y los acordes se mueven encima

@@ -20,8 +20,14 @@ globales que valen para todo el tema:
 - parentesco: acentos compartidos con el protagonista y, más arriba, frases que son una
   variación de su motivo (retrasado, transportado o invertido).
 
-Papeles: libre, protagonista, melódico (la voz que canta: líneas sin saltos grandes, justo
-debajo del protagonista), contrapunto, textura y pulso.
+Papeles (con nombres de producción psy en la app; las claves internas no cambian): libre,
+Lead (protagonista), Riff (melódico: la capa principal que sostiene el trance), Respuesta
+(contrapunto), Atmósfera (textura) y Pulso.
+
+Estilo (`estilo`, opcional): carriles de registro sacados de la colección analizada. Con un estilo,
+el registro ya no solo separa: lleva cada voz con papel a la octava más cercana a su carril (en
+Goa el Lead canta más arriba; en psy moderno e hipnótico, Riff y Lead van al medio). Las Libres
+no se mueven. Sin estilo, como siempre.
 
 Regla de oro: **la Relación solo cambia las secuencias que tienen papel**. Una Libre suena
 exactamente como siempre (ni densidad ni registro la tocan); las que tienen papel la escuchan
@@ -39,8 +45,17 @@ import random
 from .azar import azar as azar_fijo
 
 ROLES = ("libre", "protagonista", "melodico", "contrapunto", "textura", "pulso")
-NOMBRES_ROLES = {"libre": "Libre", "protagonista": "Protagonista", "melodico": "Melódico",
-                 "contrapunto": "Contrapunto", "textura": "Textura", "pulso": "Pulso"}
+NOMBRES_ROLES = {"libre": "Libre", "protagonista": "Lead", "melodico": "Riff",
+                 "contrapunto": "Respuesta", "textura": "Atmósfera", "pulso": "Pulso"}
+# Carril de cada papel por estilo: el centro (nota MIDI) hacia el que se lleva la voz, de a octava.
+# Medido en 68 temas de la colección y los kits MIDI: la voz aguda ronda C5 en Goa y A4 en psy
+# moderno; los riffs y arpegios, G#3–C4.
+ESTILOS = ("", "goa", "psy", "hipnotico")
+CARRILES = {
+    "goa": {"protagonista": 74, "melodico": 60, "contrapunto": 67, "textura": 62, "pulso": 52},
+    "psy": {"protagonista": 69, "melodico": 57, "contrapunto": 64, "textura": 60, "pulso": 50},
+    "hipnotico": {"protagonista": 67, "melodico": 55, "contrapunto": 62, "textura": 58, "pulso": 48},
+}
 AJUSTES = ("encuentro", "hocket", "desfase", "contrario", "turnos", "parentesco", "entrelazado")
 PRIORIDAD = {"protagonista": 0, "melodico": 1, "contrapunto": 2, "libre": 3, "textura": 4, "pulso": 5}
 # Franja de cada papel, de abajo hacia arriba (registro).
@@ -88,6 +103,7 @@ class Vinculo:
         self.seed = str(cfg.get("seed") or "vinculo")
         self.densidad = float(cfg.get("densidad", 0.0))
         self.registro = float(cfg.get("registro", 0.0))
+        self.estilo = cfg.get("estilo", "") if cfg.get("estilo", "") in CARRILES else ""
         for a in AJUSTES:
             setattr(self, a, float(cfg.get(a, 0.0)))
         r = random.Random(f"vinculo-detalle:{self.seed}")
@@ -129,7 +145,7 @@ class Vinculo:
             next((s for s in resto if self.rol(s) == "melodico"), None)
         self._con_papel = any(self.participa(s) for s in activas)
         self._paso_actual = paso
-        if self.registro > 0 and (self._paso_octavas is None or paso - self._paso_octavas >= 16 or paso < self._paso_octavas):
+        if (self.registro > 0 or self.estilo) and (self._paso_octavas is None or paso - self._paso_octavas >= 16 or paso < self._paso_octavas):
             # Una vez por compás, con lo que de verdad sonó (antes del registro).
             self._paso_octavas = paso
             self._octavas = self._calcular_octavas(activas)
@@ -140,8 +156,10 @@ class Vinculo:
         Libres no se mueven: son referencia. Cada voz con papel se corre de a octava lo justo
         (primero hacia arriba; hasta 3, sin pasar su techo ni bajar de C2). Con lo que de verdad
         sonó, antes del registro."""
-        sep = 3 + round(6 * self.registro)    # semitonos entre los centros (3 a 9)
         medidas = [(s, s.vinc_centro) for s in activas if getattr(s, "vinc_centro", None) is not None]
+        if self.estilo:
+            return self._por_carril(medidas)
+        sep = 3 + round(6 * self.registro)    # semitonos entre los centros (3 a 9)
         fijas = [c for s, c in medidas if not self.participa(s)]
         con_papel = sorted(((ALTURA[self.rol(s)], c, s) for s, c in medidas if self.participa(s)),
                            key=lambda x: (x[0], x[1]))
@@ -161,6 +179,20 @@ class Vinculo:
             res[id(s)] = elegido
             previo = c + 12 * elegido
             fijas.append(previo)
+        return res
+
+    def _por_carril(self, medidas):
+        """Estilo: cada voz con papel a la octava que deja su centro más cerca de su carril
+        (sin pasar su techo ni bajar de C2). Las Libres no se mueven."""
+        carriles = CARRILES[self.estilo]
+        res = {}
+        for s, c in medidas:
+            if not self.participa(s):
+                continue
+            meta = carriles.get(self.rol(s), 60)
+            techo = min(96, getattr(s, "techo", 127) - 5)
+            opciones = [k for k in (0, 1, -1, 2, -2, 3, -3) if 36 <= c + 12 * k <= techo] or [0]
+            res[id(s)] = min(opciones, key=lambda k: (abs(c + 12 * k - meta), abs(k)))
         return res
 
     # --- paso a paso -----------------------------------------------------------------------

@@ -114,7 +114,8 @@ def resumen(escena):
     if d.get("texturas", {}).get("activo"):
         suenan.append("texturas")
     genero = {"goa": "Goa", "psytrance": "Psytrance", "psy_chill": "Psy chill", "chillgressive": "Chillgressive",
-              "chillout": "Chillout", "zenon": "Zenon", "ambient": "Ambient"}.get(d.get("musica", {}).get("genero"), "")
+              "chillout": "Chillout", "zenon": "Zenon", "ambient": "Ambient",
+              "fullon": "Full-on", "uk_psy": "UK psy"}.get(d.get("musica", {}).get("genero"), "")
     return f"{genero} · {', '.join(suenan) or 'silencio'}"
 
 

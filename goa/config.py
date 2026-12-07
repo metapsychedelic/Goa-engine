@@ -211,6 +211,7 @@ ESQUEMA_SECCIONES["forma"] = {
     "variacion": (float, 0.4, 0.0, 1.0),     # cuánto cambia el director en cada período
     "periodo": (int, 16, 8, 32),             # compases de cada período del director
     "un_cambio": (bool, False, None, None),  # el director cambia una sola cosa por período (zenonesque)
+    "rotacion": (bool, False, None, None),   # cada 4 compases una secuencia se calla o se aliviana y vuelve
     "pads_por_energia": (bool, False, None, None),  # con mucha energía los pads solo guían; con poca suenan
     # Modo según la energía: la melodía cambia de escala (el bajo no): calma ≤ 35 %, pico ≥ 75 %.
     "modo_energia": (bool, False, None, None),
@@ -290,6 +291,7 @@ ESQUEMA_SECCIONES["vinculo"] = {
     "decide": (str, "encuentro,hocket,desfase,contrario,turnos,parentesco,entrelazado", None, 200),
     "densidad": (float, 0.0, -1.0, 1.0),     # a la vista: 0 = como viene
     "registro": (float, 0.0, 0.0, 1.0),      # a la vista: cuánto se separan las voces en altura
+    "estilo": (str, "", None, ("", "goa", "psy", "hipnotico")),   # carriles de registro por estilo ("" = no)
     "encuentro": (float, 0.0, 0.0, 1.0),
     "hocket": (float, 0.0, 0.0, 1.0),
     "desfase": (float, 0.0, 0.0, 1.0),
@@ -562,6 +564,7 @@ ESQUEMA_PARTE = {
     "corte_bajo": (bool, False, None, None),         # el bajo se calla al final
     "tension": (bool, False, None, None),            # el último compás va a un acorde de tensión
     "hueco": (bool, False, None, None),              # el último tiempo, el motor en silencio
+    "respiro": (int, 0, 0, 8),                       # los últimos N compases, el motor en silencio (0 = no)
     "riser": (bool, False, None, None),              # subida de FX en la parte (riser, filtros, stutter) y drop al terminar
     # Scatter de la MC-101 al final de la parte: suave desde `scatter_compases` antes del
     # final, intenso en los 2 últimos compases y extremo en el último tiempo (pad 0 = esa
@@ -645,13 +648,16 @@ ESQUEMA_BREAK = {
     "nombre": (str, "Break", None, None),
     "corte_bajo": (bool, False, None, None),
     "hueco": (bool, True, None, None),
+    # Respiro: los últimos N compases el motor calla entero (la batería de la Circuit sigue lo
+    # que diga su escena). En los temas analizados, 1 o 2 cortes de 4–8 compases antes de entradas.
+    "respiro": (int, 0, 0, 8),
 }
 TRANSICIONES = {"rise": ESQUEMA_RISE, "fill": ESQUEMA_FILL, "break": ESQUEMA_BREAK}
 FINALES = ("nada", "rise", "fill", "break", "fill_break")
 MAX_TRANSICIONES = 32
 # Los apoyos de la parte que vienen de su transición (todos se recalculan al normalizar).
 APOYOS = ("riser", "pads_suben", "roll", "corte_bajo", "tension", "hueco", "scatter",
-          "scatter_compases", "scatter_suave", "scatter_intenso", "scatter_extremo")
+          "scatter_compases", "scatter_suave", "scatter_intenso", "scatter_extremo", "respiro")
 
 ESQUEMA_ESCENA = {
     "nombre": (str, "Escena", None, None),
@@ -853,6 +859,9 @@ ESQUEMA_SECUENCIA = {
     "roll_seed": (bool, False, None, None),
     "roll_gen": (str, "", None, None),
     "roll_decide": (str, "ritmo,alturas,largos,articulacion,azar,adornos,filtro,variantes", None, 200),
+    # «Desde un clip»: un clip tuyo que la seed respeta (su ritmo, largos y articulación); la
+    # seed solo escribe otras alturas. Vacío = la seed escribe todo (lo de siempre).
+    "roll_molde": (str, "", None, 60000),
 }
 
 # El Tocado arma su melodía con una secuencia del estilo elegido: lleva los mismos
@@ -1053,7 +1062,7 @@ def _migrar_finales(cfg, crudas):
             parte["final_rise"] = buscar_o_crear("rise", {k: parte[k] for k in ESQUEMA_RISE if k in APOYOS}, "Subida")
             continue
         fill = parte["roll"] or parte["tension"]
-        corte = parte["corte_bajo"] or parte["hueco"]
+        corte = parte["corte_bajo"] or parte["hueco"] or parte["respiro"]
         if fill:
             parte["final_fill"] = buscar_o_crear("fill", {k: parte[k] for k in ESQUEMA_FILL if k in APOYOS}, "Fill")
         if corte:

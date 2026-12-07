@@ -438,16 +438,22 @@ function hojaEscrita(hoja, p, f, s, ck) {
 // --- Relación entre secuencias (goa/vinculo.py) ---
 // Arriba de la grilla: prender o apagar, la seed (🎲, ↶), densidad y registro a la vista y, en «más»,
 // los demás ajustes, cada uno con su casilla «seed». Los papeles se eligen en la hoja de cada secuencia.
-const ROLES_APP = [["libre", "Libre"], ["protagonista", "Protagonista"], ["melodico", "Melódico"],
-  ["contrapunto", "Contrapunto"], ["textura", "Textura"], ["pulso", "Pulso"]];
-const ROL_CORTO = {protagonista: "prota", melodico: "melód", contrapunto: "contra", textura: "text", pulso: "pulso"};
+// Papeles con nombres de producción psy (las claves internas no cambian: protagonista = Lead…).
+const ROLES_APP = [["libre", "Libre"], ["protagonista", "Lead"], ["melodico", "Riff"],
+  ["contrapunto", "Respuesta"], ["textura", "Atmósfera"], ["pulso", "Pulso"]];
+const ROL_CORTO = {protagonista: "lead", melodico: "riff", contrapunto: "resp", textura: "atm", pulso: "pulso"};
+const ESTILOS_REL = [["", "Sin estilo"], ["goa", "Goa"], ["psy", "Psy"], ["hipnotico", "Hipnótico"]];
+const AYUDA_ESTILO = {"": "Sin carriles: el registro solo separa las voces.",
+  goa: "Carriles Goa: el Lead canta arriba (~D5), la Respuesta al medio, el Riff en C4.",
+  psy: "Carriles psy moderno: Lead y Riff al medio (~A4 y ~A3), nada chillón.",
+  hipnotico: "Carriles hipnóticos: todo más abajo y junto (Lead ~G4, Riff ~G3)."};
 const AJUSTES_REL = [
   ["encuentro", "Encuentro", "Van separadas y atacan juntas cada 2, 4 u 8 compases (respiran justo antes)"],
-  ["hocket", "Hocket", "El protagonista y su pareja se reparten los pasos: una figura que viaja entre dos máquinas"],
+  ["hocket", "Hocket", "El Lead y su pareja se reparten los pasos: una figura que viaja entre dos máquinas"],
   ["desfase", "Desfase", "Ciclos de distinto largo (12 o 14 contra 16): se desfasan y vuelven a calzar"],
-  ["contrario", "Contrario", "Cuando el protagonista sube, el contrapunto baja (y al revés)"],
+  ["contrario", "Contrario", "Cuando el Lead sube, la Respuesta baja (y al revés)"],
   ["turnos", "Turnos", "Cada 4 u 8 compases el foco pasa a otra voz; las demás se alivianan"],
-  ["parentesco", "Parentesco", "Acentos compartidos y, más arriba, frases que varían el motivo del protagonista"],
+  ["parentesco", "Parentesco", "Acentos compartidos y, más arriba, frases que varían el motivo del Lead"],
   ["entrelazado", "Entrelazado", "Cada voz busca los huecos de las que van antes"],
 ];
 function rolesDe() {
@@ -503,7 +509,9 @@ function barraRelacion() {
   }
   tarjeta.append(
     barra("densidad", "Densidad", -1, (x) => x === 0 ? "como viene" : (x > 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + " %", false),
-    barra("registro", "Registro", 0, (x) => x === 0 ? "donde caigan" : x < 0.5 ? `${pct(x)} · un poco separadas` : `${pct(x)} · cada una en su franja`, false));
+    barra("registro", "Registro", 0, (x) => x === 0 ? "donde caigan" : x < 0.5 ? `${pct(x)} · un poco separadas` : `${pct(x)} · cada una en su franja`, false),
+    campo("Estilo · carriles de registro por papel", segmentado(ESTILOS_REL, v.estilo || "", (x) => { v.estilo = x; guardar(); renderIdeas(); }, 4)),
+    ayuda(AYUDA_ESTILO[v.estilo || ""]));
   const mas = recordar(el("details", {}, [el("summary", {textContent: "Más ajustes de la relación", style: "min-height:36px;cursor:pointer;color:var(--txt2)"})]), "relacion-mas", false);
   mas.append(...AJUSTES_REL.map(([k, texto, detalle]) => el("div", {}, [barra(k, texto, 0, pct, true), el("p", {className: "ayuda", style: "margin:0 0 6px", textContent: detalle})])),
     ayuda("Con la casilla «seed» marcada, ese ajuste lo elige la seed (🎲). Si lo mueves a mano, pasa a ser tuyo. Cada seed prende de 2 a 4 maneras de relacionarse."));

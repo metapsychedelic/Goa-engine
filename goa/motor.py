@@ -96,6 +96,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         # Efectos de subida de la parte de la canción que suena (ver _efectos_parte)
         self.roll_desde, self.roll_compases = None, 0
         self.hueco_desde = None
+        self.hueco_largo = 4
         self.bajo_calla_desde = None   # el bajo calla desde este paso hasta el fin de la parte
         self.tension_pc, self.tension_fin, self.resolver_en = None, None, None
         self.saltar_parte_a = None  # parte pedida desde la app (entra en el próximo compás)

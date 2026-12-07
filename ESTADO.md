@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.161.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.162.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.162.0 · Lo aprendido de la colección: Lead desde un clip, carriles por estilo, rotación cada 4 compases, respiros y dos géneros nuevos.** Sale del análisis de 68 temas de la colección del usuario (audio) y de sus kits MIDI (Beatnik Goa, Zenhiser, Function Loops); los datos de armonía son débiles (tónica acertada en 2 de 3 temas), así que no se tocan los géneros que ya existen: todo nuevo es opcional y la huella no cambia (solo suma los 2 géneros). (1) «Desde un clip» (`secuencia.roll_molde`, `roll_seed.desde_molde`): en el piano roll y el step sequencer, «📌 Usar lo escrito como molde» deja lo escrito como molde; desde ahí cada seed (también «Otra» de Ideas) toca exactamente su ritmo, largos y articulación y solo escribe alturas: el mismo dibujo con otros saltos (1–2 grados) o el motivo corrido por la escala, en el rango del molde ± 2 grados. Pensado para el Lead: el carácter lo pone un ejemplo real (los leads generados a mano no sonaban al género). API `/api/roll/seed` con `molde: fijar|quitar`. (2) Relación con nombres psy (Lead, Riff, Respuesta, Atmósfera, Pulso; las claves no cambian) y `vinculo.estilo` (Goa, Psy, Hipnótico): carriles de registro por papel (`CARRILES`: Lead ~D5 en Goa, ~A4 en psy, ~G4 hipnótico; Riff ~C4/A3/G3); con estilo, cada voz con papel va a la octava más cercana a su carril; las Libres no se mueven. (3) Director: «Rotación cada 4 compases» (`forma.rotacion`): cada 4 compases una secuencia se calla o se aliviana (densidad 0 o la mitad) y vuelve; 1 de cada 4 veces no pasa nada; nunca calla a la única que suena; se deshace antes que el período (no deja densidades pegadas). (4) Respiro (`respiro` 0/2/4/8 compases en el Break, copiado a la parte): los últimos N compases el motor calla entero (un hueco largo; la batería de la Circuit sigue su escena). (5) Géneros Full-on (menor, `pedal_iv` cada 4, bajo full-on, secuencias a contratiempo) y UK psy / hipnótico (frigio, `pedal_VII` cada 4, rolling, figura ciclo de 3, prende la rotación); progresiones nuevas casi pedal `pedal_iv` [i i i iv] y `pedal_VII` [i i i ♭VII]. Pruebas: pruebas/arreglista.py (32 comprobaciones) y el resto igual (clips ya fallaba antes por la marca ?v=). Navegador: estilo y papeles en Ideas, rotación en Forma, respiro en el Break, molde en piano roll y step (Otra con molde mantiene el ritmo).
 
 - **0.161.3 · Link y azar completo también en «Toda la parte».** El usuario trabaja en Ideas → Toda la parte y ahí no estaban. Se suma el tick «🔗 Linkear con el 🎲 de la Relación» y un botón «🎲 Todo nuevo · …» (azar completo para cada secuencia que muta, otra seed para bajo y pads). Linkeados: «Otra · …» y «Todo nuevo» hacen también el 🎲 de la Relación, y el 🎲 hace también «Otra» de la parte (`otraParte(j, todo)`, que ahora es una función). Probado en el navegador: 5 comprobaciones.
 

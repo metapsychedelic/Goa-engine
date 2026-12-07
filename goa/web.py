@@ -968,13 +968,22 @@ def crear_servidor(ctx, puerto):
                     s["seed"] = "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
                 if datos.get("seed"):
                     s["seed"] = str(datos["seed"])[:40]
+                if datos.get("molde") == "fijar":
+                    # Lo que está escrito queda como molde: no cambia nada ahora, la próxima seed
+                    # toca su ritmo con otras alturas.
+                    if not (s.get("roll") or "").strip():
+                        raise ValueError("No hay notas escritas para usar de molde")
+                    s["roll_molde"], s["roll_seed"], s["roll_gen"] = s["roll"], True, s.get("seed", "")
+                    antes = (s["roll_seed"], s.get("roll_decide"))
+                elif datos.get("molde") == "quitar":
+                    s["roll_molde"] = ""
                 if s.get("roll_seed") and (datos.get("otra") or datos.get("seed") or (s["roll_seed"], s["roll_decide"]) != antes):
                     s["roll_gen"] = ""   # que la seed vuelva a escribir
                 nueva = normalizar(nueva)
                 Motor(nueva, lambda *a: None)  # valida antes de tocar nada
                 aviso = self._aplicar(nueva, "roll_seed")
                 s = nueva["secuencia"][fila]
-            self._responder(aviso, sec={k: s[k] for k in ("seed", "roll", "roll_estado", "recorrido", "roll_seed", "roll_decide", "roll_gen")})
+            self._responder(aviso, sec={k: s[k] for k in ("seed", "roll", "roll_estado", "recorrido", "roll_seed", "roll_decide", "roll_gen", "roll_molde")})
 
         def _todo_nuevo(self, datos):
             """Ideas: «Otra» rehace la secuencia entera con una seed (estilo, figura y todos sus

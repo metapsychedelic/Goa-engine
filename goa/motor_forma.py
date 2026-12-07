@@ -495,7 +495,8 @@ class FormaMotor:
             self.circuit_filtro = None
 
     def _en_hueco(self, paso):
-        return self.hueco_desde is not None and self.hueco_desde <= paso < self.hueco_desde + 4
+        largo = getattr(self, "hueco_largo", 4)
+        return self.hueco_desde is not None and self.hueco_desde <= paso < self.hueco_desde + largo
 
     def _efectos_parte(self, compas):
         """Canción: los efectos de subida de la parte que suena (todos opcionales).
@@ -503,6 +504,7 @@ class FormaMotor:
         en el último compás (la parte siguiente resuelve en la i) y hueco en el último
         tiempo. Los pads que suben y el corte de bajo los aplica el conductor."""
         self.roll_desde, self.roll_compases, self.hueco_desde = None, 0, None
+        self.hueco_largo = 4
         self.bajo_calla_desde = None
         self.tension_pc = self.tension_fin = None
         if self.resolver_en == compas:
@@ -524,9 +526,14 @@ class FormaMotor:
             if falta <= n:
                 self.roll_compases = n
                 self.roll_desde = (compas - (n - falta)) * PASOS_POR_COMPAS
+        respiro = int(p.get("respiro", 0) or 0)
+        if respiro and falta <= respiro < parte["largo"]:
+            # Respiro: los últimos `respiro` compases, el motor en silencio (como un hueco largo).
+            self.hueco_desde = (compas - (respiro - falta)) * PASOS_POR_COMPAS
+            self.hueco_largo = respiro * PASOS_POR_COMPAS
         if falta == 1:
             fin = (compas + 1) * PASOS_POR_COMPAS
-            if p.get("hueco"):
+            if p.get("hueco") and self.hueco_desde is None:
                 self.hueco_desde = fin - 4
             calla = int((self.config or {}).get("bajo", {}).get("calla_antes", 0) or 0)
             if calla and self.bajo is not None:
@@ -570,7 +577,8 @@ class FormaMotor:
         self.conductor.terminar_si_corresponde(compas)
         f = self.base.get("forma", {})
         self.director.compas(self, compas, float(f.get("variacion", 0.0)), max(1, int(f.get("periodo", 16))),
-                             self.base.get("pads", {}).get("seed", ""), bool(f.get("un_cambio", False)))
+                             self.base.get("pads", {}).get("seed", ""), bool(f.get("un_cambio", False)),
+                             bool(f.get("rotacion", False)))
 
     def _origen_nueva(self, compas, antes, despues):
         """Compás donde parte una progresión nueva. Normalmente en su i. Pero si solo

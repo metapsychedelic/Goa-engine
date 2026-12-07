@@ -237,7 +237,7 @@ function suenaEn(datos, clave, k) { const s = seccionDe(datos, clave); return !!
 const SIGLAS = {pads: "Pa", bajo: "Ba", dialogo: "Di", fx: "FX", texturas: "Tx", looper: "Lp", tocado: "To", obertura: "Ob", circuit: "Ci", stomp: "St"};
 const sigla = (clave, nombre) => SIGLAS[clave] || (nombre || "").slice(0, 2);
 function apoyosDe(p) {
-  return [p.riser && "riser", p.roll && "roll", p.corte_bajo && "corte", p.tension && "tensión", p.hueco && "hueco", p.pads_suben && "pads", p.scatter && "scatter"].filter(Boolean);
+  return [p.riser && "riser", p.roll && "roll", p.corte_bajo && "corte", p.tension && "tensión", p.hueco && "hueco", p.respiro && `respiro ${p.respiro}`, p.pads_suben && "pads", p.scatter && "scatter"].filter(Boolean);
 }
 function parteSonando() {
   const c = ultimoEstado && ultimoEstado.cancion;
@@ -297,7 +297,7 @@ const CLASES_TRANS = {
          nueva: {riser: true, pads_suben: false, roll: false, corte_bajo: false, tension: false, hueco: false, scatter: false,
                  scatter_compases: 4, scatter_suave: 1, scatter_intenso: 8, scatter_extremo: 16}},
   fill: {nombre: "Fill", base: "Fill", claves: ["roll", "tension"], nueva: {roll: true, tension: false}},
-  break: {nombre: "Break", base: "Break", claves: ["corte_bajo", "hueco"], nueva: {corte_bajo: false, hueco: true}},
+  break: {nombre: "Break", base: "Break", claves: ["corte_bajo", "hueco", "respiro"], nueva: {corte_bajo: false, hueco: true, respiro: 0}},
 };
 // Batería de la Circuit en rises y fills (= config._BATERIA_COMUN y goa/bateria.py)
 const BATERIA_NUEVA = {bateria: "", bateria_seed: "lluvia", bateria_variar: true, golpe_drum: 2, golpe_sample: 22, fx_drum: 4, fx_sample: -2,
@@ -401,8 +401,8 @@ function bloqueBateria(clase, t) {
   return hijos;
 }
 
-const APOYOS_PARTE = ["riser", "pads_suben", "roll", "corte_bajo", "tension", "hueco", "scatter", "scatter_compases", "scatter_suave", "scatter_intenso", "scatter_extremo"];
-const DEFECTO_APOYO = {scatter_compases: 4, scatter_suave: 1, scatter_intenso: 8, scatter_extremo: 16};
+const APOYOS_PARTE = ["riser", "pads_suben", "roll", "corte_bajo", "tension", "hueco", "scatter", "scatter_compases", "scatter_suave", "scatter_intenso", "scatter_extremo", "respiro"];
+const DEFECTO_APOYO = {scatter_compases: 4, scatter_suave: 1, scatter_intenso: 8, scatter_extremo: 16, respiro: 0};
 const TEXTO_APOYO = {
   riser: ["Riser de FX", "Subida de FX al final de la parte (como mucho los 32 últimos compases): riser, filtros que bajan y se abren, redobles en las secuencias con FX. En el uno de la parte siguiente, el drop con su caída."],
   pads_suben: ["Los pads acompañan la subida", "El pulso acelera (de 2 a 8 golpes por compás), suben de fuerza y suman una voz al final. En la parte siguiente vuelven a lo de su escena."],
@@ -410,6 +410,7 @@ const TEXTO_APOYO = {
   corte_bajo: ["Corte de bajo", "El bajo se calla al final (los 2 últimos compases, o el último) para que la parte siguiente pegue más."],
   tension: ["Acorde de tensión al final", "El último compás va a un acorde que pide resolver (♭II en frigio, V en menor armónica, ♭VII en menor) y la parte siguiente parte en la i."],
   hueco: ["Hueco antes del cambio", "El último tiempo de la parte, el motor queda en silencio."],
+  respiro: ["Respiro", "Los últimos compases de la parte, el motor calla entero (la batería de la Circuit sigue lo que diga su escena). En los temas psy: 1 o 2 respiros de 4–8 compases antes de una entrada fuerte."],
   scatter: ["Scatter de la MC-101", "Aprieta pads de Scatter de la MC-101 al final: suave, intenso en los 2 últimos compases y extremo en el último tiempo. Se suelta justo en el uno de la parte siguiente."],
 };
 const FINALES = [["nada", "Nada"], ["rise", "Rise"], ["fill", "Fill"], ["break", "Break"], ["fill_break", "Fill + break"]];
@@ -444,7 +445,7 @@ function nuevaTransicion(clase, desde) {
 
 function resumenTransicion(clase, t) {
   if (!t) return "no existe";
-  const r = CLASES_TRANS[clase].claves.filter((k) => t[k]).map((k) => TEXTO_APOYO[k][0].toLowerCase());
+  const r = CLASES_TRANS[clase].claves.filter((k) => t[k]).map((k) => k === "respiro" ? `respiro de ${t.respiro}` : TEXTO_APOYO[k][0].toLowerCase());
   if (clase === "rise" && t.filtro) { const n = (t.filtro_quienes || "").split(",").filter((x) => x.trim()).length; r.push(n ? `filtro compartido (${n})` : "filtro compartido (nadie)"); }
   if (t.bateria) r.push("batería: " + ((TIPOS_BATERIA[clase] || []).find(([v]) => v === t.bateria) || [, t.bateria])[1].toLowerCase());
   return r.length ? r.join(" · ") : "no hace nada todavía";
@@ -503,7 +504,9 @@ function bloqueTransicion(clase, t, j) {
   const usos = usosDe(clase, t.nombre);
   const g = grupo(`g-trans-${clase}-${j}`, t.nombre, `${resumenTransicion(clase, t)} · ${usos ? `en ${usos} parte${usos === 1 ? "" : "s"}` : "sin usar"}`, [
     el("label", {className: "campo"}, ["Nombre", nombre]),
-    ...CLASES_TRANS[clase].claves.map((k) => casilla(t, k, TEXTO_APOYO[k][0], TEXTO_APOYO[k][1], cambio)),
+    ...CLASES_TRANS[clase].claves.map((k) => k === "respiro"
+      ? el("div", {}, [campo(TEXTO_APOYO[k][0] + " (compases)", segmentado([["0", "No"], ["2", "2"], ["4", "4"], ["8", "8"]], String(t.respiro || 0), (v) => { t.respiro = parseInt(v, 10); guardar(); cambio(); }, 4)), ayuda(TEXTO_APOYO[k][1])])
+      : casilla(t, k, TEXTO_APOYO[k][0], TEXTO_APOYO[k][1], cambio)),
     ...(clase === "rise" && t.scatter ? bloqueScatter(t) : []),
     ...(clase === "rise" ? bloqueFiltroRise(t) : []),
     ...(clase in TIPOS_BATERIA ? bloqueBateria(clase, t) : []),
@@ -1013,6 +1016,7 @@ function bloqueForma() {
     el("div", {className: "fila"}, [el("span", {className: "mut", textContent: "Cambia cada (compases)"}), chips]),
     el("span", {className: "mut", id: "director_linea", textContent: ""}),
     casilla(f, "un_cambio", "Un cambio a la vez", "Zenonesque: en cada período cambia una sola cosa (y puede tocar el arco o el filtro del bajo)"),
+    casilla(f, "rotacion", "Rotación cada 4 compases", "Además del período: cada 4 compases una secuencia se calla o se aliviana y vuelve (a veces no pasa nada). En los temas psy algo entra o sale cada ~4 compases"),
     casilla(f, "pads_por_energia", "Armonía según la energía", "Con mucha energía (drop) los pads se callan y la armonía la lleva el bajo; con poca (breakdown) los acordes suenan"),
     casilla(f, "modo_energia", "Modo según la energía", "La melodía cambia de escala con la energía (el bajo se queda en la de Música): por ejemplo, frigio dominante solo en el pico", () => renderTocar()),
     ...(f.modo_energia ? [
