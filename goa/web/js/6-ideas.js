@@ -395,9 +395,60 @@ function hojaSecuencia(hoja, p, s) {
   hoja.append(el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
     textContent: `🎲 Todo nuevo (azar completo)${link ? " · 🔗🎲" : ""}`,
     onclick: async () => { if (link) await seedRelacion(""); todoNuevo(objActual(s), ck); }}));
+  hoja.append(bloqueBiblioteca(s, rolDe(f.nombre)));
   hoja.append(el("button", {type: "button", style: "min-height:44px;color:#F2B866;background:none;border:none;font-weight:600",
     textContent: "Llevar a todo el tema →", onclick: () => llevarATodo([f.id])}));
   return hoja;
+}
+
+// Lead desde un clip de tu biblioteca de MIDIs (goa/biblioteca.py + goa/roll_seed.py): el clip
+// queda escrito (step sequencer / piano roll) y de molde. Desde ahí «Otra» y el azar tocan su
+// ritmo, sus largos y sus acentos con otras notas (siempre en la escala y la armonía del tema).
+// Según el papel en la Relación, qué tipo de clip propone primero.
+const BIB_POR_ROL = {protagonista: "melodia", melodico: "riff", contrapunto: "melodia", textura: "largas", pulso: "riff"};
+const BIB_IDEAS = {tipo: "melodia", ultimoRol: null};
+function bloqueBiblioteca(s, rol) {
+  rol = rol || "libre";
+  if (rol !== BIB_IDEAS.ultimoRol) { BIB_IDEAS.ultimoRol = rol; if (BIB_POR_ROL[rol]) BIB_IDEAS.tipo = BIB_POR_ROL[rol]; }
+  const papel = rol !== "libre" ? (ROLES_APP.find((r) => r[0] === rol) || [, ""])[1] : "";
+  const titulo = papel ? `📂 Cargar un ${papel} de tu biblioteca de MIDIs` : "📂 Desde un clip de tu biblioteca de MIDIs";
+  const caja = recordar(el("details", {}, [el("summary", {textContent: titulo, style: "min-height:40px;cursor:pointer;color:var(--txt2)"})]), "ideas-bib", !!papel);
+  const tipo = el("select", {"aria-label": "Tipo de clip", style: "min-height:44px"});
+  const clip = el("select", {"aria-label": "Clip", style: "min-height:44px;max-width:100%"});
+  const desde = el("select", {"aria-label": "Desde qué compás", style: "min-height:44px"});
+  const info = el("p", {className: "ayuda", style: "margin:4px 0 0"});
+  let clips = [];
+  const ponerDesde = () => { const c = clips[+clip.value || 0]; const n = c ? Math.max(1, c.compases - Math.min(4, c.compases) + 1) : 1;
+    desde.replaceChildren(...Array.from({length: n}, (_, i) => el("option", {value: String(i), textContent: `desde el compás ${i + 1}`}))); };
+  const usar = el("button", {type: "button", className: "prim", style: "min-height:48px", textContent: "Usar como molde", disabled: true,
+    onclick: async () => {
+      const c = clips[+clip.value || 0]; if (!c) return;
+      try {
+        const d = await (await fetch(`/api/biblioteca/molde?id=${encodeURIComponent(c.id)}&desde=${desde.value || 0}`)).json();
+        if (d.error) throw new Error(d.error);
+        const x = objActual(s), t = ideas.trabajo, texto = JSON.stringify(d.molde);
+        Object.assign(x, {estilo: "roll", posicion: "todos", roll: texto, roll_molde: texto, roll_seed: true, roll_gen: x.seed, roll_estado: ""});
+        guardarCelda(t); renderIdeas(); aviso(`Molde: ${d.nombre}. «Otra» toca su ritmo con otras notas`);
+      } catch (e) { aviso(e.message || "No se pudo", true); }
+    }});
+  const cargar = async () => {
+    try {
+      const d = await (await fetch("/api/biblioteca?tipo=" + encodeURIComponent(BIB_IDEAS.tipo))).json();
+      const r = d.resumen || {total: 0, tipos: {}, nombres_tipo: {}};
+      if (!r.total) { info.textContent = "Tu biblioteca está vacía: súbela en Ajustes → Biblioteca (la arma herramientas/biblioteca_midi.py en el PC)."; return; }
+      tipo.replaceChildren(...Object.entries(r.nombres_tipo).map(([k, t]) => el("option", {value: k, textContent: `${t} (${r.tipos[k] || 0})`, selected: k === BIB_IDEAS.tipo})));
+      clips = d.clips || [];
+      clip.replaceChildren(...clips.map((c, i) => el("option", {value: String(i), textContent: `${c.n} · ${c.compases} comp.${c.pk ? " · " + c.pk : ""}`})));
+      ponerDesde(); usar.disabled = !clips.length;
+      info.textContent = clips.length ? "Hasta 4 compases del clip quedan escritos y de molde: «Otra» y el azar mantienen su ritmo y cambian las notas." : "No hay clips de ese tipo.";
+    } catch (e) { info.textContent = "Sin conexión con Yantra"; }
+  };
+  tipo.onchange = () => { BIB_IDEAS.tipo = tipo.value; cargar(); };
+  clip.onchange = ponerDesde;
+  caja.addEventListener("toggle", () => { if (caja.open) cargar(); });
+  if (caja.open) cargar();
+  caja.append(el("div", {style: "display:flex;flex-direction:column;gap:8px;margin-top:6px"}, [tipo, clip, desde, usar, info]));
+  return caja;
 }
 
 // Step sequencer / piano roll: escrita a mano o, con «La seed escribe el patrón», cada seed escribe
@@ -412,7 +463,7 @@ function hojaEscrita(hoja, p, f, s, ck) {
         onclick: () => { s.roll_seed = true; s.roll_gen = ""; guardarCelda(); renderIdeas(); aviso("La seed escribe el patrón: tus notas de antes se van (Deshacer las trae)"); }}),
       el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
     textContent: "🎲 Todo nuevo (azar completo)", onclick: () => todoNuevo(s, ck)}),
-      abrir);
+      bloqueBiblioteca(s, rolDe(f.nombre)), abrir);
     return hoja;
   }
   const hist = leerJSON("ideas_hist:" + ck, []);
@@ -423,15 +474,20 @@ function hojaEscrita(hoja, p, f, s, ck) {
     el("button", {type: "button", "aria-label": "Volver a la anterior", textContent: "↶", disabled: !hist.length, style: "min-width:44px;min-height:44px",
       onclick: () => { const h = leerJSON("ideas_hist:" + ck, []); const prev = h.pop(); if (!prev) return; escribirJSON("ideas_hist:" + ck, h); Object.assign(s, prev); guardarCelda(); renderIdeas(); }}),
   ]));
+  const molde = !!String(s.roll_molde || "").trim();
+  if (molde) hoja.append(el("div", {style: "display:flex;align-items:center;gap:8px"}, [
+    el("span", {className: "mut", style: "flex:1;font-size:13px", textContent: "📌 Con molde (tu clip): «Otra» y el azar mantienen su ritmo, largos y acentos y cambian las notas."}),
+    el("button", {type: "button", style: "min-height:44px", textContent: "Quitar molde",
+      onclick: () => { const x = objActual(s), t = ideas.trabajo; x.roll_molde = ""; guardarCelda(t); renderIdeas(); aviso("Sin molde: la seed escribe todo"); }})]));
   if (cfg.vinculo) hoja.append(tickLink());
-  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: linkeados() ? "Otra · 🔗🎲" : "Otra",
+  hoja.append(el("button", {type: "button", className: "prim", style: "min-height:56px;font-size:17px;font-weight:700", textContent: (molde ? "Otra · mismo ritmo, otras notas" : "Otra") + (linkeados() ? " · 🔗🎲" : ""),
     onclick: async () => {
       if (linkeados()) await seedRelacion("");
       const x = objActual(s), t = ideas.trabajo;
       const h = leerJSON("ideas_hist:" + ck, []); h.push({seed: x.seed}); escribirJSON("ideas_hist:" + ck, h.slice(-12)); x.seed = seedNueva(); guardarCelda(t); renderIdeas(); }}),
     el("button", {type: "button", disabled: ideas.ocupado, style: "min-height:48px",
-    textContent: "🎲 Todo nuevo (azar completo)", onclick: () => todoNuevo(s, ck)}),
-    abrir);
+    textContent: molde ? "🎲 Todo nuevo (respeta el molde)" : "🎲 Todo nuevo (azar completo)", onclick: () => todoNuevo(s, ck)}),
+    bloqueBiblioteca(s, rolDe(f.nombre)), abrir);
   return hoja;
 }
 

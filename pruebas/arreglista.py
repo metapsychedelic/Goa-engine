@@ -66,6 +66,11 @@ def prueba_molde_biblioteca():
                "paso, grado con su octava, largo y fuerza del MIDI; las más fuertes con acento")
     corto = dict(CLIP, compases=1)
     todo &= ok(roll_seed.molde_de_clip(corto, "alta", 5, 4)["largo"] == 16, "un clip de 1 compás: 1 compás")
+    from goa import anclas
+    con = dict(normalizar(base())["secuencia"][0], roll_molde=json.dumps(m))
+    cambios = anclas.todo_nuevo(con, "Z-1")
+    todo &= ok(cambios["estilo"] == "roll" and cambios["roll_seed"] and "roll_molde" not in cambios,
+               "«Todo nuevo» con molde: sigue escrito y respeta el molde (solo cambia la seed)")
     v = roll_seed.desde_molde(m, "Q")
     todo &= ok([(n["p"], n["l"]) for n in v["notas"]] == [(n["p"], n["l"]) for n in m["notas"]],
                "y la seed toca su ritmo con otras alturas")

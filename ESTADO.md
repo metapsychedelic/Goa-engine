@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.162.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.162.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.162.2 · Cargar un clip de la biblioteca en Ideas, según el papel.** En la hoja de cada secuencia en Ideas (normal o escrita): «📂 Cargar un Lead de tu biblioteca de MIDIs» (el título y el tipo que propone siguen el papel en la Relación: Lead y Respuesta → Melodías, Riff y Pulso → Riffs, Atmósfera → Largas; abierto si tiene papel). Tipo, clip, desde qué compás y «Usar como molde»: la secuencia pasa a step sequencer con el clip escrito y de molde (GET `/api/biblioteca/molde?id=&desde=`). Con molde, la hoja lo dice («📌 Con molde… · Quitar molde»), «Otra · mismo ritmo, otras notas» y «🎲 Todo nuevo (respeta el molde)» (`anclas.todo_nuevo` con molde solo cambia la seed: mismo ritmo, otras alturas). Pruebas: pruebas/arreglista.py (37). Navegador con plantilla y biblioteca de prueba: papel Lead → «Cargar un Lead…» con Melodías; molde guardado; Otra y Todo nuevo mantienen el ritmo y cambian notas.
 
 - **0.162.1 · Molde desde tu biblioteca de MIDIs.** En la tarjeta de la seed del piano roll y del step sequencer, «📂 Molde desde tu biblioteca de MIDIs»: tipo (melodías, riffs, arpegios…), clip y desde qué compás; «Usar como molde» escribe hasta 4 compases del clip (`roll_seed.molde_de_clip`: paso, grado con su octava, largo y fuerza; una nota por paso, la más aguda; las más fuertes con acento) y lo deja de molde. Las notas van en grados, así que siguen la escala y la armonía del tema; después cada seed toca su ritmo con otras alturas. API `/api/roll/seed` con `molde: "biblioteca", clip, desde`. Biblioteca vacía: avisa que se sube en Ajustes → Biblioteca. Pruebas: pruebas/arreglista.py (36 comprobaciones). Navegador (los dos editores): lista por tipo, molde = clip, «Otra» mantiene el ritmo y cambia alturas.
 

@@ -391,6 +391,16 @@ def crear_servidor(ctx, puerto):
                     except (ValueError, IndexError):
                         pass
                 self._json({"resumen": biblioteca.resumen(), "clips": biblioteca.lista(tipo, pack), "sonando": sonando})
+            elif self.path.split("?")[0] == "/api/biblioteca/molde":
+                # Un clip de la biblioteca como molde del step sequencer / piano roll (para Ideas).
+                q = parse_qs(urlparse(self.path).query)
+                biblioteca.cargar()
+                clip = biblioteca._cache["por_id"].get(q.get("id", [""])[0])
+                if clip is None:
+                    self._json({"error": "Ese clip no está en tu biblioteca"}, 404)
+                else:
+                    self._json({"molde": roll_seed.molde_de_clip(clip, q.get("voz", ["alta"])[0], int(q.get("desde", ["0"])[0] or 0)),
+                                "nombre": clip["n"]})
             elif self.path.split("?")[0] == "/api/secuencia/nueva":
                 # Los ajustes de una secuencia nueva (pura), para el botón «+» de la app.
                 with ctx.candado:

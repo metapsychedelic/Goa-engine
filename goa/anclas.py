@@ -354,6 +354,11 @@ def todo_nuevo(sec, seed, fijos=None):
     from . import roll_seed
     r = random.Random(f"todo:{seed}")
     base = dict(sec, seed=seed, **FUERA_DEL_BEAT)
+    if (sec.get("roll_molde") or "").strip():
+        # Con molde (un clip tuyo): el azar respeta su ritmo y solo cambia las notas.
+        cambios = dict(seed=seed, estilo="roll", posicion="todos", roll_seed=True, roll_gen="")
+        cambios.update(fijos or {})
+        return cambios
     if r.random() < PROB_ESCRITA:
         cambios = dict(FUERA_DEL_BEAT, seed=seed, estilo="roll", posicion="todos", roll_seed=True, roll_gen="",
                        roll_decide=roll_seed.DECIDE_FABRICA + ",velocidad", ancla="")
