@@ -100,6 +100,7 @@ class Contexto:
         self.ruta_config = ruta_config
         self.config = config
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
+        plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -596,6 +597,7 @@ def crear_servidor(ctx, puerto):
                 "/api/bateria/probar": self._probar_bateria,
                 "/api/cancion": self._cancion,
                 "/api/cancion/plantilla": self._cancion_plantilla,
+                "/api/estructura": self._estructura,
                 "/api/mapa": self._mapa,
                 "/api/mapa/vista": self._mapa_vista,
                 "/api/cancion/actualizar": self._cancion_actualizar,
@@ -1658,7 +1660,7 @@ def crear_servidor(ctx, puerto):
         def _cancion_plantilla(self, datos):
             """Reemplaza las partes de la canción por las de una plantilla (sin escenas: las eliges tú)."""
             clave = str(datos.get("clave", ""))
-            if clave != "blanco" and clave not in plantillas.PLANTILLAS:
+            if clave != "blanco" and clave not in plantillas.todas():
                 raise ValueError("Esa plantilla no existe")
             with ctx.candado:
                 if clave == "blanco":
@@ -1666,7 +1668,7 @@ def crear_servidor(ctx, puerto):
                     ctx.config["cancion"]["nombre"] = "Tema nuevo"
                 else:
                     ctx.config["parte"] = plantillas.partes_de(clave)
-                    ctx.config["cancion"]["nombre"] = plantillas.PLANTILLAS[clave]["nombre"]
+                    ctx.config["cancion"]["nombre"] = plantillas.todas()[clave]["nombre"]
                 if datos.get("nuevo"):
                     # Tema nuevo: sin las escenas del tema anterior y con el modo canción prendido.
                     ctx.editando = None
@@ -1687,6 +1689,16 @@ def crear_servidor(ctx, puerto):
                     ctx.motor.reiniciar_dialogo()
                 aviso = self._guardar_activa()
             self._responder(aviso)
+
+        def _estructura(self, datos):
+            """La manda el editor de templates del PC: queda como una plantilla más («Editor · …»).
+            No toca el tema abierto; si es una versión nueva de la plantilla del tema, se avisa."""
+            clave, nueva, version = plantillas.guardar_estructura(datos)
+            with ctx.candado:
+                del_tema = plantillas.clave_de(ctx.config["cancion"].get("nombre")) == clave
+            self._json({"ok": True, "clave": clave, "nueva": nueva, "version": version,
+                        "aviso": (None if nueva or not del_tema else
+                                  "Es la plantilla de tu tema: usa «Actualizar con la plantilla» para poner al día sus partes")})
 
         def _mapa_vista(self, datos):
             clave = str(datos.get("clave", ""))
@@ -1724,14 +1736,14 @@ def crear_servidor(ctx, puerto):
         def _cancion_actualizar(self, datos):
             """Pone al día los largos de la canción armada con su plantilla, sin perder escenas ni ajustes."""
             clave = str(datos.get("clave") or plantillas.clave_de(ctx.config["cancion"].get("nombre")) or "")
-            if clave not in plantillas.PLANTILLAS:
+            if clave not in plantillas.todas():
                 raise ValueError("No sé de qué plantilla es esta canción")
             with ctx.candado:
                 partes, cambios = plantillas.actualizar(ctx.config["parte"], clave)
                 if len(partes) > MAX_PARTES:
                     raise ValueError(f"Quedarían más de {MAX_PARTES} partes")
                 ctx.config["parte"] = partes
-                ctx.config["cancion"]["nombre"] = plantillas.PLANTILLAS[clave]["nombre"]
+                ctx.config["cancion"]["nombre"] = plantillas.todas()[clave]["nombre"]
                 ctx.config = normalizar(ctx.config)
                 ctx.motor.aplicar_config(ctx.config)
                 aviso = self._guardar_activa()

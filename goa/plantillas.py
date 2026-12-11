@@ -355,9 +355,124 @@ PLANTILLAS = {
 }
 
 
+# --- Estructuras del editor de templates (app del PC) ---
+# El editor manda la estructura de cada template (escenas, tipo, compases, energía) a
+# POST /api/estructura; aquí se guarda en estructuras.json (junto al config.toml) y aparece
+# como una plantilla más. La estructura la decide el editor: Yantra solo la lee.
+import json as _json
+import os as _os
+import re as _re
+import time as _time
+from pathlib import Path as _Path
+
+_RUTA_EST = _Path(_os.environ.get("GOA_ESTRUCTURAS") or (_Path.home() / ".config" / "goa" / "estructuras.json"))
+_cache_est = {"clave": None, "datos": {}}
+TIPOS = ("intro", "intro_bombo", "groove", "build", "break", "rise", "climax", "bajada", "outro")
+MAX_ESCENAS_EDITOR = 32
+
+
+def ubicar(carpeta):
+    """Las estructuras viven junto al config.toml que usa el motor (como la biblioteca)."""
+    global _RUTA_EST
+    if not _os.environ.get("GOA_ESTRUCTURAS"):
+        _RUTA_EST = _Path(carpeta) / "estructuras.json"
+
+
+def _cargar_editor():
+    try:
+        st = _RUTA_EST.stat()
+        clave = (str(_RUTA_EST), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {}
+    if clave != _cache_est["clave"]:
+        try:
+            datos = _json.loads(_RUTA_EST.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            datos = {}
+        _cache_est.update(clave=clave, datos=datos if isinstance(datos, dict) else {})
+    return _cache_est["datos"]
+
+
+def _partes_de_escenas(escenas):
+    """Escenas del editor → partes (nombre, compases, energía al empezar y al terminar, entrada).
+    La energía sale del tipo de escena; el rise sube, los breaks y clímax entran de golpe."""
+    rango = {"intro": (0.15, 0.25), "intro_bombo": (0.3, 0.45), "groove": (0.6, 0.65), "build": (0.5, 0.75),
+             "break": (0.25, 0.2), "rise": (0.3, 0.85), "climax": (0.85, 0.9), "bajada": (0.5, 0.4),
+             "outro": (0.45, 0.2)}
+    golpe = {"break", "climax"}
+    partes = []
+    for e in escenas:
+        tipo = e["tipo"]
+        a, b = rango[tipo]
+        partes.append((e["nombre"], e["compases"], a, b, "golpe" if tipo in golpe else "suave"))
+    return partes
+
+
+def guardar_estructura(datos):
+    """Guarda la estructura que manda el editor. Devuelve (clave, nueva, versión).
+    Una estructura con el mismo nombre reemplaza a la anterior (sube de versión)."""
+    if not isinstance(datos, dict):
+        raise ValueError("Estructura inválida")
+    nombre = str(datos.get("nombre") or "").strip()[:48]
+    if not nombre:
+        raise ValueError("La estructura no tiene nombre")
+    escenas = datos.get("escenas")
+    if not isinstance(escenas, list) or not 1 <= len(escenas) <= MAX_ESCENAS_EDITOR:
+        raise ValueError(f"La estructura necesita entre 1 y {MAX_ESCENAS_EDITOR} escenas")
+    limpias = []
+    for i, e in enumerate(escenas):
+        if not isinstance(e, dict):
+            raise ValueError(f"Escena {i + 1} inválida")
+        tipo = e.get("tipo") if e.get("tipo") in TIPOS else "groove"
+        try:
+            compases = int(e.get("compases", 16))
+        except (TypeError, ValueError):
+            raise ValueError(f"Escena {i + 1}: compases inválidos") from None
+        if not 1 <= compases <= 256:
+            raise ValueError(f"Escena {i + 1}: compases fuera de rango")
+        limpias.append({"nombre": str(e.get("nombre") or f"Escena {i + 1}")[:32], "tipo": tipo, "compases": compases,
+                        "fill": str(e.get("fill") or "")[:40] or None,
+                        "entradas": [int(x) for x in e.get("entradas", []) if isinstance(x, (int, float))][:8]})
+    try:
+        bpm = max(40, min(240, int(datos.get("bpm") or 140)))
+    except (TypeError, ValueError):
+        bpm = 140
+    slot = datos.get("circuit_proyecto")
+    slot = int(slot) if isinstance(slot, (int, float)) and 1 <= int(slot) <= 64 else None
+    clave = "editor_" + (_re.sub(r"[^a-z0-9]+", "_", nombre.lower()).strip("_") or "sin_nombre")
+    todas_ed = dict(_cargar_editor())
+    previa = todas_ed.get(clave)
+    version = (previa or {}).get("version", 0) + 1
+    try:
+        version = max(version, int(datos.get("version") or 0))
+    except (TypeError, ValueError):
+        pass
+    todas_ed[clave] = {"nombre": nombre, "bpm": bpm, "version": version, "circuit_proyecto": slot,
+                       "escenas": limpias, "recibida": _time.strftime("%Y-%m-%d %H:%M")}
+    _RUTA_EST.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _RUTA_EST.with_suffix(".tmp")
+    tmp.write_text(_json.dumps(todas_ed, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(_RUTA_EST)
+    return clave, previa is None, version
+
+
+def todas():
+    """Las plantillas de Yantra más las estructuras del editor (con el mismo formato)."""
+    d = dict(PLANTILLAS)
+    for clave, e in _cargar_editor().items():
+        slot = e.get("circuit_proyecto")
+        total = sum(x["compases"] for x in e["escenas"])
+        d[clave] = {"nombre": f"Editor · {e['nombre']}" + (f" · slot {slot}" if slot else ""),
+                    "descripcion": f"Del editor de templates · versión {e.get('version', 1)} · {len(e['escenas'])} escenas, {total} compases."
+                                   + (f" En la Circuit: proyecto {slot}." if slot else ""),
+                    "bpm": e["bpm"], "circuit_proyecto": slot, "origen": "editor", "version": e.get("version", 1),
+                    "partes": _partes_de_escenas(e["escenas"])}
+    return d
+
+
 def partes_de(clave):
     """Las partes de una plantilla, listas para la configuración (sin escena)."""
-    p = PLANTILLAS[clave]
+    p = todas()[clave]
     return [{"nombre": n, "compases": c, "escena": -1, "energia": a, "energia_fin": b, "entrada": e}
             for n, c, a, b, e in p["partes"]]
 
@@ -397,11 +512,17 @@ def clave_de(nombre):
     import re
     m = re.match(r"\s*Template\s+(\d+)", nombre or "")
     clave = f"template{m.group(1)}" if m else None
-    return clave if clave in PLANTILLAS else None
+    if clave in PLANTILLAS:
+        return clave
+    for k, p in todas().items():
+        if p.get("origen") == "editor" and (nombre or "").split(" · slot")[0] == p["nombre"].split(" · slot")[0]:
+            return k
+    return None
 
 
 def lista():
     """Para la app: clave, nombre, descripción, partes y compases totales."""
     return [{"clave": k, "nombre": p["nombre"], "descripcion": p["descripcion"], "partes": len(p["partes"]),
-             "compases": sum(x[1] for x in p["partes"]), "bpm": p["bpm"],
-             "energias": [[x[1], round((x[2] + x[3]) / 2, 2)] for x in p["partes"]]} for k, p in PLANTILLAS.items()]
+             "compases": sum(x[1] for x in p["partes"]), "bpm": p["bpm"], "origen": p.get("origen", "yantra"),
+             "version": p.get("version"),
+             "energias": [[x[1], round((x[2] + x[3]) / 2, 2)] for x in p["partes"]]} for k, p in todas().items()]

@@ -184,6 +184,10 @@ async function actualizarConPlantilla() {
   if (!lista) return;
   const m = /^\s*Template\s+(\d+)/.exec(cfg.cancion.nombre || "");
   let clave = m ? `template${m[1]}` : null;
+  if (!clave && /^Editor · /.test(cfg.cancion.nombre || "")) {
+    const sin = (n) => n.split(" · slot")[0];
+    clave = (lista.find((p) => sin(p.nombre) === sin(cfg.cancion.nombre)) || {}).clave || null;
+  }
   if (!lista.some((p) => p.clave === clave)) {
     clave = await new Promise((listo) => {
       let d;

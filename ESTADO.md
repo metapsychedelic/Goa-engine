@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.162.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.163.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.163.0 · Estructuras del editor de templates (Yantra 2, etapa 1).** El editor de templates del PC (app aparte, en `circuit_tracks/editor_templates` del usuario) manda la estructura de cada template a `POST /api/estructura` (nombre, BPM, slot de la Circuit, versión y escenas con tipo y compases). Yantra la guarda en `estructuras.json` junto al config (`plantillas.ubicar`, como la biblioteca; `GOA_ESTRUCTURAS` para pruebas) y aparece como una plantilla más («Editor · nombre · slot N») en Cargar plantilla y en Actualizar con la plantilla, que ya reconoce los temas armados con ella. La energía y la entrada de cada parte salen del tipo de escena (el rise sube, break y clímax entran de golpe). El mismo nombre reemplaza y sube de versión; si es la plantilla del tema abierto, la respuesta avisa usar «Actualizar con la plantilla» (conserva escenas y ajustes). Regla: la estructura la decide el editor, Yantra solo la lee. No cambia nada de lo que suena (huella intacta). Pruebas: pruebas/estructura.py (10) y por HTTP con pruebas.app.
 
 - **0.162.3 · Biblioteca en Ideas: al vuelo, con flechas y sin volver a la primera opción.** El bloque «📂 Cargar un … de tu biblioteca» se quedaba en el primer clip (cada render volvía a pedir la lista y la armaba desde cero). Ahora el estado vive en `BIB_IDEAS` (tipo, clip elegido por tipo, compás de inicio por clip) y la lista de cada tipo se pide una vez (se olvida al subir otra biblioteca). Elegir un clip en la lista, con ◀ ▶ (dan la vuelta) o cambiar «desde el compás» lo aplica al tiro: queda escrito y de molde y suena (sin botón «Usar»). La lista numera (3/12 · nombre…) y la ayuda dice «▶ Suena: …»; la secuencia guarda `bib_molde` (id del clip) para mostrar cuál está puesto. Navegador: 5 clips de prueba, elegir el 3.º, ▶ ▶ (4.º, 5.º), ▶ vuelve al 1.º, ◀ al 5.º; cada vez se guarda y la lista queda en el elegido.
 
