@@ -363,3 +363,6 @@ details.variante-card[open] .otra-cab{display:none}
 .selector .orden-item span{flex:1;text-align:center;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .selector .orden-item button{flex:0 0 40px;min-height:40px;font-size:18px;color:var(--acc)}
 .selector .orden-item button:disabled{opacity:.25}
+
+/* Yantra 2: vista simple de los motores (los ajustes siguen en «Completo») */
+#v-motores.simple #motor_panel details.grupo:not(.estilo-sec),#v-motores.simple #motor_panel details.voz{display:none}

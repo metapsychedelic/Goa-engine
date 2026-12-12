@@ -442,6 +442,22 @@ ESQUEMA_SECCIONES["bateria"] = {
     "rise_libre": (str, "", None, None),
 }
 
+# Kit de la MC-101 (pista Drum: baterías extra y FX): las notas de cada pad para los apoyos de
+# entrada de las partes. Por defecto pad 1 = nota 36 … pad 16 = nota 51 (kit «Kit_MC101_Final»:
+# 1 caja de redoble, 3 bombo de fill, 7 crash, 8 impacto, 11 crash al revés).
+ESQUEMA_SECCIONES["kit"] = {
+    "activo": (bool, False, None, None),
+    "salida": (str, "MC-101", None, None),
+    "canal": (int, 3, 1, 16),
+    "nota_redoble": (int, 36, 0, 127),
+    "nota_bombo": (int, 38, 0, 127),
+    "nota_crash": (int, 42, 0, 127),
+    "nota_impacto": (int, 43, 0, 127),
+    "nota_reverso": (int, 46, 0, 127),
+    "reverso_pasos": (int, 16, 1, 64),   # cuánto antes del uno empieza el crash al revés (su largo en semicorcheas)
+    "fuerza": (int, 110, 1, 127),
+}
+
 ESQUEMA_SECCIONES["scatter"] = {
     "salida": (str, "MC-101", None, None),
     "canal": (int, 16, 1, 16),               # canal de control de la MC-101
@@ -559,6 +575,10 @@ ESQUEMA_PARTE = {
     "energia": (float, 0.5, 0.0, 1.0),               # energía al empezar la parte
     "energia_fin": (float, 0.5, 0.0, 1.0),           # y al terminarla
     "entrada": (str, "suave", None, ("suave", "golpe")),
+    # Yantra 2: el tipo de la parte (lo trae la estructura del editor; vacío = se deduce del nombre)
+    # y el apoyo con que entra, desde el kit de la MC-101 (sección «kit»; vacío = ninguno).
+    "tipo": (str, "", None, ("", "intro", "intro_bombo", "groove", "build", "break", "rise", "climax", "bajada", "outro")),
+    "apoyo": (str, "", None, ("", "auto", "crash", "impacto", "reverso", "redoble", "redoble_crash")),
     "pads_suben": (bool, False, None, None),         # los pads acompañan la subida (opcional)
     "roll": (bool, False, None, None),               # las secuencias hacen un roll al final
     "corte_bajo": (bool, False, None, None),         # el bajo se calla al final

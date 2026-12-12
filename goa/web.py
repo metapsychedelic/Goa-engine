@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -501,6 +501,12 @@ def crear_servidor(ctx, puerto):
                 st = ctx.stomp
                 self._json({"estado": st.estado() if st else {"conectado": None},
                             "efectos": stomp_efectos.catalogo(), "sets": stomp_efectos.sets()})
+            elif self.path == "/api/tema/parecidas":
+                with ctx.candado:
+                    cfg = copy.deepcopy(ctx.config)
+                self._json({"parecidas": [{"a": i, "b": j, "parecido": x} for i, j, x in arcos.parecidas(cfg)],
+                            "tipos": arcos.tipos(cfg.get("parte", [])),
+                            "arcos": arcos.arcos(arcos.tipos(cfg.get("parte", [])))})
             elif self.path == "/api/plantillas":
                 self._json({"plantillas": plantillas.lista()})
             elif self.path.startswith("/api/actualizacion"):
@@ -598,6 +604,8 @@ def crear_servidor(ctx, puerto):
                 "/api/cancion": self._cancion,
                 "/api/cancion/plantilla": self._cancion_plantilla,
                 "/api/estructura": self._estructura,
+                "/api/tema/evolucionar": self._tema_evolucionar,
+                "/api/tema/variar": self._tema_variar,
                 "/api/mapa": self._mapa,
                 "/api/mapa/vista": self._mapa_vista,
                 "/api/cancion/actualizar": self._cancion_actualizar,
@@ -1699,6 +1707,75 @@ def crear_servidor(ctx, puerto):
             self._json({"ok": True, "clave": clave, "nueva": nueva, "version": version,
                         "aviso": (None if nueva or not del_tema else
                                   "Es la plantilla de tu tema: usa «Actualizar con la plantilla» para poner al día sus partes")})
+
+        def _tema_evolucionar(self, datos):
+            """Yantra 2 · el dado del tema: una seed arma la Formación (roles que se complementan)
+            y la reparte por todas las partes en arcos según su tipo (goa/arcos.py). Cada parte
+            queda con su propia escena. {seed?, motores?, semitono?}. La app lo deshace con la foto
+            de las partes."""
+            seed = str(datos.get("seed") or "").strip()[:24] or "%04X" % random.randrange(65536)
+            with ctx.candado:
+                base = copy.deepcopy(ctx.config)
+            partes = base.get("parte", [])
+            if not partes:
+                raise ValueError("El tema no tiene partes: carga una plantilla o una estructura del editor")
+            if len(partes) > forma.MAX_ESCENAS:
+                raise ValueError(f"El tema tiene {len(partes)} partes y caben {forma.MAX_ESCENAS} escenas")
+            motores = [str(m) for m in (datos.get("motores") or [])] or arcos.motores_activos(base)
+            if not any(m.startswith("sec") for m in motores):
+                raise ValueError("Prende al menos una secuencia: la formación necesita un lead")
+            cfg, roles, nombre, puntos, _ = formacion.armar(base, seed, motores)
+            plan, ts, lista = arcos.evolucion_arcos(cfg, roles, partes, seed, bool(datos.get("semitono")))
+            with ctx.candado:
+                actual = copy.deepcopy(ctx.config)
+                if len(actual.get("parte", [])) != len(partes):
+                    raise ValueError("Las partes cambiaron mientras se armaba: vuelve a tirar el dado")
+                usadas = {p["escena"] for p in actual["parte"] if p["escena"] >= 0}
+                sueltas = [e for i, e in enumerate(actual["escena"]) if i not in usadas]
+                escenas = []
+                for j, (p, (c, _)) in enumerate(zip(actual["parte"], plan)):
+                    escenas.append(arcos.escena_para(c, p["nombre"], p.get("energia", 0.5)))
+                    p["escena"] = j
+                    if not p.get("tipo"):
+                        p["tipo"] = ts[j]
+                actual["escena"] = escenas + sueltas[:max(0, forma.MAX_ESCENAS - len(escenas))]
+                actual["formacion"] = cfg["formacion"]
+                actual["cancion"]["activa"] = True
+                ctx.editando = None
+                ctx.config = normalizar(actual)
+                ctx.motor.aplicar_config(ctx.config)
+                aviso = self._guardar_activa()
+            perdidas = max(0, len(sueltas) - max(0, forma.MAX_ESCENAS - len(plan)))
+            self._responder(aviso, seed=seed, nombre=nombre, roles=formacion.describir(roles, cfg),
+                            partes=[t for _, t in plan], arcos=len(lista),
+                            perdidas=perdidas)
+
+        def _tema_variar(self, datos):
+            """Una parte que se parece a otra recibe una novedad clara (otra idea en una voz que no
+            es la protagonista, fantasmas en el bajo). {parte, seed?}"""
+            j = int(datos["parte"])
+            seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
+            with ctx.candado:
+                if not 0 <= j < len(ctx.config["parte"]):
+                    raise ValueError("Esa parte no existe")
+                ctx.config = dict(ctx.config, escena=list(ctx.config["escena"]))
+                p = ctx.config["parte"][j]
+                compartida = p["escena"] >= 0 and sum(1 for q in ctx.config["parte"] if q["escena"] == p["escena"]) > 1
+                if compartida:   # la escena es de varias partes: esta pasa a tener la suya
+                    if len(ctx.config["escena"]) >= forma.MAX_ESCENAS:
+                        raise ValueError(f"Ya hay {forma.MAX_ESCENAS} escenas: no cabe una propia para {p['nombre']}")
+                    ctx.config["escena"].append(dict(ctx.config["escena"][p["escena"]], nombre=p["nombre"][:24]))
+                    p["escena"] = len(ctx.config["escena"]) - 1
+                idx = self._escena_de_parte(j)
+                cfg_p = forma.mezclar(ctx.config, ctx.config["escena"][idx])
+                nueva, texto = arcos.variar(cfg_p, seed)
+                ctx.config["escena"][idx] = arcos.escena_para(nueva, p["nombre"], ctx.config["escena"][idx].get("energia", 0.5))
+                relanzar = self._cambiar_escenas({idx})
+                aviso = self._guardar_activa() if relanzar is None else None
+            if relanzar is not None:
+                self._escena_lanzar({"indice": relanzar, "compases": 1})
+                return
+            self._json({"ok": True, "aviso": aviso, "texto": texto})
 
         def _mapa_vista(self, datos):
             clave = str(datos.get("clave", ""))

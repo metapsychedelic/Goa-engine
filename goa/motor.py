@@ -922,6 +922,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             d.fija = self.raiz_fija
             d.paso(paso, self.tick, self.cambio, self.nota_maxima)
         self._paso_scatter(paso)
+        self._paso_apoyo(paso)
         self._paso_bateria(paso)   # antes del filtro: «Probar» un rise arranca los dos en el mismo compás
         self._paso_filtro_grupo(paso)
         if self.bajo is not None:

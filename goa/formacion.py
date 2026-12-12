@@ -488,16 +488,16 @@ def _filtro_abierto(s):
     s["lfo"] = False   # ya abrió: queda en reposo (abierto)
 
 
-def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False):
+def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False, variante=""):
     """La formación (`cfg`, armada en el clímax) en `partes` partes de `largo` compases:
     [(cfg 1.ª mitad, cfg 2.ª mitad, texto)]. Cada parte suma lo que entra en ella y trae una
     novedad; a mitad, lo nuevo crece. Con `filtro` (opcional), lo que entra lo hace con el filtro
     cerrado que se abre durante su parte."""
     partes = max(2, int(partes))
-    f = de_la_seed(seed)
-    entra = _entradas(roles, partes, f, seed)
-    novedades = _novedades(roles, f, seed)
-    respiro = partes >= 4 and random.Random(f"formacion:{seed}:respiro").random() < f["respiro"]
+    f = de_la_seed(seed)   # el carácter es del tema; `variante` (p. ej. el 2.º arco) cambia el orden y las novedades
+    entra = _entradas(roles, partes, f, seed + variante)
+    novedades = _novedades(roles, f, seed + variante)
+    respiro = partes >= 4 and random.Random(f"formacion:{seed}{variante}:respiro").random() < f["respiro"]
     hechas, res = [], []
     for p in range(partes):
         x = p / (partes - 1)

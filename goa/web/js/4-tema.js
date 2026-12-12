@@ -68,6 +68,9 @@ function bloqueParte(p, i) {
     deslizador(p, "energia", "Energía al empezar", 0, 1, 0.05, (v) => Math.round(v * 100), () => renderCancion()),
     deslizador(p, "energia_fin", "Energía al terminar", 0, 1, 0.05, (v) => Math.round(v * 100), () => renderCancion()),
     campo("Entrada", segmentado([["suave", "Suave"], ["golpe", "De golpe"]], p.entrada, (v) => { p.entrada = v; renderCancion(); guardar(); }, 2)),
+    el("div", {className: "dos"}, [
+      selectParte(p, "tipo", "Tipo de parte", TIPOS_PARTE),
+      selectParte(p, "apoyo", "Apoyo al entrar (kit MC-101)", APOYOS_ENTRADA)]),
     ...bloqueFinal(p),
     ayuda(p.entrada === "golpe" ? "Entra de una en su primer compás, con su energía (como un drop)."
       : `Llega de a poco en los compases antes (los de Transición en Vivo, como mucho la mitad de la parte anterior). Los motores entran y salen justo en su primer compás.`),
@@ -84,6 +87,83 @@ function bloqueParte(p, i) {
   g.id = `g-parte-${i}`;
   if (i === parteSel) g.classList.add("elegida");
   return g;
+}
+
+// --- Yantra 2: tipo de parte, apoyo al entrar y el dado del tema ---
+const TIPOS_PARTE = [["", "Según el nombre"], ["intro", "Intro"], ["intro_bombo", "Intro con bombo"], ["groove", "Groove"], ["build", "Build"],
+  ["break", "Break sin bombo"], ["rise", "Rise"], ["climax", "Clímax"], ["bajada", "Bajada"], ["outro", "Outro"]];
+const APOYOS_ENTRADA = [["", "Ninguno"], ["auto", "Automático"], ["crash", "Crash"], ["impacto", "Impacto"], ["reverso", "Crash al revés"],
+  ["redoble", "Redoble"], ["redoble_crash", "Redoble y crash"]];
+function selectParte(p, k, etiqueta, opciones) {
+  const sel = el("select", {"aria-label": etiqueta, onchange: () => { p[k] = sel.value; renderCancion(); guardar(); }},
+    opciones.map(([v, t]) => el("option", {value: v, textContent: t})));
+  sel.value = p[k] || "";
+  return el("label", {className: "campo"}, [etiqueta, sel]);
+}
+let temaY2 = {seed: leerLocal("tema:seed", ""), semitono: leerLocal("tema:semitono", "1") === "1", resultado: null, parecidas: null};
+async function revisarParecidas() {
+  try { temaY2.parecidas = (await (await fetch("/api/tema/parecidas")).json()).parecidas; } catch (e) { temaY2.parecidas = null; }
+  if (vista === "cancion") renderCancion();
+}
+async function tirarTema(nueva) {
+  if (!cfg.parte.length) { aviso("Carga primero una plantilla o una estructura del editor", true); return; }
+  const seed = nueva ? Math.random().toString(16).slice(2, 6).toUpperCase() : (temaY2.seed || Math.random().toString(16).slice(2, 6).toUpperCase());
+  const f = fotoPartes();
+  aviso("Armando el tema…");
+  try {
+    const d = await api("/api/tema/evolucionar", {seed, semitono: temaY2.semitono});
+    temaY2.seed = d.seed; escribirLocal("tema:seed", d.seed);
+    temaY2.resultado = d;
+    await recargar(); estado();
+    avisoDeshacer(`Tema ${d.seed} · ${d.nombre}: ${d.arcos} ${d.arcos === 1 ? "arco" : "arcos"}`, () => volverPartes(f));
+    revisarParecidas();
+  } catch (e) { aviso(e.message, true); }
+}
+async function variarParte(j) {
+  const f = fotoPartes();
+  try {
+    const d = await api("/api/tema/variar", {parte: j});
+    await recargar(); estado();
+    avisoDeshacer(`${cfg.parte[j].nombre}: ${d.texto || "variada"}`, () => volverPartes(f));
+    revisarParecidas();
+  } catch (e) { aviso(e.message, true); }
+}
+function bloqueKit() {
+  const k = cfg.kit;
+  if (!k) return null;
+  return grupo("g-kit", "Kit de la MC-101", k.activo ? `canal ${k.canal} · crash ${k.nota_crash}` : "apagado", [
+    el("label", {className: "campo", style: "flex-direction:row;align-items:center;gap:10px"}, [
+      el("input", {type: "checkbox", className: "switch", checked: k.activo, onchange: (ev) => { k.activo = ev.target.checked; guardar(); renderCancion(); }}),
+      "Apoyos de entrada desde el kit (pista Drum de la MC-101)"]),
+    el("div", {className: "dos"}, [numeroDe(k, "canal", "Canal MIDI", 1, 16), numeroDe(k, "fuerza", "Fuerza", 1, 127)]),
+    el("div", {className: "dos"}, [numeroDe(k, "nota_crash", "Nota del crash", 0, 127), numeroDe(k, "nota_impacto", "Nota del impacto", 0, 127)]),
+    el("div", {className: "dos"}, [numeroDe(k, "nota_reverso", "Nota del crash al revés", 0, 127), numeroDe(k, "nota_redoble", "Nota del redoble", 0, 127)]),
+    numeroDe(k, "reverso_pasos", "El crash al revés empieza (semicorcheas antes del uno)", 1, 64),
+    ayuda("Por defecto el pad 1 es la nota 36 y el 16 la 51 (kit «Kit_MC101_Final»: 1 caja de redoble, 7 crash, 8 impacto, 11 crash al revés). Cada parte elige su apoyo en sus ajustes."),
+  ]);
+}
+function bloqueTemaY2() {
+  const seedIn = el("input", {type: "text", value: temaY2.seed, maxLength: 24, placeholder: "seed", style: "max-width:120px",
+    onchange: () => { temaY2.seed = seedIn.value.trim(); escribirLocal("tema:seed", temaY2.seed); }});
+  const semi = el("input", {type: "checkbox", checked: temaY2.semitono, onchange: () => { temaY2.semitono = semi.checked; escribirLocal("tema:semitono", semi.checked ? "1" : "0"); }});
+  const r = temaY2.resultado;
+  const par = temaY2.parecidas || [];
+  return el("div", {className: "card", style: "display:flex;flex-direction:column;gap:10px"}, [
+    el("div", {className: "fila"}, [el("b", {textContent: "Dado del tema"}), el("span", {className: "mut", style: "font-size:12px", textContent: "formación + evolución por arcos"})]),
+    el("div", {style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center"}, [
+      el("button", {type: "button", className: "prim", textContent: "🎲 Otro tema", onclick: () => tirarTema(true)}),
+      seedIn,
+      el("button", {type: "button", textContent: "Usar esta seed", onclick: () => tirarTema(false)})]),
+    el("label", {className: "campo", style: "flex-direction:row;align-items:center;gap:10px"}, [semi, "+1 semitono en el último clímax (si tiene dos partes de clímax seguidas)"]),
+    r ? ayuda(`${r.nombre}: ${r.roles.map((x) => `${x.nombre} ${x.rol}`).join(", ")}. ${r.perdidas ? `Quedaron fuera ${r.perdidas} escenas sueltas que no cabían.` : ""}`) : null,
+    par.length ? el("div", {style: "display:flex;flex-direction:column;gap:6px"}, par.slice(0, 4).map((x) =>
+      el("div", {className: "fila", style: "gap:8px"}, [
+        el("span", {style: "font-size:13px;color:var(--bad)", textContent: `${cfg.parte[x.a].nombre} y ${cfg.parte[x.b].nombre} suenan parecidas (${Math.round(x.parecido * 100)} %)`}),
+        el("button", {type: "button", textContent: `Variar ${cfg.parte[x.b].nombre}`, onclick: () => variarParte(x.b)})]))) : null,
+    el("button", {type: "button", textContent: "Revisar partes parecidas", onclick: revisarParecidas}),
+    ayuda("Usa el tipo de cada parte (lo trae la estructura del editor): sube hasta el clímax, el break va sin bajo ni pulso, el rise crece, y el segundo arco cambia el orden y releva al lead. Cada parte queda con su escena; se deshace con «Deshacer»."),
+    bloqueKit(),
+  ].filter(Boolean));
 }
 
 // --- Loop de partes: como dejar una cadena de escenas en la Circuit ---
@@ -868,6 +948,7 @@ function renderCancion() {
       el("button", {type: "button", textContent: "Lo que suena ›", onclick: () => abrirParte(-1)}),
       el("button", {type: "button", textContent: edicion ? `Limpiar «${edicion.nombre}»` : "Limpiar", onclick: limpiarTodo,
         title: "Todos los motores y las secuencias a sus valores de fábrica, en silencio"})]),
+    bloqueTemaY2(),
     ...[renderLinea()].filter(Boolean),
     el("div", {className: "energia"}, [
       el("div", {className: "fila"}, [

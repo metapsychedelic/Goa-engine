@@ -466,15 +466,16 @@ def todas():
                     "descripcion": f"Del editor de templates · versión {e.get('version', 1)} · {len(e['escenas'])} escenas, {total} compases."
                                    + (f" En la Circuit: proyecto {slot}." if slot else ""),
                     "bpm": e["bpm"], "circuit_proyecto": slot, "origen": "editor", "version": e.get("version", 1),
-                    "partes": _partes_de_escenas(e["escenas"])}
+                    "partes": _partes_de_escenas(e["escenas"]), "tipos": [x["tipo"] for x in e["escenas"]]}
     return d
 
 
 def partes_de(clave):
     """Las partes de una plantilla, listas para la configuración (sin escena)."""
     p = todas()[clave]
-    return [{"nombre": n, "compases": c, "escena": -1, "energia": a, "energia_fin": b, "entrada": e}
-            for n, c, a, b, e in p["partes"]]
+    tipos = p.get("tipos") or [""] * len(p["partes"])
+    return [{"nombre": n, "compases": c, "escena": -1, "energia": a, "energia_fin": b, "entrada": e, "tipo": t}
+            for (n, c, a, b, e), t in zip(p["partes"], tipos)]
 
 
 def actualizar(partes, clave):

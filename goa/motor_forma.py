@@ -425,6 +425,53 @@ class FormaMotor:
             self.enviar(quiero[0], "note_on", quiero[1], quiero[2], int(sc.get("fuerza", 100)))
             self.scatter_nota = quiero
 
+    # --- Yantra 2: entradas con apoyo desde el kit de la MC-101 ---
+
+    def _apoyos_pedidos(self, paso):
+        """[(clave de nota, fuerza 0-1)] que van en `paso` según el apoyo de la parte que entra.
+        En el uno de una parte: crash o impacto. Antes del uno: el crash al revés (que termina
+        justo en el uno) y el redoble de los últimos 4 pasos. «auto»: crash; impacto si entra de
+        golpe o es clímax; y redoble antes si la parte que entra sube la energía."""
+        kit = self.base.get("kit") or {}
+        if not kit.get("activo"):
+            return []
+        compas, lugar = divmod(paso, PASOS_POR_COMPAS)
+        parte = self.conductor.parte(self.base, compas)
+        if parte is None:
+            return []
+        partes = self.base["parte"]
+        res = []
+        actual = partes[parte["i"]]
+        if parte["dentro"] == 0 and lugar == 0:
+            ap = actual.get("apoyo", "")
+            if ap in ("crash", "redoble_crash"):
+                res.append(("nota_crash", 1.0))
+            elif ap == "impacto":
+                res.append(("nota_impacto", 1.0))
+            elif ap == "auto":
+                res.append(("nota_crash", 1.0))
+                if actual.get("entrada") == "golpe" or actual.get("tipo") == "climax":
+                    res.append(("nota_impacto", 1.0))
+        if parte["i"] + 1 < len(partes):
+            sig = partes[parte["i"] + 1]
+            ap = sig.get("apoyo", "")
+            fin = (compas - parte["dentro"] + parte["largo"]) * PASOS_POR_COMPAS
+            falta = fin - paso
+            if ap == "reverso" and falta == int(kit.get("reverso_pasos", 16)):
+                res.append(("nota_reverso", 1.0))
+            sube = sig.get("energia", 0.5) > actual.get("energia_fin", 0.5) + 0.1
+            if (ap in ("redoble", "redoble_crash") or (ap == "auto" and sube)) and 1 <= falta <= 4:
+                res.append(("nota_redoble", 0.55 + 0.15 * (4 - falta)))
+        return res
+
+    def _paso_apoyo(self, paso):
+        kit = self.base.get("kit") or {}
+        for clave, x in self._apoyos_pedidos(paso):
+            nota, canal = int(kit.get(clave, 36)), int(kit.get("canal", 3)) - 1
+            vel = max(1, min(127, round(int(kit.get("fuerza", 110)) * x)))
+            self.enviar(kit.get("salida", "MC-101"), "note_on", canal, nota, vel)
+            self.enviar(kit.get("salida", "MC-101"), "note_off", canal, nota, 0)   # el pad está en ONESHOT: suena entero
+
     def _soltar_scatter(self):
         if getattr(self, "scatter_nota", None) is not None:
             salida, canal, nota = self.scatter_nota
