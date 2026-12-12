@@ -32,10 +32,11 @@ function leerJSONTb(k, d) { try { const v = JSON.parse(leerLocal(k, "")); return
 let variedad = leerJSONTb("tab:variedad4", {arco2: "otro_tema", tono2: 2, bajo: "fijo", bajo_estilos: [], giros: "no",
   giros_tipos: ["medio", "corrido", "doble", "eco"]});
 function guardarVariedad() { escribirLocal("tab:variedad4", JSON.stringify(variedad)); renderCancion(); }
-const ROLES_VOZ = [["", "Auto"], ["lead", "Melodía"], ["contra", "Respuesta"], ["pulso", "Motor"],
+const ROLES_VOZ = [["", "Auto"], ["lead", "Melodía"], ["contra", "Respuesta"], ["canto", "Canto"], ["pulso", "Motor"],
   ["climax", "Gancho"], ["adorno", "Adorno"], ["fuera", "Fuera"]];
-const ROL_TEXTO = {"": "el rol lo elige la seed", lead: "la melodía principal (lead): pregunta en los compases 1 y 3",
+const ROL_TEXTO = {"": "el rol lo elige la seed", lead: "el lead punzante (riff, arpegio, ráfagas): pregunta en los compases 1 y 3",
   contra: "contesta a la melodía en los compases 2 y 4 y cierra en la tónica",
+  canto: "melodía de notas largas, cantada, sobre el riff: entra en el build, canta sola en el break y sigue al clímax",
   pulso: "riff de semicorcheas que rueda debajo y empuja el groove (no es melodía)",
   climax: "gancho del clímax: otra melodía fuerte que asoma en el rise y suena en el clímax", adorno: "pocas notas agudas en los huecos",
   fuera: "no entra al tema"};

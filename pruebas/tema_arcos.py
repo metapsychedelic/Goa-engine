@@ -93,6 +93,15 @@ if __name__ == "__main__":
     todo &= ok(len({c["bajo"]["estilo"] for c, _ in pt}) == 1 and len({c["musica"]["tonica"] for c, _ in pt}) == 1, "con el mismo bajo y el mismo tono")
     ids_t = lambda c: [m for m in roles if (c["secuencia"][int(m[3:])]["activa"] if m.startswith("sec") else c[m]["activo"])]
     todo &= ok(all(not formacion.compartidos(c, roles, ids_t(c)) for c, _ in pt), "y sigue sin dos voces por el mismo sinte")
+    print("\nCanto (melodía de notas largas, rol elegido a mano)")
+    cc_, rc_, _, _, _ = formacion.armar(base, "ARCO-1", motores, "goa", {"sec1": "canto"})
+    sc_ = cc_["secuencia"][1]
+    todo &= ok(rc_.get("sec1") == "canto" and sc_["pulso"] == 4 and sc_["largas"] == 1.0 and sc_["gate"] >= 0.9,
+               "el rol elegido se respeta: melodía a ¼ de tiempo, notas largas y ligadas")
+    pc_, tc_, _ = arcos.evolucion_arcos(cc_, rc_, base["parte"], "ARCO-1", False, "goa", {"roles": {"sec1": "canto"}, "arco2": "motivo"})
+    suena_c = [pc_[k][0]["secuencia"][1]["activa"] for k in range(len(pc_))]
+    todo &= ok(suena_c[tc_.index("break")] and not suena_c[tc_.index("bajada")] and not suena_c[tc_.index("outro")],
+               "canta sola en el break; no suena en la bajada ni en el outro")
     print("\nVariedad y giros")
     sec_seeds = lambda c: [x["seed"] for x in c["secuencia"]]
     p2, _, l2 = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"arco2": "motivo_tono", "tono2": 5, "giros": "no", "bajo": "fijo"})

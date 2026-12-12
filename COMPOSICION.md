@@ -18,7 +18,7 @@ aquí primero. Ningún cambio quita funciones manuales: todo se puede retocar de
 ## Las voces y su trabajo
 
 En la app («Voces del tema») los roles se llaman: Melodía = lead, Respuesta = contrapunto,
-Motor = pulso, Gancho = gancho del clímax, Adorno = adorno.
+Motor = pulso, Gancho = gancho del clímax, Adorno = adorno, Canto = melodía de notas largas.
 
 | Voz (rol)      | Qué hace                                                                          | Registro          |
 |----------------|-----------------------------------------------------------------------------------|-------------------|
@@ -26,6 +26,7 @@ Motor = pulso, Gancho = gancho del clímax, Adorno = adorno.
 | Pulso / motor 2| pocas notas, **solo donde el lead calla** y fuera de los tiempos fuertes (hocket)  | medio (octava 0)  |
 | Contrapunto    | responde a la frase del lead **en sus huecos** (pregunta y respuesta)             | medio (octava 0)  |
 | Adorno         | pocas notas arriba, en los huecos                                                 | alto (octava 2)   |
+| Canto          | melodía de notas largas, cantada, sobre el riff (solo si se elige a mano): ¼ de tiempo, notas de una negra o más, frase de 4 compases; entra en el build, canta sola en el break, sigue en rise y clímax | arriba |
 | Gancho del clímax | otra secuencia protagonista: asoma en el rise y suena en el clímax            | arriba (lead + 1) |
 | Diálogo        | la frase de pregunta y respuesta (AAAB) sola: break y bajada                      | —                 |
 | Bajo           | conduce el viaje; entra con el bombo                                               | abajo             |

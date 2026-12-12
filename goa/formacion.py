@@ -96,7 +96,7 @@ FORMACIONES = {
     },
 }
 ROLES_SECUENCIA = ("lead", "contra", "pulso", "climax")   # la 4.ª es el gancho del clímax; la 5.ª en adelante, adornos
-NOMBRES_ROL = {"lead": "lead", "contra": "contrapunto", "pulso": "pulso", "climax": "gancho del clímax", "adorno": "adorno", "bajo": "bajo",
+NOMBRES_ROL = {"lead": "lead", "contra": "contrapunto", "pulso": "pulso", "climax": "gancho del clímax", "adorno": "adorno", "canto": "canto (notas largas)", "bajo": "bajo",
                "pads": "colchón", "dialogo": "pregunta y respuesta", "fx": "efectos de fondo", "texturas": "texturas"}
 CANDIDATAS = 8
 COMPASES = 9   # 1 para entrar + 8 que se miden (frases de 2 y 4 compases)
@@ -137,6 +137,9 @@ def _secuencia(s, rol, r, estilo, extra):
     elif rol == "climax":   # el gancho del clímax: protagonista, arriba
         s.update(octava=2 if estilo in ("acido", "arpegio3") else 1, densidad=1.0, complementar=0.0,
                  gate=_uno(r, 0.35, 0.6), posicion="todos", acentos=_uno(r, 0.5, 0.8))
+    elif rol == "canto":   # melodía de notas largas, cantada, sobre el riff (la elige el usuario)
+        s.update(octava=1, densidad=_uno(r, 0.6, 0.8), complementar=0.0, complementa="", gate=0.95,
+                 posicion="todos", slide=_uno(r, 0.2, 0.4), frase=4, remate=0.7)
     else:   # adorno: pocas notas, arriba, en los huecos
         s.update(octava=r.choice((1, 2)), densidad=_uno(r, 0.4, 0.65), complementar=_uno(r, 0.8, 1.0),
                  gate=_uno(r, 0.3, 0.6), posicion="todos")
@@ -155,7 +158,7 @@ def candidata(base, seed, motores, k, estilo="", fijos=None):
     secs = [m for m in motores if m.startswith("sec")]
     secs.sort(key=lambda m: int(m[3:]))   # el lead es la primera marcada (toca antes en cada paso: los demás lo escuchan)
     # roles fijos (los elige el usuario): esos se respetan; el resto toma los que quedan, en orden
-    fijos = {m: r for m, r in (fijos or {}).items() if m in secs and r in ROLES_SECUENCIA + ("adorno",)}
+    fijos = {m: r for m, r in (fijos or {}).items() if m in secs and r in ROLES_SECUENCIA + ("adorno", "canto")}
     libres = [x for x in ROLES_SECUENCIA if x not in fijos.values()]
     rol_de = {}
     for mid in secs:
@@ -172,7 +175,7 @@ def candidata(base, seed, motores, k, estilo="", fijos=None):
     pos_lead = tema.choice(f["lead_pos"])
     for n, mid in enumerate(secs):
         rol = rol_de[mid]
-        opciones = f.get("gancho" if rol == "climax" else rol) or f["contra"]
+        opciones = [("psy_chill", {"pulso": 4, "largas": 1.0})] if rol == "canto" else (f.get("gancho" if rol == "climax" else rol) or f["contra"])
         estilo, extra = r.choice(opciones)
         s = cfg["secuencia"][int(mid[3:])]
         s["seed"] = f"{seed}-{rol[0].upper()}{n}{k}"
@@ -187,7 +190,7 @@ def candidata(base, seed, motores, k, estilo="", fijos=None):
             if estilo not in POSICION_NECESARIA:
                 s["posicion"] = pos_lead
             s["deslices"] = f.get("deslices", 0.0)
-        s["complementa"] = "" if rol == "lead" else lead_nombre   # calla donde ataca el lead, aunque haya otra antes
+        s["complementa"] = "" if rol in ("lead", "canto") else lead_nombre   # calla donde ataca el lead, aunque haya otra antes
         roles[mid] = rol
     if "bajo" in motores:
         cfg["bajo"].update(activo=True, ancla="", estilo=r.choice(f["bajo"]), octava=0, densidad=1.0, swing=0.0,

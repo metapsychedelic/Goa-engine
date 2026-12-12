@@ -113,10 +113,10 @@ def _semitono(c):
 # Las que suben entran de a una en el orden del carácter (formacion._entradas); el bajo entra con
 # el bombo (desde intro_bombo; en la intro no suena) y el gancho del clímax solo en el rise y el clímax.
 SALEN = {
-    "break": {"bajo", "pulso", "adorno", "contra", "climax", "fx"},   # queda el lead escaso, pads y texturas
+    "break": {"bajo", "pulso", "adorno", "contra", "climax", "fx"},   # queda el lead escaso (o el canto), pads y texturas
     "rise": {"bajo", "adorno"},                                       # sube sin bajo; vuelve en el clímax
-    "bajada": {"lead", "climax", "adorno"},                           # se va el gancho: groove sin melodía
-    "outro": {"lead", "climax", "adorno", "contra", "dialogo", "fx"},  # bajo, pulso y pads
+    "bajada": {"lead", "climax", "adorno", "canto"},                  # se va el gancho: groove sin melodía
+    "outro": {"lead", "climax", "adorno", "contra", "dialogo", "fx", "canto"},  # bajo, pulso y pads
 }
 
 
@@ -125,13 +125,13 @@ def _orden_entrada(roles, f, seed, primero_fuera=()):
     # como en los ejemplos: primero el lead (pocas notas), después el motor (pulso), la respuesta
     # (contrapunto) y el adorno; luego texturas y fx en el orden del carácter
     entra = formacion._entradas(roles, 8, f, seed)
-    primero = {"lead": 0, "pulso": 1, "contra": 2, "adorno": 3}
+    primero = {"lead": 0, "pulso": 1, "contra": 2, "canto": 3, "adorno": 4}
     ids = [m for m in sorted(roles, key=lambda m: (primero.get(roles[m], 9), entra.get(m, 9), m)) if roles[m] not in ("climax", "bajo", "pads", "dialogo")]
     return [m for m in ids if roles[m] not in primero_fuera] + [m for m in ids if roles[m] in primero_fuera]
 
 
 # --- La mezcla de voces (COMPOSICION.md): un sinte por voz, pocas líneas, espacio y registros ---
-MELODICAS = ("lead", "climax", "contra", "adorno", "dialogo")
+MELODICAS = ("lead", "climax", "contra", "canto", "adorno", "dialogo")
 MAX_LINEAS = {"intro": 1, "intro_bombo": 1, "groove": 2, "build": 3, "break": 1, "rise": 3, "climax": 4, "bajada": 2, "outro": 1}
 DENS_LEAD = {"intro": 0.45, "intro_bombo": 0.55, "groove": 0.7, "build": 0.8, "break": 0.4, "rise": 0.85, "climax": 1.0, "bajada": 0.5, "outro": 0.4}
 DIALOGO_EN = ("break", "bajada")
@@ -145,12 +145,16 @@ ESTILOS_RALOS = ("psy_chill", "euclidiano", "largas", "ambient", "clasico")   # 
 
 def prioridad(t, arco):
     """Roles en orden de importancia para esa parte (el primero es el protagonista)."""
-    if t in DIALOGO_EN:
-        mel = ["dialogo", "lead", "contra", "climax", "adorno"]
+    if t == "break":
+        mel = ["canto", "dialogo", "lead", "contra", "climax", "adorno"]   # el canto, solo sobre los pads
+    elif t in DIALOGO_EN:
+        mel = ["dialogo", "lead", "contra", "climax", "canto", "adorno"]
     elif arco and t != "climax":
-        mel = ["contra", "lead", "climax", "adorno", "dialogo"]   # relevo
+        mel = ["contra", "canto", "lead", "climax", "adorno", "dialogo"]   # relevo (el canto, si lo elegiste, se oye)
+    elif t == "climax":
+        mel = ["lead", "climax", "canto", "contra", "adorno", "dialogo"]
     else:
-        mel = ["lead", "climax", "contra", "adorno", "dialogo"]
+        mel = ["lead", "canto", "climax", "contra", "adorno", "dialogo"]
     return mel[:1] + ["bajo"] + mel[1:] + ["pulso", "pads", "texturas", "fx"]
 
 
@@ -232,6 +236,9 @@ def componer(c, roles, t, arco, motor=None):
                     x["estilo"], x["figura"] = motor
             elif rol == "climax":
                 refs, fuerza = [prot], 0.5
+            elif rol == "canto":
+                refs, fuerza = [], 0.0   # notas largas por encima: no busca huecos, se sostiene sobre el riff
+                x.update(pulso=4, largas=1.0, gate=max(x["gate"], 0.95), densidad=round(max(0.6, min(x["densidad"], 0.75)), 2))   # a ¼: cada nota dura una negra o más; la frase, 4 compases
             else:   # adorno: pocas notas arriba, en los huecos del protagonista (que se oiga)
                 refs, fuerza = [prot], 0.8
                 x["densidad"] = max(0.6, min(x["densidad"], 0.75))

@@ -1729,7 +1729,7 @@ def crear_servidor(ctx, puerto):
             opciones = dict(datos.get("opciones")) if isinstance(datos.get("opciones"), dict) else {}
             roles_pedidos = datos.get("roles") if isinstance(datos.get("roles"), dict) else {}
             fuera = [m for m, r in roles_pedidos.items() if r == "fuera"]
-            fijos = {m: r for m, r in roles_pedidos.items() if r in ("lead", "contra", "pulso", "climax", "adorno")}
+            fijos = {m: r for m, r in roles_pedidos.items() if r in ("lead", "contra", "pulso", "climax", "adorno", "canto")}
             opciones["roles"] = fijos
             motores = [str(m) for m in (datos.get("motores") or [])] or arcos.motores_activos(base, fuera)
             if not any(m.startswith("sec") for m in motores):
