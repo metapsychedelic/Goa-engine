@@ -275,6 +275,7 @@ function tarjetaParte(i, tipos) {
       dato("Sigue", sig ? `${sig.nombre}${sig.apoyo ? " · " + APOYO_TEXTO[sig.apoyo] : ""}` : "termina el tema"),
     ]),
     el("div", {className: "dos"}, [sel("tipo", TIPOS_PARTE, "Tipo"), sel("apoyo", APOYOS_ENTRADA, "Apoyo al entrar")]),
+    tusVoces(p),
     el("div", {className: "tb-acciones"}, [
       conIcono("button", {type: "button", onclick: () => dadoParte(i), "aria-label": `Dado a la parte ${i + 1}: otra idea en una voz`}, "dado", "Dado a esta parte"),
       el("button", {type: "button", textContent: cfg.cancion.activa ? "Saltar aquí" : "Escuchar",
@@ -395,4 +396,21 @@ function vozSimple(nodos) {
   return [...arriba, ...extra,
     el("button", {type: "button", className: "tb-avanzado", onclick: () => { vistaSimple = false; escribirLocal("motores:simple", "0"); renderMotores(); }},
       [el("span", {textContent: `Avanzado · ${n} ajustes más, con su rango completo`}), el("span", {"aria-hidden": "true", textContent: "▾"})])];
+}
+
+// Las voces que prendiste o apagaste a mano en una parte (campo a_mano): el dado del tema las respeta.
+function tusVoces(p) {
+  let mano = {};
+  try { mano = JSON.parse(p.a_mano || "{}") || {}; } catch (e) { mano = {}; }
+  const nombres = Object.fromEntries(motoresDeFabrica().map(([k, n]) => [k, n]));
+  const lista = Object.entries(mano).map(([m, v]) => `${nombres[m] || m} ${v ? "prendido" : "apagado"}`);
+  if (!lista.length) {
+    return el("p", {className: "ayuda", style: "margin:0",
+      textContent: "Si prendes o apagas una voz en esta parte, el dado lo respeta la próxima vez."});
+  }
+  return el("div", {className: "tb-acciones"}, [
+    el("span", {className: "mut", textContent: `A mano (el dado lo respeta): ${lista.join(", ")}`}),
+    el("button", {type: "button", textContent: "Que decida el dado",
+      onclick: () => { p.a_mano = ""; guardar(); tab.clave = ""; renderCancion(); }}),
+  ]);
 }

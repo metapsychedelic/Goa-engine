@@ -16,6 +16,7 @@ Nada sale de la rejilla: son los mismos estilos y ajustes de la Formación y las
 """
 
 import copy
+import re
 import json
 import random
 
@@ -28,11 +29,99 @@ NOTAS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 MOTORES_EXTRA = ("bajo", "pads", "dialogo", "fx", "texturas")
 
 
+_ES_INTRO_BOMBO = re.compile(r"bombo|beat|kick|ritmo|drums?\b")
+
+
 def tipos(partes):
     """El tipo de cada parte: el que trae (estructura del editor) o el que se deduce (mapas)."""
     deducidos = mapas.tipos_de(partes)
-    return [p.get("tipo") if p.get("tipo") in TIPOS else (deducidos[i] if deducidos[i] in TIPOS else "groove")
-            for i, p in enumerate(partes)]
+    res = []
+    for i, p in enumerate(partes):
+        if p.get("tipo") in TIPOS:
+            res.append(p["tipo"])
+            continue
+        t = deducidos[i] if deducidos[i] in TIPOS else "groove"
+        # «Intro bombo», «Intro con beat»…: es la intro con bombo (entra el bajo), no la intro sin ritmo
+        if t == "intro" and _ES_INTRO_BOMBO.search(p.get("nombre", "").lower()):
+            t = "intro_bombo"
+        res.append(t)
+    return res
+
+
+def a_mano(parte):
+    """Las voces que elegiste a mano en una parte: {"bajo": True, "sec2": False, …} (campo `a_mano`)."""
+    try:
+        d = json.loads((parte or {}).get("a_mano") or "{}")
+    except (ValueError, TypeError):
+        return {}
+    return {str(m): bool(v) for m, v in d.items()} if isinstance(d, dict) else {}
+
+
+def voces_de(c):
+    """Qué voces suenan en una config o en los datos de una escena: {"bajo": True, "sec0": False, …}."""
+    res = {"sec%d" % i: bool(sq.get("activa")) for i, sq in enumerate(c.get("secuencia") or []) if isinstance(sq, dict)}
+    for m in MOTORES_EXTRA:
+        if isinstance(c.get(m), dict) and "activo" in c[m]:
+            res[m] = bool(c[m]["activo"])
+    return res
+
+
+def con_lo_tuyo(c, parte):
+    """Aplica a la config de una parte las voces que prendiste o apagaste a mano: mandan sobre las
+    reglas del dado (p. ej. el bajo en el break), así otra seed no las vuelve a cambiar."""
+    mano = a_mano(parte)
+    cambia = [(m, v) for m, v in mano.items()
+              if (m.startswith("sec") and m[3:].isdigit() and int(m[3:]) < len(c["secuencia"])
+                  or not m.startswith("sec") and isinstance(c.get(m), dict)) and _activo(c, m) != v]
+    if not cambia:
+        return c
+    c = copy.deepcopy(c)
+    for m, v in cambia:
+        if m.startswith("sec"):
+            c["secuencia"][int(m[3:])]["activa"] = v
+        else:
+            c[m]["activo"] = v
+    extra = c.get("_parte")
+    c = normalizar(c)
+    if extra is not None:
+        c["_parte"] = extra
+    return c
+
+
+def recordar_lo_tuyo(cfg):
+    """Antes de tirar el dado: lo que cambiaste a mano en cada parte desde el último dado (voces
+    prendidas o apagadas en su escena) queda anotado en `a_mano`, para que el dado lo respete.
+    Arregla además el tipo de las partes «Intro bombo» que un dado anterior dejó como intro.
+    Modifica `cfg["parte"]`; devuelve cuántas voces nuevas anotó."""
+    nuevas = 0
+    for p in cfg.get("parte", []):
+        if p.get("tipo") == "intro" and _ES_INTRO_BOMBO.search(p.get("nombre", "").lower()):
+            p["tipo"] = "intro_bombo"
+        e = p.get("escena", -1)
+        if not p.get("dado_voces") or not 0 <= e < len(cfg.get("escena", [])):
+            continue
+        try:
+            antes = json.loads(p["dado_voces"])
+            d = cfg["escena"][e]["datos"]
+            datos = json.loads(d) if isinstance(d, str) else d
+        except (ValueError, TypeError, KeyError):
+            continue
+        ahora, mano = voces_de(datos or {}), a_mano(p)
+        for m, v in ahora.items():
+            if m in antes and bool(antes[m]) != v and mano.get(m) != v:
+                mano[m] = v
+                nuevas += 1
+        if mano:
+            p["a_mano"] = json.dumps(mano, sort_keys=True)
+    return nuevas
+
+
+def _aplicar_lo_tuyo(plan, partes, texto=False):
+    for k in range(min(len(plan), len(partes))):
+        if plan[k]:
+            c = con_lo_tuyo(plan[k][0], partes[k])
+            if c is not plan[k][0]:
+                plan[k] = (c, plan[k][1] + (" · tus voces a mano" if texto else ""))
 
 
 def arcos(ts):
@@ -537,6 +626,9 @@ def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo="", opcione
                     plan[k] = (nuevo, texto + f" · giro: {txt}")
                     previo = g
                     break
+    # lo que prendiste o apagaste a mano en cada parte manda sobre las reglas (antes de escribir
+    # las frases y las entradas, para que cuenten con esas voces)
+    _aplicar_lo_tuyo(plan, partes, texto=True)
     _armonia(plan, ts, seed)
     _escribir(plan, ts, rp)
     _linea_interna(plan, ts, rp, partes, seed, novedades)
@@ -551,6 +643,7 @@ def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo="", opcione
             if extra is not None:
                 c["_parte"] = extra
             plan[k] = (c, plan[k][1] + " · +1 semitono")
+    _aplicar_lo_tuyo(plan, partes)   # por si algo de lo de arriba las tocó
     return plan, ts, lista
 
 

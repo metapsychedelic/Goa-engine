@@ -239,4 +239,39 @@ if __name__ == "__main__":
     c4 = copy.deepcopy(c3); c4["kit"]["activo"] = False
     m4 = Motor(normalizar(c4), lambda *a: None); m4.conductor.cancion = {"origen": 0, "lanzada": None, "loop": None}
     todo &= ok(not any(m4._apoyos_pedidos(p) for p in range(inicio(8))), "con el kit apagado no suena nada (huella intacta)")
+    print("\nLo que haces a mano en una parte (el dado lo respeta)")
+    # «Intro bombo» sin tipo: se deduce intro con bombo (entra el bajo), no intro sin ritmo
+    pi = [{"nombre": "Intro", "energia": 0.2}, {"nombre": "Intro bombo", "energia": 0.35}, {"nombre": "Groove", "energia": 0.6},
+          {"nombre": "Break", "energia": 0.3}, {"nombre": "Rise", "energia": 0.7, "compases": 8}, {"nombre": "Clímax", "energia": 1.0}]
+    todo &= ok(arcos.tipos(pi)[:2] == ["intro", "intro_bombo"], f"«Intro bombo» es intro con bombo: {arcos.tipos(pi)}")
+    b5 = tema()
+    b5["parte"][1].update(tipo="", nombre="Intro bombo", energia=0.2)
+    mot = arcos.motores_activos(b5)
+    c5, r5, _, _, _ = formacion.armar(b5, "MANO-1", mot)
+    plan5, ts5, _ = arcos.evolucion_arcos(c5, r5, b5["parte"], "MANO-1")
+    todo &= ok(ts5[1] == "intro_bombo" and plan5[1][0]["bajo"]["activo"], "en la intro con bombo suena el bajo")
+    todo &= ok(not plan5[5][0]["bajo"]["activo"], "el break, por regla, sin bajo")
+    # el usuario prende el bajo en el break y apaga una secuencia en el clímax: se anota y se respeta
+    b6 = copy.deepcopy(b5)
+    b6["escena"] = [arcos.escena_para(c, b6["parte"][k]["nombre"], 0.5) for k, (c, _) in enumerate(plan5)]
+    for k, (c, _) in enumerate(plan5):
+        b6["parte"][k]["escena"] = k
+        b6["parte"][k]["dado_voces"] = json.dumps(arcos.voces_de(c))
+    sec_cl = next(m for m in r5 if m.startswith("sec") and plan5[7][0]["secuencia"][int(m[3:])]["activa"])
+    for k, cambia in ((5, lambda d: d["bajo"].update(activo=True)),
+                      (7, lambda d: d["secuencia"][int(sec_cl[3:])].update(activa=False))):
+        d = json.loads(b6["escena"][k]["datos"]) if isinstance(b6["escena"][k]["datos"], str) else b6["escena"][k]["datos"]
+        cambia(d)
+        b6["escena"][k]["datos"] = json.dumps(d)
+    b6 = normalizar(b6)
+    todo &= ok(arcos.recordar_lo_tuyo(b6) == 2, f"se anotan los 2 cambios a mano: {b6['parte'][5]['a_mano']} · {b6['parte'][7]['a_mano']}")
+    for sd in ("MANO-2", "MANO-3"):
+        c6, r6, _, _, _ = formacion.armar(b6, sd, mot)
+        plan6, _, _ = arcos.evolucion_arcos(c6, r6, b6["parte"], sd)
+        todo &= ok(plan6[5][0]["bajo"]["activo"], f"otra seed ({sd}): el bajo sigue en el break")
+        todo &= ok(not plan6[7][0]["secuencia"][int(sec_cl[3:])]["activa"], f"otra seed ({sd}): la secuencia apagada sigue apagada en el clímax")
+        todo &= ok(not plan6[3][0]["bajo"]["activo"] or ts5[3] != "break", "las demás partes siguen las reglas")
+    b6["parte"][5]["a_mano"] = ""
+    c7, r7, _, _, _ = formacion.armar(b6, "MANO-2", mot)
+    todo &= ok(not arcos.evolucion_arcos(c7, r7, b6["parte"], "MANO-2")[0][5][0]["bajo"]["activo"], "«Que decida el dado»: el break vuelve a ir sin bajo")
     print("\nTODO BIEN" if todo else "\nHAY FALLAS")

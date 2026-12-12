@@ -1726,6 +1726,7 @@ def crear_servidor(ctx, puerto):
                 raise ValueError("El tema no tiene partes: carga una plantilla o una estructura del editor")
             if len(partes) > forma.MAX_ESCENAS:
                 raise ValueError(f"El tema tiene {len(partes)} partes y caben {forma.MAX_ESCENAS} escenas")
+            arcos.recordar_lo_tuyo(base)   # lo que prendiste o apagaste a mano desde el último dado
             opciones = dict(datos.get("opciones")) if isinstance(datos.get("opciones"), dict) else {}
             roles_pedidos = datos.get("roles") if isinstance(datos.get("roles"), dict) else {}
             fuera = [m for m, r in roles_pedidos.items() if r == "fuera"]
@@ -1749,8 +1750,10 @@ def crear_servidor(ctx, puerto):
                 for j, (p, (c, _)) in enumerate(zip(actual["parte"], plan)):
                     escenas.append(arcos.escena_para(c, p["nombre"], p.get("energia", 0.5)))
                     p["escena"] = j
-                    if not p.get("tipo"):
+                    if not p.get("tipo") or p.get("tipo") != ts[j] and partes[j].get("tipo") == ts[j]:
                         p["tipo"] = ts[j]
+                    p["a_mano"] = partes[j].get("a_mano", "")
+                    p["dado_voces"] = json.dumps(arcos.voces_de(c), sort_keys=True)
                     for campo, valor in (c.get("_parte") or {}).items():   # que suene escrito: tensión, anticipa
                         p[campo] = valor
                 actual["escena"] = escenas + sueltas[:max(0, forma.MAX_ESCENAS - len(escenas))]

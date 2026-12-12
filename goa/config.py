@@ -579,6 +579,11 @@ ESQUEMA_PARTE = {
     # y el apoyo con que entra, desde el kit de la MC-101 (sección «kit»; vacío = ninguno).
     "tipo": (str, "", None, ("", "intro", "intro_bombo", "groove", "build", "break", "rise", "climax", "bajada", "outro")),
     "apoyo": (str, "", None, ("", "auto", "crash", "impacto", "reverso", "redoble", "redoble_crash")),
+    # Yantra 2: las voces que prendiste o apagaste a mano en la parte, en JSON ({"bajo": true,
+    # "sec2": false}); el dado del tema las respeta. `dado_voces`: cómo las dejó el último dado
+    # (para darse cuenta de lo que cambiaste después).
+    "a_mano": (str, "", None, 2000),
+    "dado_voces": (str, "", None, 2000),
     # Yantra 2 (opcional): en el paso 11 del último compás de la parte ANTERIOR, cada sinte que entra
     # en esta parte anticipa una nota suave (como en el ejemplo «B - con frases y entradas»).
     "anticipa": (bool, False, None, None),
