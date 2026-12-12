@@ -501,6 +501,9 @@ def crear_servidor(ctx, puerto):
                 st = ctx.stomp
                 self._json({"estado": st.estado() if st else {"conectado": None},
                             "efectos": stomp_efectos.catalogo(), "sets": stomp_efectos.sets()})
+            elif self.path == "/api/tema/estilos":
+                self._json({"estilos": [{"clave": k, "nombre": f["nombre"], "escalas": list(f["escalas"])}
+                                        for k, f in formacion.FORMACIONES.items()]})
             elif self.path == "/api/tema/parecidas":
                 with ctx.candado:
                     cfg = copy.deepcopy(ctx.config)
@@ -1724,8 +1727,11 @@ def crear_servidor(ctx, puerto):
             motores = [str(m) for m in (datos.get("motores") or [])] or arcos.motores_activos(base)
             if not any(m.startswith("sec") for m in motores):
                 raise ValueError("Prende al menos una secuencia: la formación necesita un lead")
-            cfg, roles, nombre, puntos, _ = formacion.armar(base, seed, motores)
-            plan, ts, lista = arcos.evolucion_arcos(cfg, roles, partes, seed, bool(datos.get("semitono")))
+            estilo = str(datos.get("estilo") or "")
+            if estilo and estilo not in formacion.FORMACIONES:
+                raise ValueError("Ese estilo de tema no existe")
+            cfg, roles, nombre, puntos, _ = formacion.armar(base, seed, motores, estilo)
+            plan, ts, lista = arcos.evolucion_arcos(cfg, roles, partes, seed, bool(datos.get("semitono")), estilo)
             with ctx.candado:
                 actual = copy.deepcopy(ctx.config)
                 if len(actual.get("parte", [])) != len(partes):

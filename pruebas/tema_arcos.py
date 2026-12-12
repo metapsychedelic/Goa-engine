@@ -55,6 +55,9 @@ if __name__ == "__main__":
     sin = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", semitono=False)[0]
     todo &= ok(sin[14][0]["musica"]["tonica"] == t13, "sin semitono, el tono no cambia")
 
+    for clave in formacion.FORMACIONES:
+        _, _, nom, _, _ = formacion.armar(base, "ARCO-1", motores, clave)
+        todo &= ok(nom == formacion.FORMACIONES[clave]["nombre"], f"estilo elegido: {nom}")
     print("\nAnti-repetición")
     c2 = copy.deepcopy(base)
     c2["escena"] = [forma.escena_de(c, f"E{j}") for j, (c, _) in enumerate(plan)]

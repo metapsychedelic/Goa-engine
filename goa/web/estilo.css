@@ -410,3 +410,7 @@ button.tb-voz{color:var(--txt2)}
 .tb-cand-t span{font-size:12px}
 .tb-cand .tb-red{width:40px;height:40px}
 .tb-avanzado{display:flex;justify-content:space-between;align-items:center;min-height:48px;width:100%}
+.tb-estilos{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:-2px 0}
+.tb-estilos::-webkit-scrollbar{display:none}
+.tb-estilos button{flex:none;min-height:40px;border-radius:20px;padding:0 14px;font-size:13px;white-space:nowrap}
+.tb-estilos button[aria-pressed=true]{border-color:var(--acc);background:#2a2d52;color:#fff}

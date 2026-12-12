@@ -24,7 +24,9 @@ const APOYO_TEXTO = {"": "ninguno", auto: "automático", crash: "crash", impacto
 const COLOR_VOZ = ["#9AA2E6", "#BFC6FF", "#D6DAFF", "#ff7ad9", "#d65fb6", "#e6a6ff"];
 const COLOR_MOTOR_TB = {bajo: "#7d6bd6", pads: "#4a4f86", dialogo: "#ff9ad9", fx: "#6d6890", texturas: "#5a6a8a"};
 
-let tab = {elegida: leerNum("tab:elegida", 0), info: null, clave: "", fija: leerLocal("tab:fija", "0") === "1", deshacer: null};
+const ESTILOS_TEMA = [["", "Al azar"], ["goa", "Goa melódico"], ["oriental", "Oriental"], ["fullon", "Full-on"],
+  ["acido", "Ácido"], ["oscuro", "Oscuro minimal"], ["progresivo", "Psy progresivo"]];
+let tab = {estilo: leerLocal("tab:estilo", ""), elegida: leerNum("tab:elegida", 0), info: null, clave: "", fija: leerLocal("tab:fija", "0") === "1", deshacer: null};
 function leerNum(k, d) { const v = parseInt(leerLocal(k, String(d))); return isNaN(v) ? d : v; }
 
 // Tipos y arcos los calcula Yantra (goa/arcos.py): se piden de nuevo cuando cambian las partes.
@@ -55,7 +57,7 @@ async function dadoTema(nueva) {
   const seed = nueva && !tab.fija ? Math.random().toString(16).slice(2, 6).toUpperCase() : (temaY2.seed || Math.random().toString(16).slice(2, 6).toUpperCase());
   aviso("Armando el tema…");
   try {
-    const d = await api("/api/tema/evolucionar", {seed, semitono: temaY2.semitono});
+    const d = await api("/api/tema/evolucionar", {seed, semitono: temaY2.semitono, estilo: tab.estilo});
     temaY2.seed = d.seed; escribirLocal("tema:seed", d.seed); temaY2.resultado = d;
     tab.deshacer = () => volverPartes(f);
     await recargar(); estado();
@@ -111,7 +113,10 @@ function tablero() {
     conIcono("button", {type: "button", className: "tb-red", "aria-label": "Deshacer el último dado", disabled: !tab.deshacer,
       onclick: async () => { const f = tab.deshacer; tab.deshacer = null; if (f) { await f(); infoTablero(true); } }}, "deshacer"),
   ]);
-  if (!partes.length) return el("div", {className: "tb"}, [cab, dado,
+  const estilos = el("div", {className: "tb-estilos", role: "group", "aria-label": "Estilo del tema"}, ESTILOS_TEMA.map(([v, t]) =>
+    el("button", {type: "button", textContent: t, "aria-pressed": tab.estilo === v ? "true" : "false",
+      onclick: () => { tab.estilo = v; escribirLocal("tab:estilo", v); renderCancion(); }})));
+  if (!partes.length) return el("div", {className: "tb"}, [cab, dado, estilos,
     ayuda("El tema no tiene partes. Carga una estructura del editor de templates (o una plantilla) con «Cargar plantilla…», más abajo, y tira el dado.")]);
 
   if (tab.elegida >= partes.length) tab.elegida = 0;
@@ -161,7 +166,7 @@ function tablero() {
     avisoPar.append(el("span", {textContent: `Partes ${p0.a + 1} y ${p0.b + 1} suenan parecidas${par.length > 1 ? ` (y ${par.length - 1} más)` : ""}`}),
       el("button", {type: "button", textContent: `Dado a la ${p0.b + 1}`, onclick: () => dadoParte(p0.b)}));
   }
-  return el("div", {className: "tb"}, [cab, dado, rejilla, avisoPar, tarjetaParte(sel, tipos), opcionesDado()].filter(Boolean));
+  return el("div", {className: "tb"}, [cab, dado, estilos, rejilla, avisoPar, tarjetaParte(sel, tipos), opcionesDado()].filter(Boolean));
 }
 
 function elegirParteTb(i) { tab.elegida = i; escribirLocal("tab:elegida", i); renderCancion(); }

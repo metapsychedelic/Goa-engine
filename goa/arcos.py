@@ -116,7 +116,7 @@ def _semitono(c):
     return normalizar(c)
 
 
-def evolucion_arcos(cfg, roles, partes, seed, semitono=False):
+def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo=""):
     """Por parte: (cfg, texto). `cfg` es la formación armada en el clímax."""
     ts = tipos(partes)
     plan = [None] * len(partes)
@@ -124,7 +124,7 @@ def evolucion_arcos(cfg, roles, partes, seed, semitono=False):
     for a, idx in enumerate(lista):
         sube = [k for k in idx if ts[k] in SUBEN]
         etapas = len(sube) + 1 + (1 if a else 0)
-        evo = formacion.evolucion(cfg, roles, max(2, etapas), seed, variante=f":arco{a}" if a else "")
+        evo = formacion.evolucion(cfg, roles, max(2, etapas), seed, variante=f":arco{a}" if a else "", estilo=estilo)
         if a:
             evo = evo[1:]   # el 2.º arco no vuelve a la intro: parte de una etapa más arriba
         e, ultima = 0, evo[0][1]

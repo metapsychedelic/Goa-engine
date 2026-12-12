@@ -107,9 +107,14 @@ def ids_de(cfg):
     return [f"sec{i}" for i in range(len(cfg["secuencia"]))] + list(IDS_MOTORES)
 
 
-def de_la_seed(seed):
-    """El carácter del tema que corresponde a una seed."""
-    return FORMACIONES[random.Random(f"formacion:{seed}").choice(sorted(FORMACIONES))]
+def clave_de(seed, estilo=""):
+    """El estilo (carácter) del tema: el elegido o, si no hay, el que sortea la seed."""
+    return estilo if estilo in FORMACIONES else random.Random(f"formacion:{seed}").choice(sorted(FORMACIONES))
+
+
+def de_la_seed(seed, estilo=""):
+    """El carácter del tema que corresponde a una seed (o el estilo elegido)."""
+    return FORMACIONES[clave_de(seed, estilo)]
 
 
 def _uno(r, a, b):
@@ -140,10 +145,10 @@ def _secuencia(s, rol, r, estilo, extra):
     s.update(eco="no", swing=0.0, tresillo=0.0, poli=False, mutacion=_uno(r, 0.0, 0.15))
 
 
-def candidata(base, seed, motores, k):
+def candidata(base, seed, motores, k, estilo=""):
     """Una combinación (configuración entera) y su descripción {id: rol}."""
     r = random.Random(f"formacion:{seed}:{k}")
-    clave = random.Random(f"formacion:{seed}").choice(sorted(FORMACIONES))   # la formación es de la seed
+    clave = clave_de(seed, estilo)   # la formación es de la seed (o la elegida)
     f = FORMACIONES[clave]
     cfg = copy.deepcopy(base)
     roles = {}
@@ -293,14 +298,14 @@ def puntaje(cfg, roles, notas=None):
     return round(-total / max(1, (COMPASES - 1)), 2), d
 
 
-def armar(base, seed, motores):
+def armar(base, seed, motores, estilo=""):
     """La mejor combinación para esa seed: (cfg, roles, nombre, puntaje, detalle)."""
     validos = [m for m in motores if m in ids_de(base)]
     if not validos:
         raise ValueError("Marca al menos un motor para la formación")
     mejor = None
     for k in range(CANDIDATAS):
-        cfg, roles, nombre = candidata(base, seed, validos, k)
+        cfg, roles, nombre = candidata(base, seed, validos, k, estilo)
         p, d = puntaje(cfg, roles)
         if mejor is None or p > mejor[3]:
             mejor = (cfg, roles, nombre, p, d)
@@ -488,13 +493,13 @@ def _filtro_abierto(s):
     s["lfo"] = False   # ya abrió: queda en reposo (abierto)
 
 
-def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False, variante=""):
+def evolucion(cfg, roles, partes, seed="", largo=16, filtro=False, variante="", estilo=""):
     """La formación (`cfg`, armada en el clímax) en `partes` partes de `largo` compases:
     [(cfg 1.ª mitad, cfg 2.ª mitad, texto)]. Cada parte suma lo que entra en ella y trae una
     novedad; a mitad, lo nuevo crece. Con `filtro` (opcional), lo que entra lo hace con el filtro
     cerrado que se abre durante su parte."""
     partes = max(2, int(partes))
-    f = de_la_seed(seed)   # el carácter es del tema; `variante` (p. ej. el 2.º arco) cambia el orden y las novedades
+    f = de_la_seed(seed, estilo)   # el carácter es del tema; `variante` (p. ej. el 2.º arco) cambia el orden y las novedades
     entra = _entradas(roles, partes, f, seed + variante)
     novedades = _novedades(roles, f, seed + variante)
     respiro = partes >= 4 and random.Random(f"formacion:{seed}{variante}:respiro").random() < f["respiro"]
