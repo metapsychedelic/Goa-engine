@@ -64,6 +64,18 @@ y el acorde cambia cada 4 compases (cada 8 en intro, break y outro):
 - **Segundo arco (relevo)**: parte con el contrapunto llevando la idea; el lead vuelve en el rise.
 - **Outro**: quedan bajo, pulso y pads.
 
+## Pregunta y respuesta que cambia, y sintes aprovechados (0.170.0)
+
+- El reparto de compases entre la pregunta (protagonista) y la respuesta **cambia de parte en
+  parte**: compás a compás, A A A B (la respuesta remata el 4.º) o de a 2 compases. Si la respuesta
+  recién entra en la parte, la pregunta toma 2 de cada 4 (para que se presente).
+- La respuesta **no se apaga** en los compases de la pregunta: ahí toca en sus huecos.
+- En clímax y rise la respuesta y el pulso **ceden solo en los acentos** del protagonista (si no,
+  quedan mudos contra un lead lleno).
+- **Todas las partes que suben traen novedad** (también la intro con bombo).
+- Los arcos después del primero **parten casi llenos**: todas las voces menos una.
+- Regla general: ningún sinte queda de adorno; se mide cuántos compases del tema suena cada uno.
+
 ## Que suene escrito (ejemplo «B - con frases y entradas»)
 
 - **Frases de 4 compases** (A A A' B en el ejemplo; el generador de Yantra arma A-B-A-C con el

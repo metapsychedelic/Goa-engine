@@ -794,7 +794,7 @@ ESQUEMA_SECUENCIA = {
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
-    "turno": (str, "", None, ("", "impares", "pares")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)
+    "turno": (str, "", None, ("", "impares", "pares", "frase", "remate", "dos", "dos_b")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
     "operadores": (float, 0.0, 0.0, 1.0),     # variación del motivo al final de la frase (0 = apagada)
     "operador_frase": (int, 4, 1, 16),        # compases de la frase (el último lleva la variación)

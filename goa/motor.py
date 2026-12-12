@@ -1168,9 +1168,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     p = dict(p, grado=p["al"][int(azar_fijo(clave) * len(p["al"])) % len(p["al"])])
             if self._respira(s, paso, i):
                 continue  # deslices: la nota anterior se sostiene sobre esta raíz
-            if s.turno and (((paso // 16) - self._origen_turno()) % 2 == 0) != (s.turno == "impares"):
+            if s.turno and not self._en_su_turno(s.turno, paso // 16 - self._origen_turno()):
                 s.slide_previo = False
-                continue   # Yantra 2 · turno: la pregunta en los compases impares, la respuesta en los pares
+                continue   # Yantra 2 · turno: la pregunta y la respuesta se reparten los compases
             atacan = [r.toco for r in refs if r is not None and r.toco is not None]
             if s.complementar > 0 and atacan:
                 # Complementar (opcional): calla donde la voz de referencia ataca. Primero
@@ -1557,6 +1557,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         anterior = s.patron[_indice(s, paso - 1)]
         return (p["suena"] and p["grado"] == 0 and anterior["suena"]
                 and azar_fijo(f"{s.seed}:respira:{i}") < s.deslices * 0.35)
+
+    @staticmethod
+    def _en_su_turno(turno, compas):
+        """¿Toca en este compás (contado desde 0)? impares/pares: pregunta y respuesta compás a
+        compás; frase/remate: la pregunta 3 compases y la respuesta remata el 4.º (A A A B);
+        dos/dos_b: 2 compases cada una."""
+        en4 = compas % 4
+        return {"impares": compas % 2 == 0, "pares": compas % 2 == 1, "frase": en4 < 3, "remate": en4 == 3,
+                "dos": en4 < 2, "dos_b": en4 >= 2}.get(turno, True)
 
     def _origen_turno(self):
         """El compás 1 de la cuenta de los turnos: el inicio de la canción (o 0 en modo libre)."""

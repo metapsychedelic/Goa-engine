@@ -16,6 +16,7 @@ Nada sale de la rejilla: son los mismos estilos y ajustes de la Formación y las
 """
 
 import copy
+import hashlib
 import re
 import json
 import random
@@ -86,6 +87,10 @@ def con_lo_tuyo(c, parte):
     if extra is not None:
         c["_parte"] = extra
     return c
+
+
+def _turno_base(seed):
+    return int(hashlib.md5(f"turnos:{seed}".encode()).hexdigest(), 16) % len(TURNOS)
 
 
 def recordar_lo_tuyo(cfg):
@@ -258,8 +263,12 @@ def _apagar(c, mid):
         c[mid]["activo"] = False
 
 
-def componer(c, roles, t, arco, motor=None):
-    """Aplica las reglas de COMPOSICION.md a la configuración de una parte."""
+TURNOS = (("impares", "pares"), ("frase", "remate"), ("dos", "dos_b"))
+
+
+def componer(c, roles, t, arco, motor=None, turnos_n=0):
+    """Aplica las reglas de COMPOSICION.md a la configuración de una parte. `turnos_n`: qué
+    reparto de pregunta y respuesta usa (va cambiando de parte en parte)."""
     c = copy.deepcopy(c)
     orden = prioridad(t, arco)
     rango = lambda m: orden.index(roles[m]) if roles[m] in orden else 99
@@ -302,8 +311,11 @@ def componer(c, roles, t, arco, motor=None):
         for x in secs.values():
             x["turno"] = ""
         if turnos:
-            secs[prot]["turno"] = "impares"
-            secs[respuesta[0]]["turno"] = "pares"
+            # el reparto cambia de parte en parte (si no, son 64 compases de A-B-A-B iguales):
+            # compás a compás, A A A B (la respuesta remata la frase) o de a 2 compases. La
+            # respuesta no se apaga en los compases de la pregunta: ahí toca en sus huecos (los
+            # sintes se aprovechan; antes el contrapunto sonaba en un tercio del tema)
+            secs[prot]["turno"] = TURNOS[turnos_n % len(TURNOS)][0]
         for m, x in secs.items():
             if m == prot:
                 antes = [secs[y]["nombre"] for y in secs if int(y[3:]) < int(m[3:])]
@@ -313,13 +325,18 @@ def componer(c, roles, t, arco, motor=None):
             rol = roles[m]
             if rol in ("contra", "lead"):
                 if turnos and m == respuesta[0]:
-                    refs, fuerza = [], 0.0   # contesta en su compás: la frase entera, sin huecos que buscar
+                    # contesta entera cuando la pregunta calla y en sus huecos cuando pregunta
+                    refs, fuerza = [prot], 1.0
                     x["densidad"] = round(max(x["densidad"], 0.75), 2)
                 else:
-                    refs, fuerza = [prot], 1.0
+                    # en el clímax el protagonista toca todo: si la respuesta calla en cada ataque suyo
+                    # se queda muda; cede solo en sus acentos (medido: de 0-3 notas por compás a 4-6)
+                    refs, fuerza = [prot], 0.5 if t in ("climax", "rise") else 1.0
                     x["densidad"] = round(min(x["densidad"], 0.7 if t == "climax" else 0.55), 2)
             elif rol == "pulso":
-                refs, fuerza = [prot] + respuesta, 1.0
+                # con el protagonista y la respuesta llenos (clímax, rise) el motor callaba casi entero
+                # (1 nota por compás): ahí cede solo en los acentos del protagonista
+                refs, fuerza = ([prot], 0.5) if t in ("climax", "rise") else ([prot] + respuesta, 1.0)
                 x.update(posicion="todos", densidad=max(x["densidad"], 0.9 if t in ("climax", "build", "rise") else 0.8))
                 if motor and (x["estilo"] in ESTILOS_RALOS or (x["estilo"], x["figura"]) in FIGURAS_RALAS):
                     x["estilo"], x["figura"] = motor
@@ -521,12 +538,15 @@ def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo="", opcione
         motor = FIGURAS_MOTOR.get(formacion.clave_de(sd, estilo))
         relevo = a and sd == seed
         orden = _orden_entrada(R, fa, sd + (f":arco{a}" if relevo else ""), ("lead",) if relevo else ())
-        n = 0 if not a else 1   # el 2.º arco parte con una voz ya sonando
+        # los arcos que siguen parten casi llenos (todas las voces menos una, que entra después):
+        # partir de una voz dejaba sintes sin sonar en toda la segunda mitad del tema
+        n = 0 if not a else max(1, len(orden) - 2)
         for k in idx:
             c, texto = plan[k]
             if ts[k] in SUBEN and ts[k] != "intro_bombo":   # con el bombo, la novedad es el bajo
                 n += 1
-            c = componer(_poner(c, R, quien_suena(R, ts[k], max(1, n), orden)), R, ts[k], a if relevo else 0, motor)
+            c = componer(_poner(c, R, quien_suena(R, ts[k], max(1, n), orden)), R, ts[k], a if relevo else 0, motor,
+                         turnos_n=k + _turno_base(sd))
             # una novedad: si repite el tipo y las voces de la anterior, una voz cambia de octava
             if k and ts[k] == ts[k - 1] and plan[k - 1] and _voces(plan[k - 1][0], R) == _voces(c, R):
                 otra = next((m for m in sorted(R) if m.startswith("sec") and _activo(c, m) and R[m] in ("pulso", "contra", "adorno")), None)
@@ -752,6 +772,12 @@ def _linea_interna(plan, ts, roles, partes, seed, propias=None):
                          and (antes is None or not antes["secuencia"][int(m[3:])]["activa"])), key=rango)
         cambios, notas = [], []
         if t in ("groove", "build", "intro_bombo") and entran:
+            # la respuesta que recién entra necesita espacio para presentarse: si la pregunta
+            # tomaba 3 de cada 4 compases, en esta parte toma 2
+            if any(x.get("turno") == "frase" for x in c["secuencia"] if x["activa"]):
+                c = copy.deepcopy(c)
+                for y in c["secuencia"]:
+                    y["turno"] = "dos" if y["turno"] == "frase" else y["turno"]
             tiempos = [mitad] if len(entran) == 1 else [q, mitad, 3 * q][:len(entran)]
             for m, cuando in zip(entran, tiempos):
                 cambios.append({"desde": 0, "hasta": cuando, "datos": {"secuencia": [{"activa": False} if i == int(m[3:]) else {} for i in range(n)]}})
@@ -768,14 +794,18 @@ def _linea_interna(plan, ts, roles, partes, seed, propias=None):
                     j = 1   # la última voz se va recién en el último cuarto
                 cambios.append({"desde": mitad + j * q, "datos": {"secuencia": [{"activa": False} if i == int(m[3:]) else {} for i in range(n)]}})
                 notas.append(f"{c['secuencia'][int(m[3:])]['nombre']} se va en el compás {mitad + j * q + 1}")
-        # la novedad: en el último cuarto (a mitad en el clímax), sobre una voz que ya sonaba
-        if t in ("groove", "build", "climax"):
-            cuando = mitad if t == "climax" else 3 * q
+        # la novedad: en el último cuarto (a mitad en el clímax, o si no entra nadie), sobre una voz
+        # que ya sonaba. En el psy cada parte trae algo nuevo: si las novedades del carácter no
+        # sirven en esta parte, se usa cualquiera (antes muchas partes quedaban sin novedad)
+        if t in ("groove", "build", "climax", "intro_bombo"):
+            cuando = mitad if t == "climax" or not cambios else 3 * q
             por_rol = {roles[m]: m for m in roles if m.startswith("sec") and _activo(c, m) and m not in entran}
-            opciones = [(nom, rol, fn) for nom, (rol, txt, fn) in formacion.NOVEDADES.items() if rol in por_rol and nom != previa
-                        and (not propias or nom in propias)]
-            r.shuffle(opciones)
-            for nom, rol, fn in opciones:
+            todas = [(nom, rol, fn) for nom, (rol, txt, fn) in formacion.NOVEDADES.items() if rol in por_rol]
+            suyas = [o for o in todas if o[0] != previa and (not propias or o[0] in propias)]
+            otras = [o for o in todas if o[0] != previa and o not in suyas]
+            r.shuffle(suyas)
+            r.shuffle(otras)
+            for nom, rol, fn in suyas + otras + [o for o in todas if o[0] == previa]:
                 m = por_rol[rol]
                 i = int(m[3:])
                 previo = dict(c["secuencia"][i])

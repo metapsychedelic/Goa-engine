@@ -64,11 +64,12 @@ if __name__ == "__main__":
         if not secs:
             return True
         p0 = c["secuencia"][int(secs[0][3:])]
-        return all(c["secuencia"][int(m[3:])]["complementar"] >= 0.8 or
-                   (p0["turno"] == "impares" and c["secuencia"][int(m[3:])]["turno"] == "pares") for m in secs[1:])
+        minimo = 0.5 if ts[k] in ("climax", "rise") else 0.8   # en el clímax y el rise ceden en los acentos
+        return all(c["secuencia"][int(m[3:])]["complementar"] >= minimo or
+                   p0["turno"] in [a for a, _ in arcos.TURNOS] for m in secs[1:])
     plan_m, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", True, "", {"arco2": "motivo"})
     todo &= ok(all(callan(k, c) for k, (c, _) in enumerate(plan_m)),
-               "pregunta y respuesta: la respuesta contesta en los compases pares o calla donde ataca la protagonista")
+               "pregunta y respuesta: la respuesta contesta en su turno (compás a compás, A A A B o de a 2) o calla donde ataca la protagonista")
     todo &= ok(plan[2][0]["secuencia"] != plan[10][0]["secuencia"], "el 2.º arco no repite al 1.º (otro orden y relevo)")
     t13, t14 = plan[13][0]["musica"]["tonica"], plan[14][0]["musica"]["tonica"]
     todo &= ok(t13 != t14, f"el último clímax sube un semitono ({t13} → {t14})")
@@ -239,6 +240,16 @@ if __name__ == "__main__":
     c4 = copy.deepcopy(c3); c4["kit"]["activo"] = False
     m4 = Motor(normalizar(c4), lambda *a: None); m4.conductor.cancion = {"origen": 0, "lanzada": None, "loop": None}
     todo &= ok(not any(m4._apoyos_pedidos(p) for p in range(inicio(8))), "con el kit apagado no suena nada (huella intacta)")
+    print("\nTurnos de pregunta y respuesta que cambian de parte en parte")
+    en = Motor._en_su_turno
+    todo &= ok([en("frase", x) for x in range(8)] == [True, True, True, False] * 2 and [en("remate", x) for x in range(4)] == [False, False, False, True],
+               "A A A B: la pregunta 3 compases y la respuesta remata el 4.º")
+    todo &= ok([en("dos", x) for x in range(4)] == [True, True, False, False] and [en("impares", x) for x in range(2)] == [True, False],
+               "de a 2 compases y compás a compás")
+    seguidos = [k for k in range(1, len(plan)) if ts[k] == ts[k - 1] == "groove"]
+    turno_de = lambda c: sorted(x["turno"] for x in c["secuencia"] if x["activa"] and x["turno"])
+    todo &= ok(all(turno_de(plan[k][0]) != turno_de(plan[k - 1][0]) for k in seguidos if turno_de(plan[k][0])),
+               "dos grooves seguidos no reparten los turnos igual")
     print("\nLo que haces a mano en una parte (el dado lo respeta)")
     # «Intro bombo» sin tipo: se deduce intro con bombo (entra el bajo), no intro sin ritmo
     pi = [{"nombre": "Intro", "energia": 0.2}, {"nombre": "Intro bombo", "energia": 0.35}, {"nombre": "Groove", "energia": 0.6},
