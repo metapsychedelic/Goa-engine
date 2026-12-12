@@ -943,13 +943,22 @@ function renderCancion() {
   const fin = el("div", {className: "chips", role: "group", "aria-label": "Al terminar"});
   for (const [k, t] of [["repetir", "repite"], ["quedarse", "se queda en la última"]]) fin.append(el("button", {type: "button", textContent: t, "aria-pressed": c.al_final === k ? "true" : "false",
     onclick: async () => { c.al_final = k; renderCancion(); try { await api("/api/cancion", {al_final: k}); } catch (e) { aviso(e.message, true); } }}));
-  caja.replaceChildren(
+  // Yantra 2: arriba el tablero (dado, arcos, rejilla y la parte elegida); debajo, plegado, todo lo de antes.
+  const masPartes = grupo("tb-partes", "Partes, plantillas y mapas", `${cfg.parte.length} partes · ${textoTotal()}`, [
     el("div", {className: "dos"}, [
       el("button", {type: "button", textContent: "Lo que suena ›", onclick: () => abrirParte(-1)}),
       el("button", {type: "button", textContent: edicion ? `Limpiar «${edicion.nombre}»` : "Limpiar", onclick: limpiarTodo,
         title: "Todos los motores y las secuencias a sus valores de fábrica, en silencio"})]),
-    bloqueTemaY2(),
-    ...[renderLinea()].filter(Boolean),
+    cfg.parte.length < 32 ? el("button", {type: "button", textContent: "+ Parte con lo que suena", onclick: nuevaParte}) : null,
+    el("button", {type: "button", textContent: "Poner un mapa…", onclick: () => hojaMapas()}),
+    el("button", {type: "button", textContent: "Actualizar con la plantilla…", onclick: actualizarConPlantilla}),
+    cfg.parte.some((p) => p.escena < 0) ? ayuda("Las partes sin escena siguen lo que suena. Para elegir qué suena en una: arma el sonido en modo libre y toca «Guardar lo que suena» en esa parte.") : null,
+    ayuda("Arma cada parte en modo libre: toca «Editar» en la parte, y todo lo que muevas (secuencias, pads, bajo…) queda guardado en ella al momento. Arriba aparece «Listo» para terminar y «Descartar» para volverla a como estaba. «Escuchar» solo la hace sonar, sin editarla."),
+    ayuda("Para tocar con la Circuit: prende el modo canción y arma su cadena de escenas con los mismos largos. Al dar Play en la Circuit los dos parten juntos. Si se desfasan (por ejemplo, saltaste una escena en la Circuit), usa «Saltar aquí» en la parte que corresponde."),
+  ]);
+  const linea = cfg.parte.length ? grupo("tb-linea", "Línea detallada", "editar, copiar y pegar por casillero", [renderLinea()]) : null;
+  caja.replaceChildren(...[
+    tablero(),
     el("div", {className: "energia"}, [
       el("div", {className: "fila"}, [
         el("div", {style: "display:flex;flex-direction:column;gap:2px;min-width:0"}, [
@@ -962,17 +971,10 @@ function renderCancion() {
       cfg.parte.length ? el("div", {className: "fila"}, [el("span", {className: "mut", textContent: "Al terminar"}), fin]) : null,
       cfg.parte.length > 1 ? bloqueLoop() : null,
     ]),
-    el("div", {style: "display:flex;flex-direction:column;gap:8px"}, [
-      cfg.parte.length < 32 ? el("button", {type: "button", textContent: "+ Parte con lo que suena", onclick: nuevaParte}) : null,
-      el("button", {type: "button", textContent: "Poner un mapa…", onclick: () => hojaMapas()}),
-      el("button", {type: "button", textContent: "Cargar plantilla…", onclick: cargarPlantilla}),
-      el("button", {type: "button", textContent: "Actualizar con la plantilla…", onclick: actualizarConPlantilla}),
-      cfg.parte.some((p) => p.escena < 0) ? ayuda("Las partes sin escena siguen lo que suena. Para elegir qué suena en una: arma el sonido en modo libre y toca «Guardar lo que suena» en esa parte.") : null,
-      ayuda("Arma cada parte en modo libre: toca «Editar» en la parte, y todo lo que muevas (secuencias, pads, bajo…) queda guardado en ella al momento. Arriba aparece «Listo» para terminar y «Descartar» para volverla a como estaba. «Escuchar» solo la hace sonar, sin editarla."),
-      ayuda("Para tocar con la Circuit: prende el modo canción y arma su cadena de escenas con los mismos largos. Al dar Play en la Circuit los dos parten juntos. Si se desfasan (por ejemplo, saltaste una escena en la Circuit), usa «Saltar aquí» en la parte que corresponde."),
-    ]),
+    el("button", {type: "button", textContent: "Cargar plantilla o estructura del editor…", onclick: cargarPlantilla}),
+    el("div", {className: "grupos"}, [linea, masPartes].filter(Boolean)),
     bloqueTransiciones(),
-  );
+  ].filter(Boolean));
   if (ultimoEstado) pintarCancion(ultimoEstado);
   if (vista === "parte") renderParte();
 }

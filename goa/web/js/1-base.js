@@ -437,7 +437,8 @@ function mostrar(v) {
   const derecha = dosColumnas() && v === "tocar" ? "motores" : v;
   for (const s of document.querySelectorAll(".vista")) s.hidden = s.id !== "v-" + derecha;
   // Parte y sus motores son parte de Tema. Armonía es su propia pestaña, salvo si la abriste desde una parte.
-  const pestana = ["parte", "motores"].includes(derecha) || (derecha === "armonia" && armoniaDesdeParte) ? "cancion" : derecha;
+  // Yantra 2: Voces (motores) tiene su pestaña; la Armonía se abre desde el tablero del tema.
+  const pestana = derecha === "parte" || derecha === "armonia" ? "cancion" : derecha;
   for (const b of document.querySelectorAll("nav.tabs button")) b.setAttribute("aria-selected", b.dataset.vista === pestana ? "true" : "false");
   if (cfg && (derecha === "motores" || derecha === "armonia")) pintarVolver();
   if (cfg && derecha === "parte") renderParte();
@@ -447,6 +448,7 @@ function mostrar(v) {
 let armoniaDesdeParte = false;   // true: se abrió desde una parte (edita esa parte, con «‹ volver»)
 document.querySelectorAll("nav.tabs button").forEach((b) => b.onclick = () => {
   if (b.dataset.vista === "armonia") { armoniaDesdeParte = false; mostrar("armonia"); renderArmonia(); }
+  else if (b.dataset.vista === "motores") { mostrar("motores"); if (cfg) renderMotores(); }
   else { mostrar(b.dataset.vista); if (b.dataset.vista === "ideas" && cfg) renderIdeas(); }
 });
 ancha.addEventListener("change", () => mostrar(vista));

@@ -210,27 +210,19 @@ function renderFormacion() {
 }
 
 function renderMotores() { sinSaltos(renderMotoresAhora); }
-let vistaSimple = leerLocal("motores:simple", "0") === "1";
+let vistaSimple = leerLocal("motores:simple", "1") === "1";   // Yantra 2: parte en Simple
 function renderMotoresAhora() {
   renderFormacion();
   renderSelector();
   const panel = $("motor_panel"); panel.innerHTML = "";
-  $("v-motores").classList.toggle("simple", vistaSimple);
   panel.append(el("div", {className: "chips", role: "group", "aria-label": "Vista", style: "margin-bottom:8px"}, [["0", "Completo"], ["1", "Simple"]].map(([v, t]) =>
     el("button", {type: "button", textContent: t, "aria-pressed": (vistaSimple ? "1" : "0") === v ? "true" : "false",
       onclick: () => { vistaSimple = v === "1"; escribirLocal("motores:simple", v); renderMotores(); }}))));
-  if (vistaSimple) panel.append(ayuda("Simple: lo esencial (activo, estilo y seed). Los demás ajustes siguen ahí con su rango completo: toca «Completo» para verlos."));
-  if (motorSel === "pads") panel.append(...panelPads().filter(Boolean));
-  else if (motorSel === "bajo") panel.append(...panelBajo());
-  else if (motorSel === "dialogo") panel.append(...panelDialogo());
-  else if (motorSel === "fx") panel.append(...panelFx());
-  else if (motorSel === "texturas") panel.append(...panelTexturas());
-  else if (motorSel === "obertura") panel.append(...panelObertura());
-  else if (motorSel === "looper") panel.append(...panelLooper());
-  else if (motorSel === "circuit") panel.append(...panelCircuit());
-  else if (motorSel === "tocado") panel.append(...panelTocado());
-  else if (motorSel === "stomp") panel.append(...panelStomp());
-  else panel.append(...panelSecuencia(parseInt(motorSel.slice(3))));
+  const nodos = motorSel === "pads" ? panelPads().filter(Boolean) : motorSel === "bajo" ? panelBajo() : motorSel === "dialogo" ? panelDialogo()
+    : motorSel === "fx" ? panelFx() : motorSel === "texturas" ? panelTexturas() : motorSel === "obertura" ? panelObertura()
+    : motorSel === "looper" ? panelLooper() : motorSel === "circuit" ? panelCircuit() : motorSel === "tocado" ? panelTocado()
+    : motorSel === "stomp" ? panelStomp() : panelSecuencia(parseInt(motorSel.slice(3)));
+  panel.append(...(vistaSimple ? vozSimple(nodos) : nodos));   // Yantra 2: la vista simple deja lo esencial; «Avanzado» abre todo
   // «Copiar a otras partes…» igual en todos los motores, al final.
   if (cfg.parte && cfg.parte.length) {
     const m = motores().find((x) => x[0] === motorSel);

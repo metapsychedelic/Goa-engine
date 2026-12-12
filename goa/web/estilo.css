@@ -364,5 +364,49 @@ details.variante-card[open] .otra-cab{display:none}
 .selector .orden-item button{flex:0 0 40px;min-height:40px;font-size:18px;color:var(--acc)}
 .selector .orden-item button:disabled{opacity:.25}
 
-/* Yantra 2: vista simple de los motores (los ajustes siguen en «Completo») */
-#v-motores.simple #motor_panel details.grupo:not(.estilo-sec),#v-motores.simple #motor_panel details.voz{display:none}
+
+/* Yantra 2 · tablero del tema y voces simples */
+:root{--rosa:#ff7ad9;--rosabg:#2b1630}
+.tb{display:flex;flex-direction:column;gap:12px}
+.tb-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tb-titulo{display:flex;flex-direction:column;min-width:0}
+.tb-titulo b{font-size:20px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-titulo span{font-size:12px;color:var(--mut)}
+.tb-tono{display:flex;flex-direction:column;align-items:flex-end;gap:0;border:none;background:none;color:var(--txt2);font-size:12px;min-height:44px;padding:0 2px;text-align:right}
+.tb-dado{display:flex;gap:8px;align-items:center}
+.tb-dado-b{flex:1;min-height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:650}
+.tb-red{width:48px;height:48px;flex:none;border-radius:24px;display:flex;align-items:center;justify-content:center;padding:0}
+.tb-red.on{border-color:var(--rosa);background:var(--rosabg);color:var(--rosa)}
+.tb-rejilla{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 10px 8px;display:flex;flex-direction:column;gap:3px}
+.tb-fila{display:flex;align-items:center;gap:6px}
+.tb-voz{width:52px;flex:none;font-size:11px;color:var(--mut);text-align:right;background:none;border:none;padding:0;min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.tb-voz{color:var(--txt2)}
+.tb-celdas{flex:1;display:grid;gap:2px;min-width:0}
+.tb-c{height:18px;min-height:0;border-radius:3px;border:none;padding:0;background:#1f1f30}
+.tb-c.sel{outline:1px solid #fff6}
+.tb-nums button{min-height:24px;border:none;background:none;padding:0;font-size:10px;color:var(--mut);font-family:"Plex Mono Local",monospace}
+.tb-nums button.sel{color:#fff;font-weight:700}
+.tb-nums button.tono{color:var(--rosa);font-weight:700}
+.tb-arcos{flex:1;display:grid;gap:4px;min-width:0}
+.tb-arco{background:#22264a;border-radius:8px;padding:3px 8px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-arco.dos{background:#3a1f45}
+.tb-curva{flex:1;min-width:0}
+.tb-curva svg{display:block}
+.tb-aviso{display:flex;gap:8px;align-items:center;background:var(--rosabg);border:1px solid #ff7ad966;border-radius:12px;padding:8px 10px;font-size:13px;color:var(--txt)}
+.tb-aviso svg{color:var(--rosa);flex:none}
+.tb-aviso span{flex:1}
+.tb-aviso button{min-height:36px;border-radius:18px;border:1px solid var(--rosa);background:none;color:var(--rosa);padding:0 12px;font-size:13px}
+.tb-parte{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.tb-parte-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tb-parte-cab b{font-size:18px}
+.tb-parte-cab span{font-size:12px}
+.tb-datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:13px}
+.tb-acciones{display:flex;gap:6px;flex-wrap:wrap}
+.tb-acciones button{min-height:44px;border-radius:22px;padding:0 14px;display:flex;align-items:center;gap:6px}
+.tb-candados{display:flex;flex-direction:column;gap:2px}
+.tb-cand{display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--line)}
+.tb-cand:first-of-type{border-top:none}
+.tb-cand-t{flex:1;display:flex;flex-direction:column;min-width:0;font-size:14px}
+.tb-cand-t span{font-size:12px}
+.tb-cand .tb-red{width:40px;height:40px}
+.tb-avanzado{display:flex;justify-content:space-between;align-items:center;min-height:48px;width:100%}

@@ -55,7 +55,7 @@ function abrirIdeas(i) {
   mostrar("ideas"); renderIdeas();
 }
 
-function datosEscena(j) {
+function datosDeParte(j) {
   const p = (cfg.parte || [])[j];
   if (!p || p.escena < 0 || !cfg.escena[p.escena]) return null;
   try { return JSON.parse(cfg.escena[p.escena].datos || "{}"); } catch (e) { return null; }
@@ -70,7 +70,7 @@ function suena(j) {
 // Cómo está una fila en la parte j: lo que suena (si es esa parte) o lo guardado en su escena.
 function celdaDe(j, f) {
   if (suena(j)) return f.obj;
-  const d = datosEscena(j);
+  const d = datosDeParte(j);
   if (!d) return null;   // la parte no tiene escena: sigue lo que suena
   if (esSec(f)) return (d.secuencia || [])[f.i] || {activa: false};
   return d[f.id] || null;
@@ -86,7 +86,7 @@ function guardarCelda(t) {
   if (t.vivo) { guardar(); return; }
   const p = cfg.parte[t.j];
   if (p && p.escena >= 0 && cfg.escena[p.escena]) {   // al tiro en la grilla, sin esperar a la Pi
-    const d = datosEscena(t.j) || {};
+    const d = datosDeParte(t.j) || {};
     if (esSec(t.f)) { d.secuencia = d.secuencia || []; d.secuencia[t.f.i] = Object.assign({}, d.secuencia[t.f.i] || {}, t.obj); }
     else d[t.f.id] = Object.assign({}, d[t.f.id] || {}, t.obj);
     cfg.escena[p.escena] = Object.assign({}, cfg.escena[p.escena], {datos: JSON.stringify(d)});
