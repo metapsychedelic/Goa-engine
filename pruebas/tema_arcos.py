@@ -55,6 +55,13 @@ if __name__ == "__main__":
     sin = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", semitono=False)[0]
     todo &= ok(sin[14][0]["musica"]["tonica"] == t13, "sin semitono, el tono no cambia")
 
+    cuantas = lambda c: sum(1 for m in roles if suena(c, roles[m], roles))
+    def voces(c):
+        return {m for m in roles if (c["secuencia"][int(m[3:])]["activa"] if m.startswith("sec") else c[m]["activo"])}
+    n = [len(voces(c)) for c, _ in plan]
+    todo &= ok(n[0] < n[2] < n[7] and n[5] < n[4], f"las voces entran y salen: {n}")
+    todo &= ok("bajo" not in voces(plan[0][0]) and "bajo" not in voces(plan[6][0]) and "bajo" in voces(plan[7][0]), "sin bajo en la intro ni en el rise; vuelve en el clímax")
+    todo &= ok(n[15] < n[14] and n[8] < n[7], "la bajada y el outro sacan voces")
     for clave in formacion.FORMACIONES:
         _, _, nom, _, _ = formacion.armar(base, "ARCO-1", motores, clave)
         todo &= ok(nom == formacion.FORMACIONES[clave]["nombre"], f"estilo elegido: {nom}")

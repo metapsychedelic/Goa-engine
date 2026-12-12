@@ -116,11 +116,55 @@ def _semitono(c):
     return normalizar(c)
 
 
+# Quién suena en cada tipo de parte (por rol). Las voces entran y salen: así el tema respira.
+# Las que suben entran de a una en el orden del carácter (formacion._entradas); el bajo entra con
+# el bombo (desde intro_bombo; en la intro no suena) y el gancho del clímax solo en el rise y el clímax.
+SALEN = {
+    "break": {"bajo", "pulso", "adorno", "contra", "climax", "fx"},   # queda el lead escaso, pads y texturas
+    "rise": {"bajo", "adorno"},                                       # sube sin bajo; vuelve en el clímax
+    "bajada": {"lead", "climax", "adorno"},                           # se va el gancho: groove sin melodía
+    "outro": {"lead", "climax", "adorno", "contra", "dialogo", "fx"},  # bajo, pulso y pads
+}
+
+
+def _orden_entrada(roles, f, seed, primero_fuera=()):
+    """Las voces que suben, en el orden en que entran (sin el gancho del clímax ni el bajo)."""
+    entra = formacion._entradas(roles, 8, f, seed)
+    ids = [m for m in sorted(roles, key=lambda m: (entra.get(m, 9), m)) if roles[m] not in ("climax", "bajo", "pads")]
+    return [m for m in ids if roles[m] not in primero_fuera] + [m for m in ids if roles[m] in primero_fuera]
+
+
+def quien_suena(roles, t, k, m, orden):
+    """El conjunto de motores (de la formación) que suenan en una parte de tipo `t`; `k` de `m` es
+    la posición entre las partes que suben del arco."""
+    if t == "climax":
+        return set(roles)
+    if t in SALEN:
+        return {mid for mid, r in roles.items() if r not in SALEN[t]}
+    # sube: entra de a una voz (la última parte que sube ya las tiene todas, menos el gancho)
+    n = 1 + round(k * (len(orden) - 1) / max(1, m - 1)) if orden else 0
+    res = set(orden[:n]) | {mid for mid, r in roles.items() if r == "pads"}
+    if t != "intro":
+        res |= {mid for mid, r in roles.items() if r == "bajo"}
+    return res
+
+
+def _poner(c, roles, suenan):
+    c = copy.deepcopy(c)
+    for mid in roles:
+        if mid.startswith("sec"):
+            c["secuencia"][int(mid[3:])]["activa"] = mid in suenan
+        elif mid in c:
+            c[mid]["activo"] = mid in suenan
+    return normalizar(c)
+
+
 def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo=""):
     """Por parte: (cfg, texto). `cfg` es la formación armada en el clímax."""
     ts = tipos(partes)
     plan = [None] * len(partes)
     lista = arcos(ts)
+    f = formacion.de_la_seed(seed, estilo)
     for a, idx in enumerate(lista):
         sube = [k for k in idx if ts[k] in SUBEN]
         etapas = len(sube) + 1 + (1 if a else 0)
@@ -147,6 +191,14 @@ def evolucion_arcos(cfg, roles, partes, seed, semitono=False, estilo=""):
                 x = 0.45 if t == "bajada" else 0.3
                 c = formacion.con_intensidad(cfg, roles, x, seed)
                 plan[k] = (c, f"Arco {a + 1} · {'bajada' if t == 'bajada' else 'outro'}: poca intensidad")
+    # quién entra y quién sale en cada parte
+    for a, idx in enumerate(lista):
+        sube = [k for k in idx if ts[k] in SUBEN]
+        orden = _orden_entrada(roles, f, seed + (f":arco{a}" if a else ""), ("lead",) if a else ())
+        for k in idx:
+            c, texto = plan[k]
+            pos = sube.index(k) if k in sube else 0
+            plan[k] = (_poner(c, roles, quien_suena(roles, ts[k], pos, len(sube), orden)), texto)
     if semitono:
         climax = [k for k, t in enumerate(ts) if t == "climax"]
         racha = [k for k in climax if lista and k in lista[-1]]
