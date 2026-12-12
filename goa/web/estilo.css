@@ -424,3 +424,4 @@ button.tb-voz{color:var(--txt2)}
 .tb-oct{display:flex;align-items:center;gap:4px}
 .tb-oct button{width:40px;height:40px;border-radius:20px;padding:0;font-size:18px}
 .tb-oct span{min-width:30px;text-align:center;font-family:"Plex Mono Local",monospace;font-size:13px}
+.tb-roltexto{grid-column:1/-1;font-size:12px;color:var(--mut);margin:-4px 0 6px}

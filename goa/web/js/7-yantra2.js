@@ -32,7 +32,13 @@ function leerJSONTb(k, d) { try { const v = JSON.parse(leerLocal(k, "")); return
 let variedad = leerJSONTb("tab:variedad4", {arco2: "otro_tema", tono2: 2, bajo: "fijo", bajo_estilos: [], giros: "no",
   giros_tipos: ["medio", "corrido", "doble", "eco"]});
 function guardarVariedad() { escribirLocal("tab:variedad4", JSON.stringify(variedad)); renderCancion(); }
-const ROLES_VOZ = [["", "Auto"], ["lead", "Lead"], ["contra", "Contrapunto"], ["pulso", "Motor"], ["climax", "Gancho"], ["adorno", "Adorno"], ["fuera", "Fuera"]];
+const ROLES_VOZ = [["", "Auto"], ["lead", "Melodía"], ["contra", "Respuesta"], ["pulso", "Motor"],
+  ["climax", "Gancho"], ["adorno", "Adorno"], ["fuera", "Fuera"]];
+const ROL_TEXTO = {"": "el rol lo elige la seed", lead: "la melodía principal (lead): pregunta en los compases 1 y 3",
+  contra: "contesta a la melodía en los compases 2 y 4 y cierra en la tónica",
+  pulso: "riff de semicorcheas que rueda debajo y empuja el groove (no es melodía)",
+  climax: "gancho del clímax: otra melodía fuerte que asoma en el rise y suena en el clímax", adorno: "pocas notas agudas en los huecos",
+  fuera: "no entra al tema"};
 let rolesVoz = leerJSONTb("tab:roles", {});
 let tab = {estilo: leerLocal("tab:estilo", ""), elegida: leerNum("tab:elegida", 0), info: null, clave: "", fija: leerLocal("tab:fija", "0") === "1", deshacer: null};
 function leerNum(k, d) { const v = parseInt(leerLocal(k, String(d))); return isNaN(v) ? d : v; }
@@ -203,6 +209,12 @@ function pasoOctava(voz, valor, etiqueta) {
       onclick: () => moverTema("/api/tema/octava", {voz, delta: 1}, (d) => `${etiqueta}: octava ${d.octava > 0 ? "+" : ""}${d.octava}`)}),
   ]);
 }
+function rolActual(id) {
+  // con «Auto», qué rol le tocó en el último dado
+  const r = ((cfg.formacion && cfg.formacion.roles) || "").split(",").map((x) => x.split(":")).find((x) => x[0] === id);
+  const nombre = r && (ROLES_VOZ.find((x) => x[0] === r[1]) || [])[1];
+  return nombre ? ` · en el último dado: ${nombre.toLowerCase()}` : "";
+}
 function panelVoces() {
   const filas = cfg.secuencia.map((x, i) => {
     const id = `sec${i}`;
@@ -213,7 +225,8 @@ function panelVoces() {
     sel.value = rolesVoz[id] || "";
     return el("div", {className: "tb-vozfila" + (rolesVoz[id] === "fuera" ? " fuera" : "")}, [
       el("div", {className: "tb-voznom"}, [el("b", {textContent: x.nombre}), el("span", {className: "mut", textContent: x.salida})]),
-      sel, pasoOctava(id, x.octava_mano || 0, x.nombre)]);
+      sel, pasoOctava(id, x.octava_mano || 0, x.nombre),
+      el("span", {className: "tb-roltexto", textContent: ROL_TEXTO[rolesVoz[id] || ""] + (rolesVoz[id] ? "" : rolActual(id))})]);
   });
   const mu = cfg.armonia_tema || cfg.musica;
   const tono = el("div", {className: "tb-oct", role: "group", "aria-label": "Tono del tema"}, [
@@ -229,7 +242,7 @@ function panelVoces() {
       el("span"), pasoOctava("bajo", cfg.bajo.octava || 0, "el bajo")]),
     el("div", {className: "tb-vozfila"}, [el("div", {className: "tb-voznom"}, [el("b", {textContent: "Tono del tema"}), el("span", {className: "mut", textContent: "todas las partes, en semitonos"})]),
       el("span"), tono]),
-    ayuda("El rol lo respeta el dado al tirar (Auto: lo elige la seed; Fuera: esa voz no entra al tema). La octava y el tono cambian al vuelo en todo el tema, sin tirar de nuevo. El bajo y los pads entran siempre."),
+    ayuda("El rol lo respeta el dado al tirar. La octava y el tono cambian al vuelo en todo el tema, sin tirar de nuevo. El bajo y los pads entran siempre."),
   ]);
   return det;
 }

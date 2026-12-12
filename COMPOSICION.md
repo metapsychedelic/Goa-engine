@@ -17,6 +17,9 @@ aquí primero. Ningún cambio quita funciones manuales: todo se puede retocar de
 
 ## Las voces y su trabajo
 
+En la app («Voces del tema») los roles se llaman: Melodía = lead, Respuesta = contrapunto,
+Motor = pulso, Gancho = gancho del clímax, Adorno = adorno.
+
 | Voz (rol)      | Qué hace                                                                          | Registro          |
 |----------------|-----------------------------------------------------------------------------------|-------------------|
 | Lead           | motor punzante metido en el beat: notas cortas, algunas largas, ráfagas cortas     | arriba (octava 1) |
