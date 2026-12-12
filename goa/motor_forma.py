@@ -3,6 +3,7 @@ los efectos de cada parte. Es una parte de la clase Motor (se mezcla en ella), s
 de motor.py para que cada archivo se pueda leer de una vez.
 """
 
+import json
 import logging
 
 from . import armonia, copia, forma, fx, generador
@@ -471,6 +472,74 @@ class FormaMotor:
             vel = max(1, min(127, round(int(kit.get("fuerza", 110)) * x)))
             self.enviar(kit.get("salida", "MC-101"), "note_on", canal, nota, vel)
             self.enviar(kit.get("salida", "MC-101"), "note_off", canal, nota, 0)   # el pad está en ONESHOT: suena entero
+
+    # --- Yantra 2: la voz que entra anticipa una nota a mitad del último compás ---
+
+    def _paso_anticipo(self, paso):
+        """En el paso 11 del último compás, cada secuencia que suena en la parte siguiente (con
+        «anticipa») y no en esta toca una nota suave: la raíz de su disparo en su octava. Se
+        suelta al paso siguiente."""
+        sueltas = getattr(self, "anticipo_notas", None)
+        if sueltas:
+            for salida, canal, nota in sueltas:
+                self.enviar(salida, "note_off", canal, nota, 0)
+            self.anticipo_notas = []
+        compas, lugar = divmod(paso, PASOS_POR_COMPAS)
+        partes = self.base.get("parte") or []
+        if lugar == 0:
+            # «resolver»: desde la mitad del último compás, la última nota de cada secuencia va a la tónica
+            pr = self.conductor.parte(self.base, compas)
+            self.resolver_fin = None
+            if pr is not None and partes[pr["i"]].get("resolver") and (pr["dentro"] == pr["largo"] - 1 or pr["dentro"] % 4 == 3):
+                self.resolver_fin = (compas + 1) * PASOS_POR_COMPAS   # el fin de cada frase de 4 y de la parte
+        if lugar != 11:
+            return
+        parte = self.conductor.parte(self.base, compas)
+        if parte is None:
+            return
+        if parte["dentro"] != parte["largo"] - 1:
+            # dentro de la parte: la voz que entra con un cambio en el compás siguiente
+            entran = []
+            for desde, hasta, datos in forma.cambios_de(partes[parte["i"]]):
+                if hasta == parte["dentro"] + 1 or desde == parte["dentro"] + 1:
+                    sale_retencion = hasta == parte["dentro"] + 1   # una retención termina: la voz entra
+                    for i, x in enumerate(datos.get("secuencia") or []):
+                        if isinstance(x, dict) and i < len(self.secuencias) and not self.secuencias[i].activa and \
+                                ((sale_retencion and x.get("activa") is False) or (not sale_retencion and x.get("activa") is True)):
+                            entran.append(i)
+            if entran and partes[parte["i"]].get("anticipa"):
+                self.anticipo_notas = self._anticipar(entran[:1], None)
+            return
+        if parte["i"] + 1 >= len(partes):
+            return
+        sig = partes[parte["i"] + 1]
+        escenas = self.base.get("escena") or []
+        if not sig.get("anticipa") or not 0 <= sig.get("escena", -1) < len(escenas):
+            return
+        try:
+            datos = json.loads(escenas[sig["escena"]]["datos"])
+        except (ValueError, KeyError, TypeError):
+            return
+        entran = [i for i, x in enumerate(datos.get("secuencia") or [])
+                  if x.get("activa") and i < len(self.secuencias) and not self.secuencias[i].activa]
+        self.anticipo_notas = self._anticipar(entran[:1], datos)   # una sola nota (como en el ejemplo B)
+
+    def _anticipar(self, indices, datos):
+        """Una nota suave de cada secuencia de `indices`: la raíz de su disparo en su octava (la de
+        la escena que viene, si se da). Devuelve [(salida, canal, nota)] para soltarlas."""
+        notas = []
+        for i in indices:
+            s = self.secuencias[i]
+            x = ((datos or {}).get("secuencia") or [{}] * (i + 1))[i] if datos else {}
+            raiz = getattr(self.disparos.get(s.disparo), "raiz", None)
+            if raiz is None:
+                continue
+            nota = max(0, min(127, self.tonalidad.nota(raiz, 0, "escala") + 12 * int(x.get("octava", s.octava))))
+            canal = int(x.get("canal", s.canal + 1)) - 1
+            salida = x.get("salida", s.salida)
+            self.enviar(salida, "note_on", canal, nota, 64)
+            notas.append((salida, canal, nota))
+        return notas
 
     def _soltar_scatter(self):
         if getattr(self, "scatter_nota", None) is not None:

@@ -145,7 +145,7 @@ def _secuencia(s, rol, r, estilo, extra):
     s.update(eco="no", swing=0.0, tresillo=0.0, poli=False, mutacion=_uno(r, 0.0, 0.15))
 
 
-def candidata(base, seed, motores, k, estilo=""):
+def candidata(base, seed, motores, k, estilo="", fijos=None):
     """Una combinación (configuración entera) y su descripción {id: rol}."""
     r = random.Random(f"formacion:{seed}:{k}")
     clave = clave_de(seed, estilo)   # la formación es de la seed (o la elegida)
@@ -154,14 +154,24 @@ def candidata(base, seed, motores, k, estilo=""):
     roles = {}
     secs = [m for m in motores if m.startswith("sec")]
     secs.sort(key=lambda m: int(m[3:]))   # el lead es la primera marcada (toca antes en cada paso: los demás lo escuchan)
-    lead_nombre = cfg["secuencia"][int(secs[0][3:])]["nombre"] if secs else ""
+    # roles fijos (los elige el usuario): esos se respetan; el resto toma los que quedan, en orden
+    fijos = {m: r for m, r in (fijos or {}).items() if m in secs and r in ROLES_SECUENCIA + ("adorno",)}
+    libres = [x for x in ROLES_SECUENCIA if x not in fijos.values()]
+    rol_de = {}
+    for mid in secs:
+        if mid in fijos:
+            rol_de[mid] = fijos[mid]
+        else:
+            rol_de[mid] = libres.pop(0) if libres else "adorno"
+    con_lead = [m for m in secs if rol_de[m] == "lead"]
+    lead_nombre = cfg["secuencia"][int((con_lead or secs)[0][3:])]["nombre"] if secs else ""
     tema = random.Random(f"formacion:{seed}:tema")   # lo que es del tema (igual en todas las candidatas)
     if "armonia" in motores:
         cfg["musica"]["escala"] = tema.choice(f["escalas"])
         roles["armonia"] = "armonia"
     pos_lead = tema.choice(f["lead_pos"])
     for n, mid in enumerate(secs):
-        rol = ROLES_SECUENCIA[n] if n < len(ROLES_SECUENCIA) else "adorno"
+        rol = rol_de[mid]
         opciones = f.get("gancho" if rol == "climax" else rol) or f["contra"]
         estilo, extra = r.choice(opciones)
         s = cfg["secuencia"][int(mid[3:])]
@@ -200,6 +210,35 @@ def candidata(base, seed, motores, k, estilo=""):
                             roles=",".join(f"{m}:{r}" for m, r in roles.items() if m != "armonia"))
     roles.pop("armonia", None)
     return normalizar(cfg), roles, f["nombre"]
+
+
+def instrumentos(cfg, mid):
+    """Los (salida, canal 1-16) por los que toca un motor (el diálogo toca por dos)."""
+    if mid.startswith("sec"):
+        x = cfg["secuencia"][int(mid[3:])]
+        return [(x["salida"], x["canal"])]
+    if mid == "dialogo":
+        return [(cfg[v]["salida"], cfg[v]["canal"]) for v in ("llamada", "respuesta")]
+    x = cfg.get(mid) or {}
+    return [(x["salida"], x["canal"])] if "salida" in x and "canal" in x else []
+
+
+def _activo(cfg, mid):
+    if mid.startswith("sec"):
+        return bool(cfg["secuencia"][int(mid[3:])].get("activa"))
+    return bool((cfg.get(mid) or {}).get("activo"))
+
+
+def compartidos(cfg, roles, activos=None):
+    """Pares de motores que tocan por el mismo sinte y canal: se cortan las notas (un sinte
+    monofónico solo da una a la vez) y se pisan. [(a, b)]"""
+    ids = sorted(roles if activos is None else activos)
+    res = []
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            if set(instrumentos(cfg, ids[i])) & set(instrumentos(cfg, ids[j])):
+                res.append((ids[i], ids[j]))
+    return res
 
 
 def _salidas(cfg, roles):
@@ -293,19 +332,20 @@ def puntaje(cfg, roles, notas=None):
     for mid, lista in por_motor.items():
         if (mid not in suenan) if mid in sostenidos else len(lista) < COMPASES - 1:
             d["mudos"] += 1
+    d["compartidos"] = len(compartidos(cfg, roles, [m for m in roles if _activo(cfg, m)]))
     total = (d["choques"] * 1.0 + d["disonancias"] * 0.6 + d["pisadas"] * 12 + d["registro"] * 6
-             + d["densidad"] * 20 + d["mudos"] * 40)
+             + d["densidad"] * 20 + d["mudos"] * 40 + d["compartidos"] * 60)
     return round(-total / max(1, (COMPASES - 1)), 2), d
 
 
-def armar(base, seed, motores, estilo=""):
+def armar(base, seed, motores, estilo="", fijos=None):
     """La mejor combinación para esa seed: (cfg, roles, nombre, puntaje, detalle)."""
     validos = [m for m in motores if m in ids_de(base)]
     if not validos:
         raise ValueError("Marca al menos un motor para la formación")
     mejor = None
     for k in range(CANDIDATAS):
-        cfg, roles, nombre = candidata(base, seed, validos, k, estilo)
+        cfg, roles, nombre = candidata(base, seed, validos, k, estilo, fijos)
         p, d = puntaje(cfg, roles)
         if mejor is None or p > mejor[3]:
             mejor = (cfg, roles, nombre, p, d)

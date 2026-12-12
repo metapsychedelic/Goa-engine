@@ -72,6 +72,37 @@ def sigue_tema(cfg, escena):
     return "armonia_tema" in cfg and not escena.get("armonia_propia", True)
 
 
+def cambios_de(parte):
+    """Los cambios dentro de una parte (campo «cambios», JSON), ya validados: [(desde, hasta, datos)]."""
+    texto = parte.get("cambios") or ""
+    if not texto:
+        return []
+    try:
+        lista = json.loads(texto)
+    except ValueError:
+        return []
+    res = []
+    for c in lista if isinstance(lista, list) else []:
+        if isinstance(c, dict) and isinstance(c.get("datos"), dict):
+            desde = int(c.get("desde", 0) or 0)
+            hasta = c.get("hasta")
+            res.append((desde, None if hasta is None else int(hasta), c["datos"]))
+    return res
+
+
+def con_cambio(cfg, datos):
+    """`cfg` con un cambio parcial encima (solo los ajustes que trae; las secuencias por índice)."""
+    nueva = copia.config(cfg)
+    for s, v in datos.items():
+        if s == "secuencia" and isinstance(v, list):
+            for i, x in enumerate(v):
+                if i < len(nueva["secuencia"]) and isinstance(x, dict):
+                    nueva["secuencia"][i].update({k: y for k, y in x.items() if k not in ENRUTAMIENTO})
+        elif s in SECCIONES and s != "secuencia" and isinstance(v, dict) and isinstance(nueva.get(s), dict):
+            nueva[s].update({k: y for k, y in v.items() if k not in ENRUTAMIENTO})
+    return nueva
+
+
 def mezclar(cfg, escena):
     """La configuración actual con el carácter de la escena (los destinos quedan)."""
     datos = json.loads(escena["datos"]) if isinstance(escena["datos"], str) else escena["datos"]
@@ -614,4 +645,7 @@ class Conductor:
             if p.get("corte_bajo") and parte["dentro"] >= parte["largo"] - compases_corte(parte["largo"]):
                 cfg = copia.config(cfg)
                 cfg["bajo"]["activo"] = False  # el bajo se calla para que la parte siguiente pegue más
+            for desde, hasta, datos in cambios_de(p):
+                if desde <= parte["dentro"] and (hasta is None or parte["dentro"] < hasta):
+                    cfg = con_cambio(cfg, datos)   # Yantra 2: lo que cambia dentro de la parte
         return cfg

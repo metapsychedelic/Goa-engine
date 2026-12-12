@@ -609,6 +609,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estructura": self._estructura,
                 "/api/tema/evolucionar": self._tema_evolucionar,
                 "/api/tema/variar": self._tema_variar,
+                "/api/tema/octava": self._tema_octava,
+                "/api/tema/tono": self._tema_tono,
                 "/api/mapa": self._mapa,
                 "/api/mapa/vista": self._mapa_vista,
                 "/api/cancion/actualizar": self._cancion_actualizar,
@@ -1724,14 +1726,19 @@ def crear_servidor(ctx, puerto):
                 raise ValueError("El tema no tiene partes: carga una plantilla o una estructura del editor")
             if len(partes) > forma.MAX_ESCENAS:
                 raise ValueError(f"El tema tiene {len(partes)} partes y caben {forma.MAX_ESCENAS} escenas")
-            motores = [str(m) for m in (datos.get("motores") or [])] or arcos.motores_activos(base)
+            opciones = dict(datos.get("opciones")) if isinstance(datos.get("opciones"), dict) else {}
+            roles_pedidos = datos.get("roles") if isinstance(datos.get("roles"), dict) else {}
+            fuera = [m for m, r in roles_pedidos.items() if r == "fuera"]
+            fijos = {m: r for m, r in roles_pedidos.items() if r in ("lead", "contra", "pulso", "climax", "adorno")}
+            opciones["roles"] = fijos
+            motores = [str(m) for m in (datos.get("motores") or [])] or arcos.motores_activos(base, fuera)
             if not any(m.startswith("sec") for m in motores):
-                raise ValueError("Prende al menos una secuencia: la formación necesita un lead")
+                raise ValueError("Deja al menos una secuencia en el tema: la formación necesita un lead")
             estilo = str(datos.get("estilo") or "")
             if estilo and estilo not in formacion.FORMACIONES:
                 raise ValueError("Ese estilo de tema no existe")
-            cfg, roles, nombre, puntos, _ = formacion.armar(base, seed, motores, estilo)
-            plan, ts, lista = arcos.evolucion_arcos(cfg, roles, partes, seed, bool(datos.get("semitono")), estilo)
+            cfg, roles, nombre, puntos, _ = formacion.armar(base, seed, motores, estilo, fijos)
+            plan, ts, lista = arcos.evolucion_arcos(cfg, roles, partes, seed, bool(datos.get("semitono")), estilo, opciones)
             with ctx.candado:
                 actual = copy.deepcopy(ctx.config)
                 if len(actual.get("parte", [])) != len(partes):
@@ -1744,8 +1751,17 @@ def crear_servidor(ctx, puerto):
                     p["escena"] = j
                     if not p.get("tipo"):
                         p["tipo"] = ts[j]
+                    for campo, valor in (c.get("_parte") or {}).items():   # que suene escrito: tensión, anticipa
+                        p[campo] = valor
                 actual["escena"] = escenas + sueltas[:max(0, forma.MAX_ESCENAS - len(escenas))]
                 actual["formacion"] = cfg["formacion"]
+                # lo de arriba (lo que suena al editar) con las voces del tema prendidas: cada parte
+                # ya trae las suyas, y el bajo y los pads no quedan apagados al tocar una parte
+                for m in roles:
+                    if m.startswith("sec"):
+                        actual["secuencia"][int(m[3:])]["activa"] = True
+                    elif m in actual and isinstance(actual[m], dict):
+                        actual[m]["activo"] = True
                 actual["cancion"]["activa"] = True
                 ctx.editando = None
                 ctx.config = normalizar(actual)
@@ -1755,6 +1771,59 @@ def crear_servidor(ctx, puerto):
             self._responder(aviso, seed=seed, nombre=nombre, roles=formacion.describir(roles, cfg),
                             partes=[t for _, t in plan], arcos=len(lista),
                             perdidas=perdidas)
+
+        def _en_todo_el_tema(self, fn):
+            """Aplica fn(dict) a lo que suena y a los datos de cada escena (al vuelo, en todo el tema)."""
+            ctx.config = copy.deepcopy(ctx.config)
+            fn(ctx.config)
+            for e in ctx.config["escena"]:
+                d = json.loads(e["datos"]) if isinstance(e["datos"], str) else e["datos"]
+                fn(d)
+                e["datos"] = json.dumps(d, ensure_ascii=False)
+            ctx.config = normalizar(ctx.config)
+            ctx.motor.aplicar_config(ctx.config)
+            return self._guardar_activa()
+
+        def _tema_octava(self, datos):
+            """Sube o baja una octava una voz en todo el tema (la tuya, encima de la de la seed):
+            {voz: "sec0"… | "bajo", delta: ±1}"""
+            voz, delta = str(datos.get("voz", "")), max(-1, min(1, int(datos.get("delta", 0))))
+            with ctx.candado:
+                if voz.startswith("sec"):
+                    i = int(voz[3:])
+                    if not 0 <= i < len(ctx.config["secuencia"]):
+                        raise ValueError("Esa voz no existe")
+                    actual = ctx.config["secuencia"][i].get("octava_mano", 0)
+                    nuevo = max(-3, min(3, actual + delta))
+
+                    def fn(d):
+                        if i < len(d.get("secuencia") or []):
+                            d["secuencia"][i]["octava_mano"] = nuevo
+                elif voz == "bajo":
+                    nuevo = max(-2, min(2, int(ctx.config["bajo"].get("octava", 0)) + delta))
+
+                    def fn(d):
+                        if isinstance(d.get("bajo"), dict):
+                            d["bajo"]["octava"] = nuevo
+                else:
+                    raise ValueError("Esa voz no existe")
+                aviso = self._en_todo_el_tema(fn)
+            self._json({"ok": True, "aviso": aviso, "octava": nuevo})
+
+        def _tema_tono(self, datos):
+            """Sube o baja el tono de todo el tema en semitonos (todas las partes juntas): {delta: ±1}"""
+            from .escalas import nombre_a_clase
+            delta = max(-6, min(6, int(datos.get("delta", 0))))
+            notas = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+            mover = lambda t: notas[(nombre_a_clase(t) + delta) % 12]
+            with ctx.candado:
+                def fn(d):
+                    for clave in ("musica", "armonia_tema"):
+                        if isinstance(d.get(clave), dict) and d[clave].get("tonica"):
+                            d[clave]["tonica"] = mover(d[clave]["tonica"])
+                aviso = self._en_todo_el_tema(fn)
+                tonica = ctx.config["musica"]["tonica"]
+            self._json({"ok": True, "aviso": aviso, "tonica": tonica})
 
         def _tema_variar(self, datos):
             """Una parte que se parece a otra recibe una novedad clara (otra idea en una voz que no

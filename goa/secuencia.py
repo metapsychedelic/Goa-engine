@@ -105,6 +105,7 @@ class Secuencia:
         # Respuesta en el compás par (de los packs: la variación cae en el 2.º compás de cada
         # par y sobre todo en el tiempo 4): esa proporción de notas del último tiempo cambia.
         self.respuesta_par = max(0.0, min(1.0, float(cfg.get("respuesta_par", 0.0))))
+        self.turno = str(cfg.get("turno", "") or "")   # "" | "impares" | "pares": pregunta y respuesta por compás
         self.mutacion_ritmo = float(cfg.get("mutacion_ritmo", 0.0))
         # Variación del motivo al final de la frase (opcional): proporción de frases cuyo último
         # compás lleva un operador (corrido, abierto u octavas) y largo de la frase.

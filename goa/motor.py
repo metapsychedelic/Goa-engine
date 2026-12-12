@@ -923,6 +923,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             d.paso(paso, self.tick, self.cambio, self.nota_maxima)
         self._paso_scatter(paso)
         self._paso_apoyo(paso)
+        self._paso_anticipo(paso)
         self._paso_bateria(paso)   # antes del filtro: «Probar» un rise arranca los dos en el mismo compás
         self._paso_filtro_grupo(paso)
         if self.bajo is not None:
@@ -1063,7 +1064,12 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         for s in lista:
             if solo_canal is not None and s.disparo != solo_canal:
                 continue
-            referencia = next((r for r in tocadas if r.activa and (not s.complementa or r.nombre == s.complementa)), None)
+            # «complementa» puede nombrar varias voces separadas por comas (Yantra 2, dado del tema):
+            # la primera es la referencia; complementar calla donde ataca cualquiera de ellas.
+            nombres = s.complementa.split(",") if "," in s.complementa else None
+            referencia = next((r for r in tocadas if r.activa and (not s.complementa or r.nombre == s.complementa
+                                                                  or (nombres is not None and r.nombre in nombres))), None)
+            refs = [r for r in tocadas if r.activa and r.nombre in nombres] if nombres is not None else [referencia]
             tocadas.append(s)
             s.toco_previo = s.toco if s.toco is not None and s.toco[0] == paso - 1 else None
             s.toco = None
@@ -1162,11 +1168,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     p = dict(p, grado=p["al"][int(azar_fijo(clave) * len(p["al"])) % len(p["al"])])
             if self._respira(s, paso, i):
                 continue  # deslices: la nota anterior se sostiene sobre esta raíz
-            if s.complementar > 0 and referencia is not None and referencia.toco is not None:
+            if s.turno and (((paso // 16) - self._origen_turno()) % 2 == 0) != (s.turno == "impares"):
+                s.slide_previo = False
+                continue   # Yantra 2 · turno: la pregunta en los compases impares, la respuesta en los pares
+            atacan = [r.toco for r in refs if r is not None and r.toco is not None]
+            if s.complementar > 0 and atacan:
                 # Complementar (opcional): calla donde la voz de referencia ataca. Primero
                 # cede en sus acentos (hasta 50 %) y después en el resto (100 % = hocket).
                 azar_c = azar_fijo(f"{s.seed}:complementar:{i}")
-                umbral = min(1.0, 2 * s.complementar) if referencia.toco[2] else max(0.0, 2 * s.complementar - 1)
+                umbral = min(1.0, 2 * s.complementar) if any(t[2] for t in atacan) else max(0.0, 2 * s.complementar - 1)
                 if azar_c < umbral:
                     s.slide_previo = False
                     continue
@@ -1220,6 +1230,10 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(quien, paso, momento.falta)
                 nota = armonia.ajustar(nota, momento, self.tonalidad, fuerte, ultima,
                                        self.tension, self.anticipar, azar_arm)
+            fin_r = getattr(self, "resolver_fin", None)
+            if fin_r is not None and fin_r - 8 <= paso < fin_r and (paso >= fin_r - 4 or self._ultima_antes_del_cambio(s, paso, fin_r - paso)):
+                # Yantra 2 · «resolver» (opcional, por parte): la frase cierra en la tónica antes del cambio.
+                nota = _cerca(self.tonalidad.tonica % 12, nota)
             vecina = False
             if s.semitono and not fuerte and azar_fijo(f"{s.seed}:semitono:{i}") < s.semitono:
                 # El ♭2: medio tono sobre la raíz que suena, en los pasos débiles (el fuerte queda firme).
@@ -1543,6 +1557,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         anterior = s.patron[_indice(s, paso - 1)]
         return (p["suena"] and p["grado"] == 0 and anterior["suena"]
                 and azar_fijo(f"{s.seed}:respira:{i}") < s.deslices * 0.35)
+
+    def _origen_turno(self):
+        """El compás 1 de la cuenta de los turnos: el inicio de la canción (o 0 en modo libre)."""
+        c = getattr(self.conductor, "cancion", None)
+        return int(c.get("origen") or 0) if isinstance(c, dict) else 0
 
     @staticmethod
     def _ultima_antes_del_cambio(s, paso, falta):

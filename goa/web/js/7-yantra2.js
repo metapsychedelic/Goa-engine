@@ -26,6 +26,14 @@ const COLOR_MOTOR_TB = {bajo: "#7d6bd6", pads: "#4a4f86", dialogo: "#ff9ad9", fx
 
 const ESTILOS_TEMA = [["", "Al azar"], ["goa", "Goa melódico"], ["oriental", "Oriental"], ["fullon", "Full-on"],
   ["acido", "Ácido"], ["oscuro", "Oscuro minimal"], ["progresivo", "Psy progresivo"]];
+const ESTILOS_BAJO_TB = ["rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub"];
+const GIROS_TIPOS = [["polimetro", "Polímetros"], ["medio", "Medio tiempo"], ["corrido", "Corrimientos"], ["doble", "Voz doblada"], ["eco", "Eco"]];
+function leerJSONTb(k, d) { try { const v = JSON.parse(leerLocal(k, "")); return v && typeof v === "object" ? v : d; } catch (e) { return d; } }
+let variedad = leerJSONTb("tab:variedad4", {arco2: "otro_tema", tono2: 2, bajo: "fijo", bajo_estilos: [], giros: "no",
+  giros_tipos: ["medio", "corrido", "doble", "eco"]});
+function guardarVariedad() { escribirLocal("tab:variedad4", JSON.stringify(variedad)); renderCancion(); }
+const ROLES_VOZ = [["", "Auto"], ["lead", "Lead"], ["contra", "Contrapunto"], ["pulso", "Motor"], ["climax", "Gancho"], ["adorno", "Adorno"], ["fuera", "Fuera"]];
+let rolesVoz = leerJSONTb("tab:roles", {});
 let tab = {estilo: leerLocal("tab:estilo", ""), elegida: leerNum("tab:elegida", 0), info: null, clave: "", fija: leerLocal("tab:fija", "0") === "1", deshacer: null};
 function leerNum(k, d) { const v = parseInt(leerLocal(k, String(d))); return isNaN(v) ? d : v; }
 
@@ -57,7 +65,7 @@ async function dadoTema(nueva) {
   const seed = nueva && !tab.fija ? Math.random().toString(16).slice(2, 6).toUpperCase() : (temaY2.seed || Math.random().toString(16).slice(2, 6).toUpperCase());
   aviso("Armando el tema…");
   try {
-    const d = await api("/api/tema/evolucionar", {seed, semitono: temaY2.semitono, estilo: tab.estilo});
+    const d = await api("/api/tema/evolucionar", {seed, semitono: temaY2.semitono, estilo: tab.estilo, opciones: variedad, roles: rolesVoz});
     temaY2.seed = d.seed; escribirLocal("tema:seed", d.seed); temaY2.resultado = d;
     tab.deshacer = () => volverPartes(f);
     await recargar(); estado();
@@ -116,7 +124,8 @@ function tablero() {
   const estilos = el("div", {className: "tb-estilos", role: "group", "aria-label": "Estilo del tema"}, ESTILOS_TEMA.map(([v, t]) =>
     el("button", {type: "button", textContent: t, "aria-pressed": tab.estilo === v ? "true" : "false",
       onclick: () => { tab.estilo = v; escribirLocal("tab:estilo", v); renderCancion(); }})));
-  if (!partes.length) return el("div", {className: "tb"}, [cab, dado, estilos,
+  const voces = panelVoces();
+  if (!partes.length) return el("div", {className: "tb"}, [cab, dado, estilos, voces,
     ayuda("El tema no tiene partes. Carga una estructura del editor de templates (o una plantilla) con «Cargar plantilla…», más abajo, y tira el dado.")]);
 
   if (tab.elegida >= partes.length) tab.elegida = 0;
@@ -166,7 +175,63 @@ function tablero() {
     avisoPar.append(el("span", {textContent: `Partes ${p0.a + 1} y ${p0.b + 1} suenan parecidas${par.length > 1 ? ` (y ${par.length - 1} más)` : ""}`}),
       el("button", {type: "button", textContent: `Dado a la ${p0.b + 1}`, onclick: () => dadoParte(p0.b)}));
   }
-  return el("div", {className: "tb"}, [cab, dado, estilos, rejilla, avisoPar, tarjetaParte(sel, tipos), opcionesDado()].filter(Boolean));
+  return el("div", {className: "tb"}, [cab, dado, estilos, voces, rejilla, avisoPar, tarjetaParte(sel, tipos), opcionesDado()].filter(Boolean));
+}
+
+function grupoAbierto(clave, nombre, resumen, hijos) {
+  // Como grupo(), pero abierto de partida (se recuerda si lo cierras).
+  return recordar(el("details", {className: "grupo"}, [
+    el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: nombre}), el("span", {textContent: resumen})])]),
+    el("div", {className: "cuerpo"}, hijos.filter(Boolean)),
+  ]), clave, true);
+}
+
+// Voces del tema: el rol de cada voz (lo respeta el dado), su octava y el tono, al vuelo en todo el tema.
+async function moverTema(ruta, cuerpo, texto) {
+  try {
+    const d = await api(ruta, cuerpo);
+    await recargar(); estado();
+    aviso(texto(d));
+  } catch (e) { aviso(e.message, true); }
+}
+function pasoOctava(voz, valor, etiqueta) {
+  return el("div", {className: "tb-oct", role: "group", "aria-label": `Octava de ${etiqueta}`}, [
+    el("button", {type: "button", textContent: "−", "aria-label": `Bajar una octava ${etiqueta}`,
+      onclick: () => moverTema("/api/tema/octava", {voz, delta: -1}, (d) => `${etiqueta}: octava ${d.octava > 0 ? "+" : ""}${d.octava}`)}),
+    el("span", {textContent: `${valor > 0 ? "+" : ""}${valor}`}),
+    el("button", {type: "button", textContent: "+", "aria-label": `Subir una octava ${etiqueta}`,
+      onclick: () => moverTema("/api/tema/octava", {voz, delta: 1}, (d) => `${etiqueta}: octava ${d.octava > 0 ? "+" : ""}${d.octava}`)}),
+  ]);
+}
+function panelVoces() {
+  const filas = cfg.secuencia.map((x, i) => {
+    const id = `sec${i}`;
+    const sel = el("select", {"aria-label": `Rol de ${x.nombre}`, onchange: () => {
+      if (sel.value) rolesVoz[id] = sel.value; else delete rolesVoz[id];
+      escribirLocal("tab:roles", JSON.stringify(rolesVoz)); renderCancion(); }},
+      ROLES_VOZ.map(([v, t]) => el("option", {value: v, textContent: t})));
+    sel.value = rolesVoz[id] || "";
+    return el("div", {className: "tb-vozfila" + (rolesVoz[id] === "fuera" ? " fuera" : "")}, [
+      el("div", {className: "tb-voznom"}, [el("b", {textContent: x.nombre}), el("span", {className: "mut", textContent: x.salida})]),
+      sel, pasoOctava(id, x.octava_mano || 0, x.nombre)]);
+  });
+  const mu = cfg.armonia_tema || cfg.musica;
+  const tono = el("div", {className: "tb-oct", role: "group", "aria-label": "Tono del tema"}, [
+    el("button", {type: "button", textContent: "−", "aria-label": "Bajar el tema un semitono",
+      onclick: () => moverTema("/api/tema/tono", {delta: -1}, (d) => `Tema en ${d.tonica}`)}),
+    el("span", {textContent: mu.tonica}),
+    el("button", {type: "button", textContent: "+", "aria-label": "Subir el tema un semitono",
+      onclick: () => moverTema("/api/tema/tono", {delta: 1}, (d) => `Tema en ${d.tonica}`)}),
+  ]);
+  const det = grupoAbierto("tb-voces", "Voces del tema", `${Object.keys(rolesVoz).length ? "roles a mano" : "roles automáticos"} · ${mu.tonica}`, [
+    ...filas,
+    el("div", {className: "tb-vozfila"}, [el("div", {className: "tb-voznom"}, [el("b", {textContent: "Bajo"}), el("span", {className: "mut", textContent: cfg.bajo.salida})]),
+      el("span"), pasoOctava("bajo", cfg.bajo.octava || 0, "el bajo")]),
+    el("div", {className: "tb-vozfila"}, [el("div", {className: "tb-voznom"}, [el("b", {textContent: "Tono del tema"}), el("span", {className: "mut", textContent: "todas las partes, en semitonos"})]),
+      el("span"), tono]),
+    ayuda("El rol lo respeta el dado al tirar (Auto: lo elige la seed; Fuera: esa voz no entra al tema). La octava y el tono cambian al vuelo en todo el tema, sin tirar de nuevo. El bajo y los pads entran siempre."),
+  ]);
+  return det;
 }
 
 function elegirParteTb(i) { tab.elegida = i; escribirLocal("tab:elegida", i); renderCancion(); }
@@ -205,19 +270,53 @@ function tarjetaParte(i, tipos) {
   ]);
 }
 
+function chipsDe(opciones, actual, al, etiqueta) {
+  return el("div", {className: "tb-estilos", role: "group", "aria-label": etiqueta}, opciones.map(([v, t]) =>
+    el("button", {type: "button", textContent: t, "aria-pressed": actual === v ? "true" : "false", onclick: () => al(v)})));
+}
+function chipsVarios(opciones, lista, al, etiqueta) {
+  return el("div", {className: "tb-estilos tb-envuelve", role: "group", "aria-label": etiqueta}, opciones.map(([v, t]) =>
+    el("button", {type: "button", textContent: t, "aria-pressed": lista.includes(v) ? "true" : "false",
+      onclick: () => al(lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v])})));
+}
+function bloqueVariedad() {
+  const v = variedad;
+  const tono = el("select", {"aria-label": "Tono del segundo arco", onchange: () => { v.tono2 = parseInt(tono.value); guardarVariedad(); }},
+    [-5, -2, -1, 1, 2, 3, 5, 7].map((x) => el("option", {value: x, textContent: `${x > 0 ? "+" : ""}${x} semitono${Math.abs(x) > 1 ? "s" : ""}`})));
+  tono.value = String(v.tono2);
+  return el("div", {style: "display:flex;flex-direction:column;gap:10px"}, [
+    el("b", {textContent: "Segundo arco"}),
+    chipsDe([["otro_tema", "Otro tema"], ["motivo", "Otro motivo"], ["motivo_tono", "Otro motivo y tono"], ["igual", "Igual"]], v.arco2, (x) => { v.arco2 = x; guardarVariedad(); }, "Segundo arco"),
+    v.arco2 === "motivo_tono" ? el("label", {className: "campo"}, ["Tono del segundo arco", tono]) : null,
+    el("b", {textContent: "Bajo"}),
+    chipsDe([["fijo", "Fijo"], ["arco", "Cambia por arco"], ["parte", "Cambia por parte"]], v.bajo, (x) => { v.bajo = x; guardarVariedad(); }, "Estilo del bajo"),
+    v.bajo !== "fijo" ? chipsVarios(ESTILOS_BAJO_TB.map((e) => [e, e === "tresillo" ? "Tresillo 3-3-2" : e.charAt(0).toUpperCase() + e.slice(1)]), v.bajo_estilos,
+      (l) => { v.bajo_estilos = l; guardarVariedad(); }, "Estilos de bajo que pueden entrar") : null,
+    v.bajo !== "fijo" ? ayuda(v.bajo_estilos.length ? "Entran solo los marcados. En el clímax va el más fuerte (rolling, full-on o galope) si está marcado." :
+      "Sin marcar: los del carácter del tema más offbeat, galope y saltado. El tresillo entra solo si lo marcas, y aun así en una sola parte tranquila por arco (groove, bajada u outro).") : null,
+    el("b", {textContent: "Giros"}),
+    chipsDe([["no", "Ninguno"], ["pocos", "Pocos"], ["muchos", "Muchos"]], v.giros, (x) => { v.giros = x; guardarVariedad(); }, "Cantidad de giros"),
+    v.giros !== "no" ? chipsVarios(GIROS_TIPOS, v.giros_tipos, (l) => { v.giros_tipos = l; guardarVariedad(); }, "Tipos de giro") : null,
+    ayuda("La seed decide dónde caen los giros, por todo el tema y al menos uno en cada arco, sin repetir el mismo seguido. Polímetro: una voz que no es la protagonista toca una figura de 3, 5, 6, 7 o 12 pasos contra el compás de 16, siempre en la rejilla."),
+  ]);
+}
+
 function opcionesDado() {
   const semi = el("input", {type: "checkbox", className: "switch", checked: temaY2.semitono, "aria-label": "Más un semitono en el último clímax",
     onchange: () => { temaY2.semitono = semi.checked; escribirLocal("tema:semitono", semi.checked ? "1" : "0"); renderCancion(); }});
   const seedIn = el("input", {type: "text", value: temaY2.seed, maxLength: 24, placeholder: "seed", "aria-label": "Seed del tema",
     onchange: () => { temaY2.seed = seedIn.value.trim(); escribirLocal("tema:seed", temaY2.seed); renderCancion(); }});
   const r = temaY2.resultado;
-  return grupo("tb-opciones", "Ajustes del dado y del kit", [temaY2.semitono ? "+1 semitono" : "sin semitono", cfg.kit && cfg.kit.activo ? "kit prendido" : "kit apagado"].join(" · "), [
+  const v = variedad;
+  return grupo("tb-opciones", "Variedad, giros y kit", [v.arco2 === "igual" ? "2.º arco igual" : v.arco2 === "otro_tema" ? "2.º arco: otro tema" : "2.º arco: otro motivo", `bajo ${v.bajo === "fijo" ? "fijo" : "varía"}`,
+    v.giros === "no" ? "sin giros" : `giros: ${v.giros}`, cfg.kit && cfg.kit.activo ? "kit prendido" : "kit apagado"].join(" · "), [
+    bloqueVariedad(),
     el("label", {className: "fila", style: "min-height:44px"}, [el("span", {}, ["+1 semitono en el último clímax", el("br"),
       el("span", {className: "mut", textContent: "Si el último arco tiene dos partes de clímax seguidas, la segunda sube un semitono"})]), semi]),
     el("div", {className: "dos"}, [el("label", {className: "campo"}, ["Seed escrita a mano", seedIn]),
       el("button", {type: "button", textContent: "Usar esta seed", style: "align-self:end", onclick: () => dadoTema(false)})]),
     r ? ayuda(`${r.nombre}: ${r.roles.map((x) => `${x.nombre} ${x.rol}`).join(", ")}.${r.perdidas ? ` Quedaron fuera ${r.perdidas} escenas sueltas que no cabían.` : ""}`) : null,
-    ayuda("Las voces que entran al dado son las marcadas en Formación (Voces); si no marcaste ninguna, las que suenan, o todas las secuencias y el bajo si suena una sola."),
+    ayuda("Entran al dado todas las secuencias, el bajo y los pads (más diálogo, fx y texturas si están prendidos). Los roles y lo que queda fuera se eligen en «Voces del tema»."),
     bloqueKit(),
   ]);
 }

@@ -579,6 +579,16 @@ ESQUEMA_PARTE = {
     # y el apoyo con que entra, desde el kit de la MC-101 (sección «kit»; vacío = ninguno).
     "tipo": (str, "", None, ("", "intro", "intro_bombo", "groove", "build", "break", "rise", "climax", "bajada", "outro")),
     "apoyo": (str, "", None, ("", "auto", "crash", "impacto", "reverso", "redoble", "redoble_crash")),
+    # Yantra 2 (opcional): en el paso 11 del último compás de la parte ANTERIOR, cada sinte que entra
+    # en esta parte anticipa una nota suave (como en el ejemplo «B - con frases y entradas»).
+    "anticipa": (bool, False, None, None),
+    # Yantra 2 (opcional): la frase remata y resuelve: en la 2.ª mitad del último compás de esta
+    # parte, la última nota de cada secuencia cae en la tónica (más cercana).
+    "resolver": (bool, False, None, None),
+    # Yantra 2 (opcional): cambios dentro de la parte, en JSON: [{"desde": compás, "hasta": compás
+    # (sin incluir; omitido = hasta el final), "datos": {sección: {ajuste: valor}, "secuencia":
+    # [{…}, …]}}]. Vacío = la escena de la parte suena igual los N compases.
+    "cambios": (str, "", None, 8000),
     "pads_suben": (bool, False, None, None),         # los pads acompañan la subida (opcional)
     "roll": (bool, False, None, None),               # las secuencias hacen un roll al final
     "corte_bajo": (bool, False, None, None),         # el bajo se calla al final
@@ -779,6 +789,7 @@ ESQUEMA_SECUENCIA = {
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
+    "turno": (str, "", None, ("", "impares", "pares")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
     "operadores": (float, 0.0, 0.0, 1.0),     # variación del motivo al final de la frase (0 = apagada)
     "operador_frase": (int, 4, 1, 16),        # compases de la frase (el último lleva la variación)

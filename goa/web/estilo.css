@@ -414,3 +414,13 @@ button.tb-voz{color:var(--txt2)}
 .tb-estilos::-webkit-scrollbar{display:none}
 .tb-estilos button{flex:none;min-height:40px;border-radius:20px;padding:0 14px;font-size:13px;white-space:nowrap}
 .tb-estilos button[aria-pressed=true]{border-color:var(--acc);background:#2a2d52;color:#fff}
+.tb-envuelve{flex-wrap:wrap;overflow:visible}
+.tb-vozfila{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px;align-items:center;min-height:48px;border-top:1px solid var(--line)}
+.tb-vozfila:first-of-type{border-top:none}
+.tb-vozfila.fuera{opacity:.5}
+.tb-vozfila select{min-height:40px}
+.tb-voznom{display:flex;flex-direction:column;min-width:0}
+.tb-voznom span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-oct{display:flex;align-items:center;gap:4px}
+.tb-oct button{width:40px;height:40px;border-radius:20px;padding:0;font-size:18px}
+.tb-oct span{min-width:30px;text-align:center;font-family:"Plex Mono Local",monospace;font-size:13px}

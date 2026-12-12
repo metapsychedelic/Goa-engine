@@ -47,7 +47,28 @@ if __name__ == "__main__":
     brk = plan[5][0]
     todo &= ok(not suena(brk, "bajo", roles) and (suena(brk, "pulso", roles) in (None, False)), "el break va sin bajo ni pulso")
     cl = plan[7][0]
-    todo &= ok(all(suena(cl, r, roles) in (True, None) for r in set(roles.values()) if r != "pads"), "en el clímax suenan todos")
+    todo &= ok(all(suena(cl, r, roles) in (True, None) for r in ("lead", "bajo", "climax")), "en el clímax suenan el lead, el gancho y el bajo")
+    print("\nComposición (COMPOSICION.md)")
+    ids = lambda c: [m for m in roles if (c["secuencia"][int(m[3:])]["activa"] if m.startswith("sec") else c[m]["activo"])]
+    todo &= ok(all(not formacion.compartidos(c, roles, ids(c)) for c, _ in plan), "nunca dos voces por el mismo sinte")
+    todo &= ok(all(sum(1 for m in ids(c) if roles[m] in arcos.MELODICAS) <= arcos.MAX_LINEAS[ts[k]] for k, (c, _) in enumerate(plan)),
+               "líneas melódicas a la vez dentro del máximo de cada tipo")
+    def octavas(c):
+        o = [c["secuencia"][int(m[3:])]["octava"] for m in ids(c) if m.startswith("sec") and roles[m] != "pulso"]
+        return len(o) == len(set(o))
+    todo &= ok(all(octavas(c) for c, _ in plan), "registros separados (dos voces no comparten octava)")
+    arco_de = {k: a for a, idx in enumerate(lista) for k in idx}
+    def callan(k, c):
+        orden = arcos.prioridad(ts[k], arco_de[k])
+        secs = sorted((m for m in ids(c) if m.startswith("sec")), key=lambda m: orden.index(roles[m]))
+        if not secs:
+            return True
+        p0 = c["secuencia"][int(secs[0][3:])]
+        return all(c["secuencia"][int(m[3:])]["complementar"] >= 0.8 or
+                   (p0["turno"] == "impares" and c["secuencia"][int(m[3:])]["turno"] == "pares") for m in secs[1:])
+    plan_m, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", True, "", {"arco2": "motivo"})
+    todo &= ok(all(callan(k, c) for k, (c, _) in enumerate(plan_m)),
+               "pregunta y respuesta: la respuesta contesta en los compases pares o calla donde ataca la protagonista")
     todo &= ok(plan[2][0]["secuencia"] != plan[10][0]["secuencia"], "el 2.º arco no repite al 1.º (otro orden y relevo)")
     t13, t14 = plan[13][0]["musica"]["tonica"], plan[14][0]["musica"]["tonica"]
     todo &= ok(t13 != t14, f"el último clímax sube un semitono ({t13} → {t14})")
@@ -65,6 +86,109 @@ if __name__ == "__main__":
     for clave in formacion.FORMACIONES:
         _, _, nom, _, _ = formacion.armar(base, "ARCO-1", motores, clave)
         todo &= ok(nom == formacion.FORMACIONES[clave]["nombre"], f"estilo elegido: {nom}")
+    print("\nEl 2.º arco, otro tema")
+    pt, tt, lt = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "")
+    est = lambda c: [(x["estilo"], x["figura"], x["seed"]) for x in c["secuencia"]]
+    todo &= ok(est(pt[lt[1][0]][0]) != est(pt[lt[0][2]][0]) and "otro tema" in pt[lt[1][0]][1], "por defecto el 2.º arco es otro tema (otras figuras y seeds)")
+    todo &= ok(len({c["bajo"]["estilo"] for c, _ in pt}) == 1 and len({c["musica"]["tonica"] for c, _ in pt}) == 1, "con el mismo bajo y el mismo tono")
+    ids_t = lambda c: [m for m in roles if (c["secuencia"][int(m[3:])]["activa"] if m.startswith("sec") else c[m]["activo"])]
+    todo &= ok(all(not formacion.compartidos(c, roles, ids_t(c)) for c, _ in pt), "y sigue sin dos voces por el mismo sinte")
+    print("\nVariedad y giros")
+    sec_seeds = lambda c: [x["seed"] for x in c["secuencia"]]
+    p2, _, l2 = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"arco2": "motivo_tono", "tono2": 5, "giros": "no", "bajo": "fijo"})
+    todo &= ok(sec_seeds(p2[9][0]) != sec_seeds(p2[2][0]) and p2[9][0]["musica"]["tonica"] != p2[2][0]["musica"]["tonica"],
+               f"el 2.º arco cambia de motivo y de tono ({p2[2][0]['musica']['tonica']} → {p2[9][0]['musica']['tonica']})")
+    p3, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"arco2": "igual", "giros": "no", "bajo": "fijo"})
+    todo &= ok(sec_seeds(p3[9][0]) == sec_seeds(p3[2][0]), "con «igual», el 2.º arco usa el mismo motivo")
+    p4, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"bajo": "parte", "bajo_estilos": ["offbeat", "tresillo", "galope"], "giros": "no"})
+    bajos = [c["bajo"]["estilo"] for c, _ in p4 if c["bajo"]["activo"]]
+    todo &= ok(set(bajos) <= {"offbeat", "tresillo", "galope"} and len(set(bajos)) >= 2, f"bajo por parte con los estilos marcados: {bajos}")
+    tre = [k for k, (c, _) in enumerate(p4) if c["bajo"]["activo"] and c["bajo"]["estilo"] == "tresillo"]
+    todo &= ok(len(tre) <= len(l2) and all(arcos.tipos(base["parte"])[k] in arcos.TRESILLO_EN for k in tre),
+               f"tresillo restringido: una parte tranquila por arco (partes {[k + 1 for k in tre]})")
+    pd, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "")
+    todo &= ok(not any("giro:" in t for _, t in pd) and len({c["bajo"]["estilo"] for c, _ in pd}) == 1,
+               f"por defecto: sin giros y el bajo fijo en todo el tema ({pd[0][0]['bajo']['estilo']})")
+    todo &= ok(all(c["bajo"]["estilo"] == "galope" for c, _ in p4 if c["bajo"]["activo"] and _ and "clímax" in _), "en el clímax, el bajo más fuerte de los marcados")
+    for g in ("pocos", "muchos"):
+        p5, _, l5 = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"giros": g, "giros_tipos": list(arcos.GIROS)})
+        con = [k for k, (c, t) in enumerate(p5) if "giro:" in t]
+        todo &= ok(all(any(k in idx for k in con) for idx in l5), f"giros {g}: {len(con)}, al menos uno por arco (partes {[k + 1 for k in con]})")
+        todo &= ok(all(s["swing"] == 0 and not s["tresillo"] for c, _ in p5 for s in c["secuencia"]), "los giros no salen de la rejilla")
+    p6, _, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "", {"giros": "no", "bajo": "fijo", "arco2": "igual"})
+    todo &= ok(not any("giro:" in t for _, t in p6), "sin giros cuando se apagan")
+    print("\nQue suene escrito (ejemplo B: frases y entradas)")
+    pe, tse, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "")
+    ex = [c.get("_parte", {}) for c, _ in pe]
+    todo &= ok(all(ex[k]["tension"] == (tse[k] == "rise" and tse[k + 1] == "climax") for k in range(len(ex) - 1)), "tensión solo en el rise antes del clímax")
+    todo &= ok(all(ex[k]["resolver"] for k in range(len(ex) - 1) if not ex[k]["tension"]) and not ex[-1]["resolver"], "las demás partes resuelven antes del cambio")
+    todo &= ok(all(c["secuencia"][int(m[3:])]["frase"] == 4 for c, _ in pe for m in roles if m.startswith("sec") and roles[m] in ("lead", "contra")), "frases de 4 compases con remate")
+    todo &= ok(all(c["bajo"]["calla_antes"] == (8 if tse[k + 1] == "climax" else 4) for k, (c, _) in enumerate(pe[:-1]) if c["bajo"]["activo"]), "el bajo calla antes de cada cambio (8 antes del clímax)")
+    # el motor: un tema de 2 partes de 2 compases
+    from goa.escalas import nombre_a_clase
+    c2 = copy.deepcopy(base)
+    a = forma.escena_de(normalizar(dict(c2, secuencia=[dict(x, activa=(i == 0)) for i, x in enumerate(c2["secuencia"])])), "uno")
+    b2 = forma.escena_de(normalizar(dict(c2, secuencia=[dict(x, activa=True) for x in c2["secuencia"]])), "dos")
+    c2["escena"] = [a, b2]
+    c2["parte"] = [dict(base["parte"][0], compases=2, escena=0, resolver=True), dict(base["parte"][1], compases=2, escena=1, anticipa=True)]
+    c2["cancion"]["activa"] = True
+    c2 = normalizar(c2)
+    notas = []
+    m2 = Motor(dict(c2, entrada=dict(c2["entrada"], nota_maxima=0)), lambda sal, tipo, canal, n, v: notas.append((m2.tick, sal, canal, n, v)) if tipo == "note_on" and v > 0 else None)
+    m2.start(); m2.conductor.cancion = {"origen": 1, "lanzada": None, "loop": None}
+    for tick in range(4 * 96):
+        m2.reloj()
+        if tick % 96 == 1:
+            for cc in sorted(m2.disparos):
+                if m2.disparos[cc].raiz is None:
+                    m2.nota_on(cc, 41)
+    m2.stop()
+    sB = (c2["secuencia"][1]["salida"], c2["secuencia"][1]["canal"] - 1)
+    sA = (c2["secuencia"][0]["salida"], c2["secuencia"][0]["canal"] - 1)
+    ult = 96 * 2   # último compás de la parte 1
+    anti = [x for x in notas if x[0] == ult + 11 * 6 and x[4] == 64]
+    todo &= ok(len(anti) == 1 and (anti[0][1], anti[0][2]) == sB, "la voz que entra anticipa una sola nota suave en el paso 11")
+    fin_a = [x for x in notas if (x[1], x[2]) == sA and ult + 48 <= x[0] < ult + 96]
+    ton = nombre_a_clase(c2["musica"]["tonica"])
+    todo &= ok(fin_a and fin_a[-1][3] % 12 == ton, "la frase resuelve en la tónica antes del cambio")
+    print("\nDentro de la parte (cambios a mitad de escena)")
+    c3 = copy.deepcopy(base)
+    for mm in ("dialogo", "fx", "texturas"):
+        c3[mm]["activo"] = False   # el diálogo toca por los mismos sintes: aquí solo las secuencias
+    todas_on = forma.escena_de(normalizar(dict(c3, secuencia=[dict(x, activa=True) for x in c3["secuencia"]])), "todo")
+    c3["escena"] = [todas_on]
+    import json as _json
+    n3 = len(c3["secuencia"])
+    c3["parte"] = [dict(base["parte"][0], compases=4, escena=0, anticipa=True,
+                        cambios=_json.dumps([{"desde": 0, "hasta": 2, "datos": {"secuencia": [{} if i != 1 else {"activa": False} for i in range(n3)]}}]))]
+    c3["cancion"]["activa"] = True
+    c3 = normalizar(c3)
+    notas3 = []
+    m3 = Motor(dict(c3, entrada=dict(c3["entrada"], nota_maxima=0)), lambda sal, tipo, canal, n, v: notas3.append((m3.tick, sal, canal, n, v)) if tipo == "note_on" and v > 0 else None)
+    m3.start(); m3.conductor.cancion = {"origen": 1, "lanzada": None, "loop": None}
+    for tick in range(5 * 96):
+        m3.reloj()
+        if tick % 96 == 1:
+            for cc in sorted(m3.disparos):
+                if m3.disparos[cc].raiz is None:
+                    m3.nota_on(cc, 41)
+    m3.stop()
+    sB3 = (c3["secuencia"][1]["salida"], c3["secuencia"][1]["canal"] - 1)
+    de_b = [(x[0] - 96) // 96 for x in notas3 if (x[1], x[2]) == sB3 and x[4] != 64 and x[0] >= 96]
+    todo &= ok(de_b and min(de_b) >= 2, f"B calla en los compases 1 y 2 y entra en el 3 (compases con B: {sorted(set(x + 1 for x in de_b))})")
+    anti3 = [x for x in notas3 if (x[1], x[2]) == sB3 and x[4] == 64 and x[0] == 96 + 96 + 11 * 6]
+    todo &= ok(len(anti3) == 1, "y anticipa una nota suave en el paso 11 del compás 2")
+    pl, tsl, _ = arcos.evolucion_arcos(cfg, roles, base["parte"], "ARCO-1", False, "")
+    con = [k for k, (c, _) in enumerate(pl) if c.get("_parte", {}).get("cambios")]
+    todo &= ok(any(tsl[k] in ("groove", "build") for k in con), f"el dado arma cambios dentro de las partes ({len(con)} partes)")
+    print("\nEl dado pasa el filtro de partes parecidas")
+    for est, sd in (("goa", "4711"), ("fullon", "2208"), ("acido", "303")):
+        cf, rl, nm, _, _ = formacion.armar(base, sd, motores, est)
+        pf, tf, _ = arcos.evolucion_arcos(cf, rl, base["parte"], sd, True, est)
+        c4 = copy.deepcopy(base)
+        c4["escena"] = [forma.escena_de({k: v for k, v in c.items() if k != "_parte"}, f"P{j + 1}") for j, (c, _) in enumerate(pf)]
+        c4["parte"] = [dict(base["parte"][j], escena=j) for j in range(len(pf))]
+        todo &= ok(not arcos.parecidas(normalizar(c4)), f"{nm} {sd}: ninguna parte se parece a otra (≥ 88 %)")
     print("\nAnti-repetición")
     c2 = copy.deepcopy(base)
     c2["escena"] = [forma.escena_de(c, f"E{j}") for j, (c, _) in enumerate(plan)]
