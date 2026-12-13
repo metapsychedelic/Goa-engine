@@ -222,3 +222,6 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .es-editor.alto{height:62vh}
 .ed-alto{min-height:24px;padding:0 8px;margin-left:8px}
 .auto-tab .x-chips{display:flex;flex-wrap:wrap;gap:4px}
+.t-avisos{display:flex;flex-direction:column;gap:2px;font-size:12px;margin:6px 0}
+.t-error{color:#ff8a9b}.t-aviso{color:#f0c27a}.t-ok{color:#8fe3b0}
+.t-lista .auto-chip{justify-content:space-between}

@@ -461,7 +461,10 @@ def validar_tema(t):
     if esc not in _escalas():
         esc = "frigio"
     return {"nombre": str(t.get("nombre", "Tema nuevo"))[:48] or "Tema nuevo", "bpm": _num(t.get("bpm"), 140, 60, 200),
-            "tonica": ton, "escala": esc}
+            "tonica": ton, "escala": esc,
+            # Para el vivo: el proyecto de la Circuit de este tema (1-64, 0 = no cambia) y la escena de la MC-101
+            # (1-128, 0 = no cambia; un proyecto de la MC-101 para todo el set, una escena por tema).
+            "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128)}
 
 
 def _grados(texto):

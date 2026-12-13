@@ -16,6 +16,8 @@ sudo apt-get install -y -qq python3 python3-mido python3-rtmidi python3-numpy al
   sudo apt-get install -y -qq python3-pip alsa-utils git >/dev/null
   pip3 install --user --break-system-packages mido python-rtmidi numpy
 }
+# Opcional: para que el Estudio exporte el .ncs de la Circuit (si no se puede, todo lo demás anda igual).
+pip3 install --user --break-system-packages -q circuit-tracks-tools >/dev/null 2>&1 || echo "    (sin circuit-tracks-tools: el .ncs se exporta desde el editor de templates)"
 sudo usermod -aG audio "$USUARIO"
 
 echo "==> Configuración"

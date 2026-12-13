@@ -822,6 +822,11 @@ en la Circuit y Enter deja el que te guste; los fills se pegan al final del tram
 puedes guardar como beat tuyo. Elige arriba del kit el **pack cargado en la Circuit** para que los nombres de los
 samples sean los reales.
 
+**Enviar el tema**: en Temas, «Enviar a Yantra Vivo y a la Circuit». Eliges el número del proyecto de la Circuit de
+este tema («Cargar ya» lo prueba) y la escena de la MC-101; el chequeo dice si falta algo; «Exportar a Yantra Vivo»
+deja el tema en la Raspberry para tocarlo en vivo; «Descargar .ncs» baja un proyecto de la Circuit con el BPM, la
+escala y el kit del tema (lo cargas con Components en ese número de proyecto).
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

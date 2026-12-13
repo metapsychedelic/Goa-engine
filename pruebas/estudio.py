@@ -416,4 +416,22 @@ if __name__ == "__main__":
     bc.sumar({"Otro.circuittrackspack": ["A", "B"]})
     todo &= ok(bc.nombres("Otro")[:3] == ["A", "B", "Sample 2"] and len(bc.nombres("Otro")) == 64, "subir los nombres de otro pack")
 
+    print("Enviar a Yantra Vivo y a la Circuit")
+    from goa import exportar
+    ex = estudio.validar(dict(ba, tema=dict(ba["tema"], nombre="Viaje/1", circuit_proyecto=7, mc_escena=3)))
+    todo &= ok(ex["tema"]["circuit_proyecto"] == 7 and ex["tema"]["mc_escena"] == 3, "el tema guarda su proyecto de la Circuit y su escena de la MC-101")
+    archivo, av = exportar.exportar_vivo(ex, salidas={x["salida"] for x in ex["pistas"]}, muestras=set())
+    lista = exportar.temas_vivo()
+    todo &= ok(archivo == "Viaje1" and lista[0]["nombre"] == "Viaje/1" and lista[0]["circuit_proyecto"] == 7, "exportar a Yantra Vivo deja una copia del tema")
+    todo &= ok(exportar.abrir_vivo("Viaje1")["regiones"] == ex["regiones"], "y se abre igual (las notas congeladas en los clips)")
+    av = exportar.chequeo(dict(ex, pistas=ex["pistas"] + [{"id": "s", "nombre": "Samples", "tipo": "samples", "salida": "DAC", "canal": 1,
+                                                            "slots": [{"muestra": "no_esta.wav"}]}]), salidas={"Circuit"}, muestras=set())
+    textos = " | ".join(t for _n, t in av)
+    todo &= ok("falta el sample no_esta.wav" in textos and "no está en la configuración" in textos, f"el chequeo avisa samples y salidas que faltan")
+    cc = exportar.cancion_circuit(ex)
+    todo &= ok(cc["sounds"]["drum1"]["sample"] == 3 and "drum4" not in cc["sounds"] and cc["scale"]["type"] == "phrygian" and cc["bpm"] == ex["tema"]["bpm"],
+               "el proyecto de la Circuit lleva el kit, la escala y el BPM del tema")
+    exportar.borrar_vivo("Viaje1")
+    todo &= ok(exportar.temas_vivo() == [], "sacar un tema del vivo")
+
     print("TODO OK" if todo else "HAY FALLAS")

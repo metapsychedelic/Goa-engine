@@ -2086,6 +2086,50 @@ function pintarTabEstructura(cuerpo) {
 
 // --- Temas: nuevo, guardar, abrir ---
 
+// Etapa 5: el tema sale a Yantra Vivo y a la Circuit.
+function seccionVivo(t) {
+  const sec = el("section", {className: "t-sec"});
+  const campo = (txt, hijo) => el("label", {className: "ed-grupo"}, [txt, hijo]);
+  const avisos = el("div", {className: "t-avisos"}, [el("span", {className: "es-ayuda", textContent: "Revisando…"})]);
+  const lista = el("div", {className: "t-lista"});
+  const pintarLista = (vivo) => lista.replaceChildren(...(vivo.length ? vivo.map((x) => el("div", {className: "auto-chip"}, [
+    `${x.nombre} · ${x.compases} c · ${x.bpm} BPM${x.circuit_proyecto ? ` · Circuit ${x.circuit_proyecto}` : ""} · ${new Date(x.exportado * 1000).toLocaleString()}`,
+    el("button", {type: "button", textContent: "×", title: "Sacar de Yantra Vivo", onclick: async () => {
+      if (!confirm(`¿Sacar «${x.nombre}» de Yantra Vivo?`)) return;
+      pintarLista((await api("/api/estudio/vivo/borrar", {archivo: x.archivo})).vivo);
+    }})])) : [el("span", {className: "es-ayuda", textContent: "Todavía no exportaste temas al vivo."})]));
+  const pintarAvisos = (av) => avisos.replaceChildren(...(av.length ? av.map(([n, txt]) => el("div", {className: n === "error" ? "t-error" : "t-aviso", textContent: (n === "error" ? "✕ " : "! ") + txt}))
+    : [el("div", {className: "t-ok", textContent: "✓ Listo para el vivo"})]));
+  fetch("/api/estudio/chequeo").then((r) => r.json()).then((d) => { pintarAvisos(d.avisos || []); pintarLista(d.vivo || []); }).catch(() => {});
+  const num = (clave, max) => el("input", {type: "number", min: 0, max, value: t[clave] || 0, style: {width: "70px"},
+    onchange: (ev) => cambio((a) => { a.tema[clave] = Math.max(0, Math.min(max, parseInt(ev.target.value) || 0)); })});
+  sec.append(el("h3", {textContent: "Enviar a Yantra Vivo y a la Circuit"}),
+    el("div", {className: "ed-campos"}, [
+      campo("Proyecto de la Circuit (1-64, 0 = no cambia)", el("span", {className: "auto-fila"}, [num("circuit_proyecto", 64),
+        el("button", {type: "button", textContent: "Cargar ya", title: "Program Change por el canal 16: la Circuit cambia de proyecto ahora",
+          onclick: () => t.circuit_proyecto ? api("/api/estudio/circuit_proyecto", {proyecto: t.circuit_proyecto}).then(() => aviso(`Circuit: proyecto ${t.circuit_proyecto}`)).catch((e) => aviso(e.message, true)) : aviso("Elige el número del proyecto", true)})])),
+      campo("Escena de la MC-101 (0 = no cambia)", num("mc_escena", 128))]),
+    avisos,
+    el("div", {className: "x-chips"}, [
+      el("button", {type: "button", className: "es-primario", textContent: "Exportar a Yantra Vivo", onclick: async () => {
+        try {
+          const r = await api("/api/estudio/exportar", {});
+          pintarAvisos(r.avisos); pintarLista(r.vivo);
+          aviso(`«${t.nombre}» quedó en Yantra Vivo${r.avisos.length ? " (revisa los avisos)" : ""}`);
+        } catch (e) { aviso(e.message, true); }
+      }}),
+      el("button", {type: "button", textContent: "Descargar .ncs para la Circuit", title: "Proyecto con BPM, escala y el kit de la batería, con los patrones vacíos (las notas las manda Yantra). Cárgalo con Components.",
+        onclick: async () => {
+          const r = await fetch("/api/estudio/ncs");
+          if (!r.ok) { aviso((await r.json()).error, true); return; }
+          const url = URL.createObjectURL(await r.blob());
+          el("a", {href: url, download: `${t.nombre}.ncs`}).click();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }})]),
+    el("h3", {textContent: "En Yantra Vivo"}), lista);
+  return sec;
+}
+
 async function abrirTemas() {
   const caja = $("es-temas");
   let lista = [];
@@ -2103,6 +2147,7 @@ async function abrirTemas() {
         el("button", {type: "button", textContent: "Guardar como…", onclick: async () => {
           const n = prompt("Nombre del tema", t.nombre); if (!n) return;
           try { const r = await api("/api/estudio/tema/guardar", {nombre: n}); E.arreglo.tema.nombre = n; pintar(); aviso(`Guardado como «${n}»`); abrirTemas(); } catch (e) { aviso(e.message, true); } }})])]),
+    seccionVivo(t),
     el("section", {className: "t-sec"}, [
       el("h3", {textContent: "Tema nuevo"}),
       el("div", {className: "ed-campos"}, [

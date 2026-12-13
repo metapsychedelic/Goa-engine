@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -459,6 +459,27 @@ def crear_servidor(ctx, puerto):
                     self._json({"error": "No existe ese sample"}, 404)
                 else:
                     self._estatico(ruta_wav.read_bytes(), "audio/wav", False)
+            elif self.path.split("?")[0] == "/api/estudio/chequeo":
+                with ctx.candado:
+                    a = copy.deepcopy(ctx.estudio.arreglo)
+                    salidas_ok = {m[2] for m in estudio.motores_de(ctx.config, True)} | set(salidas(ctx.config))
+                self._json({"avisos": exportar.chequeo(a, salidas_ok, {m["nombre"] for m in ctx.sampler.lista()}),
+                            "vivo": exportar.temas_vivo()})
+            elif self.path.split("?")[0] == "/api/estudio/ncs":
+                with ctx.candado:
+                    a = copy.deepcopy(ctx.estudio.arreglo)
+                try:
+                    datos = exportar.ncs(a)
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+                else:
+                    nombre = re.sub(r"[^\w\- ]", "", a["tema"]["nombre"]) or "Tema"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", f'attachment; filename="{nombre}.ncs"')
+                    self.send_header("Content-Length", str(len(datos)))
+                    self.end_headers()
+                    self.wfile.write(datos)
             elif self.path.split("?")[0] == "/api/estudio/beats":
                 self._json({"beats": libreria_beats.cargar()})
             elif self.path.split("?")[0] == "/api/estudio/temas":
@@ -685,6 +706,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/beats/subir": self._beats_subir,
+                "/api/estudio/exportar": self._estudio_exportar,
+                "/api/estudio/vivo/borrar": lambda d: (exportar.borrar_vivo(str(d.get("archivo", ""))), self._json({"ok": True, "vivo": exportar.temas_vivo()})),
+                "/api/estudio/circuit_proyecto": self._circuit_proyecto,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
@@ -1879,6 +1903,22 @@ def crear_servidor(ctx, puerto):
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _estudio_exportar(self, datos):
+            """El tema abierto a Yantra Vivo (copia congelada en vivo_temas/), con su chequeo."""
+            with ctx.candado:
+                a = copy.deepcopy(ctx.estudio.arreglo)
+                salidas_ok = {m[2] for m in estudio.motores_de(ctx.config, True)} | set(salidas(ctx.config))
+            archivo, avisos = exportar.exportar_vivo(a, salidas_ok, {m["nombre"] for m in ctx.sampler.lista()})
+            self._json({"ok": True, "archivo": archivo, "avisos": avisos, "vivo": exportar.temas_vivo()})
+
+        def _circuit_proyecto(self, datos):
+            """Carga ya un proyecto de la Circuit (Program Change por el canal 16; 1-64)."""
+            n = max(1, min(64, int(datos.get("proyecto", 1))))
+            with ctx.candado:
+                sal = (ctx.config.get("bateria") or {}).get("salida") or "Circuit"
+                ctx.motor._enviar_crudo(sal, "program_change", 15, n - 1, 0)
+            self._json({"ok": True})
 
         def _beats_subir(self, datos):
             """Un archivo del editor de templates: libreria_loops.json / libreria_generada.json (lista de
