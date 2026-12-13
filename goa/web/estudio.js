@@ -436,6 +436,10 @@ function pintarPistas(ancho) {
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
     if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
+    for (const g of p.tipo === "bateria" ? p.golpes || [] : []) {   // el carril FX: un rombo por golpe
+      carril.append(el("div", {className: "es-golpe", style: {left: xp(g[0]) + "px"}, title: `${pasoTexto(g[0])} · D${g[1]} · ${nombreMuestra(g[2])}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""}`}));
+      if (g[4]) carril.append(el("div", {className: "es-golpe-cola", style: {left: xp(g[0]) + "px", width: xp(g[4]) + "px"}}));
+    }
     if (P && P.pista === p.id) {
       const o = P.opciones[P.i], comp = Math.ceil((P.b - P.a) / 16);
       carril.append(el("div", {className: "es-propuesta", style: {left: xp(P.a) + "px", width: Math.max(3, xp(P.b - P.a) - 2) + "px",
@@ -894,7 +898,7 @@ function prepararRegla() {
 function pintarPistaNueva() {
   const hay = new Set(E.arreglo.pistas.map((p) => p.id));
   $("es-pista-nueva").replaceChildren(el("option", {value: "", textContent: "+ Pista…"}),
-    ...E.motores.filter((m) => !hay.has(m.id)).map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})),
+    ...E.motores.filter((m) => !hay.has(m.id) && m.tipo !== "samples").map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})),
     el("option", {value: "_libre", textContent: "Pista libre (eliges máquina y canal)"}));
 }
 
@@ -2162,7 +2166,7 @@ function pintarClip(cuerpo) {
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
 const NOTA_DRUM = [60, 62, 64, 65];
-const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5},
+const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5, caja: "firme"},
   JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
 const guardarBat = () => localStorage.setItem("estudio:bateria", JSON.stringify(BAT));
 const esBateria = (pid) => (E.arreglo.pistas.find((p) => p.id === pid) || {}).tipo === "bateria";
@@ -2189,7 +2193,11 @@ function pintarGenerarBateria(cont, obj, p) {
     cont.append(grupo("Estilo", el("select", {onchange: (ev) => { BAT.estilo = ev.target.value; rep(); }},
       Object.entries(E.beats || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.estilo === k})))),
     grupo(`Hats ${Math.round(BAT.densidad * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.densidad * 100), onchange: (ev) => { BAT.densidad = ev.target.value / 100; rep(); }})),
-    grupo(`Ghost notes ${Math.round(BAT.ghost * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.ghost * 100), onchange: (ev) => { BAT.ghost = ev.target.value / 100; rep(); }})));
+    grupo(`Ghost notes ${Math.round(BAT.ghost * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.ghost * 100), onchange: (ev) => { BAT.ghost = ev.target.value / 100; rep(); }})),
+    grupo("Caja", el("div", {className: "x-chips"}, [
+      boton("Firme (2 y 4)", () => { BAT.caja = "firme"; rep(); }, {"aria-pressed": BAT.caja !== "ghosts" ? "true" : "false"}),
+      boton("La lleva el Looper: solo ghosts", () => { BAT.caja = "ghosts"; rep(); }, {"aria-pressed": BAT.caja === "ghosts" ? "true" : "false",
+        title: "La caja firme ya suena en el loop de la MC-101: acá van solo ghost notes (los fills y el carril FX usan la misma Drum)"})])));
   } else {
     cont.append(grupo("Fill", el("select", {onchange: (ev) => { BAT.fill = ev.target.value; rep(); }},
       Object.entries(E.fills || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.fill === k})))),
@@ -2233,7 +2241,7 @@ async function generarBateria(obj, p) {
   const compases = Math.max(1, Math.ceil((b - a) / 16));
   try {
     const r = await api("/api/estudio/bateria", {modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
-      papeles, densidad: BAT.densidad, ghost: BAT.ghost, cuantas: 8, samples: p.tipo === "samples"});
+      papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples"});
     const largo = (b - a) * 6;
     empezarPropuesta("generar", {pista: obj.pista, a, b}, r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo)})));
   } catch (e) { aviso(e.message, true); }
@@ -2246,6 +2254,16 @@ function pintarGrillaBateria(cuerpo, o, p) {
   const hay = new Map();
   for (const n of notas) hay.set(`${Math.round(n[0] / 6)}:${n[1]}`, n[2]);
   const grilla = el("div", {className: "dgrid", style: {gridTemplateColumns: `110px repeat(${pasos}, minmax(14px, 1fr))`}});
+  if (p.tipo === "bateria") {   // el carril FX: golpes sueltos con su propio sample (crash, swell, zap…)
+    const golpes = new Map((p.golpes || []).map((g) => [g[0], g]));
+    grilla.append(el("div", {className: "dnombre fx", title: "Golpes con su propio sample", textContent: `FX · D${FX.drum}`}));
+    for (let s = 0; s < pasos; s++) {
+      const g = golpes.get(o.a + s);
+      grilla.append(el("button", {type: "button", className: "dcel fx" + ((o.a + s) % 4 === 0 ? " tiempo" : "") + ((o.a + s) % 16 === 0 ? " compas" : "") + (g ? " on" : ""),
+        title: g ? `${pasoTexto(o.a + s)} · D${g[1]} · ${nombreMuestra(g[2])}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""} (clic: quitar)` : `${pasoTexto(o.a + s)} · clic: ${nombreMuestra(FX.sample)}`,
+        textContent: g ? "◆" : "", disabled: !!P, onclick: () => ponerGolpe(p, o.a + s)}));
+    }
+  }
   for (const d of [...kit].reverse()) {
     grilla.append(p.tipo === "samples"
       ? el("div", {className: "dnombre", title: `${d.sample} · ${d.papel}`, textContent: `${d.drum} · ${(d.sample || "—").replace(/\.wav$/i, "")}`})
@@ -2261,10 +2279,50 @@ function pintarGrillaBateria(cuerpo, o, p) {
   const nom = el("input", {type: "text", placeholder: "nombre", maxLength: 80, style: {width: "180px"}, "aria-label": "Nombre del beat"});
   const tipo = el("select", {"aria-label": "Tipo"}, TIPOS_LIB.slice(1).map(([v, t]) => el("option", {value: v, textContent: t})));
   const ene = el("select", {"aria-label": "Energía"}, ["baja", "media", "alta"].map((v) => el("option", {value: v, textContent: `energía ${v}`, selected: v === "media"})));
-  cuerpo.append(el("div", {className: "ed-notas"}, [grilla,
+  const fxPanel = p.tipo === "bateria" ? panelFX(p) : null;
+  cuerpo.append(el("div", {className: "ed-notas"}, [fxPanel, grilla,
     el("p", {className: "es-ayuda", textContent: "Clic pone o saca un golpe · Alt + clic: acento · Shift + clic: ghost note."}),
     P ? null : el("div", {className: "auto-fila"}, ["Guardar estos 2 compases en la librería:", nom, tipo, ene,
       el("button", {type: "button", textContent: "Guardar", onclick: () => guardarEnLib(o, p, nom.value.trim() || "Mi beat", tipo.value, ene.value)})])]));
+}
+
+// --- Carril FX de la batería: crash, swells, zaps… cada golpe con su sample, en cualquier paso. ---
+const FX = Object.assign({drum: 2, sample: 40, vel: 120, deja: 16}, JSON.parse(localStorage.getItem("estudio:fx") || "{}"));
+const guardarFX = () => localStorage.setItem("estudio:fx", JSON.stringify(FX));
+function ponerGolpe(p, paso) {
+  cambio(() => {
+    const hay = (p.golpes || []).find((g) => g[0] === paso);
+    p.golpes = (p.golpes || []).filter((g) => g[0] !== paso);
+    if (!hay) p.golpes.push([paso, FX.drum, FX.sample, FX.vel, FX.deja]);
+    p.golpes.sort((a, b) => a[0] - b[0]);
+  });
+  if (!(p.golpes || []).some((g) => g[0] === paso)) return;
+  api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum, sample: FX.sample}).catch(() => {});
+}
+function panelFX(p) {
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const rep = () => { guardarFX(); pintarEditor(); };
+  const kit = kitDe(p), dk = kit[FX.drum - 1];
+  const caja = el("div", {className: "fx-panel"}, [
+    el("b", {textContent: "Carril FX"}),
+    el("span", {className: "es-ayuda", textContent: "golpes sueltos con su propio sample: clic en la fila FX de la grilla"}),
+    grupo("Drum", el("select", {onchange: (ev) => { FX.drum = +ev.target.value; rep(); }},
+      kit.map((d) => el("option", {value: d.drum, textContent: `D${d.drum} · ${(PAPELES_DRUM.find((x) => x[0] === d.papel) || ["", d.papel])[1].split(" ")[0]}`, selected: FX.drum === d.drum})))),
+    grupo("Sample", el("select", {onchange: (ev) => { FX.sample = +ev.target.value; rep(); }},
+      (E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: FX.sample === n})))),
+    el("button", {type: "button", textContent: "▶", title: "Oír ese sample en esa Drum", onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum, sample: FX.sample}).catch((e) => aviso(e.message, true))}),
+    grupo("Deja sonar", el("select", {title: "Calla los otros golpes de esa Drum para que la cola no se corte", onchange: (ev) => { FX.deja = +ev.target.value; rep(); }},
+      [[0, "no (golpe corto)"], [4, "1 tiempo"], [8, "medio compás"], [16, "1 compás"], [32, "2 compases"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: FX.deja === v})))),
+    el("button", {type: "button", textContent: "En el 1 de cada parte", title: "Un golpe así al comienzo de cada parte del tema (menos la primera)", onclick: () => {
+      const ini = inicioPartes().slice(1).map((c) => Math.round(c * 16));
+      cambio(() => {
+        p.golpes = (p.golpes || []).filter((g) => !ini.includes(g[0])).concat(ini.map((x) => [x, FX.drum, FX.sample, FX.vel, FX.deja])).sort((a, b) => a[0] - b[0]);
+      });
+      aviso(`${ini.length} golpes puestos`);
+    }}),
+    (p.golpes || []).length ? el("button", {type: "button", textContent: `Quitar los ${p.golpes.length}`, onclick: () => cambio(() => { p.golpes = []; })}) : null]);
+  if (dk && dk.sample < 0) caja.append(el("p", {className: "es-aviso-fx", textContent: `Elige el sample normal de la D${FX.drum} en el kit (abajo): sin eso, después del golpe la Drum no puede volver a su sonido.`}));
+  return caja;
 }
 
 function tocarCelda(o, s, nota, habia, vel) {

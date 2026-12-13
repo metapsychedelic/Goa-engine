@@ -2049,6 +2049,8 @@ def crear_servidor(ctx, puerto):
                     raise ValueError("Esa pista de batería no existe")
                 d = max(1, min(4, int(datos.get("drum", 1))))
                 smp = (p.get("samples") or [-1] * 4)[d - 1]
+                if datos.get("sample") is not None:
+                    smp = max(0, min(63, int(datos["sample"])))   # un golpe del carril FX
                 enviar = ctx.motor._enviar_crudo
                 if smp >= 0:
                     enviar(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[d], smp)
@@ -2130,7 +2132,8 @@ def crear_servidor(ctx, puerto):
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
                     comp = max(1, min(16, int(datos.get("compases", 4))))
-                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot)
+                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
+                                       caja="ghosts" if datos.get("caja") == "ghosts" else "firme")
                     nombre = f"Beat {estilo}"
                 res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
                                                    "compases": comp, "notas": notas, "contexto": None}})

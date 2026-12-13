@@ -87,12 +87,14 @@ def _patron(texto):
     return [int(c) for c in texto]
 
 
-def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None):
+def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None, caja="firme"):
     """Notas de un beat de `compases` compases. Bombo en negras siempre (salvo break e intro que lo
     van metiendo), caja firme en 2 y 4 (o solo en el 4), hats estrictos y una capa con otro ritmo
     encima; la seed elige cada parte y una variación cada 2 o 4 compases."""
     rng = random.Random(f"beat:{estilo}:{seed}")
     D = _mapa(papeles, notas)
+    # caja="ghosts": la caja firme la lleva otra máquina (el Looper); acá van solo ghosts y remates.
+    solo_ghosts = caja == "ghosts"
     notas = []
 
     def g(paso, papel, vel, dur=3):
@@ -115,6 +117,8 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     capa = eucl(int(capa[1:]), rng.randrange(4)) if capa.startswith("E") else _patron(capa)
     caja_modo = rng.choice(("2y4", "2y4", "2y4", "solo4"))
     ghosts = sorted(rng.sample((3, 6, 7, 9, 10, 11, 14, 15), k=int(round(ghost * 3 * rng.random()))))
+    if solo_ghosts and len(ghosts) < 2:
+        ghosts = sorted(rng.sample((3, 6, 7, 9, 10, 11, 14, 15), k=2 + int(round(ghost * 2))))
     cada = rng.choice((2, 4))
     variacion = rng.choice(("bombo_pickup", "hat_hueco", "caja_doble", "capa_cambia", "ghost_final"))
     vel_hat = rng.choice((78, 86, 94))
@@ -129,8 +133,8 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             if ultimo and variacion == "bombo_pickup" and estilo not in ("intro_bombo", "minimal"):
                 g(base + 15, "bombo", 72)
         # Caja
-        if estilo in ("psy", "rolling", "goa", "climax"):
-            for t in ((4, 12) if caja_modo == "2y4" or estilo == "climax" else (12,)):
+        if estilo in ("psy", "rolling", "goa", "climax") or (solo_ghosts and estilo not in ("intro_bombo", "sin_bombo")):
+            for t in ((4, 12) if caja_modo == "2y4" or estilo == "climax" else (12,)) if not solo_ghosts else ():
                 g(base + t, "caja", 108)
             for t in ghosts:
                 g(base + t, "caja", 34 + rng.randrange(0, 16))
@@ -139,7 +143,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                 g(base + 15, "caja", 92)
             if ultimo and variacion == "ghost_final":
                 g(base + 13, "caja", 50)
-        elif estilo == "minimal" and c % 2 == 1:
+        elif estilo == "minimal" and c % 2 == 1 and not solo_ghosts:
             g(base + 12, "caja", 96)
         # Hats
         patron = hat if estilo not in ("minimal",) else _patron(HATS["contra"])

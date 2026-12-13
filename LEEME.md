@@ -853,6 +853,15 @@ Ctrl+V pega en el punto. Clic dentro de una región y S la parte en dos.
 
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 
+### Carril FX de la batería (crash, swells, zaps…)
+
+En la grilla de la batería, la fila **FX** pone golpes sueltos donde quieras, cada uno con **su propio sample**
+(por defecto en la D2, la caja, con «Ride-crash» y «deja sonar 1 compás»). Yantra cambia el sample de esa Drum justo
+antes del golpe y le devuelve el suyo antes del siguiente golpe normal; «deja sonar» calla esa Drum un rato para que la
+cola del crash no se corte. «En el 1 de cada parte» pone uno al comienzo de cada parte. Importante: elige en el kit el
+sample normal de esa Drum (si queda en «La que tenga la Circuit», después del golpe no puede volver).
+Si la caja firme la lleva el loop de la MC-101, genera el beat con **Caja: La lleva el Looper** (solo ghost notes).
+
 ### Editor de clip y modificadores
 
 Doble clic en una región (o pestaña **Clip**, E) abre su piano roll: doble clic pone o borra una nota, arrastrar la mueve

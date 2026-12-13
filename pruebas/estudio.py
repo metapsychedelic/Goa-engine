@@ -264,6 +264,29 @@ if __name__ == "__main__":
     todo &= ok(any(x[:4] == ("Circuit", "note_on", 9, 60) for x in out) and not [x for x in out if x[0] == "Circuit" and x[1] == "note_on" and x[3] == 65 + 5],
                "toca las Drums por el canal 10 sin transponer ni seguir la armonía")
 
+    # Carril FX: un crash en la Drum 2 (la caja) con su sample, que deja sonar 1 compás y después vuelve el sample del kit.
+    caja = [[t * 6, 62, 40, 3] for t in range(0, 32, 2)]
+    bf = estudio.validar(dict(ba, pistas=[dict(x, golpes=[[16, 2, 40, 120, 16], [16, 2, 41, 99], ["x"]]) if x["id"] == "bateria" else x for x in ba["pistas"]],
+                              clips=dict(ba["clips"], kb={"nombre": "Ghosts", "motor": "bateria", "compases": 2, "notas": caja}),
+                              regiones=[r for r in ba["regiones"] if r["id"] != "rb"] + [{"id": "rb", "pista": "bateria", "clip": "kb", "desde": 0, "pasos": 64}]))
+    pb = bf["pistas"][-1]
+    e = estudio.Estudio(dict(bf, activo=True)); out = []; e.start()
+    for _ in range(4 * 96):
+        e.tick(lambda *x: out.append((e.pos,) + x))
+    todo &= ok(pb["golpes"] == [[16, 2, 41, 99, 0]] or pb["golpes"] == [[16, 2, 40, 120, 16]], "golpes FX: uno por paso y Drum")
+    pb2 = dict(pb, golpes=[[16, 2, 40, 120, 16]])
+    bf2 = dict(bf, pistas=bf["pistas"][:-1] + [pb2])
+    e = estudio.Estudio(dict(bf2, activo=True)); out = []; e.start()
+    for _ in range(4 * 96):
+        e.tick(lambda *x: out.append((e.pos,) + x))
+    cc = [(o[0], o[5]) for o in out if o[2] == "control_change" and o[4] == 18]
+    golpes = [o[0] for o in out if o[2] == "note_on" and o[4] == 62]
+    todo &= ok((95, 40) in cc and (191, 21) in cc and 96 in golpes and not [t for t in golpes if 96 < t < 192],
+               "el crash cambia el sample justo antes, deja sonar 1 compás (calla la caja) y después vuelve el del kit")
+    gh = beats.beat("psy", 2, "G", caja="ghosts")
+    todo &= ok(not [n for t, n, *_r in gh if n == 62 and (t // 6) % 16 in (4, 12)] and bool([n for t, n, *_r in gh if n == 62]),
+               "caja «la lleva el Looper»: solo ghosts, sin el 2 y el 4")
+
     print("Patches, automatización y MIDI learn")
     pa = estudio.validar(dict(base, pistas=[dict(x, patches=[[16, 12, "Acid"], [0, 5, ""], [16, 13, "Otro"]],
                                                  auto={"74": [[0, 0], [96, 96], [50, 999]], "300": [[0, 1]]}) if x["id"] == "bajo" else x

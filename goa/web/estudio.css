@@ -329,3 +329,11 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .ce-cabezal{position:absolute;top:0;bottom:0;width:2px;background:#f0a46b;pointer-events:none;box-shadow:0 0 6px #f0a46b88}
 .ce-h-lapiz,.ce-h-dibujar{cursor:crosshair}
 .ce-h-borrar,.ce-h-ralear,.ce-h-largos,.ce-h-mutar,.ce-h-vel{cursor:cell}
+.es-golpe{position:absolute;top:2px;width:9px;height:9px;margin-left:-4px;background:#f0a46b;transform:rotate(45deg);z-index:3;pointer-events:none}
+.es-golpe-cola{position:absolute;top:6px;height:2px;background:linear-gradient(90deg,#f0a46baa,#f0a46b00);z-index:3;pointer-events:none}
+.dnombre.fx{color:#f0a46b}
+.dcel.fx{color:#f0a46b;font-size:10px;line-height:1;padding:0}
+.dcel.fx.on{background:#f0a46b33}
+.fx-panel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;padding:6px 8px;border:1px solid #f0a46b55;border-radius:8px}
+.fx-panel .ed-grupo{flex-direction:row;align-items:center;gap:4px}
+.es-aviso-fx{color:#f0a46b;font-size:12px;margin:0;width:100%}

@@ -226,6 +226,9 @@ def validar(datos, salidas_validas=None):
             pap = (list(p.get("papeles") or []) + [""] * 4)[:4]
             pistas[-1]["samples"] = [_num(x, -1, -1, 63) for x in smp]
             pistas[-1]["papeles"] = [x if x in PAPELES_DRUM else PAPELES_DRUM[k] for k, x in enumerate(pap)]
+            golpes = validar_golpes(p.get("golpes"))
+            if golpes:
+                pistas[-1]["golpes"] = golpes
     clips = {}
     for cid, c in list((datos.get("clips") or {}).items())[:MAX_CLIPS]:
         compases = _num(c.get("compases"), 1, 1, MAX_COMPASES_CLIP)
@@ -641,6 +644,58 @@ def _curva(puntos, defecto):
             continue
     res.sort()
     return res or [[0.0, defecto], [1.0, defecto]]
+
+
+def validar_golpes(datos):
+    """El carril FX de una batería: golpes sueltos en la línea de tiempo, cada uno con su sample.
+    [[paso, drum 1-4, sample 0-63, fuerza, deja_sonar (pasos: calla esa Drum después)]]."""
+    res = {}
+    for g in (datos or [])[:512]:
+        try:
+            paso, drum, smp = _num(g[0], 0, 0, 100000), _num(g[1], 2, 1, 4), _num(g[2], 0, 0, 63)
+            vel = _num(g[3], 110, 1, 127) if len(g) > 3 else 110
+            deja = _num(g[4], 0, 0, 256) if len(g) > 4 else 0
+        except (TypeError, IndexError):
+            continue
+        res[(paso, drum)] = [paso, drum, smp, vel, deja]
+    return [res[k] for k in sorted(res)]
+
+
+def golpes_fx(eventos, mensajes, p):
+    """Pone los golpes del carril FX de una batería y cambia el sample de la Drum justo antes de
+    cada uno; antes del siguiente golpe normal de esa Drum le devuelve su sample del kit. Lo que
+    «deja sonar» calla los golpes de esa Drum para que la cola (un crash) no se corte."""
+    from .bateria import CC_SAMPLE, NOTAS
+    salida, canal = p["salida"], p["canal"] - 1
+    kit = (list(p.get("samples") or []) + [-1] * 4)[:4]
+    fx, callar = {}, {}
+    for paso, drum, smp, vel, deja in p.get("golpes") or []:
+        t, n = paso * TICKS_PASO, NOTAS[drum]
+        fx[(t, n)] = (smp, vel)
+        if deja:
+            callar.setdefault(n, []).append((t, t + deja * TICKS_PASO))
+    # Fuera los golpes normales que caen donde hay uno FX o mientras deja sonar.
+    for t in list(eventos):
+        quedan = []
+        for e in eventos[t]:
+            if e[0] == salida and e[1] == canal and e[2] in NOTAS.values():
+                if (t, e[2]) in fx or any(a < t < b for a, b in callar.get(e[2], ())):
+                    continue
+            quedan.append(e)
+        eventos[t] = quedan
+    for (t, n), (smp, vel) in fx.items():
+        eventos.setdefault(t, []).append((salida, canal, n, vel, 3))
+    # El sample de cada Drum, golpe a golpe.
+    for drum, n in NOTAS.items():
+        golpes = sorted(t for t in eventos if any(e[0] == salida and e[1] == canal and e[2] == n for e in eventos[t]))
+        actual = kit[drum - 1]
+        for t in golpes:
+            quiere = fx[(t, n)][0] if (t, n) in fx else kit[drum - 1]
+            if quiere < 0:
+                continue          # su sample normal es «el que tenga la Circuit»: no hay a qué volver
+            if quiere != actual or (t, n) in fx:
+                mensajes.setdefault(max(0, t - 1), []).append((salida, "control_change", canal, CC_SAMPLE[drum], quiere))
+                actual = quiere
 
 
 def validar_mods(datos):
@@ -1077,6 +1132,9 @@ class Estudio:
             for cc, pts in (p.get("auto") or {}).items():
                 for t, v in curva_a_mensajes(pts):
                     autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
+        for p in pistas.values():
+            if p.get("tipo") == "bateria" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+                golpes_fx(eventos, mensajes, p)
         self.autos = autos
         self.dac = dac
         self.eventos = eventos

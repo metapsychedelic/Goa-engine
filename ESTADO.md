@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.192.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.193.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,13 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.193.0 — Carril FX de la batería + caja del Looper; DAC fuera de la interfaz.** `pista.golpes`
+  [[paso, drum, sample, fuerza, deja_sonar]] (absolutos, fuera de los clips); `estudio.golpes_fx` cambia el sample de la
+  Drum (CC) un pulso antes de cada golpe y le devuelve el del kit antes del siguiente golpe normal; «deja sonar» calla
+  esa Drum (p. ej. 1 compás) para no cortar la cola del crash. UI: fila FX en la grilla, panel (Drum, sample, ▶, deja
+  sonar, «En el 1 de cada parte», quitar), rombos en la pista. Beat con caja «La lleva el Looper: solo ghosts»
+  (`beats.beat(caja="ghosts")`). La pista de samples (DAC) ya no se ofrece en «+ Pista» (el código queda).
 
 - **0.192.0 — Esculpir en el piano roll.** Herramientas 1-8 (Elegir, Lápiz, Dibujar contorno en la escala, Borrar, Ralear
   —saca el nivel más débil por pasada—, Largos al azar, Velocidad, Mutar zona), trazos sin huecos; R otra tirada de lo
