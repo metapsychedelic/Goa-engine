@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.171.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.172.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.172.0 · Estudio: callar tramos en la línea de tiempo (cortar el bajo antes del fill).** Pedido del usuario. Tres formas, todas sin tocar el clip: (1) **Calla antes del cambio** por pista (`pista.calla_antes`: no/2/4/8/16 pasos, en la cabecera): calla los últimos N pasos antes de cada cambio de parte de la regla, en todas sus regiones (el caso del bajo y el fill); (2) **Calla al final** por región (`region.calla_fin`, en el inspector); (3) **Shift + arrastrar** sobre una región pinta un tramo callado por pasos (`region.silencios` [[a, b]] en pasos desde el inicio; Shift + clic lo quita; se listan en el inspector como compás.paso y se quitan con ×). En el reproductor (`estudio.silencios_de`) lo que empieza en un tramo callado no suena y una nota larga que entra en él se corta donde empieza. Se ven rayados en la región (rojo lo pintado, naranja lo de la pista). Duplicar una región copia sus silencios. Pruebas en pruebas/estudio.py (21) y en el navegador.
 
 - **0.171.1 · Estudio: banco de clips ordenado.** El usuario vio que el banco iba a ser una lista enorme y confusa. Ahora: agrupado por motor (plegable, se recuerda en el navegador, con el color de su pista), buscador (estilo, parte, seed, motor), filtros Todos / En el tema / Sin usar / ★, filas compactas (nombre «estilo · parte · Nc», meta con compases, notas, seed y en cuántas regiones; borde lila = está en el tema, borde blanco = el de la región elegida), ★ guarda un clip y «Limpiar los que no uso» borra los que no están en el tema ni tienen ★ (se deshace). Capturar lo mismo otra vez no repite el clip. Los clips guardan `motor`, `parte`, `estilo`, `seed` y `fav` (`estudio.validar`; los viejos sacan el motor de `origen`).
 

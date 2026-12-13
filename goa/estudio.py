@@ -28,6 +28,8 @@ from . import forma
 log = logging.getLogger("goa.estudio")
 
 TICKS_POR_COMPAS = 96
+PASOS = 16                 # pasos (semicorcheas) por compás
+TICKS_PASO = 6
 MAX_COMPASES_CLIP = 64
 MAX_REGIONES = 2000
 MAX_CLIPS = 500
@@ -107,7 +109,8 @@ def validar(datos, salidas_validas=None):
             raise ValueError(f"La pista {p.get('nombre', pid)} va a una salida que no existe: {salida}")
         pistas.append({"id": pid, "nombre": str(p.get("nombre", pid))[:40], "salida": salida,
                        "canal": _num(p.get("canal"), 1, 1, 16), "color": str(p.get("color", "#b9a6ff"))[:16],
-                       "mute": bool(p.get("mute")), "solo": bool(p.get("solo"))})
+                       "mute": bool(p.get("mute")), "solo": bool(p.get("solo")),
+                       "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
     clips = {}
     for cid, c in list((datos.get("clips") or {}).items())[:MAX_CLIPS]:
         compases = _num(c.get("compases"), 1, 1, MAX_COMPASES_CLIP)
@@ -129,9 +132,17 @@ def validar(datos, salidas_validas=None):
     for r in (datos.get("regiones") or [])[:MAX_REGIONES]:
         if str(r.get("pista")) not in ids or str(r.get("clip")) not in clips:
             continue
+        largo = _num(r.get("largo"), 1, 1, 1024)
+        silencios = []
+        for z in (r.get("silencios") or [])[:64]:
+            if isinstance(z, (list, tuple)) and len(z) == 2:
+                a, b = _num(z[0], 0, 0, largo * PASOS), _num(z[1], 0, 0, largo * PASOS)
+                if b > a:
+                    silencios.append([a, b])
         regiones.append({"id": str(r.get("id", f"r{len(regiones)}"))[:24], "pista": str(r["pista"]),
                          "clip": str(r["clip"]), "inicio": _num(r.get("inicio"), 0, 0, 4096),
-                         "largo": _num(r.get("largo"), 1, 1, 1024), "transponer": _num(r.get("transponer"), 0, -24, 24)})
+                         "largo": largo, "transponer": _num(r.get("transponer"), 0, -24, 24),
+                         "calla_fin": _num(r.get("calla_fin"), 0, 0, 64), "silencios": sorted(silencios)})
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
@@ -247,6 +258,22 @@ def capturar(cfg, motor_id, compases=4, parte=None):
             "fav": False, "compases": compases, "notas": res}
 
 
+def silencios_de(r, pista, finales):
+    """Tramos callados de una región, en pulsos desde su inicio: los que pintaste, su final
+    (`calla_fin`) y los últimos pasos antes de cada cambio de parte (`calla_antes` de la pista)."""
+    largo = r["largo"] * TICKS_POR_COMPAS
+    res = [(a * TICKS_PASO, b * TICKS_PASO) for a, b in r.get("silencios", [])]
+    if r.get("calla_fin"):
+        res.append((max(0, largo - r["calla_fin"] * TICKS_PASO), largo))
+    n = pista.get("calla_antes", 0)
+    if n:
+        base = r["inicio"] * TICKS_POR_COMPAS
+        for f in finales:
+            if base < f <= base + largo:
+                res.append((max(0, f - base - n * TICKS_PASO), f - base))
+    return sorted(res)
+
+
 # --- El reproductor ---
 
 class Estudio:
@@ -275,6 +302,11 @@ class Estudio:
         hay_solo = any(p.get("solo") for p in pistas.values())
         eventos = {}
         fin_regiones = 0
+        # Dónde termina cada parte (pulsos): una pista con «calla antes» calla los últimos N pasos.
+        finales, x = [], 0
+        for parte in a.get("partes", []):
+            x += parte["compases"] * TICKS_POR_COMPAS
+            finales.append(x)
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
@@ -286,16 +318,22 @@ class Estudio:
             vuelta = clip["compases"] * TICKS_POR_COMPAS
             if not clip["notas"] or vuelta <= 0:
                 continue
+            calla = silencios_de(r, p, finales)
             for k in range(0, largo, vuelta):
                 for t, nota, vel, dur in clip["notas"]:
                     if k + t >= largo:
                         break
+                    ini = k + t
+                    d = min(dur, largo - ini)   # la nota no pasa el final de la región
+                    if any(a <= ini < b for a, b in calla):
+                        continue                 # cae en un tramo callado
+                    corte = min((a for a, _b in calla if a > ini), default=None)
+                    if corte is not None:
+                        d = min(d, corte - ini)  # una nota larga se corta donde empieza el silencio
                     n = max(0, min(127, nota + r.get("transponer", 0)))
-                    d = min(dur, largo - (k + t))   # la nota no pasa el final de la región
-                    eventos.setdefault(base + k + t, []).append((p["salida"], p["canal"] - 1, n, vel, d))
-        total_partes = sum(p["compases"] for p in a.get("partes", []))
+                    eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
         self.eventos = eventos
-        self.largo = max(total_partes, fin_regiones) * TICKS_POR_COMPAS
+        self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
 
     def _loop(self):
         lp = (self.arreglo or {}).get("loop") or {}

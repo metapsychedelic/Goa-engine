@@ -65,7 +65,7 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-cab .ms .canal{width:64px;flex:none}
 .es-regla{position:sticky;top:0;z-index:4;background:var(--bg)}
 .es-cab-regla{justify-content:center}
-.es-carril{position:relative;flex:none;height:62px}
+.es-carril{position:relative;flex:none;min-height:62px}
 .es-regla .es-carril{height:48px;cursor:crosshair}
 .es-parte{position:absolute;top:2px;height:22px;border-radius:4px;padding:2px 6px;font-size:11px;overflow:hidden;white-space:nowrap;border:1px solid #ffffff18}
 .es-compas{position:absolute;top:26px;font-size:10px;color:var(--mut);font-family:"Plex Mono Local",monospace;padding-left:3px;border-left:1px solid var(--line2);height:20px}
@@ -80,8 +80,16 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-region.sel{box-shadow:0 0 0 2px #fff}
 .es-region .tr{position:absolute;right:10px;top:0;font-size:10px;font-family:"Plex Mono Local",monospace;color:#f0a46b}
 .es-carril.drop{background:#b9a6ff14}
+.es-silencio{position:absolute;top:16px;bottom:0;background:repeating-linear-gradient(135deg,#0b0a14cc 0 4px,#ff9a9a55 4px 6px);border-left:1px solid var(--bad);pointer-events:none}
+.es-silencio.pista{background:repeating-linear-gradient(135deg,#0b0a14aa 0 4px,#f0a46b55 4px 6px);border-left-color:#f0a46b}
+.es-cab .antes{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut)}
+.es-cab .antes select{min-height:22px;font-size:11px;flex:1}
+.es-inspector .chips{display:flex;gap:3px;flex-wrap:wrap}
+.es-inspector .chips button{min-height:24px;padding:0 7px;font-size:11px}
+.es-inspector .zonas{display:flex;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--mut)}
+.es-inspector .zonas button{min-height:22px;padding:0 6px;font-size:11px}
 .es-cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:2;pointer-events:none;box-shadow:0 0 8px #fff8}
-.es-inspector{flex:none;height:220px;border-top:1px solid var(--line);background:var(--panel);padding:10px 14px;display:flex;gap:14px;overflow:hidden}
+.es-inspector{flex:none;height:250px;border-top:1px solid var(--line);background:var(--panel);padding:10px 14px;display:flex;gap:14px;overflow:hidden}
 .es-inspector .datos{width:260px;flex:none;display:flex;flex-direction:column;gap:6px}
 .es-inspector .datos .fila{display:flex;align-items:center;gap:6px}
 .es-inspector .datos .fila span{color:var(--mut);width:84px}

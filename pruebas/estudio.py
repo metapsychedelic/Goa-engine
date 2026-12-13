@@ -116,4 +116,25 @@ if __name__ == "__main__":
     todo &= ok(ons and min(ons) >= 192 and all(x[1] == "FM-1" for x in notas if x[2] == "note_on" and x[5] > 0),
                "entra en el compás siguiente, alineado con el reloj")
 
+    print("Silencios (cortar el bajo antes del fill)")
+    largas = {"nombre": "largas", "compases": 1, "notas": [[t, 40, 100, 24] for t in range(0, 96, 24)]}
+    base = estudio.validar(dict(v, clips={"b": largas}, partes=[{"nombre": "A", "compases": 2}, {"nombre": "B", "compases": 2}],
+                                regiones=[{"id": "r", "pista": "bajo", "clip": "b", "inicio": 0, "largo": 4}]))
+
+    def notas_de(arr):
+        e = estudio.Estudio(arr)
+        return sorted((t, d) for t, evs in e.eventos.items() for (_s, _c, _n, _v, d) in evs)
+
+    todas = notas_de(base)
+    todo &= ok(len(todas) == 16, "sin silencios: 16 negras en 4 compases")
+    con_fin = notas_de(dict(base, regiones=[dict(base["regiones"][0], calla_fin=4)]))
+    todo &= ok(con_fin[-1] == (4 * 96 - 48, 24) and len(con_fin) == 15, "calla al final 4 pasos: la última negra no suena")
+    antes = estudio.validar(dict(base, pistas=[dict(x, calla_antes=4) if x["id"] == "bajo" else x for x in base["pistas"]]))
+    a = notas_de(antes)
+    todo &= ok((168, 24) not in a and (360, 24) not in a and len(a) == 14,
+               "la pista calla 4 pasos antes de cada cambio de parte (el fill suena solo)")
+    corte = notas_de(dict(base, regiones=[dict(base["regiones"][0], silencios=[[2, 8]])]))
+    todo &= ok(corte[0] == (0, 12) and (24, 24) not in corte and corte[1] == (48, 24),
+               "un tramo pintado calla lo que cae adentro y corta la nota que entra en él")
+
     print("TODO OK" if todo else "HAY FALLAS")

@@ -75,6 +75,21 @@ const totalCompases = () => {
 const px = (compases) => compases * E.zoom;
 const anchoCab = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cab")) || 240;
 
+// Tramos callados de una región, en pasos desde su inicio (como estudio.silencios_de):
+// [a, b, tipo] con tipo "mano" (pintado), "fin" (calla al final) o "pista" (antes del cambio de parte).
+function silenciosRegion(r, p) {
+  const largo = r.largo * 16, res = (r.silencios || []).map(([a, b]) => [a, b, "mano"]);
+  if (r.calla_fin) res.push([Math.max(0, largo - r.calla_fin), largo, "fin"]);
+  if (p.calla_antes) {
+    let x = 0;
+    for (const parte of E.arreglo.partes) {
+      x += parte.compases;
+      if (x > r.inicio && x <= r.inicio + r.largo) res.push([Math.max(0, (x - r.inicio) * 16 - p.calla_antes), (x - r.inicio) * 16, "pista"]);
+    }
+  }
+  return res;
+}
+
 // --- Dibujo de notas (SVG en data URL, para el fondo de las regiones y el banco) ---
 
 const cacheSvg = {};
@@ -157,7 +172,7 @@ function pintarPistas(ancho) {
       if (!clip) return;
       const inicio = Math.max(0, Math.floor((ev.clientX - carril.getBoundingClientRect().left) / E.zoom));
       const rid = id("r");
-      cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, inicio, largo: clip.compases, transponer: 0}));
+      cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, inicio, largo: clip.compases, transponer: 0, calla_fin: 0, silencios: []}));
       E.sel = rid; pintar();
     });
     cont.append(el("div", {className: "es-fila"}, [cabPista(p), carril]));
@@ -182,7 +197,10 @@ function cabPista(p) {
     el("div", {className: "ms"}, [
       el("button", {type: "button", textContent: "M", title: "Mute", "aria-pressed": p.mute ? "true" : "false", onclick: () => cambio(() => { p.mute = !p.mute; })}),
       el("button", {type: "button", textContent: "S", title: "Solo", "aria-pressed": p.solo ? "true" : "false", onclick: () => cambio(() => { p.solo = !p.solo; })}),
-      sel, canal])]);
+      sel, canal]),
+    el("label", {className: "antes", title: "Calla los últimos pasos antes de cada cambio de parte (deja sonar el fill)"}, ["Calla antes del cambio",
+      el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
+        [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))])]);
 }
 
 function nodoRegion(r, p) {
@@ -193,6 +211,8 @@ function nodoRegion(r, p) {
     title: `${clip.nombre} · compás ${r.inicio + 1} · ${r.largo} compases`}, [
     el("div", {className: "rt", textContent: clip.nombre}),
     r.transponer ? el("div", {className: "tr", textContent: (r.transponer > 0 ? "+" : "") + r.transponer}) : null,
+    ...silenciosRegion(r, p).map(([a, b, tipo]) => el("div", {className: "es-silencio" + (tipo === "pista" ? " pista" : ""),
+      style: {left: (a * E.zoom / 16) + "px", width: ((b - a) * E.zoom / 16) + "px"}})),
     el("div", {className: "borde"})]);
   n.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, n));
   return n;
@@ -203,11 +223,12 @@ function empezarArrastre(ev, r, nodo) {
   if (ev.button !== 0) return;
   ev.preventDefault();
   E.sel = r.id;
+  if (ev.shiftKey) return pintarSilencio(ev, r, nodo);
   const modo = ev.target.classList.contains("borde") ? "largo" : "mover";
   const antes = JSON.stringify(E.arreglo);
   let region = r;
   if (ev.altKey && modo === "mover") {
-    region = Object.assign({}, r, {id: id("r")});
+    region = Object.assign({}, r, {id: id("r"), silencios: (r.silencios || []).map((z) => z.slice())});
     E.arreglo.regiones.push(region);
     E.sel = region.id;
   }
@@ -245,6 +266,47 @@ function grupoDe(c) {
 function colorGrupo(gid) {
   const p = E.arreglo.pistas.find((x) => x.id === gid);
   return p ? p.color : "#a7adc2";
+}
+
+// Shift + arrastrar sobre una región: calla ese tramo (por pasos). Shift + clic en un tramo pintado lo quita.
+function pintarSilencio(ev, r, nodo) {
+  const b = nodo.getBoundingClientRect();
+  const paso = (x) => Math.max(0, Math.min(r.largo * 16, Math.round((x - b.left) / (E.zoom / 16))));
+  const p0 = paso(ev.clientX);
+  const antes = JSON.stringify(E.arreglo);
+  let p1 = p0;
+  const marca = el("div", {className: "es-silencio", style: {left: (p0 * E.zoom / 16) + "px", width: "0px"}});
+  nodo.append(marca);
+  const mover = (e) => {
+    p1 = paso(e.clientX);
+    marca.style.left = (Math.min(p0, p1) * E.zoom / 16) + "px";
+    marca.style.width = (Math.abs(p1 - p0) * E.zoom / 16) + "px";
+  };
+  const soltar = () => {
+    window.removeEventListener("pointermove", mover);
+    window.removeEventListener("pointerup", soltar);
+    const a = Math.min(p0, p1), z = Math.max(p0, p1);
+    r.silencios = r.silencios || [];
+    if (z > a) r.silencios.push([a, z]);
+    else {   // un clic: quita el tramo pintado que esté ahí
+      const i = r.silencios.findIndex(([x, y]) => x <= a && a < y);
+      if (i < 0) { pintar(); return; }
+      r.silencios.splice(i, 1);
+    }
+    r.silencios = unirTramos(r.silencios);
+    E.historia.push(antes); guardar(); pintar();
+  };
+  window.addEventListener("pointermove", mover);
+  window.addEventListener("pointerup", soltar);
+}
+
+function unirTramos(lista) {
+  const res = [];
+  for (const [a, b] of lista.slice().sort((x, y) => x[0] - y[0])) {
+    const u = res[res.length - 1];
+    if (u && a <= u[1]) u[1] = Math.max(u[1], b); else res.push([a, b]);
+  }
+  return res;
 }
 
 function pintarClips() {
@@ -316,7 +378,7 @@ function pintarInspector() {
   const ins = $("es-inspector");
   const r = E.arreglo.regiones.find((x) => x.id === E.sel);
   if (!r) {
-    ins.replaceChildren(el("p", {className: "es-ayuda", textContent: "Elige una región para ver sus notas. Arrastra para moverla, el borde derecho para alargarla, Alt + arrastrar para duplicarla, Supr para borrarla."}));
+    ins.replaceChildren(el("p", {className: "es-ayuda", textContent: "Elige una región para ver sus notas. Arrastra para moverla, el borde derecho para alargarla, Alt + arrastrar para duplicarla, Shift + arrastrar para callar un tramo, Supr para borrarla."}));
     return;
   }
   const clip = E.arreglo.clips[r.clip];
@@ -327,9 +389,17 @@ function pintarInspector() {
     fila("Empieza", `c. ${r.inicio + 1}`, () => cambio(() => { r.inicio = Math.max(0, r.inicio - 1); }), () => cambio(() => { r.inicio += 1; })),
     fila("Largo", `${r.largo}`, () => cambio(() => { r.largo = Math.max(1, r.largo - 1); }), () => cambio(() => { r.largo += 1; })),
     fila("Transponer", `${r.transponer > 0 ? "+" : ""}${r.transponer}`, () => cambio(() => { r.transponer = Math.max(-24, r.transponer - 1); }), () => cambio(() => { r.transponer = Math.min(24, r.transponer + 1); })),
+    el("div", {className: "fila"}, [el("span", {textContent: "Calla al final"}),
+      el("div", {className: "chips"}, [0, 2, 4, 8, 16].map((n) => el("button", {type: "button", textContent: n ? `${n}` : "no",
+        title: n ? `Calla los últimos ${n} pasos de la región` : "Suena hasta el final", "aria-pressed": (r.calla_fin || 0) === n ? "true" : "false",
+        onclick: () => cambio(() => { r.calla_fin = n; })})))]),
+    el("div", {className: "zonas"}, (r.silencios || []).length
+      ? [el("span", {textContent: "Callado:"}), ...r.silencios.map(([a, b], i) => el("button", {type: "button", title: "Quitar este silencio",
+          textContent: `${pasoTexto(a)}–${pasoTexto(b - 1)} ×`, onclick: () => cambio(() => { r.silencios.splice(i, 1); })}))]
+      : [el("span", {textContent: "Shift + arrastrar sobre la región calla un tramo"})]),
     el("div", {className: "fila"}, [
       el("button", {type: "button", textContent: "Duplicar después", onclick: () => {
-        const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo});
+        const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo, silencios: (r.silencios || []).map((z) => z.slice())});
         cambio((a) => a.regiones.push(nueva)); E.sel = nueva.id; pintar();
       }}),
       el("button", {type: "button", textContent: "Borrar", onclick: borrarSel})])]);
@@ -340,6 +410,9 @@ function pintarInspector() {
   for (let c = 1; c < clip.compases; c++) roll.append(el("div", {className: "es-grilla parte", style: {left: (100 * c / clip.compases) + "%"}}));
   ins.replaceChildren(datos, roll);
 }
+
+// Paso dentro de la región → «compás.paso» (1.1 = primer paso).
+const pasoTexto = (p) => `${Math.floor(p / 16) + 1}.${(p % 16) + 1}`;
 
 function borrarSel() {
   if (!E.sel) return;
@@ -459,7 +532,7 @@ async function iniciar() {
   $("es-pista-nueva").onclick = () => {
     const m = E.motores[0] || {salida: E.salidas[0] || "", canal: 1};
     cambio((a) => a.pistas.push({id: id("p"), nombre: `Pista ${a.pistas.length + 1}`, salida: m.salida, canal: m.canal,
-      color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false}));
+      color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
   };
   $("es-modo").onchange = async (ev) => {
     try {
@@ -474,7 +547,7 @@ async function iniciar() {
     else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d" && E.sel) {
       ev.preventDefault();
       const r = E.arreglo.regiones.find((x) => x.id === E.sel);
-      if (r) { const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo}); cambio((a) => a.regiones.push(nueva)); E.sel = nueva.id; pintar(); }
+      if (r) { const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo, silencios: (r.silencios || []).map((z) => z.slice())}); cambio((a) => a.regiones.push(nueva)); E.sel = nueva.id; pintar(); }
     }
   });
   $("es-pistas").addEventListener("pointerdown", (ev) => {

@@ -784,6 +784,10 @@ Es una línea de tiempo del tema: tú armas el tema y la Raspberry lo toca.
 4. Prende **Modo Estudio**: la Raspberry deja de generar y toca el arreglo. Dale Play en la máquina maestra.
    Apágalo y vuelve el motor generativo como siempre.
 
+Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,
+**Calla antes del cambio** (2, 4, 8 o 16 pasos antes de cada cambio de parte); en el inspector, **Calla al final**
+de una región; o **Shift + arrastrar** sobre una región para callar justo ese tramo (Shift + clic lo quita).
+
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 
 ## Si algo falla
