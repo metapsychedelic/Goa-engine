@@ -776,13 +776,17 @@ si sube, la respuesta baja) o **cerrando** (con sus notas, pero termina en la ra
 Abre `http://goa.local:8080/estudio` en el navegador del computador (también desde Ajustes → Yantra Estudio).
 Es una línea de tiempo del tema: tú armas el tema y la Raspberry lo toca.
 
-1. **Captura clips**: elige un motor (secuencia, bajo o pads), una parte del tema y cuántos compases, y «Capturar».
-   El clip guarda lo que ese motor toca ahí, nota por nota, con su seed.
-2. **Arrastra** el clip del banco a una pista. Arrastra la región para moverla (también a otra pista), el borde
-   derecho para alargarla (el clip se repite), Alt + arrastrar para duplicarla, Supr para borrarla, Ctrl+Z para deshacer.
-3. En la regla de arriba: un clic marca desde dónde parte el Play; arrastrar marca la zona del **Loop**.
-4. Prende **Modo Estudio**: la Raspberry deja de generar y toca el arreglo. Dale Play en la máquina maestra.
-   Apágalo y vuelve el motor generativo como siempre.
+1. Prende **Modo Estudio** (la Raspberry toca el arreglo; dale Play en la máquina maestra).
+2. **Marca un tramo** arrastrando en una pista (por ejemplo 8 compases en la del lead) y aprieta **Generar** (o G).
+   Abajo eliges el tipo (estilo, figura, velocidad…). Las opciones suenan ahí mismo, con el resto del tema:
+   ← → para recorrerlas, **Aceptar** (Enter) o **Cancelar** (Esc).
+3. **Esculpe**: arrastra encima de una región para marcar solo un trozo (los compases 5 a 8, por ejemplo) y
+   aprieta **Variar** (o V) con una dirección (menos notas, más largas, ½…). Igual: ← →, Enter.
+4. En **Notas**, ▲▼ sube o baja un compás por grados sin mutarlo.
+5. La barra de arriba de una región la mueve (Alt: duplica), sus bordes la recortan, Shift + arrastrar calla un tramo.
+   Abajo hay una línea de ayuda y «?» muestra todos los atajos. Todo tiene también su botón.
+
+Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,
 **Calla antes del cambio** (2, 4, 8 o 16 pasos antes de cada cambio de parte); en el inspector, **Calla al final**
@@ -793,13 +797,6 @@ la **recortan** (por los dos lados). En lo vacío de una pista, un clic marca el
 marca un **tramo**, también en varias pistas: Copiar (Ctrl+C), Cortar (Ctrl+X), Borrar (Supr), Duplicar después
 (Ctrl+D), o en todas las pistas «Quitar este tramo» (lo que sigue se corre hacia atrás) e «Insertar un hueco así».
 Ctrl+V pega en el punto. Clic dentro de una región y S la parte en dos.
-
-**Explorador de mutaciones**: «Explorar» en un clip del banco (o «Explorar mutaciones» en una región). Arma una frase
-compás a compás: abajo eliges entre 8 mutaciones para el compás marcado (o el siguiente, «+»), mutando desde el
-compás anterior o desde la madre, con una **dirección**: densidad, largo de notas, velocidad (×2, ½, ¼), ritmo, qué
-muta, intensidad y candados. Arriba cada pieza se transpone por grados (▲▼) sin mutar, se ordena (◀ ▶) o se
-repite (⧉). «Escuchar la frase» la toca en loop en la pista que elijas (con Modo Estudio prendido); «Guardar en el
-banco» la deja como variante debajo de su clip madre.
 
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 

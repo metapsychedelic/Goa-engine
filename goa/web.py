@@ -1826,7 +1826,9 @@ def crear_servidor(ctx, puerto):
                 if pista:
                     compases = max(1, min(64, int(datos.get("compases", 1))))
                     notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
-                    e.escucha = {"pista": pista, "notas": notas, "compases": compases}
+                    e.escucha = {"pista": pista, "notas": notas, "compases": compases,
+                                 "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
+                                 "loop": bool(datos.get("loop"))}
                 else:
                     e.escucha = None
                 e.compilar()

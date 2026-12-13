@@ -299,7 +299,7 @@ function pintar() {
   pintarRegla(anchoCarril);
   pintarPistas(anchoCarril);
   pintarClips();
-  pintarInspector();
+  pintarEditor();
   $("es-loop").setAttribute("aria-pressed", a.loop.activo ? "true" : "false");
   $("es-sub").textContent = `${a.partes.length} partes · ${a.partes.reduce((s, p) => s + p.compases, 0)} compases · ${a.regiones.length} regiones`;
   pintarCursor();
@@ -355,6 +355,12 @@ function pintarPistas(ancho) {
     if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
+    if (P && P.pista === p.id) {
+      const o = P.opciones[P.i], comp = Math.ceil((P.b - P.a) / 16);
+      carril.append(el("div", {className: "es-propuesta", style: {left: xp(P.a) + "px", width: Math.max(3, xp(P.b - P.a) - 2) + "px",
+        borderColor: p.color, backgroundImage: svgClip({compases: comp, notas: o.notas}, 40), backgroundSize: `${px(comp)}px 40px`}},
+        [el("div", {className: "rt", textContent: `${P.i + 1}/${P.opciones.length} · ${o.nombre}`})]));
+    }
     carril.addEventListener("dragover", (ev) => { ev.preventDefault(); carril.classList.add("drop"); });
     carril.addEventListener("dragleave", () => carril.classList.remove("drop"));
     carril.addEventListener("drop", (ev) => {
@@ -380,7 +386,7 @@ function pintarPistas(ancho) {
 
 // En lo vacío de una pista: clic = marca el punto (dónde pegar o partir); arrastrar = marca un tramo,
 // también hacia arriba o abajo para tomar varias pistas.
-function marcarTramo(ev, carril, fila) {
+function marcarTramo(ev, carril, fila, region) {
   if (ev.button !== 0) return;
   ev.preventDefault();
   const b = carril.getBoundingClientRect();
@@ -402,7 +408,8 @@ function marcarTramo(ev, carril, fila) {
     if (!arrastro || !E.rango || E.rango.b <= E.rango.a) {
       E.rango = null;
       E.punto = {paso: a0, pista: E.arreglo.pistas[fila].id};
-      if (!ev.ctrlKey && !ev.metaKey) elegir([]);
+      if (region) elegir([region.id]);
+      else if (!ev.ctrlKey && !ev.metaKey) elegir([]);
     } else E.punto = {paso: E.rango.a, pista: E.arreglo.pistas[E.rango.p0].id};
     pintar();
   };
@@ -479,7 +486,12 @@ function empezarArrastre(ev, r, nodo) {
   }
   if (!E.sels.has(r.id)) elegir([r.id]); else E.sel = r.id;
   if (ev.shiftKey) { elegir([r.id]); return pintarSilencio(ev, r, nodo); }
-  const modo = ev.target.classList.contains("borde") ? "fin" : ev.target.classList.contains("bordei") ? "inicio" : "mover";
+  const modo = ev.target.classList.contains("borde") ? "fin" : ev.target.classList.contains("bordei") ? "inicio"
+    : ev.target.classList.contains("rt") || esLoop(r) ? "mover" : null;
+  if (!modo) {   // adentro de la región: marcar un tramo (para esculpirlo); un clic la elige
+    const carril = nodo.parentElement;
+    return marcarTramo(ev, carril, parseInt(carril.dataset.fila), r);
+  }
   const antes = JSON.stringify(E.arreglo);
   let grupo = elegidas();
   if (ev.altKey && modo === "mover") {
@@ -662,7 +674,6 @@ function nodoClip(cid, usos, marcado) {
       el("button", {type: "button", className: "estrella", textContent: c.fav ? "★" : "☆", "aria-pressed": c.fav ? "true" : "false",
         "aria-label": c.fav ? "Quitar de guardados" : "Guardar (no se limpia)", onclick: () => cambio(() => { c.fav = !c.fav; })}),
       el("span", {className: "nombre", textContent: c.nombre}),
-      el("button", {type: "button", textContent: "Explorar", title: "Explorar mutaciones de este clip", onclick: () => abrirExplorador(cid)}),
       el("button", {type: "button", textContent: "×", title: "Borrar el clip", onclick: () => {
         if (usos && !confirm(`El clip se usa en ${usos} regiones. ¿Borrarlo con ellas?`)) return;
         cambio((a) => { delete a.clips[cid]; a.regiones = a.regiones.filter((r) => r.clip !== cid); });
@@ -677,8 +688,7 @@ function nodoClip(cid, usos, marcado) {
   return nodo;
 }
 
-function pintarInspector() {
-  const ins = $("es-inspector");
+function pintarInspector(ins) {
   const boton = (txt, fn, titulo) => el("button", {type: "button", textContent: txt, title: titulo || "", onclick: fn});
   if (E.rango) {
     const rg = E.rango, n = rg.p1 - rg.p0 + 1;
@@ -745,8 +755,7 @@ function pintarInspector() {
         onclick: () => cambio(() => { r.calla_fin = n; })})))]),
     (r.silencios || []).length ? el("div", {className: "zonas"}, [el("span", {textContent: "Callado:"}), ...r.silencios.map(([a, b], i) => el("button", {type: "button", title: "Quitar este silencio",
       textContent: `${pasoTexto(a)}–${pasoTexto(b - 1)} ×`, onclick: () => cambio(() => { r.silencios.splice(i, 1); })}))]) : null,
-    el("div", {className: "botones"}, [boton("Explorar mutaciones", () => abrirExplorador(r.clip, r), "Variantes de este clip para armar la frase"),
-      boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
+    el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
       boton("Partir", dividir, "S · en el punto marcado"), boton("Borrar", borrar, "Supr"),
       (r.recorte || 0) || r.pasos !== clip.compases * 16 ? boton("Clip entero", () => cambio(() => { r.recorte = 0; r.pasos = clip.compases * 16; }), "Quita los recortes") : null])]);
   const roll = el("div", {className: "roll"});
@@ -811,14 +820,6 @@ function zoomEn(factor, clientX) {
   sc.scrollLeft = Math.max(0, compas * E.zoom + anchoCab() - x);
 }
 
-// --- Captura ---
-
-function pintarCaptura() {
-  $("es-cap-motor").replaceChildren(...E.motores.filter((m) => m.tipo !== "looper").map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})));
-  $("es-cap-parte").replaceChildren(el("option", {value: "", textContent: "Como suena ahora (sin parte)"}),
-    ...E.partesTema.map((p) => el("option", {value: p.i, textContent: `${p.i + 1}. ${p.nombre}`})));
-}
-
 // --- Generar: elegir el tipo de secuencia y pedir 8 opciones con seeds nuevas ---
 
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
@@ -831,125 +832,65 @@ const GEN_FABRICA = {
   bajo: {estilo: "rolling", octava: 0, densidad: 1},
   pads: {progresion: "i_bII"},
 };
-const G = Object.assign({modo: "elegir", todo: false, aj: JSON.parse(JSON.stringify(GEN_FABRICA)), cand: [], sonando: -1},
+const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
   JSON.parse(localStorage.getItem("estudio:generar") || "{}"));
 for (const t in GEN_FABRICA) G.aj[t] = Object.assign({}, GEN_FABRICA[t], G.aj[t] || {});
-const guardarG = () => localStorage.setItem("estudio:generar", JSON.stringify({modo: G.modo, todo: G.todo, aj: G.aj}));
+const guardarG = () => localStorage.setItem("estudio:generar", JSON.stringify({modo: G.modo, todo: G.todo, motor: G.motor, motorFijo: G.motorFijo, parte: G.parte, aj: G.aj}));
 const tipoMotor = (mid) => mid.startsWith("sec") ? "secuencia" : mid === "bajo" ? "bajo" : mid === "pads" ? "pads" : "otro";
 
-function pintarGenerar() {
-  const mid = $("es-cap-motor").value, tipo = tipoMotor(mid), op = E.opciones || {};
-  $("es-gen-yantra").setAttribute("aria-pressed", G.modo === "yantra" ? "true" : "false");
-  $("es-gen-elegir").setAttribute("aria-pressed", G.modo === "elegir" ? "true" : "false");
-  $("es-capturar").textContent = G.modo === "yantra" ? "Capturar (como está)" : "Generar 8 opciones";
-  const cont = $("es-gen-campos");
-  cont.replaceChildren();
-  if (G.modo === "yantra") { cont.append(el("p", {className: "es-ayuda", textContent: "Toma lo que ese motor tiene ahora en Yantra, con su seed."})); return; }
+function pintarGenerar(cont, obj) {
+  const motorAuto = obj ? motorDe(obj.pista) : null;
+  const mid = G.motorFijo ? G.motor : motorAuto || G.motor || (E.motores[0] || {}).id;
+  const tipo = tipoMotor(mid || ""), op = E.opciones || {};
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const repintar = () => { guardarG(); pintarEditor(); };
+  // Qué motor genera: el de la pista (automático) u otro elegido a mano.
+  cont.append(grupo("Motor", el("select", {onchange: (ev) => { G.motorFijo = ev.target.value !== ""; G.motor = ev.target.value || G.motor; repintar(); }}, [
+    el("option", {value: "", textContent: motorAuto ? `El de la pista (${(E.motores.find((m) => m.id === motorAuto) || {}).nombre || motorAuto})` : "El de la pista", selected: !G.motorFijo}),
+    ...E.motores.filter((m) => m.tipo !== "looper").map((m) => el("option", {value: m.id, textContent: m.nombre, selected: G.motorFijo && G.motor === m.id}))])));
+  cont.append(grupo("Armonía de", el("select", {onchange: (ev) => { G.parte = ev.target.value; repintar(); }}, [
+    el("option", {value: "", textContent: "Como suena ahora", selected: !G.parte}),
+    ...E.partesTema.map((p) => el("option", {value: p.i, textContent: `${p.i + 1}. ${p.nombre}`, selected: String(G.parte) === String(p.i)}))])));
+  cont.append(grupo("Fuente", el("div", {className: "x-chips"}, [
+    boton("Elegir aquí", () => { G.modo = "elegir"; repintar(); }, {"aria-pressed": G.modo === "elegir" ? "true" : "false"}),
+    boton("Como está en Yantra", () => { G.modo = "yantra"; repintar(); }, {"aria-pressed": G.modo === "yantra" ? "true" : "false"})])));
+  if (G.modo === "yantra") return;
   const aj = G.aj[tipo] || {};
-  const set = (k, v) => { aj[k] = v; guardarG(); pintarGenerar(); };
-  const sel = (txt, k, lista, nombres) => el("label", {}, [txt, el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
-    lista.map((v) => el("option", {value: v, textContent: (nombres && nombres[v]) || (v === "" ? "—" : String(v)), selected: String(aj[k]) === String(v)})))]);
-  const rango = (txt, k, min, max, paso, fmt) => el("label", {}, [`${txt} · ${fmt(aj[k])}`,
-    el("input", {type: "range", min, max, step: paso, value: aj[k], onchange: (ev) => set(k, parseFloat(ev.target.value))})]);
-  const todo = el("label", {className: "es-check", title: "Activa «La seed también decide» en todos sus módulos: cada opción puede traer otro estilo, figura, ritmo y articulación"}, [
-    el("input", {type: "checkbox", checked: G.todo, onchange: (ev) => { G.todo = ev.target.checked; guardarG(); pintarGenerar(); }}),
-    "La seed decide todo (estilo incluido)"]);
+  const set = (k, v) => { aj[k] = v; repintar(); };
+  const sel = (txt, k, lista, nombres) => grupo(txt, el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
+    lista.map((v) => el("option", {value: v, textContent: (nombres && nombres[v]) || (v === "" ? "—" : String(v)), selected: String(aj[k]) === String(v)}))));
+  const rango = (txt, k, min, max, paso, fmt) => grupo(`${txt} ${fmt(aj[k])}`,
+    el("input", {type: "range", min, max, step: paso, value: aj[k], onchange: (ev) => set(k, parseFloat(ev.target.value))}));
+  const todo = grupo("Seed", el("label", {className: "es-check", title: "La seed decide también estilo, figura, ritmo y articulación"}, [
+    el("input", {type: "checkbox", checked: G.todo, onchange: (ev) => { G.todo = ev.target.checked; repintar(); }}), "decide todo"]));
+  const octavas = [-2, -1, 0, 1, 2], nombresOct = {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"};
   if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
     if (figuras && !figuras.includes(aj.figura)) aj.figura = "auto";
-    cont.append(todo);
     if (!G.todo) {
       cont.append(sel("Estilo", "estilo", s.estilo || [], NOMBRES_ESTILO));
       if (figuras) cont.append(sel("Figura", "figura", figuras, {auto: "La elige la seed"}));
     }
-    cont.append(el("div", {className: "dos"}, [sel("Posición", "posicion", s.posicion || [], NOMBRES_POS),
-      sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"})]),
-    el("div", {className: "dos"}, [sel("Octava", "octava", [-2, -1, 0, 1, 2], {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"}),
-      sel("Raga", "raga", s.raga || [""], {"": "Sin raga"})]),
-    rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`),
-    rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => `${Math.round(v * 100)} %`));
+    cont.append(sel("Posición", "posicion", s.posicion || [], NOMBRES_POS), sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"}),
+      sel("Octava", "octava", octavas, nombresOct), sel("Raga", "raga", s.raga || [""], {"": "Sin raga"}),
+      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => `${Math.round(v * 100)} %`), todo);
   } else if (tipo === "bajo") {
-    cont.append(todo);
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
-    cont.append(el("div", {className: "dos"}, [sel("Octava", "octava", [-2, -1, 0, 1, 2], {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"})]),
-      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`));
+    cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`), todo);
   } else if (tipo === "pads") {
     cont.append(sel("Progresión", "progresion", (op.pads || {}).progresion || [], {}));
   } else {
-    cont.append(el("p", {className: "es-ayuda", textContent: "Para este motor cambia solo la seed (sus ajustes los tomas de Yantra)."}));
+    cont.append(el("p", {className: "es-ayuda", textContent: "Este motor solo cambia la seed (sus ajustes vienen de Yantra)."}));
   }
+  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en una pista (arrastra) y aprieta Generar."}));
 }
 
 function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }
   return tipo === "otro" ? {} : aj;
-}
-
-function alBanco(clip, motor) {
-  const igual = Object.entries(E.arreglo.clips).find(([, c]) => c.motor === clip.motor && c.compases === clip.compases
-    && JSON.stringify(c.notas) === JSON.stringify(clip.notas));
-  if (igual) { aviso(`Ya está en el banco: «${igual[1].nombre}»`); return; }
-  const cid = id("c");
-  cambio((a) => { a.clips[cid] = clip; });
-  if (!E.arreglo.pistas.some((p) => p.id === motor)) {
-    const m = E.motores.find((x) => x.id === motor);
-    if (m) cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: "notas", color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
-    pintarPistaNueva();
-  }
-  aviso(`«${clip.nombre}» en el banco`);
-}
-
-async function capturar() {
-  const boton = $("es-capturar");
-  const motor = $("es-cap-motor").value, parte = $("es-cap-parte").value, compases = parseInt($("es-cap-compases").value);
-  const datos = {motor, parte: parte === "" ? null : parseInt(parte), compases};
-  boton.disabled = true;
-  try {
-    if (G.modo === "yantra") {
-      const {clip} = await api("/api/estudio/capturar", datos);
-      if (!clip.notas.length) aviso("Ese motor no tocó nada ahí (¿está apagado en esa parte?)", true);
-      else alBanco(clip, motor);
-    } else {
-      const r = await api("/api/estudio/generar", Object.assign(datos, {ajustes: ajustesGenerar(motor), cuantas: 8}));
-      if (G.sonando >= 0) await api("/api/estudio/escuchar", {}).catch(() => {});
-      G.cand = r.candidatas.map((x) => Object.assign(x, {motor})); G.sonando = -1;
-      pintarCandidatas();
-    }
-  } catch (e) { aviso(e.message, true); }
-  boton.disabled = false;
-}
-
-function pintarCandidatas() {
-  const cont = $("es-candidatas");
-  cont.replaceChildren();
-  if (!G.cand.length) return;
-  cont.append(el("div", {className: "fila", style: {display: "flex", justifyContent: "space-between", alignItems: "center"}}, [
-    el("b", {textContent: "Opciones", style: {fontSize: "12px"}}),
-    el("button", {type: "button", textContent: "Limpiar", style: {minHeight: "24px", fontSize: "11px", padding: "0 8px"}, onclick: async () => {
-      if (G.sonando >= 0) await api("/api/estudio/escuchar", {}).catch(() => {});
-      G.cand = []; G.sonando = -1; pintarCandidatas();
-    }})]));
-  G.cand.forEach((k, i) => {
-    const c = k.clip;
-    const pista = (E.arreglo.pistas.find((p) => p.id === k.motor) || E.arreglo.pistas.find((p) => p.tipo !== "looper") || {}).id;
-    cont.append(el("div", {className: "es-cand" + (G.sonando === i ? " sonando" : ""), title: `Seed ${k.seed}`}, [
-      el("div", {className: "fila"}, [el("span", {textContent: `${i + 1}. ${c.nombre}`}),
-        el("button", {type: "button", textContent: G.sonando === i ? "■" : "▶", title: "Escuchar en su pista (con Modo Estudio)", onclick: async () => {
-          try {
-            if (G.sonando === i) { await api("/api/estudio/escuchar", {}); G.sonando = -1; }
-            else {
-              const r = await api("/api/estudio/escuchar", {pista, notas: c.notas, compases: c.compases}); G.sonando = i;
-              if (!r.activo) aviso("Prende «Modo Estudio» para oírlo en la máquina", true);
-            }
-          } catch (e) { aviso(e.message, true); }
-          pintarCandidatas();
-        }}),
-        el("button", {type: "button", textContent: "+ Banco", onclick: () => alBanco(c, k.motor)})]),
-      el("div", {className: "mini", style: {backgroundImage: svgClip(c, 18), height: "18px", borderRadius: "4px", backgroundColor: "#0d0b17", backgroundSize: "100% 100%"}}),
-      el("span", {className: "meta", style: {fontSize: "11px", color: "var(--mut)"}, textContent: `${c.notas.length} notas · seed ${k.seed}`})]));
-  });
 }
 
 // --- Cursor y estado del reloj ---
@@ -966,19 +907,19 @@ async function sondear() {
     E.estado = await api("/api/estudio/estado");
     const e = E.estado;
     $("es-modo").checked = e.activo;
-    $("es-reloj").textContent = !e.reloj ? "Reloj parado · dale Play en la máquina maestra"
-      : `${e.bpm ? e.bpm + " BPM · " : ""}${e.activo ? `compás ${Math.floor(e.compas) + 1}` : "el motor genera (modo Estudio apagado)"}`;
+    $("es-reloj").textContent = !e.reloj ? "Parado · Play en la maestra"
+      : `${e.bpm ? e.bpm + " BPM · " : ""}${e.activo ? `compás ${Math.floor(e.compas) + 1}` : "Estudio apagado: Yantra genera"}`;
     pintarCursor();
   } catch (_) { $("es-reloj").textContent = "Sin conexión con Yantra"; }
   setTimeout(sondear, E.estado && E.estado.activo && E.estado.corriendo ? 120 : 700);
 }
 
 
-// --- Explorador de mutaciones (etapa 2) ---
-// Parte de un clip (la «madre»), pide variantes con una dirección (densidad, largos, velocidad,
-// ritmo), y arma una frase pieza a pieza. Arriba se transponen y ordenan las piezas sin mutarlas.
+// --- El editor de abajo: todo pasa sobre la línea de tiempo ---
+// Se marca un tramo (arrastrando en una pista, también encima de una región) o se elige una región;
+// abajo: Generar (G) y Variar (V) proponen opciones que suenan EN SU LUGAR; ← → las recorre,
+// Enter acepta, Esc cancela. Notas: transponer compases por grados sin mutar. Ajustes: lo de la región.
 
-const X = {abierto: false};
 const DIRS = {
   densidad: [["menos", "Menos"], ["igual", "Igual"], ["mas", "Más"]],
   largo: [["cortas", "Cortas"], ["igual", "Igual"], ["largas", "Largas"]],
@@ -986,6 +927,12 @@ const DIRS = {
   ritmo: [["igual", "Igual"], ["tiempo", "A tiempo"], ["contra", "Contratiempo"], ["corrido", "Corrido"], ["sincopa", "Síncopa"]],
 };
 const QUE = [["notas", "Notas"], ["ritmo", "Ritmo"], ["octava", "Octava"], ["largos", "Largos"], ["acentos", "Acentos"]];
+const VAR = Object.assign({densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35,
+  primero: true, raiz: true, remate: false}, JSON.parse(localStorage.getItem("estudio:variar") || "{}"));
+const guardarVar = () => localStorage.setItem("estudio:variar", JSON.stringify(VAR));
+const TABS = [["generar", "Generar", "G"], ["variar", "Variar", "V"], ["notas", "Notas", ""], ["ajustes", "Ajustes", ""]];
+let P = null;          // la propuesta que suena en su lugar: {tipo, pista, a, b, opciones, i}
+let ayudaAbierta = false;
 
 // Transponer por grados de la escala del tema (sin salirse de ella).
 function porGrados(n, k) {
@@ -996,163 +943,257 @@ function porGrados(n, k) {
   return esc[Math.max(0, Math.min(esc.length - 1, i + k))];
 }
 
-function abrirExplorador(cid, region) {
-  const c = E.arreglo.clips[cid];
-  if (!c) return;
-  const bloque = 1, T = bloque * TPC;
-  const piezas = [];
-  for (let k = 0; k < c.compases; k += bloque) {
-    piezas.push({notas: c.notas.filter((n) => n[0] >= k * TPC && n[0] < k * TPC + T).map((n) => [n[0] - k * TPC, n[1], n[2], Math.min(n[3], k * TPC + T - n[0])]),
-      grados: 0, etiqueta: `Madre ${k + 1}`, madre: true});
+// ¿Sobre qué trabaja el editor? Un tramo en una sola pista, o la región elegida.
+function objetivo() {
+  if (E.rango && E.rango.p0 === E.rango.p1) {
+    const p = E.arreglo.pistas[E.rango.p0];
+    return p && p.tipo !== "looper" ? {pista: p.id, a: E.rango.a, b: E.rango.b} : null;
   }
-  const pista = (region && region.pista) || (E.arreglo.pistas.find((p) => p.id === c.motor) || E.arreglo.pistas.find((p) => p.tipo !== "looper") || {}).id;
-  Object.assign(X, {abierto: true, cid, region: region ? region.id : null, madre: piezas.map((p) => p.notas), bloque, piezas,
-    slot: piezas.length, desde: "anterior", candidatas: [], elegida: -1, pista, escuchando: false,
-    o: {densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35, primero: true, raiz: true, remate: false}});
-  $("es-explorador").hidden = false;
-  pedirCandidatas();
-  pintarExplorador();
+  const rs = elegidas();
+  if (rs.length === 1 && !esLoop(rs[0])) return {pista: rs[0].pista, a: rs[0].desde, b: rs[0].desde + rs[0].pasos, region: rs[0]};
+  return null;
 }
 
-function cerrarExplorador() {
-  if (X.escuchando) api("/api/estudio/escuchar", {}).catch(() => {});
-  X.abierto = false;
-  $("es-explorador").hidden = true;
-}
-
-const notasPieza = (p) => p.notas.map(([t, n, v, d]) => [t, porGrados(n, p.grados), v, d]);
-function notasFrase() {
-  const T = X.bloque * TPC, res = [];
-  X.piezas.forEach((p, i) => { for (const [t, n, v, d] of notasPieza(p)) res.push([i * T + t, n, v, d]); });
-  return res;
-}
-
-// De qué se mutan las candidatas: la madre (la pieza de la madre que corresponde) o la pieza anterior.
-function baseMutacion() {
-  const i = X.slot;
-  if (X.desde === "madre" || i === 0) return X.madre[i % X.madre.length];
-  const ant = X.piezas[Math.min(i, X.piezas.length) - 1];
-  return ant ? notasPieza(ant) : X.madre[0];
-}
-
-async function pedirCandidatas(nuevaSeed) {
-  try {
-    const r = await api("/api/estudio/mutar", {notas: baseMutacion(), compases: X.bloque, opciones: X.o, cuantas: 8,
-      seed: nuevaSeed ? undefined : X.seed});
-    X.seed = r.seed; X.candidatas = r.candidatas; X.elegida = -1;
-    pintarExplorador();
-  } catch (e) { aviso(e.message, true); }
-}
-
-async function escucharFrase(notas, compases) {
-  if (!X.pista) return aviso("Elige en qué pista escuchar", true);
-  try {
-    const r = await api("/api/estudio/escuchar", {pista: X.pista, notas, compases});
-    X.escuchando = true;
-    if (!r.activo) aviso("Prende «Modo Estudio» para oírlo en la máquina", true);
-  } catch (e) { aviso(e.message, true); }
-  pintarExplorador();
-}
-
-function ponerEnSlot(notas, etiqueta) {
-  const p = {notas: notas.map((x) => x.slice()), grados: 0, etiqueta, madre: false};
-  if (X.slot >= X.piezas.length) X.piezas.push(p); else X.piezas[X.slot] = p;
-}
-
-function svgNotas(notas, compases, alto, marca) {
-  return svgClip({compases, notas}, alto);
-}
-
-function pintarExplorador() {
-  if (!X.abierto) return;
-  const c = E.arreglo.clips[X.cid];
-  const cont = $("es-explorador");
-  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
-  const chips = (clave, lista) => el("div", {className: "x-chips"}, lista.map(([v, t]) => boton(t, () => { X.o[clave] = v; pedirCandidatas(); },
-    {"aria-pressed": X.o[clave] === v ? "true" : "false"})));
-  const T = X.bloque * TPC, total = Math.max(1, X.piezas.length) * X.bloque;
-  // Piezas (arriba): transponer por grados y ordenar sin mutar.
-  const piezas = el("div", {className: "x-piezas"}, [
-    ...X.piezas.map((p, i) => el("div", {className: "x-pieza" + (i === X.slot ? " sel" : "") + (p.madre ? " madre" : ""), onclick: () => { X.slot = i; pedirCandidatas(); }}, [
-      el("b", {textContent: `c${i * X.bloque + 1}`}), el("span", {textContent: p.etiqueta}),
-      el("span", {className: "gr", textContent: p.grados ? `${p.grados > 0 ? "+" : ""}${p.grados} gr` : ""}),
-      el("div", {className: "x-mini", style: {backgroundImage: svgNotas(notasPieza(p), X.bloque, 30)}}),
-      el("div", {className: "x-pbotones"}, [
-        boton("▲", (ev) => { ev.stopPropagation(); p.grados += 1; pintarExplorador(); }, {title: "Subir un grado (sin mutar)"}),
-        boton("▼", (ev) => { ev.stopPropagation(); p.grados -= 1; pintarExplorador(); }, {title: "Bajar un grado"}),
-        boton("◀", (ev) => { ev.stopPropagation(); if (i) { X.piezas.splice(i - 1, 0, X.piezas.splice(i, 1)[0]); X.slot = i - 1; pintarExplorador(); } }, {title: "Mover antes"}),
-        boton("▶", (ev) => { ev.stopPropagation(); if (i < X.piezas.length - 1) { X.piezas.splice(i + 1, 0, X.piezas.splice(i, 1)[0]); X.slot = i + 1; pintarExplorador(); } }, {title: "Mover después"}),
-        boton("⧉", (ev) => { ev.stopPropagation(); X.piezas.splice(i + 1, 0, Object.assign({}, p, {notas: p.notas.map((x) => x.slice())})); pintarExplorador(); }, {title: "Repetir"}),
-        boton("×", (ev) => { ev.stopPropagation(); X.piezas.splice(i, 1); X.slot = Math.min(X.slot, X.piezas.length); pintarExplorador(); }, {title: "Quitar"})])])),
-    el("div", {className: "x-pieza nueva" + (X.slot >= X.piezas.length ? " sel" : ""), onclick: () => { X.slot = X.piezas.length; pedirCandidatas(); }},
-      [el("b", {textContent: "+"}), el("span", {textContent: "Compás siguiente: elige abajo"})])]);
-  const roll = el("div", {className: "x-roll", style: {backgroundImage: svgNotas(notasFrase(), total, 150)}},
-    X.piezas.map((_, i) => el("div", {className: "es-grilla parte", style: {left: (100 * i / X.piezas.length) + "%"}})));
-  if (X.slot < X.piezas.length) roll.append(el("div", {className: "x-slot", style: {left: (100 * X.slot / X.piezas.length) + "%", width: (100 / X.piezas.length) + "%"}}));
-  const cands = el("div", {className: "x-cands"}, X.candidatas.map((k, i) => el("div", {className: "x-cand" + (i === X.elegida ? " sel" : ""),
-    onclick: () => { X.elegida = i; ponerEnSlot(k.notas, `Mut ${i + 1}`); pintarExplorador(); if (X.escuchando) escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque); }}, [
-    el("div", {className: "fila"}, [el("b", {textContent: `Mutación ${i + 1}`}), el("span", {className: "mut", textContent: k.seed})]),
-    el("div", {className: "x-mini grande", style: {backgroundImage: svgNotas(k.notas, X.bloque, 60)}}),
-    el("span", {className: "mut", textContent: `${k.notas.length} notas · ${k.distancia < 0.25 ? "muy cerca" : k.distancia < 0.5 ? "cerca" : k.distancia < 0.8 ? "media" : "lejana"}`})])));
-  const lado = el("aside", {className: "x-lado"}, [
-    el("h3", {textContent: "Mutar desde"}),
-    el("div", {className: "x-chips"}, [["anterior", "Compás anterior"], ["madre", "La madre"]].map(([v, t]) =>
-      boton(t, () => { X.desde = v; pedirCandidatas(); }, {"aria-pressed": X.desde === v ? "true" : "false"}))),
-    el("h3", {textContent: "Dirección"}),
-    el("label", {textContent: "Densidad"}), chips("densidad", DIRS.densidad),
-    el("label", {textContent: "Largo de notas"}), chips("largo", DIRS.largo),
-    el("label", {textContent: "Velocidad"}), chips("velocidad", DIRS.velocidad),
-    el("label", {textContent: "Ritmo"}), chips("ritmo", DIRS.ritmo),
-    el("h3", {textContent: "Qué muta"}),
-    el("div", {className: "x-chips"}, QUE.map(([v, t]) => boton(t, () => {
-      X.o.que = X.o.que.includes(v) ? X.o.que.filter((x) => x !== v) : X.o.que.concat(v); pedirCandidatas();
-    }, {"aria-pressed": X.o.que.includes(v) ? "true" : "false"}))),
-    el("label", {textContent: `Intensidad · ${Math.round(X.o.intensidad * 100)} %`}),
-    el("input", {type: "range", min: 0, max: 100, value: Math.round(X.o.intensidad * 100), onchange: (ev) => { X.o.intensidad = ev.target.value / 100; pedirCandidatas(); }}),
-    el("h3", {textContent: "Candados"}),
-    el("div", {className: "x-chips"}, [["primero", "Primera nota"], ["raiz", "Nota raíz"], ["remate", "Remata (resuelve)"]].map(([v, t]) =>
-      boton(t, () => { X.o[v] = !X.o[v]; pedirCandidatas(); }, {"aria-pressed": X.o[v] ? "true" : "false"})))]);
-  const pistas = E.arreglo.pistas.filter((p) => p.tipo !== "looper");
-  cont.replaceChildren(el("div", {className: "x-caja"}, [
-    el("header", {className: "x-top"}, [
-      el("b", {textContent: `Explorador de mutaciones · ${c ? c.nombre : ""}`}),
-      el("label", {}, ["Escuchar en ", el("select", {onchange: (ev) => { X.pista = ev.target.value; if (X.escuchando) escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque); }},
-        pistas.map((p) => el("option", {value: p.id, textContent: p.nombre, selected: p.id === X.pista})))]),
-      boton(X.escuchando ? "Escuchando la frase ■" : "Escuchar la frase", () => X.escuchando
-        ? api("/api/estudio/escuchar", {}).then(() => { X.escuchando = false; pintarExplorador(); })
-        : escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque), {"aria-pressed": X.escuchando ? "true" : "false"}),
-      boton("Guardar en el banco", () => guardarFrase(false), {className: "es-primario"}),
-      X.region ? boton("Guardar y poner en la región", () => guardarFrase(true)) : null,
-      boton("Cerrar", cerrarExplorador)]),
-    el("section", {className: "x-frase"}, [
-      el("div", {className: "fila"}, [el("b", {textContent: `Frase · ${X.piezas.length * X.bloque} compases`}),
-        el("span", {className: "mut", textContent: "▲▼ transpone por grados sin mutar · ◀ ▶ ordena · ⧉ repite"})]),
-      piezas, roll]),
-    el("div", {className: "x-medio"}, [
-      el("section", {className: "x-candidatas"}, [
-        el("div", {className: "fila"}, [el("b", {textContent: X.slot < X.piezas.length ? `Mutaciones para el compás ${X.slot * X.bloque + 1}` : "Mutaciones para el compás siguiente"}),
-          boton("Otras 8", () => pedirCandidatas(true))]),
-        cands]),
-      lado])]));
-}
-
-function guardarFrase(enRegion) {
-  if (!X.piezas.length) return aviso("La frase está vacía", true);
-  const madre = E.arreglo.clips[X.cid];
-  const compases = X.piezas.length * X.bloque;
-  const familia = madre.familia || X.cid;
-  const n = Object.values(E.arreglo.clips).filter((c) => c.familia === familia).length + 1;
-  const cid = id("c");
-  const clip = {nombre: `${madre.nombre.split(" · var")[0]} · var ${n}`.slice(0, 48), origen: madre.origen, motor: madre.motor, parte: madre.parte,
-    estilo: madre.estilo, seed: madre.seed, fav: false, familia, compases, notas: notasFrase()};
-  cambio((a) => {
-    a.clips[cid] = clip;
-    if (enRegion) {
-      const r = a.regiones.find((x) => x.id === X.region);
-      if (r) { r.clip = cid; r.recorte = 0; if (r.pasos < compases * 16) r.pasos = compases * 16; }
+// Las notas que suenan en [a, b) de una pista (pulsos desde a), como las toca el reproductor.
+function notasEn(pid, a, b) {
+  const res = [], A = a * 6, B = b * 6;
+  const pista = E.arreglo.pistas.find((p) => p.id === pid) || {};
+  for (const r of E.arreglo.regiones) {
+    if (r.pista !== pid || esLoop(r) || r.desde >= b || r.desde + r.pasos <= a) continue;
+    const clip = E.arreglo.clips[r.clip], vuelta = clip.compases * TPC, base = r.desde * 6, largo = r.pasos * 6, rc = (r.recorte || 0) * 6;
+    const calla = silenciosRegion(r, pista).map(([x, y]) => [x * 6, y * 6]);
+    for (let k = -rc; k < largo; k += vuelta) {
+      for (const [t, n, v, d] of clip.notas) {
+        const ini = k + t;
+        if (ini < 0 || ini >= largo || calla.some(([x, y]) => x <= ini && ini < y)) continue;
+        const abs = base + ini;
+        if (abs < A || abs >= B) continue;
+        res.push([abs - A, Math.max(0, Math.min(127, n + (r.transponer || 0))), v, Math.max(1, Math.min(d, largo - ini, B - abs))]);
+      }
     }
+  }
+  return res.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+}
+
+// El clip de la región que está bajo un tramo (para nombrar las variantes y su familia).
+function regionBajo(obj) {
+  return obj.region || E.arreglo.regiones.find((r) => r.pista === obj.pista && !esLoop(r) && r.desde < obj.b && r.desde + r.pasos > obj.a) || null;
+}
+
+// --- Propuestas: opciones que suenan en su lugar ---
+
+async function sonarPropuesta() {
+  if (!P) return;
+  const o = P.opciones[P.i], compases = Math.ceil((P.b - P.a) / 16);
+  try {
+    const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas: o.notas, compases, loop: true});
+    if (!r.activo && !P.avisado) { P.avisado = true; aviso("Prende «Modo Estudio» para oír las opciones en las máquinas", true); }
+  } catch (e) { aviso(e.message, true); }
+}
+
+function empezarPropuesta(tipo, obj, opciones) {
+  if (!opciones.length) return aviso("No salió ninguna opción", true);
+  P = {tipo, pista: obj.pista, a: obj.a, b: obj.b, opciones, i: 0};
+  pintar(); sonarPropuesta();
+}
+
+function moverPropuesta(d) {
+  if (!P) return;
+  P.i = (P.i + d + P.opciones.length) % P.opciones.length;
+  pintar(); sonarPropuesta();
+}
+
+function terminarPropuesta() {
+  P = null;
+  api("/api/estudio/escuchar", {}).catch(() => {});
+  pintar();
+}
+
+// Acepta: la opción queda como clip (en el banco, con su seed) y reemplaza ese tramo de la pista.
+function aceptarPropuesta() {
+  if (!P) return;
+  const o = P.opciones[P.i], cid = id("c"), q = P;
+  const compases = Math.ceil((q.b - q.a) / 16);
+  const rid = id("r");
+  cambio((a) => {
+    a.clips[cid] = {nombre: o.nombre, origen: o.origen || "", motor: o.motor || q.pista, parte: o.parte || "", estilo: o.estilo || "",
+      seed: o.seed || "", fav: false, familia: o.familia || "", compases, notas: o.notas.filter((n) => n[0] < (q.b - q.a) * 6)};
+    vaciar(q.a, q.b, [q.pista]);
+    a.regiones.push({id: rid, pista: q.pista, clip: cid, desde: q.a, pasos: q.b - q.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
   });
-  aviso(`«${clip.nombre}» en el banco${enRegion ? " y en la región" : ""}`);
+  elegir([rid]); E.rango = null;
+  terminarPropuesta();
+  aviso(`Listo: «${o.nombre}»`);
+}
+
+const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo !== "looper") ? pid : G.motor || (E.motores[0] || {}).id;
+
+async function generarAqui() {
+  const obj = objetivo();
+  if (!obj) return aviso("Marca un tramo en una pista (arrastra) o elige una región", true);
+  const motor = G.motorFijo ? G.motor : motorDe(obj.pista);
+  const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), parte = G.parte === "" || G.parte == null ? null : parseInt(G.parte);
+  aviso("Generando…");
+  try {
+    let opciones;
+    if (G.modo === "yantra") {
+      const {clip} = await api("/api/estudio/capturar", {motor, parte, compases});
+      opciones = [clip];
+    } else {
+      const r = await api("/api/estudio/generar", {motor, parte, compases, ajustes: ajustesGenerar(motor), cuantas: 8});
+      opciones = r.candidatas.map((k) => Object.assign(k.clip, {seed: k.seed}));
+    }
+    const largo = (obj.b - obj.a) * 6;
+    empezarPropuesta("generar", obj, opciones.map((c) => Object.assign(c, {notas: c.notas.filter((n) => n[0] < largo)})));
+  } catch (e) { aviso(e.message, true); }
+}
+
+async function variarAqui(nuevaSeed) {
+  const obj = P ? {pista: P.pista, a: P.a, b: P.b} : objetivo();
+  if (!obj) return aviso("Marca un tramo en una pista o elige una región", true);
+  const base = P && P.tipo === "variar" ? P.base : notasEn(obj.pista, obj.a, obj.b);
+  if (!base.length) return aviso("Ahí no suena nada para variar: genera primero (G)", true);
+  const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), largo = (obj.b - obj.a) * 6;
+  const rb = regionBajo(obj), madre = (rb && E.arreglo.clips[rb.clip]) || {};
+  try {
+    const r = await api("/api/estudio/mutar", {notas: base, compases, opciones: VAR, cuantas: 8, seed: nuevaSeed ? undefined : undefined});
+    const nombre = (madre.nombre || "Variación").split(" · var")[0];
+    const ops = r.candidatas.map((k, i) => ({nombre: `${nombre} · var ${i + 1}`, notas: k.notas.filter((n) => n[0] < largo), seed: k.seed,
+      motor: madre.motor || obj.pista, estilo: madre.estilo || "", familia: madre.familia || (rb ? rb.clip : ""), distancia: k.distancia}));
+    empezarPropuesta("variar", obj, ops);
+    P.base = base;
+  } catch (e) { aviso(e.message, true); }
+}
+
+// Notas: sube o baja un compás del tramo por grados (sin mutar). Queda como un clip nuevo en su lugar.
+function transponerCompas(obj, compas, k) {
+  const largo = (obj.b - obj.a) * 6, notas = notasEn(obj.pista, obj.a, obj.b);
+  if (!notas.length) return;
+  const nuevas = notas.map(([t, n, v, d]) => [t, Math.floor(t / TPC) === compas ? porGrados(n, k) : n, v, d]);
+  const rb = regionBajo(obj), madre = (rb && E.arreglo.clips[rb.clip]) || {};
+  // Si la región ocupa justo el tramo, empieza en el clip y nadie más usa ese clip: se cambian sus
+  // notas ahí mismo (el banco no se llena de copias por cada ▲▼).
+  if (rb && rb.desde === obj.a && rb.pasos === obj.b - obj.a && !(rb.recorte || 0) && !rb.transponer
+      && E.arreglo.regiones.filter((r) => r.clip === rb.clip).length === 1 && madre.compases * 16 >= rb.pasos) {
+    const L = madre.compases * TPC;
+    cambio(() => { madre.notas = madre.notas.map(([t, n, v, d]) => [t, t < largo && Math.floor(t / TPC) === compas ? porGrados(n, k) : n, v, d]).filter((x) => x[0] < L); });
+    elegir([rb.id]); pintar();
+    return;
+  }
+  const cid = id("c"), rid = id("r"), compases = Math.ceil((obj.b - obj.a) / 16);
+  cambio((a) => {
+    a.clips[cid] = {nombre: madre.nombre || "Notas", origen: madre.origen || "", motor: madre.motor || obj.pista, parte: madre.parte || "",
+      estilo: madre.estilo || "", seed: madre.seed || "", fav: false, familia: madre.familia || (rb ? rb.clip : ""),
+      compases, notas: nuevas.filter((n) => n[0] < largo)};
+    vaciar(obj.a, obj.b, [obj.pista]);
+    a.regiones.push({id: rid, pista: obj.pista, clip: cid, desde: obj.a, pasos: obj.b - obj.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+  });
+  elegir([rid]); pintar();
+}
+
+// --- Pintar el editor ---
+
+function pintarEditor() {
+  const obj = objetivo(), rs = elegidas();
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const tecla = (t) => t ? el("kbd", {textContent: t}) : null;
+  const herr = (txt, k, fn, ok, titulo) => el("button", {type: "button", onclick: fn, disabled: !ok, title: titulo || txt}, [txt, tecla(k)]);
+  // Cabecera: qué está elegido y las herramientas (siempre con botón).
+  let titulo = "Nada elegido";
+  if (P) titulo = `${P.tipo === "generar" ? "Generando" : "Variando"} · ${pasoTexto(P.a)} → ${pasoTexto(P.b)} · ${(E.arreglo.pistas.find((p) => p.id === P.pista) || {}).nombre || ""}`;
+  else if (E.rango) titulo = `Tramo ${pasoTexto(E.rango.a)} → ${pasoTexto(E.rango.b)} · ${largoTexto(E.rango.b - E.rango.a)}${E.rango.p1 > E.rango.p0 ? ` · ${E.rango.p1 - E.rango.p0 + 1} pistas` : ` · ${E.arreglo.pistas[E.rango.p0].nombre}`}`;
+  else if (rs.length > 1) titulo = `${rs.length} regiones`;
+  else if (rs.length === 1) titulo = esLoop(rs[0]) ? `Loop ${rs[0].slot}` : `${E.arreglo.clips[rs[0].clip].nombre} · ${pasoTexto(rs[0].desde)} · ${largoTexto(rs[0].pasos)}`;
+  $("ed-titulo").textContent = titulo;
+  if (P) {
+    const o = P.opciones[P.i];
+    $("ed-herr").replaceChildren(
+      el("span", {className: "ed-op", textContent: `Opción ${P.i + 1} de ${P.opciones.length}${o.seed ? ` · seed ${o.seed}` : ""}`}),
+      herr("◀", "←", () => moverPropuesta(-1), P.opciones.length > 1, "Opción anterior"),
+      herr("▶", "→", () => moverPropuesta(1), P.opciones.length > 1, "Opción siguiente"),
+      herr("Otras 8", "", () => (P.tipo === "generar" ? generarAqui() : variarAqui(true)), true),
+      el("button", {type: "button", className: "es-primario", onclick: aceptarPropuesta}, ["Aceptar", tecla("Enter")]),
+      herr("Cancelar", "Esc", terminarPropuesta, true));
+  } else {
+    $("ed-herr").replaceChildren(
+      herr("Generar", "G", generarAqui, !!obj, "Opciones nuevas en el tramo o la región"),
+      herr("Variar", "V", () => variarAqui(), !!obj, "Mutaciones de lo que suena ahí"),
+      herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
+      herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
+      herr("Copiar", "Ctrl+C", copiar, !!E.rango || rs.length > 0),
+      herr("Pegar", "Ctrl+V", () => pegar(), !!E.portapapeles && !!E.punto),
+      herr("Borrar", "Supr", borrar, !!E.rango || rs.length > 0),
+      herr("Deshacer", "Ctrl+Z", deshacer, E.historia.length > 0));
+  }
+  $("ed-tabs").replaceChildren(...TABS.map(([k, t, atajo]) => el("button", {type: "button", role: "tab", "aria-selected": E.tab === k ? "true" : "false",
+    onclick: () => { E.tab = k; localStorage.setItem("estudio:tab", k); pintarEditor(); }}, [t, atajo ? tecla(atajo) : null])));
+  const cuerpo = $("ed-cuerpo");
+  cuerpo.replaceChildren();
+  if (E.tab === "generar") pintarTabGenerar(cuerpo, obj);
+  else if (E.tab === "variar") pintarTabVariar(cuerpo, obj);
+  else if (E.tab === "notas") pintarTabNotas(cuerpo, obj);
+  else pintarInspector(cuerpo);
+  pintarAyuda();
+}
+
+function pintarTabGenerar(cuerpo, obj) {
+  const campos = el("div", {className: "ed-campos"});
+  pintarGenerar(campos, obj);
+  cuerpo.append(campos);
+}
+
+function pintarTabVariar(cuerpo, obj) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const rehacer = () => { guardarVar(); if (P && P.tipo === "variar") variarAqui(); else pintarEditor(); };
+  const chips = (clave, lista) => el("div", {className: "x-chips"}, lista.map(([v, t]) => boton(t, () => { VAR[clave] = v; rehacer(); },
+    {"aria-pressed": VAR[clave] === v ? "true" : "false"})));
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
+    grupo("Densidad", chips("densidad", DIRS.densidad)),
+    grupo("Largo de notas", chips("largo", DIRS.largo)),
+    grupo("Velocidad", chips("velocidad", DIRS.velocidad)),
+    grupo("Ritmo", chips("ritmo", DIRS.ritmo)),
+    grupo("Qué muta", el("div", {className: "x-chips"}, QUE.map(([v, t]) => boton(t, () => {
+      VAR.que = VAR.que.includes(v) ? VAR.que.filter((x) => x !== v) : VAR.que.concat(v); rehacer();
+    }, {"aria-pressed": VAR.que.includes(v) ? "true" : "false"})))),
+    grupo(`Intensidad ${Math.round(VAR.intensidad * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(VAR.intensidad * 100),
+      onchange: (ev) => { VAR.intensidad = ev.target.value / 100; rehacer(); }})),
+    grupo("Candados", el("div", {className: "x-chips"}, [["primero", "Primera nota"], ["raiz", "Nota raíz"], ["remate", "Remata"]].map(([v, t]) =>
+      boton(t, () => { VAR[v] = !VAR[v]; rehacer(); }, {"aria-pressed": VAR[v] ? "true" : "false"})))),
+    obj || P ? null : el("p", {className: "es-ayuda", textContent: "Marca un tramo o elige una región y aprieta Variar."})]));
+}
+
+function pintarTabNotas(cuerpo, obj) {
+  const o = P ? {pista: P.pista, a: P.a, b: P.b} : obj;
+  if (!o) { cuerpo.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo o elige una región para ver sus notas por compás."})); return; }
+  const notas = P ? P.opciones[P.i].notas : notasEn(o.pista, o.a, o.b);
+  const compases = Math.max(1, Math.ceil((o.b - o.a) / 16));
+  const roll = el("div", {className: "ed-roll", style: {backgroundImage: svgClip({compases, notas}, 160)}});
+  const barras = el("div", {className: "ed-barras", style: {gridTemplateColumns: `repeat(${compases}, minmax(0, 1fr))`}},
+    Array.from({length: compases}, (_, c) => el("div", {className: "ed-barra"}, [
+      el("span", {textContent: `c${Math.floor(o.a / 16) + c + 1}`}),
+      P ? null : el("button", {type: "button", textContent: "▲", title: "Subir un grado (sin mutar)", onclick: () => transponerCompas(o, c, 1)}),
+      P ? null : el("button", {type: "button", textContent: "▼", title: "Bajar un grado", onclick: () => transponerCompas(o, c, -1)})])));
+  for (let c = 1; c < compases; c++) roll.append(el("div", {className: "es-grilla parte", style: {left: (100 * c / compases) + "%"}}));
+  cuerpo.append(el("div", {className: "ed-notas"}, [barras, roll]));
+}
+
+function pintarAyuda() {
+  const a = $("ed-ayuda");
+  const rs = elegidas();
+  let txt;
+  if (P) txt = "← → opciones · Enter acepta · Esc cancela · Otras 8 pide más";
+  else if (E.rango) txt = "G genera · V varía · Ctrl+C copia · Supr borra · Ctrl+D duplica";
+  else if (rs.length) txt = "Barra de arriba: mover · bordes: recortar · arrastrar adentro: marcar un tramo · G · V · S parte";
+  else txt = "Arrastra en una pista para marcar un tramo (también encima de una región) · clic en una región la elige";
+  const lista = [["Arrastrar en una pista", "marca un tramo"], ["Barra de la región", "mover (Alt: duplicar)"], ["Bordes", "recortar"],
+    ["Shift + arrastrar", "callar un tramo"], ["Ctrl + clic", "sumar a la selección"], ["G / V", "generar / variar"],
+    ["← → · Enter · Esc", "opciones · aceptar · cancelar"], ["S", "partir en el punto"], ["Ctrl+C X V D Z", "copiar cortar pegar duplicar deshacer"],
+    ["Supr", "borrar"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
+  a.replaceChildren(...[el("span", {textContent: txt}),
+    el("button", {type: "button", className: "ed-q", textContent: "?", "aria-expanded": ayudaAbierta ? "true" : "false", title: "Todos los atajos",
+      onclick: () => { ayudaAbierta = !ayudaAbierta; pintarAyuda(); }}),
+    ayudaAbierta ? el("div", {className: "ed-lista"}, lista.map(([k, v]) => el("div", {}, [el("kbd", {textContent: k}), el("span", {textContent: v})]))) : null].filter(Boolean));
 }
 
 // --- Arranque ---
@@ -1160,14 +1201,9 @@ function guardarFrase(enRegion) {
 async function iniciar() {
   const d = await api("/api/estudio");
   E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
-  pintarCaptura();
+  E.tab = localStorage.getItem("estudio:tab") || "generar";
   prepararRegla();
   pintar();
-  $("es-capturar").onclick = capturar;
-  $("es-cap-motor").onchange = pintarGenerar;
-  $("es-gen-yantra").onclick = () => { G.modo = "yantra"; guardarG(); pintarGenerar(); };
-  $("es-gen-elegir").onclick = () => { G.modo = "elegir"; guardarG(); pintarGenerar(); };
-  pintarGenerar();
   $("es-buscar").oninput = (ev) => { E.buscar = ev.target.value; pintarClips(); };
   $("es-limpiar").onclick = () => {
     const usados = new Set(E.arreglo.regiones.map((r) => r.clip));
@@ -1177,6 +1213,9 @@ async function iniciar() {
     aviso(`${fuera.length} clips fuera · Deshacer los devuelve`);
   };
   $("es-deshacer").onclick = deshacer;
+  const verBanco = (v) => { $("es-banco-ver").setAttribute("aria-pressed", v ? "true" : "false"); document.querySelector(".es-cuerpo").classList.toggle("sin-banco", !v); localStorage.setItem("estudio:banco", v ? "1" : "0"); };
+  verBanco(localStorage.getItem("estudio:banco") !== "0");
+  $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   $("es-zmas").onclick = () => zoomEn(1.4);
   $("es-zmenos").onclick = () => zoomEn(1 / 1.4);
@@ -1210,9 +1249,17 @@ async function iniciar() {
     } catch (e) { aviso(e.message, true); ev.target.checked = !ev.target.checked; }
   };
   document.addEventListener("keydown", (ev) => {
-    if (ev.target.matches("input, select, textarea")) return;
-    if (X.abierto) { if (ev.key === "Escape") cerrarExplorador(); return; }
+    if (ev.target.matches("input:not([type=checkbox]):not([type=range]), select, textarea")) return;
     const ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+    if (P) {   // con una propuesta sonando: recorrer, aceptar o cancelar
+      if (ev.key === "ArrowLeft") { ev.preventDefault(); moverPropuesta(-1); return; }
+      if (ev.key === "ArrowRight") { ev.preventDefault(); moverPropuesta(1); return; }
+      if (ev.key === "Enter") { ev.preventDefault(); aceptarPropuesta(); return; }
+      if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
+    }
+    if (!ctrl && k === "g") { ev.preventDefault(); E.tab = "generar"; generarAqui(); return; }
+    if (!ctrl && k === "v") { ev.preventDefault(); E.tab = "variar"; variarAqui(); return; }
+    if (k === "?") { ayudaAbierta = !ayudaAbierta; pintarAyuda(); return; }
     if (ctrl && k === "z") { ev.preventDefault(); deshacer(); }
     else if (ctrl && k === "c") { if (copiar()) ev.preventDefault(); }
     else if (ctrl && k === "x") { ev.preventDefault(); cortar(); }
@@ -1223,6 +1270,8 @@ async function iniciar() {
     else if (ctrl && k === "a") { ev.preventDefault(); elegir(E.arreglo.regiones.map((r) => r.id)); E.rango = null; pintar(); }
     else if (ev.key === "Escape") { E.rango = null; elegir([]); pintar(); }
   });
+  // Después de elegir en una lista o mover un deslizador, los atajos vuelven a funcionar.
+  document.addEventListener("change", (ev) => { if (ev.target.matches("select, input[type=range], input[type=checkbox]")) ev.target.blur(); });
   $("es-ajuste").onchange = (ev) => { E.ajuste = parseInt(ev.target.value); localStorage.setItem("estudio:ajuste", ev.target.value); };
   $("es-ajuste").value = String(E.ajuste);
   sondear();

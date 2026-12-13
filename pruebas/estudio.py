@@ -202,4 +202,11 @@ if __name__ == "__main__":
     ev = sorted((t, n) for t, xs in e.eventos.items() for (_s, _c, n, _v, _d) in xs)
     todo &= ok(ev[:3] == [(0, 50), (96, 50), (192, 50)] and all(n == 50 for _t, n in ev), "lo que se prueba suena en loop en su pista, en lugar de sus regiones")
 
+    e.escucha = {"pista": "bajo", "notas": [[0, 55, 100, 6]], "compases": 1, "desde": 16, "pasos": 16, "loop": True}
+    e.compilar()
+    ev = sorted((t, n) for t, xs in e.eventos.items() for (_s, _c, n, _v, _d) in xs)
+    todo &= ok((96, 55) in ev and (96, 40) not in ev and (0, 40) in ev and (192, 40) in ev,
+               "una propuesta en un tramo suena solo ahí; antes y después sigue lo que había")
+    todo &= ok(e._loop() == (96, 192), "y el loop se ajusta solo a sus compases mientras se prueba")
+
     print("TODO OK" if todo else "HAY FALLAS")

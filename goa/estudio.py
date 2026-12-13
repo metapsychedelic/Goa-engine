@@ -412,13 +412,20 @@ class Estudio:
             if not (sigue is not None and sigue["desde"] == r["desde"] + r["pasos"] and sigue["pista"] == r["pista"]):
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
         esc = self.escucha
-        if esc and esc["pista"] in pistas and esc["notas"]:
-            # Lo que se está probando suena en loop en su pista (en lugar de sus regiones),
-            # desde el inicio del loop del arreglo (o del tema) hasta el final.
+        tapa = None   # (pista, desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
+        if esc and esc["pista"] in pistas:
             p = pistas[esc["pista"]]
-            lp = (a.get("loop") or {})
-            ini = (lp["desde"] if lp.get("activo") else 0) * TICKS_POR_COMPAS
-            fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
+            if esc.get("pasos"):
+                # Una propuesta en su lugar: suena en el tramo (repitiendo sus compases), y lo que
+                # había ahí en esa pista calla mientras se prueba.
+                ini, fin = esc["desde"] * TICKS_PASO, (esc["desde"] + esc["pasos"]) * TICKS_PASO
+                tapa = (esc["pista"], ini, fin)
+            else:
+                # Lo que se prueba suena en loop en toda la pista (en lugar de sus regiones).
+                lp = (a.get("loop") or {})
+                ini = (lp["desde"] if lp.get("activo") else 0) * TICKS_POR_COMPAS
+                fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
+                tapa = (esc["pista"], 0, 10 ** 9)
             vuelta = esc["compases"] * TICKS_POR_COMPAS
             for k in range(ini, fin, vuelta):
                 for t, nota, vel, dur in esc["notas"]:
@@ -426,7 +433,7 @@ class Estudio:
                         eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
-            if p is None or clip is None or (esc and esc["pista"] == r["pista"]):
+            if p is None or clip is None:
                 continue
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):
@@ -450,6 +457,10 @@ class Estudio:
                     corte = min((a for a, _b in calla if a > ini), default=None)
                     if corte is not None:
                         d = min(d, corte - ini)  # una nota larga se corta donde empieza el silencio
+                    if tapa and tapa[0] == r["pista"] and tapa[1] <= base + ini < tapa[2]:
+                        continue                 # tapado por lo que se está probando
+                    if tapa and tapa[0] == r["pista"] and base + ini < tapa[1] < base + ini + d:
+                        d = tapa[1] - base - ini
                     n = max(0, min(127, nota + r.get("transponer", 0)))
                     eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
         self.eventos = eventos
@@ -457,6 +468,10 @@ class Estudio:
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
 
     def _loop(self):
+        esc = self.escucha
+        if esc and esc.get("loop") and esc.get("pasos"):
+            # Probando algo en un tramo: el loop se ajusta solo a sus compases.
+            return (esc["desde"] // PASOS) * TICKS_POR_COMPAS, -(-(esc["desde"] + esc["pasos"]) // PASOS) * TICKS_POR_COMPAS
         lp = (self.arreglo or {}).get("loop") or {}
         if lp.get("activo"):
             return lp["desde"] * TICKS_POR_COMPAS, lp["hasta"] * TICKS_POR_COMPAS
@@ -482,9 +497,10 @@ class Estudio:
         if not self.corriendo:
             return
         lp = self._loop()
-        if lp and self.pos >= lp[1]:
+        if lp and not lp[0] <= self.pos < lp[1]:
             self.soltar(enviar)
-            self.pos = lp[0]
+            if self.pos >= lp[1] or self.pos % TICKS_POR_COMPAS == 0:
+                self.pos = lp[0]   # (fuera del loop: espera el uno para saltar, sin cortar a mitad de compás)
         elif not lp and self.largo and self.pos >= self.largo:
             self.soltar(enviar)
             self.pos = 0     # al final vuelve a empezar (como la cadena de escenas de la Circuit)
