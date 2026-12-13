@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.188.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.188.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.188.1 · Densidad y largo de nota exactos al generar.** El usuario: el deslizador de densidad no hacía nada ni el de largo; que el Estudio genere solo con sus controles (nada de «como está en Yantra»). En el motor la densidad es al azar por frase (con 20 % salían de 0 a 40 notas según la seed). Ahora `_estudio_generar` genera con densidad 1 y `estudio.exacto` deja justo esa parte de las notas (primero las del tiempo, después contratiempos y acentos; entre iguales decide la seed) y el largo de nota es la parte del espacio hasta la siguiente (100 % = ligadas). Mover un ajuste con opciones a la vista las rehace con **las mismas seeds** (`seeds` en `/api/estudio/generar`, `regenerarMismas`): se oye solo ese cambio. Se quitó «Fuente: como está en Yantra». El bajo tiene también largo de nota. Probado: 100 % → 128-192 notas, 50 % → justo la mitad, 25 % → un cuarto, con las mismas seeds.
 
 - **0.188.0 · Una sola pestaña «Secuencia» y baterías más usables.** Las pestañas Generar, Variar, Explorador y Notas pasan a **Secuencia** (E; las viejas guardadas llevan ahí, `TAB_VIEJA`): con una pista de notas es el Explorador con los ajustes de **Generar (G)** arriba en el panel derecho y los de **Mutar (V y compases)** abajo; sin frase muestra cómo empezar y los ajustes de Generar. Con batería o samples: la grilla de pasos del tramo arriba y la librería/generador y el kit abajo. G, V y E llevan ahí; al dejar una secuencia queda en Secuencia. **Beats con seed** (`beats.beat` reescrito): bombo siempre en negras (pickup opcional), caja en 2 y 4 o solo en el 4 con ghosts, hats de 9 patrones (contratiempo, galope, semis con acento cada 3/4/5…) o euclidianos, capa de 8 patrones (abierto a contratiempo, ride 3-3-2, perc 7-15, cowbell, shaker cada 3…) o euclidiana y una variación cada 2 o 4 compases; la densidad de hats cambia el patrón. **Librería**: «solo con bombo psy» (de fábrica: esconde los beats cuyo bombo no cae en las 4 negras, que son los loops que se pasaron mal a MIDI; quedan ~211 de 1.022) y «bombo en negras» (de fábrica: al probar o poner un beat, top o intro su bombo se cambia por uno firme en negras; fills y rises quedan como son; la vista previa lo muestra igual). La librería abre en Beats.
 

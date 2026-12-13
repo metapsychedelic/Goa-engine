@@ -622,6 +622,32 @@ def opciones():
 SIN_SEED_AL_GENERAR = ("velocidad", "ritmo")
 
 
+def exacto(notas, compases, densidad=None, largo=None, seed=""):
+    """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
+    densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
+    luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: cada nota dura esa parte
+    del espacio hasta la siguiente (1 = ligadas)."""
+    import random
+    res = [list(n) for n in notas]
+    total = compases * TICKS_POR_COMPAS
+    if densidad is not None and res:
+        quedan = max(1 if densidad > 0 else 0, round(len(res) * max(0.0, min(1.0, densidad))))
+        rng = random.Random(f"densidad:{seed}")
+
+        def fuerza(n):
+            paso = (n[0] // TICKS_PASO) % 16
+            return (3 if paso % 4 == 0 else 2 if paso % 4 == 2 else 1) + n[2] / 254 + rng.random() * 0.5
+        elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
+        res = sorted(elegidas, key=lambda n: n[0])
+    if largo is not None and res:
+        largo = max(0.05, min(1.0, largo))
+        res.sort(key=lambda n: n[0])
+        for i, n in enumerate(res):
+            sig = next((m[0] for m in res[i + 1:] if m[0] > n[0]), total)
+            n[3] = max(1, round((sig - n[0]) * largo))
+    return res
+
+
 def de_fabrica(cfg, motor_id):
     """`cfg` con el motor que va a generar en sus ajustes de fábrica (salida, canal y género se quedan)."""
     from .config import fabrica_motor

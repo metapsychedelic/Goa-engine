@@ -1923,11 +1923,23 @@ def crear_servidor(ctx, puerto):
             cfg = estudio.de_fabrica(cfg, str(datos.get("motor", "")))
             base = "%04X" % random.randrange(65536)
             res = []
+            # Densidad y largo de nota exactos: el motor genera con todas sus notas y después quedan
+            # justo las pedidas (en el motor son al azar por frase y no se notaban).
+            dens = ajustes.pop("densidad", None)
+            largo_nota = ajustes.pop("gate", None)
+            if dens is not None:
+                ajustes["densidad"] = 1.0
+            compases = int(datos.get("compases", 4))
+            fijas = [str(x)[:20] for x in (datos.get("seeds") or [])][:12]   # las mismas opciones con otros ajustes
+            if fijas:
+                cuantas = len(fijas)
             for k in range(cuantas):
-                seed = f"{base}-{random.randrange(65536):04X}"
-                clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, dict(ajustes, seed=seed),
+                seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
+                clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
                                         datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
                                         int(datos.get("desde_bloque") or 0))
+                clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
+                                               None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed)
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 
