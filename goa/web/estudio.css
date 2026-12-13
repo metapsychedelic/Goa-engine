@@ -30,13 +30,26 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-banco h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:8px 0 0}
 .es-banco label{display:flex;flex-direction:column;gap:3px;color:var(--mut);font-size:12px}
 .es-ayuda{margin:0;color:var(--mut);font-size:12px}
-.es-clips{display:flex;flex-direction:column;gap:6px}
-.es-clip{display:flex;flex-direction:column;gap:4px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:grab}
+.es-clips{display:flex;flex-direction:column;gap:4px}
+.es-buscar{background:var(--card);border:1px solid var(--line2);border-radius:8px;min-height:32px;padding:0 8px}
+.es-filtros{display:flex;gap:4px;flex-wrap:wrap}
+.es-filtros button{min-height:26px;padding:0 8px;font-size:11px;border-radius:13px}
+.es-grupo{display:flex;flex-direction:column;gap:3px}
+.es-grupo>button{display:flex;align-items:center;gap:6px;justify-content:flex-start;background:none;border:none;padding:4px 2px;min-height:28px;color:var(--txt);font-weight:600}
+.es-grupo>button i{width:4px;height:14px;border-radius:2px}
+.es-grupo>button .n{margin-left:auto;color:var(--mut);font-weight:400;font-size:11px}
+.es-grupo>button .fl{color:var(--mut);width:10px}
+.es-limpiar{font-size:12px;min-height:28px}
+.es-clip{display:flex;flex-direction:column;gap:3px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:grab}
+.es-clip.usado{border-left:3px solid var(--acc)}
+.es-clip.marcado{border-color:#fff}
+.es-clip .estrella{background:none;border:none;min-height:22px;width:22px;padding:0;color:var(--mut);font-size:14px}
+.es-clip .estrella[aria-pressed=true]{color:#f0c46b;background:none}
 .es-clip:hover{border-color:var(--acc)}
 .es-clip .fila{display:flex;align-items:center;gap:6px}
 .es-clip .nombre{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .es-clip .meta{color:var(--mut);font-size:11px}
-.es-clip .mini{height:28px;border-radius:4px;background:#0d0b17 no-repeat;background-size:100% 100%}
+.es-clip .mini{height:18px;border-radius:4px;background:#0d0b17 no-repeat;background-size:100% 100%}
 .es-clip button{min-height:24px;padding:0 6px;font-size:11px}
 .es-linea{flex:1;display:flex;flex-direction:column;min-width:0}
 .es-scroll{flex:1;overflow:auto;position:relative}

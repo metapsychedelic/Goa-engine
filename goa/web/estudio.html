@@ -33,8 +33,11 @@
     </select></label>
     <button type="button" class="es-primario" id="es-capturar">Capturar</button>
     <h2>Banco de clips</h2>
-    <p class="es-ayuda">Arrastra un clip a una pista. Doble clic para renombrarlo.</p>
+    <input type="search" id="es-buscar" class="es-buscar" placeholder="Buscar: estilo, parte, seed…" aria-label="Buscar clips">
+    <div class="es-filtros" id="es-filtros" role="group" aria-label="Qué clips mostrar"></div>
     <div id="es-clips" class="es-clips"></div>
+    <button type="button" id="es-limpiar" class="es-limpiar">Limpiar los que no uso</button>
+    <p class="es-ayuda">Arrastra un clip a una pista · ★ para guardarlo · doble clic para renombrar.</p>
   </aside>
 
   <main class="es-linea">

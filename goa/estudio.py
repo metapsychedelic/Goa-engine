@@ -119,7 +119,11 @@ def validar(datos, salidas_validas=None):
                                  _num(n[2], 100, 1, 127), _num(n[3], 6, 1, compases * TICKS_POR_COMPAS))
             notas.append([t, nota, vel, dur])
         notas.sort()
-        clips[str(cid)[:24]] = {"nombre": str(c.get("nombre", cid))[:48], "origen": str(c.get("origen", ""))[:80],
+        origen = str(c.get("origen", ""))[:80]
+        clips[str(cid)[:24]] = {"nombre": str(c.get("nombre", cid))[:48], "origen": origen,
+                                "motor": str(c.get("motor") or origen.split("@")[0])[:24],
+                                "parte": str(c.get("parte", ""))[:32], "estilo": str(c.get("estilo", ""))[:24],
+                                "seed": str(c.get("seed", ""))[:24], "fav": bool(c.get("fav")),
                                 "compases": compases, "notas": notas}
     regiones = []
     for r in (datos.get("regiones") or [])[:MAX_REGIONES]:
@@ -235,9 +239,12 @@ def capturar(cfg, motor_id, compases=4, parte=None):
     nombre_parte = ""
     if parte is not None:
         nombre_parte = cfg["parte"][parte].get("nombre", f"Parte {parte + 1}")
-    return {"nombre": nombre + (f" · {nombre_parte}" if nombre_parte else ""),
+    sec = c["secuencia"][int(motor_id[3:])] if motor_id.startswith("sec") else c[motor_id]
+    estilo = str(sec.get("estilo") or sec.get("progresion") or "")
+    return {"nombre": " · ".join(x for x in (estilo, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
-            "compases": compases, "notas": res}
+            "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
+            "fav": False, "compases": compases, "notas": res}
 
 
 # --- El reproductor ---

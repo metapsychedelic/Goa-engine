@@ -8,7 +8,9 @@ const COLORES = ["#b9a6ff", "#8fb8ff", "#f0a46b", "#7fd1c0", "#d9c27a", "#e58fb8
 const TPC = 96;   // pulsos por compás
 
 const E = {arreglo: null, motores: [], partesTema: [], salidas: [], estado: null,
-  zoom: 28, sel: null, historia: [], guardando: null, arrastre: null};
+  zoom: 28, sel: null, historia: [], guardando: null, arrastre: null,
+  buscar: "", filtro: "todos", cerrados: new Set(JSON.parse(localStorage.getItem("estudio:cerrados") || "[]"))};
+const FILTROS = [["todos", "Todos"], ["usados", "En el tema"], ["sin_usar", "Sin usar"], ["fav", "★"]];
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, hijos = []) {
@@ -235,30 +237,79 @@ function empezarArrastre(ev, r, nodo) {
   pintar();
 }
 
+function grupoDe(c) {
+  const mid = c.motor || (c.origen || "").split("@")[0];
+  const m = E.motores.find((x) => x.id === mid);
+  return {id: mid || "otros", nombre: m ? m.nombre : mid ? mid : "Otros"};
+}
+function colorGrupo(gid) {
+  const p = E.arreglo.pistas.find((x) => x.id === gid);
+  return p ? p.color : "#a7adc2";
+}
+
 function pintarClips() {
   const cont = $("es-clips");
   cont.replaceChildren();
-  const ids = Object.keys(E.arreglo.clips).reverse();
-  if (!ids.length) { cont.append(el("p", {className: "es-ayuda", textContent: "Todavía no hay clips: captura uno arriba."})); return; }
-  for (const cid of ids) {
+  $("es-filtros").replaceChildren(...FILTROS.map(([k, t]) => el("button", {type: "button", textContent: t, "aria-pressed": E.filtro === k ? "true" : "false",
+    onclick: () => { E.filtro = k; pintarClips(); }})));
+  const usos = {};
+  for (const r of E.arreglo.regiones) usos[r.clip] = (usos[r.clip] || 0) + 1;
+  const selClip = (E.arreglo.regiones.find((r) => r.id === E.sel) || {}).clip;
+  const q = E.buscar.trim().toLowerCase();
+  const ids = Object.keys(E.arreglo.clips).reverse().filter((cid) => {
     const c = E.arreglo.clips[cid];
-    const usos = E.arreglo.regiones.filter((r) => r.clip === cid).length;
-    const nodo = el("div", {className: "es-clip", draggable: true, title: c.origen ? `De ${c.origen}` : ""}, [
-      el("div", {className: "fila"}, [
-        el("span", {className: "nombre", textContent: c.nombre}),
-        el("button", {type: "button", textContent: "×", title: "Borrar el clip", onclick: () => {
-          if (usos && !confirm(`El clip se usa en ${usos} regiones. ¿Borrarlo con ellas?`)) return;
-          cambio((a) => { delete a.clips[cid]; a.regiones = a.regiones.filter((r) => r.clip !== cid); });
-        }})]),
-      el("div", {className: "mini", style: {backgroundImage: svgClip(c, 28)}}),
-      el("div", {className: "meta", textContent: `${c.compases} compás${c.compases > 1 ? "es" : ""} · ${c.notas.length} notas${usos ? ` · en ${usos} regiones` : ""}`})]);
-    nodo.addEventListener("dragstart", (ev) => { ev.dataTransfer.setData("text/clip", cid); ev.dataTransfer.effectAllowed = "copy"; });
-    nodo.addEventListener("dblclick", () => {
-      const n = prompt("Nombre del clip", c.nombre);
-      if (n) cambio(() => { c.nombre = n.slice(0, 48); });
-    });
-    cont.append(nodo);
+    if (E.filtro === "usados" && !usos[cid]) return false;
+    if (E.filtro === "sin_usar" && usos[cid]) return false;
+    if (E.filtro === "fav" && !c.fav) return false;
+    return !q || [c.nombre, c.estilo, c.parte, c.seed, grupoDe(c).nombre].join(" ").toLowerCase().includes(q);
+  });
+  const total = Object.keys(E.arreglo.clips).length;
+  $("es-limpiar").hidden = !Object.keys(E.arreglo.clips).some((cid) => !usos[cid] && !E.arreglo.clips[cid].fav);
+  if (!ids.length) {
+    cont.append(el("p", {className: "es-ayuda", textContent: total ? "Ningún clip con ese filtro." : "Todavía no hay clips: captura uno arriba."}));
+    return;
   }
+  const grupos = new Map();
+  for (const cid of ids) {
+    const g = grupoDe(E.arreglo.clips[cid]);
+    if (!grupos.has(g.id)) grupos.set(g.id, {nombre: g.nombre, ids: []});
+    grupos.get(g.id).ids.push(cid);
+  }
+  for (const [gid, g] of grupos) {
+    const cerrado = E.cerrados.has(gid) && !q;
+    const caja = el("div", {className: "es-grupo"}, [
+      el("button", {type: "button", "aria-expanded": cerrado ? "false" : "true", onclick: () => {
+        if (E.cerrados.has(gid)) E.cerrados.delete(gid); else E.cerrados.add(gid);
+        localStorage.setItem("estudio:cerrados", JSON.stringify([...E.cerrados]));
+        pintarClips();
+      }}, [el("span", {className: "fl", textContent: cerrado ? "▸" : "▾"}), el("i", {style: {background: colorGrupo(gid)}}),
+        el("span", {textContent: g.nombre}), el("span", {className: "n", textContent: String(g.ids.length)})])]);
+    if (!cerrado) for (const cid of g.ids) caja.append(nodoClip(cid, usos[cid] || 0, cid === selClip));
+    cont.append(caja);
+  }
+}
+
+function nodoClip(cid, usos, marcado) {
+  const c = E.arreglo.clips[cid];
+  const meta = [`${c.compases} c`, `${c.notas.length} notas`, c.seed ? `seed ${c.seed}` : "", usos ? `en ${usos}` : ""].filter(Boolean).join(" · ");
+  const nodo = el("div", {className: "es-clip" + (usos ? " usado" : "") + (marcado ? " marcado" : ""), draggable: true,
+    title: [c.nombre, c.parte && `Parte: ${c.parte}`, c.seed && `Seed: ${c.seed}`].filter(Boolean).join("\n")}, [
+    el("div", {className: "fila"}, [
+      el("button", {type: "button", className: "estrella", textContent: c.fav ? "★" : "☆", "aria-pressed": c.fav ? "true" : "false",
+        "aria-label": c.fav ? "Quitar de guardados" : "Guardar (no se limpia)", onclick: () => cambio(() => { c.fav = !c.fav; })}),
+      el("span", {className: "nombre", textContent: c.nombre}),
+      el("button", {type: "button", textContent: "×", title: "Borrar el clip", onclick: () => {
+        if (usos && !confirm(`El clip se usa en ${usos} regiones. ¿Borrarlo con ellas?`)) return;
+        cambio((a) => { delete a.clips[cid]; a.regiones = a.regiones.filter((r) => r.clip !== cid); });
+      }})]),
+    el("div", {className: "mini", style: {backgroundImage: svgClip(c, 18)}}),
+    el("div", {className: "meta", textContent: meta})]);
+  nodo.addEventListener("dragstart", (ev) => { ev.dataTransfer.setData("text/clip", cid); ev.dataTransfer.effectAllowed = "copy"; });
+  nodo.addEventListener("dblclick", () => {
+    const n = prompt("Nombre del clip", c.nombre);
+    if (n) cambio(() => { c.nombre = n.slice(0, 48); });
+  });
+  return nodo;
 }
 
 function pintarInspector() {
@@ -340,6 +391,14 @@ async function capturar() {
   try {
     const {clip} = await api("/api/estudio/capturar", {motor, parte: parte === "" ? null : parseInt(parte), compases});
     if (!clip.notas.length) aviso("Ese motor no tocó nada ahí (¿está apagado en esa parte?)", true);
+    const igual = Object.entries(E.arreglo.clips).find(([, c]) => c.motor === clip.motor && c.compases === clip.compases
+      && JSON.stringify(c.notas) === JSON.stringify(clip.notas));
+    if (igual) {   // la misma captura otra vez: no se repite en el banco
+      E.buscar = ""; $("es-buscar").value = ""; E.cerrados.delete(clip.motor); pintarClips();
+      aviso(`Ya está en el banco: «${igual[1].nombre}»`);
+      boton.disabled = false;
+      return;
+    }
     const cid = id("c");
     cambio((a) => { a.clips[cid] = clip; });
     if (!E.arreglo.pistas.some((p) => p.id === motor)) {
@@ -381,6 +440,14 @@ async function iniciar() {
   prepararRegla();
   pintar();
   $("es-capturar").onclick = capturar;
+  $("es-buscar").oninput = (ev) => { E.buscar = ev.target.value; pintarClips(); };
+  $("es-limpiar").onclick = () => {
+    const usados = new Set(E.arreglo.regiones.map((r) => r.clip));
+    const fuera = Object.keys(E.arreglo.clips).filter((cid) => !usados.has(cid) && !E.arreglo.clips[cid].fav);
+    if (!fuera.length || !confirm(`Borrar ${fuera.length} clips que no están en el tema (los ★ se quedan)?`)) return;
+    cambio((a) => { for (const cid of fuera) delete a.clips[cid]; });
+    aviso(`${fuera.length} clips fuera · Deshacer los devuelve`);
+  };
   $("es-deshacer").onclick = deshacer;
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   $("es-zmas").onclick = () => { E.zoom = Math.min(80, E.zoom * 1.4); pintar(); };
