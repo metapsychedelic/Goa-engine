@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.191.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.191.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,12 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.191.1 — El editor edita el clip, nunca la línea de tiempo.** `fraseActual` es el clip de la región elegida (entero);
+  editar, mutar (V), regenerar (G con una región elegida) y «Largo del clip» cambian solo el clip (`ponerFrase`), la región
+  no se mueve ni se alarga (antes mutar una región corta la redondeaba a compases y pisaba a la vecina). Si el clip lo usan
+  varias regiones (Ctrl+D), la editada pasa a tener su copia. Con un tramo marcado, G/V siguen creando una región ahí.
+  Arreglado: el divisor de la vista de detalle no se movía (su arranque había quedado dentro de un onchange).
 
 - **0.191.0 — Editor de clip nuevo + modificadores no destructivos.** La pestaña Clip es un piano roll al estilo Ableton
   (doble clic pone/borra, arrastrar mueve, Alt copia, borde alarga, recuadro elige, regla elige compases, ↑↓ ←→, Ctrl+D,

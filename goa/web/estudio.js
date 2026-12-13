@@ -1287,15 +1287,6 @@ function pintarBibliotecaRasp(cont) {
         } catch (e) { aviso(`${f.name}: ${e.message}`, true); }
       }
       await cargarMuestrasRasp();
-  altoDetalle(parseInt(localStorage.getItem("estudio:altopx") || "0") || (localStorage.getItem("estudio:alto") === "1" ? window.innerHeight * 0.62 : window.innerHeight * 0.4));
-  verDetalle(localStorage.getItem("estudio:detalle") !== "0");
-  document.body.classList.toggle("finas", localStorage.getItem("estudio:finas") === "1");
-  $("es-finas").setAttribute("aria-pressed", document.body.classList.contains("finas") ? "true" : "false");
-  $("es-finas").onclick = () => verFinas();
-  $("es-detalle-ver").onclick = () => verDetalle();
-  iniciarDivisor();
-  // Las teclas del clip (Supr, flechas, Ctrl+D…) solo cuando trabajas en el clip.
-  document.addEventListener("pointerdown", (ev) => { CE.activo = !!ev.target.closest(".ce-roll, .ex-lado, .ex-main"); }, true); pintarEditor();
     }});
   const lista = el("div", {className: "auto-patches"}, E.rasp.muestras.length ? E.rasp.muestras.map((m) => el("span", {className: "auto-chip"}, [
     `${m.nombre}${m.segundos != null ? ` · ${m.segundos} s` : ""}`,
@@ -1565,12 +1556,9 @@ const CURVAS = {
   plana: (v) => [[0, v], [1, v]], sube: () => [[0, 0.15], [1, 1]], baja: () => [[0, 1], [1, 0.15]],
   v: () => [[0, 1], [0.5, 0.2], [1, 1]], lambda: () => [[0, 0.2], [0.5, 1], [1, 0.2]]};
 
-// El clip del editor tiene que ser solo de esta frase para guardarle modificadores.
+// El clip del editor, solo de esta región (si estaba compartido, se copia).
 function clipPropio(f) {
-  const rb = regionBajo(f.o);
-  if (rb && f.clip && rb.desde === f.o.a && rb.pasos === f.nb * 16 && !(rb.recorte || 0)
-      && E.arreglo.regiones.filter((r) => r.clip === rb.clip).length === 1 && f.clip.compases * 16 >= rb.pasos) return f.clip;
-  ponerFrase(f, f.notas, f.celulas);
+  if (E.arreglo.regiones.filter((r) => r.clip === f.cid).length > 1) ponerFrase(f, f.notas);
   const g = fraseActual();
   return g && g.clip;
 }
@@ -1915,9 +1903,7 @@ async function mutarSeleccion() {
     const mods = (f.clip || {}).mods;
     const ops = r.candidatas.map((k, i) => ({nombre: `Mutación ${i + 1}`, seed: k.seed, distancia: k.distancia,
       notas: fuera.concat(k.notas.map(([t, n, v, d]) => [t + a, n, v, d]).filter((x) => x[0] < b)).sort((x, y) => x[0] - y[0])}));
-    empezarPropuesta("variar", f.o, ops);
-    P.b = f.o.a + f.nb * 16; P.enLugar = f; P.mods = mods; P.zona = [a, b];
-    sonarPropuesta();
+    enClip(f, "variar", ops);
   } catch (e) { aviso(e.message, true); }
 }
 
@@ -1934,18 +1920,13 @@ function pintarClip(cuerpo) {
     return;
   }
   const main = el("div", {className: "ex-main"});
-  if (f.propuesta) main.append(el("div", {className: "ex-prop"}, [
-    el("b", {textContent: `${P.tipo === "variar" ? "Mutando" : "Generando"}: opción ${P.i + 1} de ${P.opciones.length}`}),
-    boton("←", () => moverPropuesta(-1)), boton("→", () => moverPropuesta(1)),
-    el("button", {type: "button", className: "es-primario", textContent: "Dejar esta (Enter)", onclick: aceptarPropuesta}),
-    boton("Otras 8", () => (P.tipo === "generar" ? generarAqui() : (terminarPropuesta(), mutarSeleccion()))), boton("Cancelar (Esc)", terminarPropuesta)]));
   const sel = elegidasCE(f);
   main.append(el("div", {className: "ex-cab"}, [
     el("b", {textContent: `${f.p.nombre}`}), el("span", {className: "es-ayuda", textContent: `${f.nb} compases · ${f.notas.length} notas${sel.length ? ` · ${sel.length} elegidas` : ""}`}),
     el("span", {className: "ex-largo"}, ["Rejilla", ...[[12, "1/8"], [6, "1/16"], [3, "1/32"]].map(([v, t]) => boton(t, () => { CE.grid = v; guardarCE(); pintarEditor(); }, {"aria-pressed": CE.grid === v ? "true" : "false"}))]),
     boton("Solo la escala", () => { CE.fold = !CE.fold; CE.top = null; guardarCE(); pintarEditor(); }, {"aria-pressed": CE.fold ? "true" : "false", title: "Fold: solo las notas de la escala"}),
     boton(CE.modo === "lapiz" ? "✎ Lápiz (B)" : "↖ Selección (B)", () => { CE.modo = CE.modo === "lapiz" ? "sel" : "lapiz"; pintarEditor(); }, {"aria-pressed": CE.modo === "lapiz" ? "true" : "false"}),
-    el("span", {className: "ex-largo"}, ["Largo", ...[1, 2, 4, 8, 16].map((n) => boton(String(n), () => largoFrase(n), {"aria-pressed": f.nb === n ? "true" : "false"}))]),
+    el("span", {className: "ex-largo", title: "Cuántos compases dura el clip (la región en la pista no se mueve; si es más larga, el clip se repite)"}, ["Largo del clip", ...[1, 2, 4, 8, 16].map((n) => boton(String(n), () => largoFrase(n), {"aria-pressed": f.nb === n ? "true" : "false"}))]),
     el("button", {type: "button", className: EX.tocando ? "es-primario" : "", textContent: EX.tocando ? "■ Parar" : "▶ Escuchar", onclick: () => tocarFrase(!EX.tocando)})]));
   main.append(rollClip(f));
   main.append(el("p", {className: "es-ayuda", textContent: CE.modo === "lapiz"
@@ -2112,31 +2093,37 @@ EX.seedPincel = EX.seedPincel || nuevaSeedPincel();
 const guardarEX = () => localStorage.setItem("estudio:explorador", JSON.stringify({compas: EX.compas, desde: EX.desde, pincel: EX.pincel, paso: EX.paso, remate: EX.remate, seedPincel: EX.seedPincel}));
 function nuevaSeedPincel() { return `b-${Math.floor(Math.random() * 900 + 100)}`; }
 
-// La frase: lo que marca el objetivo en una pista de notas.
+// El clip que se edita: el de la región elegida (todo el clip, como en Ableton). El editor nunca
+// toca la línea de tiempo: cambia el clip y la región lo sigue tocando donde está.
 function fraseActual() {
-  const o = objetivo();
-  if (!o) return null;
-  const p = E.arreglo.pistas.find((x) => x.id === o.pista);
-  if (!p || p.tipo !== "notas") return null;
-  const nb = Math.max(1, Math.ceil((o.b - o.a) / 16));
-  const rb = regionBajo(o), clip = rb ? E.arreglo.clips[rb.clip] : null;
-  const propias = clip && rb.desde === o.a && clip.celulas ? clip.celulas : [];
-  const celulas = Array.from({length: nb}, (_, k) => propias[k] || {etq: k === 0 ? "Madre" : `c${k + 1}`, tr: 0, u: "gr"});
-  // Mientras pruebas opciones (G o V) la frase muestra la que suena.
-  if (P && P.tipo !== "armonia" && P.pista === o.pista && P.a === o.a) {
-    const nP = Math.max(1, Math.ceil((P.b - P.a) / 16));
-    return {o, p, nb: nP, notas: P.opciones[P.i].notas, celulas: Array.from({length: nP}, (_, k) => ({etq: k === 0 ? "Madre" : `c${k + 1}`, tr: 0, u: "gr"})), clip, propuesta: true};
-  }
-  return {o, p, nb, notas: notasEn(o.pista, o.a, o.a + nb * 16), celulas, clip};
+  const rs = elegidas();
+  const r = P && P.enLugar ? E.arreglo.regiones.find((x) => x.id === P.enLugar.rid) : (rs.length === 1 && !esLoop(rs[0]) ? rs[0] : null);
+  if (!r) return null;
+  const p = E.arreglo.pistas.find((x) => x.id === r.pista), clip = E.arreglo.clips[r.clip];
+  if (!p || p.tipo !== "notas" || !clip) return null;
+  const nb = Math.max(1, clip.compases);
+  const f = {o: {pista: r.pista, a: r.desde, b: r.desde + r.pasos, region: r}, p, nb, notas: clip.notas, celulas: [], clip, cid: r.clip, rid: r.id};
+  if (P && P.enLugar) { f.notas = P.opciones[P.i].notas; f.propuesta = true; }
+  return f;
 }
 
-// Deja las notas (pulsos desde o.a) como la frase, con sus células (en el clip si es solo de esa región).
-function ponerFrase(f, notas, celulas) {
-  const o = {pista: f.o.pista, a: f.o.a, b: f.o.a + f.nb * 16, region: f.o.region};
-  const extra = {contexto: contextoDe(o.a, o.b), celulas};
-  if (f.clip && f.clip.mods) extra.mods = JSON.parse(JSON.stringify(f.clip.mods));
-  reemplazarTramo(o, notas, (f.clip || {}).nombre || "Frase", extra);
-  if (E.rango && E.rango.p0 === E.rango.p1) E.rango.b = o.b;
+// Deja las notas en el clip. Si otras regiones usan el mismo clip, esta región pasa a tener su propia
+// copia (editar una región duplicada no cambia las otras).
+function ponerFrase(f, notas, extra) {
+  const L = f.nb * TPC;
+  const limpias = notas.filter((n) => n[0] >= 0 && n[0] < L).map((n) => n.slice()).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  cambio((a) => {
+    let cid = f.cid;
+    const reg = a.regiones.find((r) => r.id === f.rid);
+    if (reg && reg.clip !== cid) cid = reg.clip;
+    if (reg && a.regiones.filter((r) => r.clip === cid).length > 1) {
+      const nuevo = id("c");
+      a.clips[nuevo] = Object.assign(JSON.parse(JSON.stringify(a.clips[cid])), {fav: false, familia: cid});
+      reg.clip = cid = nuevo;
+    }
+    a.clips[cid].notas = limpias;
+    if (extra && !Array.isArray(extra)) Object.assign(a.clips[cid], extra);
+  });
   if (EX.tocando) tocarFrase(true);
 }
 
@@ -2149,7 +2136,7 @@ async function tocarFrase(si) {
   EX.tocando = !!si && !!f;
   try {
     if (EX.tocando) {
-      const r = await api("/api/estudio/escuchar", {pista: f.o.pista, desde: f.o.a, pasos: f.nb * 16, notas: efectivas(f), compases: f.nb, loop: true});
+      const r = await api("/api/estudio/escuchar", {pista: f.o.pista, desde: f.o.a, pasos: f.o.b - f.o.a, notas: efectivas(f), compases: f.nb, loop: true});
       if (!r.activo) aviso("Prende «Modo Estudio» para oír la frase en las máquinas", true);
     } else await api("/api/estudio/escuchar", {});
   } catch (e) { aviso(e.message, true); }
@@ -2166,17 +2153,14 @@ function conTema() {
 
 function largoFrase(n) {
   const f = fraseActual();
-  if (!f) return;
-  // Alargar repite el último compás (después lo mutas); acortar deja los primeros.
-  let notas = f.notas.filter((x) => x[0] < n * TPC), celulas = f.celulas.slice(0, n);
-  for (let k = f.nb; k < n; k++) {
-    notas = notas.concat(enCompas(f.notas, f.nb - 1).map(([t, m, v, d]) => [t + k * TPC, m, v, d]));
-    celulas.push(Object.assign({}, f.celulas[f.nb - 1], {etq: f.celulas[f.nb - 1].etq}));
-  }
-  const o = Object.assign({}, f.o, {b: f.o.a + n * 16});
-  if (E.rango && E.rango.p0 === E.rango.p1) E.rango.b = o.b;
-  ponerFrase(Object.assign({}, f, {o, nb: n}), notas, celulas);
-  EX.compas = Math.min(EX.compas, n - 1);
+  if (!f || f.propuesta) return;
+  // Alargar repite el último compás (después lo editas o mutas); acortar deja los primeros.
+  let notas = f.notas.filter((x) => x[0] < n * TPC);
+  for (let k = f.nb; k < n; k++) notas = notas.concat(enCompas(f.notas, f.nb - 1).map(([t, m, v, d]) => [t + k * TPC, m, v, d]));
+  const c = clipPropio(f);
+  if (!c) return;
+  cambio(() => { c.compases = n; c.notas = notas; });
+  if (f.o.b - f.o.a < n * 16) aviso(`El clip dura ${n} compases; la región en la pista sigue igual (alárgala desde su borde para oírlo entero)`);
   pintarEditor();
 }
 
@@ -2827,12 +2811,20 @@ function regionBajo(obj) {
 
 async function sonarPropuesta() {
   if (!P) return;
-  const o = P.opciones[P.i], compases = Math.ceil((P.b - P.a) / 16);
+  const o = P.opciones[P.i], compases = P.compases || Math.ceil((P.b - P.a) / 16);
   try {
-    const notas = P.mods ? aplicarMods(o.notas, compases, P.mods, (P.enLugar.clip || {}).contexto || bloqueEn(P.a)) : o.notas;
+    const notas = P.mods ? aplicarMods(o.notas, compases, P.mods, P.contexto || bloqueEn(P.a)) : o.notas;
     const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas, compases, loop: true});
     if (!r.activo && !P.avisado) { P.avisado = true; aviso("Prende «Modo Estudio» para oír las opciones en las máquinas", true); }
   } catch (e) { aviso(e.message, true); }
+}
+
+// Opciones para el clip de la región elegida: suenan en la región y, al aceptar, cambian solo el clip.
+function enClip(f, tipo, opciones) {
+  if (!opciones.length) return aviso("No salió ninguna opción", true);
+  P = {tipo, pista: f.o.pista, a: f.o.a, b: f.o.b, opciones, i: 0, compases: f.nb,
+       enLugar: {rid: f.rid, cid: f.cid}, mods: (f.clip || {}).mods, contexto: (f.clip || {}).contexto};
+  pintar(); sonarPropuesta();
 }
 
 function empezarPropuesta(tipo, obj, opciones) {
@@ -2861,9 +2853,11 @@ function terminarPropuesta() {
 function aceptarPropuesta() {
   if (!P) return;
   if (P.enLugar) {   // mutar en el clip: queda en el mismo clip (con sus modificadores)
-    const f = P.enLugar, notas = P.opciones[P.i].notas, n = P.opciones[P.i].nombre;
+    const f = fraseActual(), o = P.opciones[P.i];
     P = null; api("/api/estudio/escuchar", {}).catch(() => {});
-    ponerFrase(f, notas, f.celulas); CE.sel.clear(); pintar(); aviso(`Listo: ${n}`);
+    const extra = P_EXTRA(o);
+    if (f) ponerFrase(f, o.notas, extra);
+    CE.sel.clear(); pintar(); aviso(`Listo: ${o.nombre || "cambiado"} (en el clip; la pista no se movió)`);
     return;
   }
   if (P.tipo === "armonia") {
@@ -2885,11 +2879,14 @@ function aceptarPropuesta() {
   aviso(`Listo: «${o.nombre}»${pq && pq.tipo === "notas" ? " · recórtala en la pista y edítala o muta aquí" : ""}`);
 }
 
+// Al regenerar un clip en su lugar se lleva también su nombre y seed (para encontrarlo en el banco).
+const P_EXTRA = (o) => (o.seed && o.estilo !== undefined ? {nombre: o.nombre, seed: o.seed, estilo: o.estilo || "", origen: o.origen || "", contexto: o.contexto || null} : {});
+
 const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo === "notas") ? pid : G.motor || (E.motores[0] || {}).id;
 
 async function regenerarMismas() {
   const q = P, i = P.i;
-  await generarAqui(P.opciones.map((o) => o.seed).filter(Boolean), {pista: q.pista, a: q.a, b: q.b});
+  await generarAqui(P.opciones.map((o) => o.seed).filter(Boolean), {pista: q.pista, a: q.a, b: q.b, clip: q.enLugar ? fraseActual() : null});
   if (P) { P.i = Math.min(i, P.opciones.length - 1); pintar(); sonarPropuesta(); }
 }
 
@@ -2899,7 +2896,8 @@ async function generarAqui(mismas, donde) {
   const pista = E.arreglo.pistas.find((p) => p.id === obj.pista);
   if (pista && (pista.tipo === "bateria" || pista.tipo === "samples")) return generarBateria(obj, pista);
   const motor = G.motorFijo ? G.motor : motorDe(obj.pista);
-  const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), parte = null;
+  const fc = !donde && !E.rango ? fraseActual() : (donde && donde.clip ? donde.clip : null);
+  const compases = fc ? fc.nb : Math.max(1, Math.ceil((obj.b - obj.a) / 16)), parte = null;
   aviso("Generando…");
   try {
     let opciones;
@@ -2911,8 +2909,10 @@ async function generarAqui(mismas, donde) {
         desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), seeds: mismas || undefined, armonia_modo: G.armonia || "pura"});
       opciones = r.candidatas.map((k) => Object.assign(k.clip, {seed: k.seed}));
     }
-    const largo = (obj.b - obj.a) * 6;
-    empezarPropuesta("generar", obj, opciones.map((c) => Object.assign(c, {notas: c.notas.filter((n) => n[0] < largo)})));
+    const largo = fc ? fc.nb * TPC : (obj.b - obj.a) * 6;
+    const ops = opciones.map((c) => Object.assign(c, {notas: c.notas.filter((n) => n[0] < largo)}));
+    if (fc) enClip(fc, "generar", ops);
+    else empezarPropuesta("generar", obj, ops);
   } catch (e) { aviso(e.message, true); }
 }
 
@@ -2988,7 +2988,7 @@ function pintarEditor() {
       el("span", {className: "ed-op", textContent: `Opción ${P.i + 1} de ${P.opciones.length}${o.seed ? ` · seed ${o.seed}` : ""}`}),
       herr("◀", "←", () => moverPropuesta(-1), P.opciones.length > 1, "Opción anterior"),
       herr("▶", "→", () => moverPropuesta(1), P.opciones.length > 1, "Opción siguiente"),
-      herr("Otras 8", "", () => (P.tipo === "generar" ? generarAqui() : P.tipo === "armonia" ? (() => { const b = P.bloque; terminarPropuesta(); proponerArmonia(b); })() : variarAqui(true)), true),
+      herr("Otras 8", "", () => (P.tipo === "generar" ? generarAqui() : P.enLugar ? (terminarPropuesta(), mutarSeleccion()) : P.tipo === "armonia" ? (() => { const b = P.bloque; terminarPropuesta(); proponerArmonia(b); })() : variarAqui(true)), true),
       el("button", {type: "button", className: "es-primario", onclick: aceptarPropuesta}, ["Aceptar", tecla("Enter")]),
       herr("Cancelar", "Esc", terminarPropuesta, true));
   } else {
@@ -3427,7 +3427,7 @@ async function iniciar() {
     if (!ctrl && k === "b" && E.tab === "secuencia") { ev.preventDefault(); EX.pincel = EX.pincel === "lapiz" ? "contorno" : "lapiz"; EX.candado = false; pintarEditor(); aviso(EX.pincel === "lapiz" ? "Lápiz (B)" : "Pinceles"); return; }
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); irASecuencia(); generarAqui(); return; }
-    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); if (fraseActual()) mutarSeleccion(); else variarAqui(); return; }
+    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); if (!E.rango && fraseActual()) mutarSeleccion(); else variarAqui(); return; }
     if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); altoEditor(); return; }
     if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
     if (!ctrl && k === "e") { ev.preventDefault(); irASecuencia(); pintarEditor(); return; }
@@ -3447,6 +3447,15 @@ async function iniciar() {
   document.addEventListener("change", (ev) => { if (ev.target.matches("select, input[type=range], input[type=checkbox]")) ev.target.blur(); });
   $("es-ajuste").onchange = (ev) => { E.ajuste = parseInt(ev.target.value); localStorage.setItem("estudio:ajuste", ev.target.value); };
   $("es-ajuste").value = String(E.ajuste);
+  altoDetalle(parseInt(localStorage.getItem("estudio:altopx") || "0") || (localStorage.getItem("estudio:alto") === "1" ? window.innerHeight * 0.62 : window.innerHeight * 0.4));
+  verDetalle(localStorage.getItem("estudio:detalle") !== "0");
+  document.body.classList.toggle("finas", localStorage.getItem("estudio:finas") === "1");
+  $("es-finas").setAttribute("aria-pressed", document.body.classList.contains("finas") ? "true" : "false");
+  $("es-finas").onclick = () => verFinas();
+  $("es-detalle-ver").onclick = () => verDetalle();
+  iniciarDivisor();
+  // Las teclas del clip (Supr, flechas, Ctrl+D…) solo cuando trabajas en el clip.
+  document.addEventListener("pointerdown", (ev) => { CE.activo = !!ev.target.closest(".ce-roll, .ex-lado, .ex-main"); }, true); pintarEditor();
   sondear();
 }
 
