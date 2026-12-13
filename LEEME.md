@@ -771,6 +771,21 @@ la mutación no la cambie.
 **eco** (repite las notas de la llamada), en **espejo** (la llamada dada vuelta:
 si sube, la respuesta baja) o **cerrando** (con sus notas, pero termina en la raíz).
 
+## Yantra Estudio (en el PC)
+
+Abre `http://goa.local:8080/estudio` en el navegador del computador (también desde Ajustes → Yantra Estudio).
+Es una línea de tiempo del tema: tú armas el tema y la Raspberry lo toca.
+
+1. **Captura clips**: elige un motor (secuencia, bajo o pads), una parte del tema y cuántos compases, y «Capturar».
+   El clip guarda lo que ese motor toca ahí, nota por nota, con su seed.
+2. **Arrastra** el clip del banco a una pista. Arrastra la región para moverla (también a otra pista), el borde
+   derecho para alargarla (el clip se repite), Alt + arrastrar para duplicarla, Supr para borrarla, Ctrl+Z para deshacer.
+3. En la regla de arriba: un clic marca desde dónde parte el Play; arrastrar marca la zona del **Loop**.
+4. Prende **Modo Estudio**: la Raspberry deja de generar y toca el arreglo. Dale Play en la máquina maestra.
+   Apágalo y vuelve el motor generativo como siempre.
+
+Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
+
 ## Si algo falla
 
 - `goa-log` muestra lo que está haciendo el motor.

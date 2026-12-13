@@ -115,6 +115,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._filtro_grupo_reiniciar()
         self.circuit_filtro = None   # (salida, canal, valor) del filtro maestro de la Circuit si se movió
         self.cc_secuencias = {}     # (salida, canal, cc) -> (valor mandado, reposo): filtros intervenidos
+        self.estudio = None         # Yantra Estudio (goa/estudio.py): con su modo prendido toca el arreglo
         self.aplicar_config(config)
 
     def _fijar_octavas(self, config):
@@ -736,6 +737,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._looper(self.config, ya=True)   # antes del primer pulso: la MC-101 arranca con él
         self.tick = -1
         self.tocado.reiniciar(0)
+        if self.estudio is not None:
+            self.estudio.corriendo = False   # el arreglo parte en el primer pulso (ver reloj)
 
     def continuar(self):
         log.info("Continue")
@@ -755,12 +758,26 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._soltar_filtros()
         self.dialogo.reiniciar()
         self._olvidar_notas()  # al parar, la Circuit no siempre manda el note_off
+        if self.estudio is not None:
+            self.estudio.stop(self._enviar_crudo)
+
+    def en_estudio(self):
+        return self.estudio is not None and self.estudio.activo
 
     def reloj(self):
         self.relojes.append(time.monotonic())
         if not self.corriendo:
             return
         self.tick += 1
+        if self.en_estudio():
+            # Modo Estudio: el motor no genera, toca el arreglo (las notas ya vienen en la
+            # octava de cada máquina: van directo, sin la octava de Conexiones).
+            if not self.estudio.corriendo:
+                if self.tick % 96:
+                    return   # prendido con el tema sonando: entra en el próximo compás
+                self.estudio.start()
+            self.estudio.tick(self._enviar_crudo)
+            return
         if self.cc_pendientes:
             ya = [c for c in self.cc_pendientes if c[0] <= self.tick]
             self.cc_pendientes = [c for c in self.cc_pendientes if c[0] > self.tick]

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, estudio, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -101,6 +101,9 @@ class Contexto:
         self.config = config
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
+        estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
+        self.estudio = estudio.Estudio(estudio.leer() or estudio.nuevo(config))
+        motor.estudio = self.estudio
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -412,6 +415,22 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] in ("/pasos", "/pasos.html"):
                 # El step sequencer: otra forma de escribir una secuencia de estilo «roll».
                 self._estatico((PAGINA.parent / "pasos.html").read_bytes(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/estudio", "/estudio.html"):
+                # Yantra Estudio: la línea de tiempo para el PC (goa/web/estudio.html).
+                html = (PAGINA.parent / "estudio.html").read_text(encoding="utf-8")
+                html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
+                self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/estudio":
+                with ctx.candado:
+                    cfg = ctx.config
+                    self._json({"arreglo": ctx.estudio.arreglo, "estado": self._estado_estudio(),
+                                "motores": [{"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3]} for m in estudio.motores_de(cfg)],
+                                "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
+                                                for i, p in enumerate(cfg.get("parte", []))],
+                                "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg)))})
+            elif self.path.split("?")[0] == "/api/estudio/estado":
+                with ctx.candado:
+                    self._json(self._estado_estudio())
             elif self.path.split("?")[0] in ("/roll", "/roll.html"):
                 # El editor del piano roll (una secuencia de estilo «roll»): página aparte.
                 self._estatico((PAGINA.parent / "roll.html").read_bytes(), "text/html; charset=utf-8", False)
@@ -526,7 +545,7 @@ def crear_servidor(ctx, puerto):
         def do_POST(self):
             hilo_secundario()
             largo = int(self.headers.get("Content-Length") or 0)
-            if largo > (MAX_BIBLIOTECA if self.path == "/api/biblioteca/subir" else MAX_CUERPO):
+            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
             try:
@@ -607,6 +626,10 @@ def crear_servidor(ctx, puerto):
                 "/api/cancion": self._cancion,
                 "/api/cancion/plantilla": self._cancion_plantilla,
                 "/api/estructura": self._estructura,
+                "/api/estudio": self._estudio_guardar,
+                "/api/estudio/capturar": self._estudio_capturar,
+                "/api/estudio/modo": self._estudio_modo,
+                "/api/estudio/partes": self._estudio_partes,
                 "/api/tema/evolucionar": self._tema_evolucionar,
                 "/api/tema/variar": self._tema_variar,
                 "/api/tema/octava": self._tema_octava,
@@ -1702,6 +1725,61 @@ def crear_servidor(ctx, puerto):
                     ctx.motor.reiniciar_dialogo()
                 aviso = self._guardar_activa()
             self._responder(aviso)
+
+        # --- Yantra Estudio (goa/estudio.py) ---
+
+        def _estado_estudio(self):
+            m = ctx.motor
+            e = ctx.estudio.estado()
+            r = list(m.relojes)
+            bpm = 60.0 / ((r[-1] - r[0]) / (len(r) - 1) * 24) if len(r) > 8 and r[-1] > r[0] else None
+            e.update(reloj=bool(m.corriendo), bpm=round(bpm, 1) if bpm else None, version=__version__)
+            return e
+
+        def _estudio_guardar(self, datos):
+            """El arreglo completo (la app del PC lo manda entero al cambiar algo)."""
+            nuevo = estudio.validar(datos.get("arreglo") if "arreglo" in datos else datos)
+            with ctx.candado:
+                antes = ctx.estudio.activo
+                nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
+                ctx.estudio.soltar(ctx.motor._enviar_crudo)
+                ctx.estudio.poner(nuevo)
+            estudio.escribir(nuevo)
+            self._json({"ok": True})
+
+        def _estudio_capturar(self, datos):
+            """Lo que toca un motor (sec0…, bajo, pads) en una parte del tema, como clip."""
+            parte = datos.get("parte")
+            parte = None if parte in (None, "", -1) else int(parte)
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte)
+            self._json({"clip": clip})
+
+        def _estudio_modo(self, datos):
+            activo = bool(datos.get("activo"))
+            with ctx.candado:
+                e = ctx.estudio
+                if activo and not e.activo:
+                    ctx.motor.apagar_todo()          # lo generado se calla: entra el arreglo
+                    e.corriendo = False              # en el próximo compás (Motor.reloj)
+                elif not activo and e.activo:
+                    e.stop(ctx.motor._enviar_crudo)   # vuelve el motor generativo
+                e.activo = activo
+                e.arreglo["activo"] = activo
+                arreglo = copy.deepcopy(e.arreglo)
+            estudio.escribir(arreglo)
+            with ctx.candado:
+                self._json(dict(self._estado_estudio(), ok=True))
+
+        def _estudio_partes(self, datos):
+            """Pone al día las partes de la regla con las del tema (no mueve las regiones)."""
+            with ctx.candado:
+                a = copy.deepcopy(ctx.estudio.arreglo)
+                a["partes"] = estudio.partes_de(ctx.config)
+                ctx.estudio.poner(a)
+            estudio.escribir(a)
+            self._json({"ok": True, "partes": a["partes"]})
 
         def _estructura(self, datos):
             """La manda el editor de templates del PC: queda como una plantilla más («Editor · …»).

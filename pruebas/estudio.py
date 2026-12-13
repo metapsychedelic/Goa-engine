@@ -1,0 +1,119 @@
+"""Yantra Estudio (etapa 1): captura de clips, el arreglo y el reproductor con el reloj del motor.
+
+  python3 -m pruebas.estudio            desde la carpeta goa-engine
+"""
+import os
+import tempfile
+
+os.environ["GOA_ESTUDIO"] = os.path.join(tempfile.mkdtemp(), "estudio.json")
+
+from goa import estudio  # noqa: E402
+from goa.config import cargar  # noqa: E402
+from goa.motor import Motor  # noqa: E402
+
+from .dialogo import ok  # noqa: E402
+
+CFG = cargar(os.path.join(os.path.dirname(__file__), "..", "config.ejemplo.toml"))
+
+
+def motor_que_anota(cfg):
+    notas = []
+    ref = {}
+    m = Motor(cfg, lambda sal, tipo, canal, n, v: notas.append((ref["m"].tick, sal, tipo, canal, n, v)) if "m" in ref else None)
+    ref["m"] = m
+    m.estudio = estudio.Estudio(None)
+    return m, notas
+
+
+def tocar(m, pulsos, disparo=True):
+    for t in range(pulsos):
+        m.reloj()
+        if disparo and t % 96 == 1:
+            for c in sorted(m.disparos):
+                if m.disparos[c].raiz is None:
+                    m.nota_on(c, 41)
+
+
+if __name__ == "__main__":
+    todo = True
+    print("Captura")
+    a = estudio.capturar(CFG, "sec0", 4)
+    b = estudio.capturar(CFG, "sec0", 4)
+    todo &= ok(a["notas"] and a == b, f"la secuencia A da {len(a['notas'])} notas en 4 compases, igual cada vez (misma seed)")
+    todo &= ok(all(0 <= t < 4 * 96 and d >= 1 for t, _n, _v, d in a["notas"]), "todas las notas caen dentro del clip")
+    p = estudio.capturar(CFG, "pads", 2)
+    todo &= ok(p["notas"] and all(t == 0 for t, *_ in p["notas"]), f"los pads sostenidos entran en el uno ({len(p['notas'])} notas)")
+    try:
+        estudio.capturar(CFG, "nada", 2)
+        todo &= ok(False, "un motor que no existe se rechaza")
+    except ValueError:
+        todo &= ok(True, "un motor que no existe se rechaza")
+
+    print("Arreglo")
+    arr = estudio.nuevo(CFG)
+    todo &= ok([x["id"] for x in arr["pistas"]] == ["sec0", "sec1", "bajo", "pads"], "una pista por motor")
+    arr["clips"]["c1"] = estudio.capturar(CFG, "sec0", 2)
+    arr["regiones"] = [{"id": "r1", "pista": "sec0", "clip": "c1", "inicio": 1, "largo": 3, "transponer": 2},
+                       {"id": "r2", "pista": "fantasma", "clip": "c1", "inicio": 0, "largo": 1}]
+    v = estudio.validar(arr)
+    todo &= ok(len(v["regiones"]) == 1, "una región en una pista que no existe se descarta")
+    sucio = dict(arr, regiones=[{"id": "x", "pista": "sec0", "clip": "c1", "inicio": -5, "largo": 99999, "transponer": 300}])
+    r = estudio.validar(sucio)["regiones"][0]
+    todo &= ok(r["inicio"] == 0 and r["largo"] == 1024 and r["transponer"] == 24, "los números fuera de rango se acotan")
+    estudio.escribir(v)
+    todo &= ok(estudio.leer() == v, "se guarda y se lee igual")
+
+    print("Reproductor")
+    m, notas = motor_que_anota(CFG)
+    v["activo"] = True
+    m.estudio.poner(v)
+    m.start()
+    tocar(m, 96 * 5)
+    ons = [x for x in notas if x[2] == "note_on" and x[5] > 0]
+    clip = v["clips"]["c1"]["notas"]
+    esperado = [96 + t for t, *_ in clip] + [96 + 192 + t for t, *_ in clip if t < 96]
+    todo &= ok([x[0] for x in ons] == esperado, f"toca la región desde el compás 2 y repite el clip ({len(ons)} notas)")
+    todo &= ok(all(x[1] == "FM-1" and x[3] == 3 for x in ons), "por la salida y el canal de la pista")
+    todo &= ok([x[4] for x in ons][:len(clip)] == [n + 2 for _t, n, *_ in clip], "con la transposición de la región")
+    offs = [x for x in notas if x[2] == "note_off" or (x[2] == "note_on" and x[5] == 0)]
+    todo &= ok(len(offs) >= len(ons), "cada nota se apaga")
+    generadas = [x for x in notas if x[1] != "FM-1"]
+    todo &= ok(not generadas, "con el modo Estudio el motor no genera nada más")
+
+    print("Mute, solo y loop")
+    m, notas = motor_que_anota(CFG)
+    w = estudio.validar(dict(v, pistas=[dict(x, mute=x["id"] == "sec0") for x in v["pistas"]]))
+    w["activo"] = True
+    m.estudio.poner(w)
+    m.start()
+    tocar(m, 96 * 4)
+    todo &= ok(not [x for x in notas if x[2] == "note_on"], "la pista en mute no suena")
+    m, notas = motor_que_anota(CFG)
+    w = estudio.validar(dict(v, loop={"activo": True, "desde": 1, "hasta": 2}))
+    w["activo"] = True
+    m.estudio.poner(w)
+    m.start()
+    tocar(m, 96 * 3)
+    ons = [x[0] for x in notas if x[2] == "note_on" and x[5] > 0]
+    primeras = [t for t, *_ in clip if t < 96]
+    todo &= ok(ons == primeras + [96 + t for t in primeras] + [192 + t for t in primeras],
+               "el loop de un compás parte en su inicio y repite")
+
+    print("Prender el modo con el tema sonando")
+    m, notas = motor_que_anota(CFG)
+    w = estudio.validar(v)
+    m.estudio.poner(w)
+    m.start()
+    tocar(m, 96 + 40)
+    antes = len(notas)
+    todo &= ok(antes > 0, f"sin el modo, el motor genera ({antes} mensajes)")
+    m.apagar_todo()
+    m.estudio.activo = True
+    m.estudio.corriendo = False
+    notas.clear()
+    tocar(m, 56 + 96 * 2)
+    ons = [x[0] for x in notas if x[2] == "note_on" and x[5] > 0]
+    todo &= ok(ons and min(ons) >= 192 and all(x[1] == "FM-1" for x in notas if x[2] == "note_on" and x[5] > 0),
+               "entra en el compás siguiente, alineado con el reloj")
+
+    print("TODO OK" if todo else "HAY FALLAS")

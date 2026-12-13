@@ -1,0 +1,344 @@
+"""Yantra Estudio (etapa 1): el arreglo del tema en una línea de tiempo y su reproductor.
+
+El Estudio se abre en el navegador del PC (`/estudio`); la Raspberry toca. Mientras el modo
+Estudio está prendido, el motor no genera: cada pulso del reloj toca lo que dice el arreglo.
+
+El arreglo (estudio.json, junto al config):
+- `partes`: [{nombre, compases, tipo}] copiadas del tema (la regla de arriba).
+- `pistas`: [{id, nombre, salida, canal, color, mute, solo}] — a qué máquina va cada pista.
+- `clips`: {id: {nombre, origen, compases, notas: [[tick, nota, velocidad, duración], …]}}
+  Las notas van en pulsos (24 por negra, 96 por compás), ya en la octava de la máquina.
+- `regiones`: [{id, pista, clip, inicio, largo, transponer}] — `inicio` y `largo` en compases;
+  si la región es más larga que el clip, el clip se repite.
+- `loop`: {activo, desde, hasta} en compases (hasta = exclusivo) · `desde`: compás donde parte el Play.
+
+Los clips se capturan simulando el motor (como `formacion.tocar`): lo que toca una secuencia,
+el bajo o los pads de una parte del tema, nota por nota, con su seed.
+"""
+
+import copy
+import json
+import logging
+import os
+import threading
+from pathlib import Path
+
+from . import forma
+
+log = logging.getLogger("goa.estudio")
+
+TICKS_POR_COMPAS = 96
+MAX_COMPASES_CLIP = 64
+MAX_REGIONES = 2000
+MAX_CLIPS = 500
+COLORES = ["#b9a6ff", "#8fb8ff", "#f0a46b", "#7fd1c0", "#d9c27a", "#e58fb8", "#a7adc2", "#c7e07f"]
+
+_RUTA = Path(os.environ.get("GOA_ESTUDIO") or "estudio.json")
+
+
+def ubicar(carpeta):
+    """estudio.json vive junto al config.toml (como la biblioteca y las estructuras)."""
+    global _RUTA
+    if not os.environ.get("GOA_ESTUDIO"):
+        _RUTA = Path(carpeta) / "estudio.json"
+
+
+def ruta():
+    return _RUTA
+
+
+# --- El arreglo ---
+
+def motores_de(cfg):
+    """Lo que se puede capturar: [(id, nombre, salida, canal)]."""
+    res = []
+    for i, s in enumerate(cfg.get("secuencia", [])):
+        res.append((f"sec{i}", f"Secuencia {s.get('nombre', i + 1)}", s["salida"], int(s["canal"])))
+    for k, nombre in (("bajo", "Bajo"), ("pads", "Pads")):
+        if k in cfg:
+            res.append((k, nombre, cfg[k]["salida"], int(cfg[k]["canal"])))
+    return res
+
+
+def partes_de(cfg):
+    return [{"nombre": p.get("nombre", f"Parte {i + 1}"), "compases": int(p.get("compases", 16)),
+             "tipo": p.get("tipo", "")} for i, p in enumerate(cfg.get("parte", []))] or \
+        [{"nombre": f"Parte {i + 1}", "compases": 16, "tipo": ""} for i in range(8)]
+
+
+def nuevo(cfg):
+    """Un arreglo vacío con una pista por motor y las partes del tema."""
+    pistas = []
+    for k, (mid, nombre, salida, canal) in enumerate(motores_de(cfg)):
+        pistas.append({"id": mid, "nombre": nombre, "salida": salida, "canal": canal,
+                       "color": COLORES[k % len(COLORES)], "mute": False, "solo": False})
+    return {"version": 1, "activo": False, "partes": partes_de(cfg), "pistas": pistas,
+            "clips": {}, "regiones": [], "loop": {"activo": False, "desde": 0, "hasta": 16}, "desde": 0}
+
+
+def _num(x, defecto, minimo=None, maximo=None, tipo=int):
+    try:
+        v = tipo(x)
+    except (TypeError, ValueError):
+        v = defecto
+    if minimo is not None:
+        v = max(minimo, v)
+    if maximo is not None:
+        v = min(maximo, v)
+    return v
+
+
+def validar(datos, salidas_validas=None):
+    """Limpia un arreglo que llega de la app (nunca confiar en lo que llega)."""
+    if not isinstance(datos, dict):
+        raise ValueError("El arreglo tiene que ser un objeto")
+    partes = []
+    for p in (datos.get("partes") or [])[:64]:
+        partes.append({"nombre": str(p.get("nombre", ""))[:32], "compases": _num(p.get("compases"), 16, 1, 256),
+                       "tipo": str(p.get("tipo", ""))[:16]})
+    pistas, ids = [], set()
+    for p in (datos.get("pistas") or [])[:32]:
+        pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"
+        if pid in ids:
+            continue
+        ids.add(pid)
+        salida = str(p.get("salida", ""))[:40]
+        if salidas_validas is not None and salida not in salidas_validas:
+            raise ValueError(f"La pista {p.get('nombre', pid)} va a una salida que no existe: {salida}")
+        pistas.append({"id": pid, "nombre": str(p.get("nombre", pid))[:40], "salida": salida,
+                       "canal": _num(p.get("canal"), 1, 1, 16), "color": str(p.get("color", "#b9a6ff"))[:16],
+                       "mute": bool(p.get("mute")), "solo": bool(p.get("solo"))})
+    clips = {}
+    for cid, c in list((datos.get("clips") or {}).items())[:MAX_CLIPS]:
+        compases = _num(c.get("compases"), 1, 1, MAX_COMPASES_CLIP)
+        notas = []
+        for n in (c.get("notas") or [])[:compases * 96]:
+            if not isinstance(n, (list, tuple)) or len(n) < 4:
+                continue
+            t, nota, vel, dur = (_num(n[0], 0, 0, compases * TICKS_POR_COMPAS - 1), _num(n[1], 60, 0, 127),
+                                 _num(n[2], 100, 1, 127), _num(n[3], 6, 1, compases * TICKS_POR_COMPAS))
+            notas.append([t, nota, vel, dur])
+        notas.sort()
+        clips[str(cid)[:24]] = {"nombre": str(c.get("nombre", cid))[:48], "origen": str(c.get("origen", ""))[:80],
+                                "compases": compases, "notas": notas}
+    regiones = []
+    for r in (datos.get("regiones") or [])[:MAX_REGIONES]:
+        if str(r.get("pista")) not in ids or str(r.get("clip")) not in clips:
+            continue
+        regiones.append({"id": str(r.get("id", f"r{len(regiones)}"))[:24], "pista": str(r["pista"]),
+                         "clip": str(r["clip"]), "inicio": _num(r.get("inicio"), 0, 0, 4096),
+                         "largo": _num(r.get("largo"), 1, 1, 1024), "transponer": _num(r.get("transponer"), 0, -24, 24)})
+    lp = datos.get("loop") or {}
+    desde = _num(lp.get("desde"), 0, 0, 4096)
+    loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
+    return {"version": 1, "activo": bool(datos.get("activo")), "partes": partes, "pistas": pistas, "clips": clips,
+            "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096)}
+
+
+def leer():
+    try:
+        return validar(json.loads(_RUTA.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        if _RUTA.exists():
+            log.warning("No pude leer %s: %s", _RUTA, e)
+        return None
+
+
+def escribir(arreglo):
+    tmp = _RUTA.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(arreglo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(_RUTA)
+
+
+# --- Captura: lo que toca un motor, nota por nota ---
+
+def config_de_parte(cfg, parte=None):
+    """La configuración que suena en una parte del tema (su escena), sin modo canción."""
+    c = copy.deepcopy(cfg)
+    if parte is not None:
+        partes = c.get("parte", [])
+        if not 0 <= parte < len(partes):
+            raise ValueError("Esa parte no existe")
+        e = partes[parte].get("escena", -1)
+        if 0 <= e < len(c.get("escena", [])):
+            c = forma.mezclar(c, c["escena"][e])
+    c.setdefault("cancion", {})["activa"] = False
+    return c
+
+
+def capturar(cfg, motor_id, compases=4, parte=None):
+    """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
+
+    Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
+    sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes."""
+    from .motor import Motor
+    compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
+    c = config_de_parte(cfg, parte)
+    motores = {m[0]: m for m in motores_de(c)}
+    if motor_id not in motores:
+        raise ValueError("Ese motor no existe")
+    _mid, nombre, salida, canal = motores[motor_id]
+    canal0 = canal - 1
+    # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
+    for i, s in enumerate(c.get("secuencia", [])):
+        if f"sec{i}" != motor_id and (s["salida"], int(s["canal"])) == (salida, canal):
+            s["activa"] = False
+    if motor_id.startswith("sec"):
+        c["secuencia"][int(motor_id[3:])]["activa"] = True
+    elif motor_id == "bajo":
+        c["bajo"]["activo"] = True
+    elif motor_id == "pads":
+        c["pads"]["activo"] = True
+        c["pads"]["suenan"] = True
+    for k in ("dialogo", "fx", "texturas", "obertura"):
+        if k in c and (c[k].get("salida"), int(c[k].get("canal", 0) or 0)) == (salida, canal):
+            c[k]["activo"] = False
+    c["entrada"] = dict(c["entrada"], nota_maxima=0)
+    eventos = []
+    ref = {}
+
+    def enviar(sal, tipo, ch, n, v):
+        if "m" in ref and sal == salida and ch == canal0 and tipo in ("note_on", "note_off"):
+            eventos.append((ref["m"].tick, tipo if (tipo == "note_on" and v > 0) else "note_off", n, v))
+
+    m = Motor(c, enviar)
+    ref["m"] = m
+    m.start()
+    total = (compases + 1) * TICKS_POR_COMPAS
+    for tick in range(total):
+        m.reloj()
+        if tick % TICKS_POR_COMPAS == 1:
+            for ch in sorted(m.disparos):
+                if m.disparos[ch].raiz is None:
+                    m.nota_on(ch, 41)
+    m.stop()
+    inicio, fin = TICKS_POR_COMPAS, total
+    abiertas, notas = {}, []
+    for t, tipo, n, v in eventos:
+        if tipo == "note_on":
+            if n in abiertas:   # la misma nota otra vez: termina la anterior
+                t0, v0 = abiertas.pop(n)
+                notas.append((t0, n, v0, max(1, t - t0)))
+            abiertas[n] = (t, v)
+        elif n in abiertas:
+            t0, v0 = abiertas.pop(n)
+            notas.append((t0, n, v0, max(1, t - t0)))
+    for n, (t0, v0) in abiertas.items():
+        notas.append((t0, n, v0, max(1, fin - t0)))
+    res = []
+    for t0, n, v0, dur in sorted(notas):
+        if inicio <= t0 < fin:
+            res.append([t0 - inicio, n, v0, min(dur, fin - t0)])
+        elif t0 < inicio < t0 + dur:   # una nota sostenida desde el arranque (los pads): entra en el uno
+            res.append([0, n, v0, min(t0 + dur, fin) - inicio])
+    res.sort()
+    nombre_parte = ""
+    if parte is not None:
+        nombre_parte = cfg["parte"][parte].get("nombre", f"Parte {parte + 1}")
+    return {"nombre": nombre + (f" · {nombre_parte}" if nombre_parte else ""),
+            "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
+            "compases": compases, "notas": res}
+
+
+# --- El reproductor ---
+
+class Estudio:
+    """Toca el arreglo con el reloj del motor. Todo se llama con el candado del motor."""
+
+    def __init__(self, arreglo=None):
+        self.arreglo = arreglo
+        self.activo = bool(arreglo and arreglo.get("activo"))
+        self.pos = 0              # pulso del arreglo que suena ahora
+        self.corriendo = False
+        self.sonando = []         # [(fin, salida, canal, nota)]
+        self.eventos = {}         # pulso -> [(salida, canal, nota, vel, dur)]
+        self.largo = 0            # pulsos del arreglo (las partes o la última región)
+        self._lock = threading.Lock()
+        self.compilar()
+
+    # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
+    def poner(self, arreglo):
+        self.arreglo = arreglo
+        self.activo = bool(arreglo.get("activo"))
+        self.compilar()
+
+    def compilar(self):
+        a = self.arreglo or {}
+        pistas = {p["id"]: p for p in a.get("pistas", [])}
+        hay_solo = any(p.get("solo") for p in pistas.values())
+        eventos = {}
+        fin_regiones = 0
+        for r in a.get("regiones", []):
+            p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
+            if p is None or clip is None:
+                continue
+            fin_regiones = max(fin_regiones, r["inicio"] + r["largo"])
+            if p.get("mute") or (hay_solo and not p.get("solo")):
+                continue
+            base, largo = r["inicio"] * TICKS_POR_COMPAS, r["largo"] * TICKS_POR_COMPAS
+            vuelta = clip["compases"] * TICKS_POR_COMPAS
+            if not clip["notas"] or vuelta <= 0:
+                continue
+            for k in range(0, largo, vuelta):
+                for t, nota, vel, dur in clip["notas"]:
+                    if k + t >= largo:
+                        break
+                    n = max(0, min(127, nota + r.get("transponer", 0)))
+                    d = min(dur, largo - (k + t))   # la nota no pasa el final de la región
+                    eventos.setdefault(base + k + t, []).append((p["salida"], p["canal"] - 1, n, vel, d))
+        total_partes = sum(p["compases"] for p in a.get("partes", []))
+        self.eventos = eventos
+        self.largo = max(total_partes, fin_regiones) * TICKS_POR_COMPAS
+
+    def _loop(self):
+        lp = (self.arreglo or {}).get("loop") or {}
+        if lp.get("activo"):
+            return lp["desde"] * TICKS_POR_COMPAS, lp["hasta"] * TICKS_POR_COMPAS
+        return None
+
+    def start(self):
+        a = self.arreglo or {}
+        lp = self._loop()
+        self.pos = lp[0] if lp else int(a.get("desde", 0)) * TICKS_POR_COMPAS
+        self.corriendo = True
+
+    def soltar(self, enviar):
+        for _fin, salida, canal, nota in self.sonando:
+            enviar(salida, "note_off", canal, nota, 0)
+        self.sonando = []
+
+    def stop(self, enviar):
+        self.corriendo = False
+        self.soltar(enviar)
+
+    def tick(self, enviar):
+        """Un pulso del reloj (24 por negra)."""
+        if not self.corriendo:
+            return
+        lp = self._loop()
+        if lp and self.pos >= lp[1]:
+            self.soltar(enviar)
+            self.pos = lp[0]
+        elif not lp and self.largo and self.pos >= self.largo:
+            self.soltar(enviar)
+            self.pos = 0     # al final vuelve a empezar (como la cadena de escenas de la Circuit)
+        if self.sonando:
+            quedan = []
+            for s in self.sonando:
+                if s[0] <= self.pos:
+                    enviar(s[1], "note_off", s[2], s[3], 0)
+                else:
+                    quedan.append(s)
+            self.sonando = quedan
+        for salida, canal, nota, vel, dur in self.eventos.get(self.pos, ()):
+            # La misma nota que ya suena en esa máquina: se corta antes de volver a tocarla.
+            for s in [s for s in self.sonando if s[1:] == (salida, canal, nota)]:
+                enviar(salida, "note_off", canal, nota, 0)
+                self.sonando.remove(s)
+            enviar(salida, "note_on", canal, nota, vel)
+            self.sonando.append((self.pos + dur, salida, canal, nota))
+        self.pos += 1
+
+    def estado(self):
+        return {"activo": self.activo, "corriendo": self.corriendo, "pos": self.pos,
+                "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS}
