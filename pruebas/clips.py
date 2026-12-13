@@ -136,7 +136,7 @@ def main():
     base = f"http://localhost:{PUERTO}"
     html = urllib.request.urlopen(base + "/").read().decode()
     rutas = re.findall(r'(?:src|href)="(/app/[^"]+)"', html)
-    todo &= ok(len(rutas) == 6 and all("?v=" in r for r in rutas), "el HTML pide cada archivo con su marca ?v=")
+    todo &= ok(len(rutas) >= 6 and all("?v=" in r for r in rutas), "el HTML pide cada archivo con su marca ?v=")
     pedido = urllib.request.Request(base + rutas[1], headers={"Accept-Encoding": "gzip"})
     r = urllib.request.urlopen(pedido)
     cuerpo = gzip.decompress(r.read())

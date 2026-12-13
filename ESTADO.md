@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.186.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.186.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.186.1 · Beta lista para probar en el hardware.** BETA.md: la lista de pruebas en orden (antes, tema y armonía, baterías, patches/automatización/MIDI learn, samples, explorador, enviar y vivo) y lo que queda fuera (piano roll y step sequencer avanzados, arpegios, filtro/octava/«Otra» en el vivo, nombres de patches de la Circuit). Revisión: todas las pruebas de pruebas/ pasan; la huella sonora del motor generativo no cambió. pruebas/clips.py esperaba 6 archivos en la app y ya son 8 (6-ideas, 7-yantra2): ahora pide al menos 6.
 
 - **0.186.0 · Beta, etapa 7: el explorador de mutaciones como el mockup.** Pestaña **Explorador** (E; agranda el editor) sobre la región o el tramo de una pista de notas: la frase por compases. Cabecera con Largo 1/2/4/8/16/32 (alargar repite el último compás para mutarlo después; acortar deja los primeros), ▶ Play frase (escucha en loop) y «Escuchar con el tema» (loop del tema en la frase). Contexto: mini mapa del tema (partes con su color y la ventana de la frase) y hasta 3 carriles de las otras pistas que suenan ahí (la batería primero, con la zona del fill en rosado). **Células** c1…cN con su origen (Madre, M3, M3.1…) y su transposición: clic elige el compás, arrastrar arriba/abajo transpone sin mutar (Paso: grado, semitono u octava), a los lados intercambia compases; el último marcado como remate. Se guardan en el clip (`celulas` [{etq, tr, u}], validadas en `estudio.validar`). **Roll** de la frase con escala, compás elegido punteado, fin de escena y zona del fill marcados, candados y el **bombo de referencia** abajo (los golpes de la batería o negras). **Pinceles con seed** (`mutar.pincel`, `POST /api/estudio/pincel`): contorno (dibujas la curva y las notas van hacia ella sin calcarla, en la escala y con su ritmo), mutar zona, densidad (arrastre hacia arriba = más), largos (arriba = largas) y acentos (en ciclo); «Otra seed» rehace el último trazo; zonas rápidas (últimos 4/8 pasos, el fill, 2.ª mitad). **Mutaciones del compás**: mutar desde la célula madre o el compás anterior, 8 tarjetas con vista, distancia (muy cerca…lejana) y qué cambió; clic la pone (Ctrl+Z la saca) y la célula queda como M{i} o {padre}.{i}. Panel derecho: qué muta (notas, ritmo, octava, largos, acentos y **slides** nuevos en `mutar`), intensidad, dirección (densidad, largo, velocidad, ritmo), candados (paso 1, nota raíz, **+ candado** por paso: `pasos_fijos` en `mutar`), último compás = remate y **árbol de versiones**. Pruebas: pruebas/estudio.py (+8) y en el navegador (frase de 1 a 8 compases, mutar c4 y c5 desde el anterior, transponer c2 arrastrando, contorno, densidad en los últimos 8, árbol).
 

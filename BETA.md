@@ -1,0 +1,56 @@
+# Beta de Yantra Estudio y Yantra Vivo: qué probar
+
+Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
+Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
+
+## 0. Antes
+
+- [ ] En la Pi: `goa-update` y después `install.sh` otra vez (instala numpy, aplay y, si se puede, circuit-tracks-tools).
+- [ ] En el PC: `python subir_libreria_beats.py` (sube la librería de beats y los nombres de tu pack).
+- [ ] En la Circuit, para el Estudio: un proyecto con los **patrones de batería vacíos** y el envío de CC por MIDI prendido.
+- [ ] Abre goa.local:8080/estudio en el PC y prende **Modo Estudio**; dale Play en la maestra.
+
+## 1. Tema desde cero, estructura y armonía
+
+- [ ] Temas → Tema nuevo (con una plantilla). Cambia el largo de una parte y fíjate que todo se corre.
+- [ ] Armonía: un bloque «viaje» y un cambio de tono (+1) en otra parte; Proponer progresiones (G) y Enter.
+- [ ] Genera (G) en un tramo de una secuencia y del bajo: ← → para escuchar, Enter para dejarla.
+
+## 2. Baterías
+
+- [ ] Pista de batería → Generar → kit: elige el pack, prueba cada Drum con ▶ y corrige los papeles.
+- [ ] Cambia el sample de una Drum con la Circuit sonando: tiene que cambiar al tiro.
+- [ ] Librería: filtra beats, marca 4 compases, G, recorre con ← →, Enter. Un fill al final de una parte.
+- [ ] Notas: edita pasos y guarda un beat tuyo en la librería.
+
+## 3. Patches, automatización y MIDI learn
+
+- [ ] Pon un cambio de patch en una parte (pestaña A) y escucha que cambie ahí.
+- [ ] Rampa de filtro en un tramo y pincel de curva.
+- [ ] ● Grabar (Touch), Play, mueve el filtro de la MC-101, la FM-1 y la Circuit: ¿quedó la curva? (el monitor MIDI dice qué manda cada una).
+- [ ] Aprender perilla con el nanoKONTROL2 para una máquina que no mande CC.
+
+## 4. Samples por el DAC
+
+- [ ] Pista de samples: sube 2-3 .wav, ▶ en la Raspberry, «En el punto» un FX, Rise de redoble al final de una parte.
+- [ ] Ajusta el **Adelanto** hasta que caigan justo con la Circuit. Prueba izquierda → Input 1 y derecha → Input 2.
+
+## 5. Explorador de mutaciones
+
+- [ ] Una seed madre de 1 compás → Explorador (E) → Largo 8 → muta compases desde la madre y desde el anterior.
+- [ ] Transpone una célula arrastrando; reordena dos; pincel contorno y densidad; Otra seed.
+- [ ] Último compás = remate antes del cambio de escena; mira el fill y el bombo de referencia.
+
+## 6. Enviar y tocar en vivo
+
+- [ ] Temas → proyecto de la Circuit del tema (Cargar ya) y escena de la MC-101; chequeo; Exportar a Yantra Vivo.
+- [ ] Descargar .ncs y cargarlo con Components en ese número de proyecto.
+- [ ] Exporta 2 temas, abre goa.local:8080/vivo en el celular, arma el setlist con un puente (pads + FM-1).
+- [ ] Prende el vivo, salta de parte, mute, Siguiente: ¿el puente se sostiene y la Circuit cambia de proyecto sin corte?
+- [ ] Pánico.
+
+## Fuera de esta beta (pendiente)
+
+- Piano roll y step sequencer avanzados como tipos de clip, herramienta de arpegios.
+- En el vivo: filtro, octava y «Otra» por pista; wifi propio (se configura en el sistema).
+- Nombres de patches de sintes de la Circuit leídos del pack.
