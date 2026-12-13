@@ -322,4 +322,72 @@ if __name__ == "__main__":
     todo &= ok(mandado == [(sal, "control_change", 3, 71, 99)] and bool(e3.toma.get(("bajo", 71))), "y después la perilla mueve ese CC en la máquina y se graba")
     todo &= ok(estudio.validar(e3.arreglo)["aprender"] == e3.arreglo["aprender"], "las asignaciones se guardan con el arreglo")
 
+    print("Samples en la Raspberry (DAC)")
+    import io
+    import struct
+    import wave as _wave
+    from goa import sampler as smp
+
+    def wav(n=2000, canales=1, tasa=44100, valor=16000):
+        b = io.BytesIO()
+        with _wave.open(b, "wb") as w:
+            w.setnchannels(canales)
+            w.setsampwidth(2)
+            w.setframerate(tasa)
+            w.writeframes(struct.pack("<" + "h" * n * canales, *([valor] * n * canales)))
+        return b.getvalue()
+    sp = smp.Sampler(tempfile.mkdtemp())
+    nombre = sp.guardar("../Riser largo!.wav", wav())
+    todo &= ok(nombre == "Riser largo.wav" and [x["nombre"] for x in sp.lista()] == ["Riser largo.wav"], "subir un .wav: nombre seguro y queda en la carpeta")
+    try:
+        sp.guardar("malo.wav", b"no es audio")
+        todo &= ok(False, "un archivo que no es WAV se rechaza")
+    except ValueError:
+        todo &= ok(True, "un archivo que no es WAV se rechaza")
+    todo &= ok(smp.leer_wav(wav(1000, 2, 22050)).shape == (2000, 2), "otra tasa y estéreo: se pasa a 44.1 kHz")
+    sp.voces = [[sp.cargar(nombre), 0, 1.0, 0.0, sp.frame + 10]]
+    bloque = struct.unpack("<" + "h" * smp.BLOQUE * 2, sp.mezclar_bloque())
+    todo &= ok(bloque[0] == 0 and bloque[20] > 10000 and bloque[21] == 0, "la mezcla: empieza en su frame y va solo a la izquierda (Input 1)")
+    sp.borrar(nombre)
+    todo &= ok(sp.lista() == [], "borrar un sample")
+
+    class FalsoSampler:
+        ajustes = {"compensa_ms": 45}
+
+        def __init__(self):
+            self.disparos = []
+
+        def disparar(self, nombre, vel, lado, retraso):
+            self.disparos.append((pos_actual[0], nombre, vel, lado, round(retraso, 3)))
+
+        def callar(self):
+            pass
+    pos_actual = [0]
+    sa = estudio.validar(dict(base, pistas=base["pistas"] + [{"id": "samples", "nombre": "Samples", "salida": "DAC", "canal": 1, "tipo": "samples",
+                                                               "slots": [{"muestra": "bombo.wav", "papel": "bombo"}, {"muestra": "fx.wav", "papel": "fx", "lado": "der"}]}],
+                              clips=dict(base["clips"], ks={"nombre": "FX", "motor": "samples", "compases": 1, "notas": [[0, 36, 100, 3], [48, 37, 90, 3], [60, 40, 90, 3]]}),
+                              regiones=base["regiones"] + [{"id": "rs", "pista": "samples", "clip": "ks", "desde": 0, "pasos": 16, "transponer": 3}],
+                              loop={"activo": True, "desde": 0, "hasta": 1}))
+    todo &= ok(sa["pistas"][-1]["slots"][1] == {"muestra": "fx.wav", "papel": "fx", "lado": "der"}, "la pista de samples guarda sus slots (sample, papel y lado)")
+    e = estudio.Estudio(dict(sa, activo=True))
+    fs = FalsoSampler()
+    e.sampler = fs
+    todo &= ok(e.dac == {0: [("bombo.wav", 100, "ambos")], 48: [("fx.wav", 90, "der")]}, "compila los disparos al DAC (sin transponer; un slot vacío no suena)")
+    e.t_pulso = 60 / 140 / 24
+    e.start()
+    midi = []
+    for t in range(300):
+        pos_actual[0] = e.pos
+        e._t_ultimo = None   # (que no mida el tempo de la prueba, que va sin esperar)
+        e.tick(lambda *x: midi.append(x))
+    todo &= ok(not [x for x in midi if x[0] == "DAC"], "los samples no salen por MIDI")
+    fx = [d for d in fs.disparos if d[1] == "fx.wav"]
+    todo &= ok(fx and fx[0][0] < 48 and abs(fx[0][0] + (fx[0][4] + 0.045) / e.t_pulso - 48) < 0.1,
+               f"se pide por adelantado con el retraso justo para caer en su pulso ({fx[0] if fx else None})")
+    bombos = [d[0] for d in fs.disparos if d[1] == "bombo.wav"]
+    todo &= ok(bombos[0] == 0 and len(bombos) == 4 and all(b > 90 for b in bombos[1:]), f"en loop: el sample del comienzo se pide antes de volver (una vez por vuelta: {bombos})")
+    rd = beats.fill("redoble", 16, "R", papeles=["bombo", "caja", "fx"], notas=[36, 37, 38])
+    todo &= ok({n for _t, n, *_r in rd} == {36, 37} and len([1 for t, n, *_r in rd if n == 37 and t >= 72]) == 8,
+               "rise de redoble: caja y bombo de los slots, en fusas al final")
+
     print("TODO OK" if todo else "HAY FALLAS")

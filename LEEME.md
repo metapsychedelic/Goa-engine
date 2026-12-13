@@ -808,6 +808,13 @@ Con el ● de una pista armas solo esa. La máquina tiene que mandar sus CC por 
 prendido en la configuración). Si una máquina no manda CC, **Aprender perilla** asigna una perilla de otra (por
 ejemplo el nanoKONTROL2) a ese CC de esa pista. El **monitor MIDI** muestra qué CC manda cada perilla.
 
+**Samples en la Raspberry** (por un DAC o la salida de audio): «+ Pista… → Samples (Raspberry)». En Generar de esa
+pista subes tus .wav desde el PC (quedan en la Raspberry, carpeta `muestras/`), armas hasta 8 slots (sample, papel y
+salida: los dos lados, izquierda → Input 1 o derecha → Input 2 de la Circuit con un cable en Y) y pruebas cada uno
+con ▶. Los FX van con «En el punto»; con un tramo marcado, Generar hace fills y el **Rise** (redoble de caja y bombo
+que se acelera) con los slots de bombo y caja. Si los samples caen tarde o antes que la Circuit, ajusta el
+**Adelanto** (ms). Necesita `python3-numpy` y `alsa-utils`: corre `install.sh` otra vez después de actualizar.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

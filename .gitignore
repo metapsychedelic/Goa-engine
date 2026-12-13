@@ -6,3 +6,4 @@ goa/web/fuentes/
 *.tmp
 biblioteca.json
 estudio.json
+muestras/

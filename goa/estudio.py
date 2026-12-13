@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 from . import forma
@@ -86,6 +87,9 @@ def partes_de(cfg):
 
 
 PAPELES_DRUM = ("bombo", "caja", "hat", "capa")
+PAPELES_SAMPLE = ("bombo", "caja", "hat", "capa", "fx", "rise", "otro")
+MAX_SLOTS = 8
+NOTA_SLOT = 36          # en una pista de samples, la nota 36 + k es el slot k
 
 
 def nuevo(cfg):
@@ -202,12 +206,21 @@ def validar(datos, salidas_validas=None):
         pistas.append({"id": pid, "nombre": str(p.get("nombre", pid))[:40], "salida": salida,
                        "canal": _num(p.get("canal"), 1, 1, 16), "color": str(p.get("color", "#b9a6ff"))[:16],
                        "mute": bool(p.get("mute")), "solo": bool(p.get("solo")),
-                       "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria") else "notas",
+                       "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria", "samples") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
         pistas[-1]["rec"] = bool(p.get("rec"))
         pistas[-1]["patches"] = validar_patches(p.get("patches"))
         pistas[-1]["auto"] = validar_auto(p.get("auto"))
+        if pistas[-1]["tipo"] == "samples":
+            slots = []
+            for x in (p.get("slots") or [])[:MAX_SLOTS]:
+                if not isinstance(x, dict):
+                    continue
+                slots.append({"muestra": str(x.get("muestra") or "")[:64],
+                              "papel": x.get("papel") if x.get("papel") in PAPELES_SAMPLE else "fx",
+                              "lado": x.get("lado") if x.get("lado") in ("ambos", "izq", "der") else "ambos"})
+            pistas[-1]["slots"] = slots
         if pistas[-1]["tipo"] == "bateria":
             smp = (list(p.get("samples") or []) + [-1] * 4)[:4]
             pap = (list(p.get("papeles") or []) + [""] * 4)[:4]
@@ -762,6 +775,11 @@ class Estudio:
         self.aprendiendo = None   # {pista, cc_destino}: la próxima perilla que muevas queda asignada
         self.monitor = []         # los últimos CC que llegaron: [puerto, canal, cc, valor]
         self.al_cambiar = None    # guarda el arreglo cuando cambia desde acá (una toma, un aprender)
+        self.dac = {}             # pulso -> [(muestra, vel, lado)]: los samples de la Raspberry
+        self.sampler = None       # goa.sampler.Sampler (lo pone la app)
+        self.dac_ult = -1         # último pulso (virtual) de samples ya disparado
+        self.t_pulso = 60 / 140 / 24
+        self._t_ultimo = None
         self.compilar()
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
@@ -801,6 +819,7 @@ class Estudio:
             if not (sigue is not None and sigue["desde"] == r["desde"] + r["pasos"] and sigue["pista"] == r["pista"]):
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
         esc = self.escucha
+        dac_esc = {}
         tapa = None   # (pista, desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
         if esc and esc["pista"] in pistas:
             p = pistas[esc["pista"]]
@@ -816,17 +835,26 @@ class Estudio:
                 fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
                 tapa = (esc["pista"], 0, 10 ** 9)
             vuelta = esc["compases"] * TICKS_POR_COMPAS
+            slots = p.get("slots") or []
             for k in range(ini, fin, vuelta):
                 for t, nota, vel, dur in esc["notas"]:
-                    if k + t < fin:
+                    if k + t >= fin:
+                        continue
+                    if p.get("tipo") == "samples":
+                        j = nota - NOTA_SLOT
+                        if 0 <= j < len(slots) and slots[j]["muestra"]:
+                            dac_esc.setdefault(k + t, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
+                    else:
                         eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
+        dac = dac_esc
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue
-            ctx = clip.get("contexto") if r.get("sigue", True) and por_compas and p.get("tipo") != "bateria" else None
-            transp = 0 if p.get("tipo") == "bateria" else r.get("transponer", 0)
+            sin_tono = p.get("tipo") in ("bateria", "samples")
+            ctx = clip.get("contexto") if r.get("sigue", True) and por_compas and not sin_tono else None
+            transp = 0 if sin_tono else r.get("transponer", 0)
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):
                 continue
@@ -860,10 +888,16 @@ class Estudio:
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       por_compas[dest] if dest < len(por_compas) else None)
                     n = max(0, min(127, nota + transp))
+                    if p.get("tipo") == "samples":
+                        slots = p.get("slots") or []
+                        j = n - NOTA_SLOT
+                        if 0 <= j < len(slots) and slots[j]["muestra"]:
+                            dac.setdefault(base + ini, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
+                        continue
                     eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
         autos = {}
         for p in pistas.values():
-            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") == "looper":
+            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
             for k, (paso, prog, _n) in enumerate(p.get("patches") or []):
                 # Un poquito antes del paso, para que la primera nota ya suene con el patch nuevo.
@@ -872,6 +906,7 @@ class Estudio:
                 for t, v in curva_a_mensajes(pts):
                     autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
         self.autos = autos
+        self.dac = dac
         self.eventos = eventos
         self.mensajes = mensajes
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
@@ -887,10 +922,13 @@ class Estudio:
         return None
 
     def start(self):
+        self.dac_ult = -1
+        self._t_ultimo = None
         self.preparar = True      # en el primer pulso: los samples del kit de cada pista de batería
         a = self.arreglo or {}
         lp = self._loop()
         self.pos = lp[0] if lp else int(a.get("desde", 0)) * TICKS_POR_COMPAS
+        self.dac_ult = self.pos - 1
         self.corriendo = True
 
     def soltar(self, enviar):
@@ -899,6 +937,8 @@ class Estudio:
         self.sonando = []
 
     def stop(self, enviar):
+        if self.sampler is not None:
+            self.sampler.callar()
         if self.grabando:
             self.cerrar_toma()    # parar cierra la toma (la grabación sigue armada para la próxima)
         self.corriendo = False
@@ -908,20 +948,31 @@ class Estudio:
         """Un pulso del reloj (24 por negra)."""
         if not self.corriendo:
             return
+        ahora = time.monotonic()
+        if self._t_ultimo is not None and 0 < ahora - self._t_ultimo < 0.1:
+            self.t_pulso += (ahora - self._t_ultimo - self.t_pulso) * 0.05   # el tempo real, suavizado
+        self._t_ultimo = ahora
         lp = self._loop()
         if lp and not lp[0] <= self.pos < lp[1]:
             self.soltar(enviar)
             if self.pos >= lp[1] or self.pos % TICKS_POR_COMPAS == 0:
+                vuelta = self.pos >= lp[1]
+                fin = self.pos
                 self.pos = lp[0]   # (fuera del loop: espera el uno para saltar, sin cortar a mitad de compás)
                 self.preparar = True
+                # Los samples del comienzo del loop ya se pidieron por adelantado (después del final).
+                self.dac_ult = lp[0] + (self.dac_ult - fin) if vuelta and self.dac_ult >= fin else self.pos - 1
         elif not lp and self.largo and self.pos >= self.largo:
             self.soltar(enviar)
             self.pos = 0     # al final vuelve a empezar (como la cadena de escenas de la Circuit)
             self.preparar = True
+            self.dac_ult = -1
         if getattr(self, "preparar", False):
             self.preparar = False
             self._preparar(enviar)
         self._enviar = enviar
+        if self.dac and self.sampler is not None:
+            self._disparar_dac(lp)
         if self.grabando:
             r = self.toma_rango
             self.toma_rango = [self.pos, self.pos + 1] if r is None else [min(r[0], self.pos), max(r[1], self.pos + 1)]
@@ -948,6 +999,24 @@ class Estudio:
             self.sonando.append((self.pos + dur, salida, canal, nota))
         self.pos += 1
 
+    def _disparar_dac(self, lp):
+        """Los samples van por adelantado (lo que tarda el audio de la Raspberry): se piden unos
+        pulsos antes, con el retraso justo para que suenen en su lugar."""
+        comp = self.sampler.ajustes.get("compensa_ms", 45) / 1000
+        k = max(1, int(comp / max(0.004, self.t_pulso)) + 1)
+        hasta = self.pos + k
+        v = max(self.dac_ult + 1, self.pos)
+        while v <= hasta:
+            real = v
+            if lp and v >= lp[1]:
+                real = lp[0] + (v - lp[1])
+            elif not lp and self.largo and v >= self.largo:
+                real = v - self.largo
+            for muestra, vel, lado in self.dac.get(real, ()):
+                self.sampler.disparar(muestra, vel, lado, max(0.0, (v - self.pos) * self.t_pulso - comp))
+            v += 1
+        self.dac_ult = hasta
+
     def _preparar(self, enviar):
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
         baterías, el patch y el valor de cada automatización que valen en este punto."""
@@ -956,7 +1025,7 @@ class Estudio:
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
         for p in pistas:
-            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") == "looper":
+            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
             if p.get("tipo") == "bateria":
                 for k, smp in enumerate(p.get("samples") or []):

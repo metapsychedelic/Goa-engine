@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, beats, estudio, mutar, pads, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -106,6 +106,9 @@ class Contexto:
         motor.estudio = self.estudio
         # Lo que cambia desde el Estudio mismo (una toma de perillas, un MIDI learn) queda guardado.
         self.estudio.al_cambiar = lambda a: estudio.escribir(copy.deepcopy(a))
+        # Los samples de la Raspberry (por el DAC): carpeta muestras/ junto al config.
+        self.sampler = sampler.Sampler(os.environ.get("GOA_MUESTRAS") or Path(ruta_config).resolve().parent / "muestras")
+        self.estudio.sampler = self.sampler
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -427,7 +430,8 @@ def crear_servidor(ctx, puerto):
                     cfg = ctx.config
                     self._json({"arreglo": ctx.estudio.arreglo, "estado": self._estado_estudio(),
                                 "motores": [{"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4]}
-                                            for m in estudio.motores_de(cfg, con_looper=True)],
+                                            for m in estudio.motores_de(cfg, con_looper=True)]
+                                + [{"id": "samples", "nombre": "Samples (Raspberry)", "salida": "DAC", "canal": 1, "tipo": "samples"}],
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
                                 "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg))),
@@ -439,6 +443,19 @@ def crear_servidor(ctx, puerto):
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
                                                 "bpm": x["bpm"]} for x in plantillas.lista()]})
+            elif self.path.split("?")[0] == "/api/estudio/muestras":
+                self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado()})
+            elif self.path.split("?")[0] == "/api/estudio/muestra":
+                # El .wav tal cual, para escucharlo en el navegador del PC.
+                nombre = parse_qs(urlparse(self.path).query).get("nombre", [""])[0]
+                try:
+                    ruta_wav = ctx.sampler.ruta(nombre)
+                except ValueError:
+                    ruta_wav = None
+                if ruta_wav is None:
+                    self._json({"error": "No existe ese sample"}, 404)
+                else:
+                    self._estatico(ruta_wav.read_bytes(), "audio/wav", False)
             elif self.path.split("?")[0] == "/api/estudio/temas":
                 self._json({"temas": estudio.temas()})
             elif self.path.split("?")[0] == "/api/estudio/estado":
@@ -558,6 +575,19 @@ def crear_servidor(ctx, puerto):
         def do_POST(self):
             hilo_secundario()
             largo = int(self.headers.get("Content-Length") or 0)
+            if self.path.split("?")[0] == "/api/estudio/muestra/subir":
+                # Un .wav crudo (no JSON) desde el PC: ?nombre=…
+                if largo > sampler.MAX_BYTES:
+                    self._json({"error": "El sample es muy grande (máx. 25 MB)"}, 413)
+                    return
+                nombre = parse_qs(urlparse(self.path).query).get("nombre", [""])[0]
+                try:
+                    guardado = ctx.sampler.guardar(nombre, self.rfile.read(largo))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+                    return
+                self._json({"ok": True, "nombre": guardado, "muestras": ctx.sampler.lista()})
+                return
             if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
@@ -648,6 +678,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
+                "/api/estudio/muestra/borrar": self._muestra_borrar,
+                "/api/estudio/muestra/probar": self._muestra_probar,
+                "/api/estudio/dac": self._estudio_dac,
                 "/api/estudio/aprender": self._estudio_aprender,
                 "/api/estudio/tema/guardar": self._estudio_tema_guardar,
                 "/api/estudio/tema/abrir": self._estudio_tema_abrir,
@@ -1831,6 +1864,22 @@ def crear_servidor(ctx, puerto):
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 
+        def _muestra_borrar(self, datos):
+            ctx.sampler.borrar(str(datos.get("nombre", "")))
+            self._json({"ok": True, "muestras": ctx.sampler.lista()})
+
+        def _muestra_probar(self, datos):
+            """Suena ya en la Raspberry (por el DAC)."""
+            ok = ctx.sampler.disparar(str(datos.get("nombre", "")), int(datos.get("vel", 110)), str(datos.get("lado", "ambos")))
+            if not ok:
+                raise ValueError(ctx.sampler.error or ctx.sampler.disponible() or "No pude tocar ese sample")
+            self._json({"ok": True, "estado": ctx.sampler.estado()})
+
+        def _estudio_dac(self, datos):
+            """La salida de audio de la Raspberry: {dispositivo, latencia_ms, compensa_ms, volumen}."""
+            ctx.sampler.poner_ajustes(datos)
+            self._json({"ok": True, "estado": ctx.sampler.estado()})
+
         def _estudio_grabar(self, datos):
             """Grabar perillas: {grabando, modo: escribir|latch|touch}."""
             with ctx.candado:
@@ -1853,6 +1902,13 @@ def crear_servidor(ctx, puerto):
         def _estudio_bateria(self, datos):
             """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""
             papeles = [x for x in (datos.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
+            notas_slot, motor = None, "bateria"
+            if datos.get("samples"):
+                # Pista de samples: cada slot con su papel; la nota es 36 + slot.
+                papeles = [str(x) for x in (datos.get("papeles") or [])][:estudio.MAX_SLOTS]
+                notas_slot, motor = [estudio.NOTA_SLOT + k for k in range(len(papeles))], "samples"
+                if not any(x in beats.PAPELES for x in papeles):
+                    raise ValueError("Para un fill, dale a algún slot el papel bombo o caja")
             cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
             base = "%04X" % random.randrange(65536)
             res = []
@@ -1861,13 +1917,13 @@ def crear_servidor(ctx, puerto):
                 if datos.get("modo") == "fill":
                     tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
                     pasos = max(2, min(32, int(datos.get("pasos", 8))))
-                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles), f"Fill {tipo}", max(1, -(-pasos // 16))
+                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot), f"Fill {tipo}", max(1, -(-pasos // 16))
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
                     comp = max(1, min(16, int(datos.get("compases", 4))))
-                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)))
+                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot)
                     nombre = f"Beat {estilo}"
-                res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": "bateria", "estilo": nombre, "seed": seed,
+                res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
                                                    "compases": comp, "notas": notas, "contexto": None}})
             self._json({"candidatas": res})
 

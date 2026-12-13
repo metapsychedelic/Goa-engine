@@ -33,6 +33,7 @@ FILLS = {
     "caja": "Redoble de caja con bombo de remate",
     "corte": "Corte: calla todo y quedan solo los hats",
     "bombo_caja": "Bombo y caja alternados que crecen hasta el uno",
+    "redoble": "Rise: redoble de caja y bombo que se acelera (corcheas, semis, fusas) y crece",
 }
 
 
@@ -50,14 +51,22 @@ def _drum(papeles, papel):
     return (papeles.index(papel) + 1) if papel in papeles else PAPELES.index(papel) + 1
 
 
-def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5):
+def _mapa(papeles, notas):
+    """Papel → nota. Con `notas` (los slots de samples) solo valen los papeles que estén."""
+    if notas:
+        return {p: notas[list(papeles).index(p)] for p in PAPELES if p in papeles}
+    return {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
+
+
+def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None):
     """Notas de un beat de `compases` compases (un compás que se repite con variaciones chicas)."""
     rng = random.Random(f"beat:{estilo}:{seed}")
-    D = {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
+    D = _mapa(papeles, notas)
     notas = []
 
     def g(paso, papel, vel, dur=3):
-        notas.append([paso * PASO, D[papel], max(1, min(127, int(vel))), dur])
+        if papel in D:
+            notas.append([paso * PASO, D[papel], max(1, min(127, int(vel))), dur])
 
     # Elecciones de la seed (fijas en todo el beat: no suena a random).
     hat_modo = rng.choice(("contra", "semis", "semis_acento", "contra_mas", "euclides"))
@@ -126,19 +135,22 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5):
     return sorted(notas)
 
 
-def fill(tipo, pasos, seed, papeles=PAPELES, compases=None):
-    """Un fill de `pasos` semicorcheas (4-16) que termina justo antes del uno siguiente.
+def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None):
+    """Un fill de `pasos` semicorcheas (4-32) que termina justo antes del uno siguiente.
     Si `compases` es mayor, el fill va al final y antes suena un beat psy."""
     rng = random.Random(f"fill:{tipo}:{seed}")
-    D = {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
+    D = _mapa(papeles, notas)
+    mapa_notas = notas
     notas = []
     largo_total = (compases or 0) * 16
     inicio = max(0, largo_total - pasos)
     if largo_total > pasos:
-        notas = [n for n in beat("psy", compases, seed, papeles) if n[0] < inicio * PASO]
+        notas = [n for n in beat("psy", compases, seed, papeles, notas=mapa_notas) if n[0] < inicio * PASO]
 
-    def g(paso, papel, vel, medio=False, dur=3):
-        notas.append([(inicio + paso) * PASO + (PASO // 2 if medio else 0), D[papel], max(1, min(127, int(vel))), dur])
+    def g(paso, papel, vel, medio=False, dur=3, sub=0):
+        if papel in D:
+            t = (inicio + paso) * PASO + (PASO // 2 if medio else 0) + sub
+            notas.append([t, D[papel], max(1, min(127, int(vel))), dur])
 
     crece = lambda i: 70 + int(57 * i / max(1, pasos - 1))  # noqa: E731
     if tipo == "bombo":
@@ -173,6 +185,21 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None):
         for i in range(pasos):
             if i % 2 == 0:
                 g(i, "hat", 70 + (i % 4 == 2) * 20, dur=2)
+    elif tipo == "redoble":
+        # Se acelera: corcheas la primera mitad, semis el tercer cuarto, fusas el último.
+        for i in range(pasos):
+            frac = i / max(1, pasos)
+            vel = 50 + int(77 * frac)
+            if frac < 0.5:
+                if i % 2 == 0:
+                    g(i, "caja", vel)
+            elif frac < 0.75:
+                g(i, "caja", vel)
+            else:
+                g(i, "caja", vel)
+                g(i, "caja", vel - 6, sub=PASO // 2)
+            if i % 4 == 0:
+                g(i, "bombo", 70 + int(50 * frac))
     else:   # bombo_caja
         for i in range(pasos):
             papel = "bombo" if i % 2 == 0 else "caja"

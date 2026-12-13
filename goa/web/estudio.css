@@ -212,3 +212,4 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .auto-monitor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:28px}
 .auto-esperando{color:#f0a46b;font-size:12px}
 .auto-tab{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ms .dac{font-size:11px;color:var(--mut);white-space:nowrap}
