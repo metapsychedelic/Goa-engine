@@ -721,6 +721,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
+                "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
                 "/api/vivo/modo": self._vivo_modo,
@@ -2053,6 +2054,23 @@ def crear_servidor(ctx, puerto):
                     enviar(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[d], smp)
                 enviar(p["salida"], "note_on", p["canal"] - 1, bateria.NOTAS[d], 110)
                 enviar(p["salida"], "note_off", p["canal"] - 1, bateria.NOTAS[d], 0)
+            self._json({"ok": True})
+
+        def _estudio_nota(self, datos):
+            """El editor de clips: suena una nota corta en la máquina de la pista (al ponerla o moverla)."""
+            with ctx.candado:
+                p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == datos.get("pista") and x.get("salida")), None)
+                if p is None:
+                    raise ValueError("Esa pista no tiene máquina")
+                nota, vel = max(0, min(127, int(datos.get("nota", 60)))), max(1, min(127, int(datos.get("vel", 100))))
+                salida, canal = p["salida"], int(p["canal"]) - 1
+                ctx.motor._enviar_crudo(salida, "note_on", canal, nota, vel)
+            ms = max(40, min(1000, int(datos.get("ms", 180))))
+
+            def soltar():
+                with ctx.candado:
+                    ctx.motor._enviar_crudo(salida, "note_off", canal, nota, 0)
+            threading.Timer(ms / 1000, soltar).start()
             self._json({"ok": True})
 
         def _muestra_borrar(self, datos):

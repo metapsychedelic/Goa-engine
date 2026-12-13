@@ -860,6 +860,12 @@ Doble clic en una región (o pestaña **Clip**, E) abre su piano roll: doble cli
 octava), ←→ un paso de rejilla (Shift alarga), Ctrl+D duplica, Q cuantiza, Supr borra, B cambia a lápiz. Abajo arrastras
 la velocidad. **Mutar** (V) cambia lo elegido —o todo— y te da 8 opciones que suenan en su lugar (← → Enter Esc).
 
+**Esculpir** (teclas 1-8): Elegir, Lápiz, **Dibujar** (trazas el contorno y queda una nota por paso, en la escala),
+**Borrar**, **Ralear** (cada pasada saca las notas más débiles de lo que tocas), **Largos al azar**, **Velocidad** y
+**Mutar zona** (frotas y esa parte cambia al tiro). R: otra versión de lo elegido; , y . rotan el ritmo un paso;
+F repite lo elegido hasta el final; ⇧R al revés; I invierte la melodía; M mono/poly. Las notas suenan al ponerlas y
+moverlas, y si eliges compases en la regla, Escuchar hace loop solo de esos. Ctrl+Z deshace todo.
+
 **Modificadores** (a la derecha) no tocan tus notas: se aplican al sonar y los apagas, cambias o quitas cuando quieras.
 *Densidad* en curva (Sube = parte vacía y se llena; Baja; V; Λ; o la dibujas): se van primero las notas débiles y el
 1 de cada tiempo queda hasta el final; las que saca se ven como contorno. *Velocidad* en curva, *Largo* (× o ligadas) y

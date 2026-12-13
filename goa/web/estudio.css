@@ -322,3 +322,10 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .ce-fila input[type=range]{flex:1}
 .ce-curva{width:100%;height:56px;border-radius:4px;cursor:crosshair;touch-action:none}
 .ex-tit small{text-transform:none;letter-spacing:0}
+.ce-herr{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin:4px 0}
+.ce-herr button{min-height:28px;padding:0 9px;font-size:12px}
+.ce-sep{width:1px;height:20px;background:var(--line2);margin:0 4px}
+.ce-lienzo-caja{position:relative}
+.ce-cabezal{position:absolute;top:0;bottom:0;width:2px;background:#f0a46b;pointer-events:none;box-shadow:0 0 6px #f0a46b88}
+.ce-h-lapiz,.ce-h-dibujar{cursor:crosshair}
+.ce-h-borrar,.ce-h-ralear,.ce-h-largos,.ce-h-mutar,.ce-h-vel{cursor:cell}

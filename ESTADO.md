@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.191.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.192.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,12 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.192.0 — Esculpir en el piano roll.** Herramientas 1-8 (Elegir, Lápiz, Dibujar contorno en la escala, Borrar, Ralear
+  —saca el nivel más débil por pasada—, Largos al azar, Velocidad, Mutar zona), trazos sin huecos; R otra tirada de lo
+  elegido/compases/todo (pincel mutar), , . rotar con vuelta, F llenar hasta el final, ⇧R al revés, I invertir en la escala,
+  M mono/poly (mono por defecto: una nota por paso, sin pisarse); ↑↓ por grado (Shift 8va, Alt semitono). Las notas suenan al
+  ponerlas/moverlas (`/api/estudio/nota`), cabezal en el roll, Escuchar con compases elegidos en la regla hace loop solo de esos.
 
 - **0.191.1 — El editor edita el clip, nunca la línea de tiempo.** `fraseActual` es el clip de la región elegida (entero);
   editar, mutar (V), regenerar (G con una región elegida) y «Largo del clip» cambian solo el clip (`ponerFrase`), la región
