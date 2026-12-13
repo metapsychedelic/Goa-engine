@@ -32,7 +32,10 @@ MAX_BYTES = 25 * 1024 * 1024
 MAX_SEGUNDOS = 30
 MAX_VOCES = 24
 EXTENSIONES = (".wav",)
-AJUSTES_DEFECTO = {"dispositivo": "default", "latencia_ms": 30, "compensa_ms": 45, "volumen": 0.9}
+# mono: todo sale igual por los dos lados (un solo cable a una entrada de la Circuit); sin mono, cada
+# sample va al lado que diga su slot (cable en Y a las dos entradas).
+AJUSTES_DEFECTO = {"dispositivo": "default", "latencia_ms": 30, "compensa_ms": 45, "volumen": 0.9, "mono": True}
+FALTA_NUMPY = "Falta numpy en la Raspberry: corre «sudo apt install python3-numpy alsa-utils» y después «sudo systemctl restart goa»"
 
 
 def nombre_limpio(nombre):
@@ -46,10 +49,23 @@ def nombre_limpio(nombre):
     return base
 
 
+def revisar_wav(datos):
+    """Que sea un WAV PCM que se pueda tocar (sin numpy: solo mira la cabecera)."""
+    import io
+    try:
+        with wave.open(io.BytesIO(datos), "rb") as w:
+            if w.getnchannels() < 1 or w.getsampwidth() not in (1, 2, 3, 4):
+                raise ValueError("Formato de WAV no soportado")
+            if w.getnframes() > w.getframerate() * MAX_SEGUNDOS:
+                raise ValueError(f"El sample dura más de {MAX_SEGUNDOS} s")
+    except (wave.Error, EOFError) as e:
+        raise ValueError(f"No es un WAV PCM que pueda leer: {e}") from None
+
+
 def leer_wav(datos_o_ruta):
     """Un .wav PCM (8, 16, 24 o 32 bits, mono o estéreo, cualquier tasa) → array float32 (n, 2) a 44.1 kHz."""
     if np is None:
-        raise ValueError("Falta numpy en la Raspberry (sudo apt install python3-numpy)")
+        raise ValueError(FALTA_NUMPY)
     import io
     fuente = io.BytesIO(datos_o_ruta) if isinstance(datos_o_ruta, (bytes, bytearray)) else str(datos_o_ruta)
     try:
@@ -120,6 +136,8 @@ class Sampler:
             res["latencia_ms"] = max(0, min(200, int(d["latencia_ms"])))
         if "compensa_ms" in d:
             res["compensa_ms"] = max(0, min(300, int(d["compensa_ms"])))
+        if "mono" in d:
+            res["mono"] = bool(d["mono"])
         if "volumen" in d:
             res["volumen"] = max(0.0, min(1.0, float(d["volumen"])))
         return res
@@ -141,21 +159,29 @@ class Sampler:
         for f in sorted(self.carpeta.iterdir()):
             if f.suffix.lower() in EXTENSIONES and f.is_file():
                 m = self.muestras.get(f.name)
-                res.append({"nombre": f.name, "bytes": f.stat().st_size,
-                            "segundos": round(len(m) / TASA, 2) if m is not None else None})
+                seg = round(len(m) / TASA, 2) if m is not None else None
+                if seg is None:
+                    try:
+                        with wave.open(str(f), "rb") as w:
+                            seg = round(w.getnframes() / w.getframerate(), 2)
+                    except (wave.Error, EOFError, OSError):
+                        pass
+                res.append({"nombre": f.name, "bytes": f.stat().st_size, "segundos": seg})
         return res
 
     def guardar(self, nombre, datos):
         if len(datos) > MAX_BYTES:
             raise ValueError("El sample es muy grande (máx. 25 MB)")
         nombre = nombre_limpio(nombre)
-        arr = leer_wav(datos)            # se valida antes de escribir
+        revisar_wav(datos)               # se valida antes de escribir (subir no necesita numpy)
+        arr = leer_wav(datos) if np is not None else None
         self.carpeta.mkdir(parents=True, exist_ok=True)
         tmp = self.carpeta / (nombre + ".tmp")
         tmp.write_bytes(datos)
         tmp.replace(self.carpeta / nombre)
-        with self._lock:
-            self.muestras[nombre] = arr
+        if arr is not None:
+            with self._lock:
+                self.muestras[nombre] = arr
         return nombre
 
     def borrar(self, nombre):
@@ -190,7 +216,7 @@ class Sampler:
 
     def disponible(self):
         if np is None:
-            return "Falta numpy (sudo apt install python3-numpy)"
+            return FALTA_NUMPY
         if shutil.which("aplay") is None:
             return "Falta aplay (sudo apt install alsa-utils)"
         return None
@@ -203,7 +229,7 @@ class Sampler:
         if not self._arrancar():
             return False
         g = (max(0, min(127, vel)) / 127) ** 1.5
-        gi, gd = {"izq": (g, 0.0), "der": (0.0, g)}.get(lado, (g, g))
+        gi, gd = (g, g) if self.ajustes.get("mono", True) else {"izq": (g, 0.0), "der": (0.0, g)}.get(lado, (g, g))
         with self._lock:
             empieza = self.frame + BLOQUE + int(max(0.0, retraso_s) * TASA)
             self.voces.append([arr, 0, gi, gd, empieza])

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.186.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.186.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.186.2 · Samples: subir sin numpy y salida mono.** El usuario va a usar el DAC de la Raspberry en **una sola entrada de la Circuit**. Ajuste nuevo del DAC `mono` (de fábrica prendido): todo sale igual por los dos lados y el selector de lado de cada slot se esconde; sin mono vuelve el izquierda → Input 1 / derecha → Input 2. Subir un .wav ya no necesita numpy (`sampler.revisar_wav` mira la cabecera; la duración en la lista sale de la cabecera); tocarlos sí: el aviso dice el comando (`sudo apt install python3-numpy alsa-utils` y `sudo systemctl restart goa`). Probado sin numpy.
 
 - **0.186.1 · Beta lista para probar en el hardware.** BETA.md: la lista de pruebas en orden (antes, tema y armonía, baterías, patches/automatización/MIDI learn, samples, explorador, enviar y vivo) y lo que queda fuera (piano roll y step sequencer avanzados, arpegios, filtro/octava/«Otra» en el vivo, nombres de patches de la Circuit). Revisión: todas las pruebas de pruebas/ pasan; la huella sonora del motor generativo no cambió. pruebas/clips.py esperaba 6 archivos en la app y ya son 8 (6-ideas, 7-yantra2): ahora pide al menos 6.
 

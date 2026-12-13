@@ -1234,8 +1234,9 @@ function pintarSlots(cont, p) {
         ...Array.from(new Set([...nombres, s.muestra].filter(Boolean))).map((n) => el("option", {value: n, textContent: n, selected: s.muestra === n}))]),
     el("select", {"aria-label": "Papel", onchange: (ev) => cambio(() => { p.slots[k].papel = ev.target.value; })},
       PAPELES_SAMPLE.map(([v, t]) => el("option", {value: v, textContent: t, selected: s.papel === v}))),
-    el("select", {"aria-label": "Salida", onchange: (ev) => cambio(() => { p.slots[k].lado = ev.target.value; })},
-      LADOS.map(([v, t]) => el("option", {value: v, textContent: t, selected: s.lado === v}))),
+    (E.rasp.estado || {}).ajustes && E.rasp.estado.ajustes.mono !== false ? null
+      : el("select", {"aria-label": "Salida", onchange: (ev) => cambio(() => { p.slots[k].lado = ev.target.value; })},
+        LADOS.map(([v, t]) => el("option", {value: v, textContent: t, selected: s.lado === v}))),
     boton("▶", () => probarRasp(s.muestra, s.lado), {title: "Que suene ya en la Raspberry", disabled: !s.muestra}),
     boton("En el punto", () => ponerOneShot(p, k), {title: "Pone este sample una vez donde está el punto (clic en la pista)", disabled: !s.muestra}),
     boton("×", () => cambio(() => { p.slots.splice(k, 1); }), {title: "Quitar el slot"})]));
@@ -1277,6 +1278,10 @@ function pintarBibliotecaRasp(cont) {
     el("label", {className: "auto-fila"}, ["Dispositivo", el("input", {type: "text", value: aj.dispositivo || "default", style: {width: "150px"},
       title: "Nombre ALSA (por ejemplo default, hw:1,0 o plughw:CARD=Device)",
       onchange: async (ev) => { try { E.rasp.estado = (await api("/api/estudio/dac", {dispositivo: ev.target.value})).estado; } catch (e) { aviso(e.message, true); } }})]),
+    el("label", {className: "auto-fila", title: "Un solo cable a una entrada de la Circuit: todo suena igual por los dos lados. Sin marcar: cada slot elige izquierda (Input 1) o derecha (Input 2)."}, [
+      el("input", {type: "checkbox", checked: aj.mono !== false, onchange: async (ev) => {
+        try { E.rasp.estado = (await api("/api/estudio/dac", {mono: ev.target.checked})).estado; pintarEditor(); } catch (e) { aviso(e.message, true); } }}),
+      "Una sola entrada de la Circuit (mono)"]),
     campo("latencia_ms", "Búfer ms", 10, 200), campo("compensa_ms", "Adelanto ms", 0, 300),
     el("label", {className: "auto-fila"}, ["Volumen", el("input", {type: "range", min: 0, max: 100, value: Math.round((aj.volumen ?? 0.9) * 100),
       onchange: async (ev) => { E.rasp.estado = (await api("/api/estudio/dac", {volumen: ev.target.value / 100})).estado; }})]),
