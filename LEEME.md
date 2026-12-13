@@ -794,6 +794,13 @@ marca un **tramo**, también en varias pistas: Copiar (Ctrl+C), Cortar (Ctrl+X),
 (Ctrl+D), o en todas las pistas «Quitar este tramo» (lo que sigue se corre hacia atrás) e «Insertar un hueco así».
 Ctrl+V pega en el punto. Clic dentro de una región y S la parte en dos.
 
+**Explorador de mutaciones**: «Explorar» en un clip del banco (o «Explorar mutaciones» en una región). Arma una frase
+compás a compás: abajo eliges entre 8 mutaciones para el compás marcado (o el siguiente, «+»), mutando desde el
+compás anterior o desde la madre, con una **dirección**: densidad, largo de notas, velocidad (×2, ½, ¼), ritmo, qué
+muta, intensidad y candados. Arriba cada pieza se transpone por grados (▲▼) sin mutar, se ordena (◀ ▶) o se
+repite (⧉). «Escuchar la frase» la toca en loop en la pista que elijas (con Modo Estudio prendido); «Guardar en el
+banco» la deja como variante debajo de su clip madre.
+
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 
 ## Si algo falla

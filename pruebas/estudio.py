@@ -163,4 +163,29 @@ if __name__ == "__main__":
         e.tick(lambda *x: out.append(x))
     todo &= ok(("MC-101", "program_change", 3, 2, 0) in out, "y el reproductor los manda por la pista del Looper")
 
+    print("Explorador de mutaciones")
+    from goa import mutar
+    ton = mutar.tonalidad_de(CFG)
+    madre = estudio.capturar(CFG, "sec0", 1)["notas"]
+    a1 = mutar.mutar(madre, 96, "x1", {}, ton)
+    todo &= ok(a1 == mutar.mutar(madre, 96, "x1", {}, ton) and a1 != madre, "misma seed, misma variante (y distinta de la madre)")
+    todo &= ok(a1[0][:2] == sorted(madre)[0][:2], "el candado de la primera nota la deja igual")
+    todo &= ok(all(n in ton.notas for _t, n, _v, _d in a1), "las notas cambiadas quedan en la escala del tema")
+    menos = mutar.mutar(madre, 96, "x1", {"densidad": "menos"}, ton)
+    todo &= ok(len(menos) < len(madre), f"menos densidad: {len(madre)} → {len(menos)} notas")
+    largas = mutar.mutar(madre, 96, "x1", {"largo": "largas", "que": []}, ton)
+    prom = lambda ns: sum(d for *_x, d in ns) / max(1, len(ns))  # noqa: E731
+    todo &= ok(prom(largas) > prom(madre), f"notas largas: duración promedio {prom(madre):.0f} → {prom(largas):.0f} pulsos")
+    media = mutar.mutar(madre, 96, "x1", {"velocidad": 0.5, "que": []}, ton)
+    todo &= ok(media and all(t % 12 == 0 for t, *_r in media) and len(media) <= len(madre), "a ½: el trozo se estira al doble")
+    cs = mutar.candidatas(madre, 96, "S", {"densidad": "menos", "largo": "largas", "velocidad": 0.5, "ritmo": "contra"}, ton, 8)
+    todo &= ok(len(cs) == 8 and len({tuple(map(tuple, c["notas"])) for c in cs}) == 8, "8 candidatas distintas aunque la dirección sea extrema")
+
+    print("Escuchar en el Estudio")
+    e = estudio.Estudio(dict(base, activo=True))
+    e.escucha = {"pista": "bajo", "notas": [[0, 50, 100, 6]], "compases": 1}
+    e.compilar()
+    ev = sorted((t, n) for t, xs in e.eventos.items() for (_s, _c, n, _v, _d) in xs)
+    todo &= ok(ev[:3] == [(0, 50), (96, 50), (192, 50)] and all(n == 50 for _t, n in ev), "lo que se prueba suena en loop en su pista, en lugar de sus regiones")
+
     print("TODO OK" if todo else "HAY FALLAS")

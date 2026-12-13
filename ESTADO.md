@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.175.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.176.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.176.0 · Estudio etapa 2: explorador de mutaciones.** Botón «Explorar» en cada clip del banco y «Explorar mutaciones» en el inspector de una región. `goa/mutar.py`: `mutar(notas, largo, seed, opciones, tonalidad)` = una variante determinista (misma seed, misma variante) de un trozo; `opciones`: qué muta (notas por grados de la escala del tema, ritmo ±1-2 pasos, octava, largos, acentos), intensidad, y la **dirección** que pidió el usuario: densidad (menos quita lo menos importante —nunca el uno, la raíz ni los tiempos fuertes primero—, más suma notas en los huecos), largo de notas (cortas / largas hasta la siguiente), velocidad (×2, ×1, ½, ¼) y ritmo (a tiempo, contratiempo, corrido, síncopa); candados (primera nota, nota raíz) y remate (la última resuelve en la tónica). `candidatas` da 8 distintas (si salen repetidas, las siguientes se atreven más). La frase se arma por piezas de un compás: arriba se transponen por grados (▲▼, sin mutar), se ordenan (◀ ▶), se repiten (⧉) o quitan; abajo se eligen las mutaciones para el compás elegido o el siguiente, mutando desde el compás anterior o desde la madre. «Escuchar la frase» (`POST /api/estudio/escuchar`, `Estudio.escucha`) la toca en loop en la pista elegida en lugar de sus regiones (con el Modo Estudio prendido); al elegir otra mutación se oye al tiro. «Guardar en el banco» crea una variante (`clip.familia` = la madre; en el banco va debajo de su madre); desde una región, «Guardar y poner en la región». API `POST /api/estudio/mutar`; `GET /api/estudio` trae la escala del tema. Pendiente de esta etapa: pinceles, mini mapa del tema y bloques de más de un compás. Pruebas en pruebas/estudio.py (36) y en el navegador.
 
 - **0.175.0 · Estudio: todos los canales de Yantra, con el Looper.** El usuario no veía el Looper. `estudio.motores_de(cfg, con_looper)` ahora da (id, nombre, salida, canal, tipo): secuencias, bajo, pads, Diálogo · llamada y · respuesta, FX, Texturas, Obertura (cuerdas, cuernos, coro, percusión) y el Looper. Todos los de notas se capturan como clips (`capturar` prende el diálogo, FX, texturas u obertura según el caso). «+ Pista» es una lista con los motores que todavía no tienen pista (o una pista libre); un arreglo nuevo trae secuencias, bajo, pads y Looper. **Pista del Looper** (`pista.tipo = "looper"`, `nivel` = volumen CC 7): en el banco aparecen los 16 slots para arrastrarlos a esa pista; cada región es un slot (`region.slot`, sin clip, en compases enteros) y el reproductor hace lo mismo que el motor: Program Change medio compás antes (la MC-101 cambia en el uno), volumen en el uno, no repite el slot si la región siguiente está pegada con el mismo, y baja el volumen a 0 al terminar (`Estudio.mensajes`). Pruebas en pruebas/estudio.py (28).
 

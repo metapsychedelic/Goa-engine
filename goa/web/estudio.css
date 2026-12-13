@@ -116,3 +116,38 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-region.loop{background-image:repeating-linear-gradient(90deg,#ffffff10 0 2px,transparent 2px 10px)}
 #es-pista-nueva{width:100%}
 .es-cab .antes input{background:var(--card);border:1px solid var(--line2);border-radius:6px;min-height:22px;padding:0 4px;font-size:11px}
+.es-explorador{position:fixed;inset:0;z-index:20;background:#05040bdd;display:flex;align-items:stretch;justify-content:center;padding:18px}
+.es-explorador[hidden]{display:none}
+.x-caja{flex:1;max-width:1500px;background:var(--bg);border:1px solid var(--line2);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.x-top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.x-top b{font-size:15px;margin-right:auto}
+.x-top label{color:var(--mut);display:flex;align-items:center;gap:6px}
+.x-frase{padding:10px 14px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.x-frase .fila,.x-candidatas .fila{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.mut{color:var(--mut);font-size:12px}
+.x-piezas{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.x-pieza{flex:none;width:150px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);padding:6px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
+.x-pieza.madre{border-color:#7fd1c0}
+.x-pieza.sel{box-shadow:0 0 0 2px var(--acc)}
+.x-pieza.nueva{justify-content:center;align-items:center;color:var(--mut);border-style:dashed;text-align:center}
+.x-pieza span{font-size:11px;color:var(--mut)}
+.x-pieza .gr{color:#f0a46b;font-family:"Plex Mono Local",monospace;min-height:14px}
+.x-pbotones{display:flex;gap:2px}
+.x-pbotones button{min-height:22px;padding:0;flex:1;font-size:11px}
+.x-mini{height:30px;border-radius:4px;background:#0d0b17 no-repeat;background-size:100% 100%}
+.x-mini.grande{height:60px}
+.x-roll{position:relative;height:150px;border-radius:8px;background:#0d0b17 no-repeat;background-size:100% 100%}
+.x-slot{position:absolute;top:0;bottom:0;border:2px dashed var(--acc);border-radius:4px;pointer-events:none}
+.x-medio{flex:1;display:flex;min-height:0}
+.x-candidatas{flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.x-cands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.x-cand{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:8px;display:flex;flex-direction:column;gap:5px;cursor:pointer}
+.x-cand:hover{border-color:var(--acc)}
+.x-cand.sel{box-shadow:0 0 0 2px var(--acc)}
+.x-cand .fila{display:flex;justify-content:space-between}
+.x-lado{width:330px;flex:none;border-left:1px solid var(--line);padding:10px 14px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.x-lado h3{margin:8px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--mut)}
+.x-lado label{font-size:12px;color:var(--mut)}
+.x-chips{display:flex;gap:4px;flex-wrap:wrap}
+.x-chips button{min-height:28px;padding:0 9px;font-size:12px}
+.es-clip.variante{margin-left:14px}

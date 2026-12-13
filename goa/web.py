@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, estudio, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, estudio, mutar, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -428,7 +428,8 @@ def crear_servidor(ctx, puerto):
                                             for m in estudio.motores_de(cfg, con_looper=True)],
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
-                                "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg)))})
+                                "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg))),
+                                "escala": mutar.tonalidad_de(cfg).notas})
             elif self.path.split("?")[0] == "/api/estudio/estado":
                 with ctx.candado:
                     self._json(self._estado_estudio())
@@ -631,6 +632,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/capturar": self._estudio_capturar,
                 "/api/estudio/modo": self._estudio_modo,
                 "/api/estudio/partes": self._estudio_partes,
+                "/api/estudio/mutar": self._estudio_mutar,
+                "/api/estudio/escuchar": self._estudio_escuchar,
                 "/api/tema/evolucionar": self._tema_evolucionar,
                 "/api/tema/variar": self._tema_variar,
                 "/api/tema/octava": self._tema_octava,
@@ -1783,6 +1786,32 @@ def crear_servidor(ctx, puerto):
             estudio.escribir(arreglo)
             with ctx.candado:
                 self._json(dict(self._estado_estudio(), ok=True))
+
+        def _estudio_mutar(self, datos):
+            """Explorador: `cuantas` variantes de un trozo (notas de `compases` compases)."""
+            compases = max(1, min(16, int(datos.get("compases", 1))))
+            largo = compases * estudio.TICKS_POR_COMPAS
+            notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+            with ctx.candado:
+                ton = mutar.tonalidad_de(ctx.config)
+            seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
+            cuantas = max(1, min(16, int(datos.get("cuantas", 8))))
+            self._json({"seed": seed, "candidatas": mutar.candidatas(notas, largo, seed, datos.get("opciones"), ton, cuantas)})
+
+        def _estudio_escuchar(self, datos):
+            """Explorador: prueba unas notas en una pista (en loop), o deja de probar ({} o pista vacía)."""
+            pista = str(datos.get("pista") or "")
+            with ctx.candado:
+                e = ctx.estudio
+                e.soltar(ctx.motor._enviar_crudo)
+                if pista:
+                    compases = max(1, min(64, int(datos.get("compases", 1))))
+                    notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+                    e.escucha = {"pista": pista, "notas": notas, "compases": compases}
+                else:
+                    e.escucha = None
+                e.compilar()
+                self._json({"ok": True, "activo": e.activo})
 
         def _estudio_partes(self, datos):
             """Pone al día las partes de la regla con las del tema (no mueve las regiones)."""

@@ -145,6 +145,7 @@ def validar(datos, salidas_validas=None):
                                 "motor": str(c.get("motor") or origen.split("@")[0])[:24],
                                 "parte": str(c.get("parte", ""))[:32], "estilo": str(c.get("estilo", ""))[:24],
                                 "seed": str(c.get("seed", ""))[:24], "fav": bool(c.get("fav")),
+                                "familia": str(c.get("familia") or "")[:24],
                                 "compases": compases, "notas": notas}
     regiones = []
     tipos = {p["id"]: p["tipo"] for p in pistas}
@@ -332,6 +333,7 @@ class Estudio:
         self.sonando = []         # [(fin, salida, canal, nota)]
         self.eventos = {}         # pulso -> [(salida, canal, nota, vel, dur)]
         self.mensajes = {}        # pulso -> [(salida, tipo, canal, a, b)]: Program Change y CC (el Looper)
+        self.escucha = None       # {pista, notas, compases}: el explorador prueba algo en esa pista (en loop)
         self.largo = 0            # pulsos del arreglo (las partes o la última región)
         self._lock = threading.Lock()
         self.compilar()
@@ -372,9 +374,22 @@ class Estudio:
             sigue = loops[k + 1] if k + 1 < len(loops) else None
             if not (sigue is not None and sigue["desde"] == r["desde"] + r["pasos"] and sigue["pista"] == r["pista"]):
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
+        esc = self.escucha
+        if esc and esc["pista"] in pistas and esc["notas"]:
+            # Lo que se está probando suena en loop en su pista (en lugar de sus regiones),
+            # desde el inicio del loop del arreglo (o del tema) hasta el final.
+            p = pistas[esc["pista"]]
+            lp = (a.get("loop") or {})
+            ini = (lp["desde"] if lp.get("activo") else 0) * TICKS_POR_COMPAS
+            fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
+            vuelta = esc["compases"] * TICKS_POR_COMPAS
+            for k in range(ini, fin, vuelta):
+                for t, nota, vel, dur in esc["notas"]:
+                    if k + t < fin:
+                        eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
-            if p is None or clip is None:
+            if p is None or clip is None or (esc and esc["pista"] == r["pista"]):
                 continue
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):

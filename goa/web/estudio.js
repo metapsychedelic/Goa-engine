@@ -273,7 +273,7 @@ function insertarTiempo() {
 
 const cacheSvg = {};
 function svgClip(clip, alto) {
-  const clave = clip.nombre + "|" + clip.compases + "|" + clip.notas.length + "|" + alto + "|" + (clip.notas[0] || []).join(",");
+  const clave = clip.compases + "|" + alto + "|" + JSON.stringify(clip.notas);
   if (cacheSvg[clave]) return cacheSvg[clave];
   const ancho = clip.compases * TPC;
   let lo = 127, hi = 0;
@@ -620,7 +620,15 @@ function pintarClips() {
         pintarClips();
       }}, [el("span", {className: "fl", textContent: cerrado ? "▸" : "▾"}), el("i", {style: {background: colorGrupo(gid)}}),
         el("span", {textContent: g.nombre}), el("span", {className: "n", textContent: String(g.ids.length)})])]);
-    if (!cerrado) for (const cid of g.ids) caja.append(nodoClip(cid, usos[cid] || 0, cid === selClip));
+    if (!cerrado) {
+      // Cada madre con sus variantes (del explorador) justo debajo.
+      const cl = E.arreglo.clips, orden = [];
+      for (const cid of g.ids) if (!cl[cid].familia || !g.ids.includes(cl[cid].familia)) {
+        orden.push(cid);
+        for (const v of g.ids) if (cl[v].familia === cid) orden.push(v);
+      }
+      for (const cid of orden) caja.append(nodoClip(cid, usos[cid] || 0, cid === selClip));
+    }
     cont.append(caja);
   }
 }
@@ -648,12 +656,13 @@ function grupoLooper() {
 function nodoClip(cid, usos, marcado) {
   const c = E.arreglo.clips[cid];
   const meta = [`${c.compases} c`, `${c.notas.length} notas`, c.seed ? `seed ${c.seed}` : "", usos ? `en ${usos}` : ""].filter(Boolean).join(" · ");
-  const nodo = el("div", {className: "es-clip" + (usos ? " usado" : "") + (marcado ? " marcado" : ""), draggable: true,
+  const nodo = el("div", {className: "es-clip" + (usos ? " usado" : "") + (marcado ? " marcado" : "") + (c.familia ? " variante" : ""), draggable: true,
     title: [c.nombre, c.parte && `Parte: ${c.parte}`, c.seed && `Seed: ${c.seed}`].filter(Boolean).join("\n")}, [
     el("div", {className: "fila"}, [
       el("button", {type: "button", className: "estrella", textContent: c.fav ? "★" : "☆", "aria-pressed": c.fav ? "true" : "false",
         "aria-label": c.fav ? "Quitar de guardados" : "Guardar (no se limpia)", onclick: () => cambio(() => { c.fav = !c.fav; })}),
       el("span", {className: "nombre", textContent: c.nombre}),
+      el("button", {type: "button", textContent: "Explorar", title: "Explorar mutaciones de este clip", onclick: () => abrirExplorador(cid)}),
       el("button", {type: "button", textContent: "×", title: "Borrar el clip", onclick: () => {
         if (usos && !confirm(`El clip se usa en ${usos} regiones. ¿Borrarlo con ellas?`)) return;
         cambio((a) => { delete a.clips[cid]; a.regiones = a.regiones.filter((r) => r.clip !== cid); });
@@ -736,7 +745,8 @@ function pintarInspector() {
         onclick: () => cambio(() => { r.calla_fin = n; })})))]),
     (r.silencios || []).length ? el("div", {className: "zonas"}, [el("span", {textContent: "Callado:"}), ...r.silencios.map(([a, b], i) => el("button", {type: "button", title: "Quitar este silencio",
       textContent: `${pasoTexto(a)}–${pasoTexto(b - 1)} ×`, onclick: () => cambio(() => { r.silencios.splice(i, 1); })}))]) : null,
-    el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
+    el("div", {className: "botones"}, [boton("Explorar mutaciones", () => abrirExplorador(r.clip, r), "Variantes de este clip para armar la frase"),
+      boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
       boton("Partir", dividir, "S · en el punto marcado"), boton("Borrar", borrar, "Supr"),
       (r.recorte || 0) || r.pasos !== clip.compases * 16 ? boton("Clip entero", () => cambio(() => { r.recorte = 0; r.pasos = clip.compases * 16; }), "Quita los recortes") : null])]);
   const roll = el("div", {className: "roll"});
@@ -857,11 +867,193 @@ async function sondear() {
   setTimeout(sondear, E.estado && E.estado.activo && E.estado.corriendo ? 120 : 700);
 }
 
+
+// --- Explorador de mutaciones (etapa 2) ---
+// Parte de un clip (la «madre»), pide variantes con una dirección (densidad, largos, velocidad,
+// ritmo), y arma una frase pieza a pieza. Arriba se transponen y ordenan las piezas sin mutarlas.
+
+const X = {abierto: false};
+const DIRS = {
+  densidad: [["menos", "Menos"], ["igual", "Igual"], ["mas", "Más"]],
+  largo: [["cortas", "Cortas"], ["igual", "Igual"], ["largas", "Largas"]],
+  velocidad: [[2, "×2"], [1, "×1"], [0.5, "½"], [0.25, "¼"]],
+  ritmo: [["igual", "Igual"], ["tiempo", "A tiempo"], ["contra", "Contratiempo"], ["corrido", "Corrido"], ["sincopa", "Síncopa"]],
+};
+const QUE = [["notas", "Notas"], ["ritmo", "Ritmo"], ["octava", "Octava"], ["largos", "Largos"], ["acentos", "Acentos"]];
+
+// Transponer por grados de la escala del tema (sin salirse de ella).
+function porGrados(n, k) {
+  const esc = E.escala;
+  if (!k || !esc || !esc.length) return n;
+  let i = 0, mejor = 1e9;
+  esc.forEach((m, j) => { if (Math.abs(m - n) < mejor) { mejor = Math.abs(m - n); i = j; } });
+  return esc[Math.max(0, Math.min(esc.length - 1, i + k))];
+}
+
+function abrirExplorador(cid, region) {
+  const c = E.arreglo.clips[cid];
+  if (!c) return;
+  const bloque = 1, T = bloque * TPC;
+  const piezas = [];
+  for (let k = 0; k < c.compases; k += bloque) {
+    piezas.push({notas: c.notas.filter((n) => n[0] >= k * TPC && n[0] < k * TPC + T).map((n) => [n[0] - k * TPC, n[1], n[2], Math.min(n[3], k * TPC + T - n[0])]),
+      grados: 0, etiqueta: `Madre ${k + 1}`, madre: true});
+  }
+  const pista = (region && region.pista) || (E.arreglo.pistas.find((p) => p.id === c.motor) || E.arreglo.pistas.find((p) => p.tipo !== "looper") || {}).id;
+  Object.assign(X, {abierto: true, cid, region: region ? region.id : null, madre: piezas.map((p) => p.notas), bloque, piezas,
+    slot: piezas.length, desde: "anterior", candidatas: [], elegida: -1, pista, escuchando: false,
+    o: {densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35, primero: true, raiz: true, remate: false}});
+  $("es-explorador").hidden = false;
+  pedirCandidatas();
+  pintarExplorador();
+}
+
+function cerrarExplorador() {
+  if (X.escuchando) api("/api/estudio/escuchar", {}).catch(() => {});
+  X.abierto = false;
+  $("es-explorador").hidden = true;
+}
+
+const notasPieza = (p) => p.notas.map(([t, n, v, d]) => [t, porGrados(n, p.grados), v, d]);
+function notasFrase() {
+  const T = X.bloque * TPC, res = [];
+  X.piezas.forEach((p, i) => { for (const [t, n, v, d] of notasPieza(p)) res.push([i * T + t, n, v, d]); });
+  return res;
+}
+
+// De qué se mutan las candidatas: la madre (la pieza de la madre que corresponde) o la pieza anterior.
+function baseMutacion() {
+  const i = X.slot;
+  if (X.desde === "madre" || i === 0) return X.madre[i % X.madre.length];
+  const ant = X.piezas[Math.min(i, X.piezas.length) - 1];
+  return ant ? notasPieza(ant) : X.madre[0];
+}
+
+async function pedirCandidatas(nuevaSeed) {
+  try {
+    const r = await api("/api/estudio/mutar", {notas: baseMutacion(), compases: X.bloque, opciones: X.o, cuantas: 8,
+      seed: nuevaSeed ? undefined : X.seed});
+    X.seed = r.seed; X.candidatas = r.candidatas; X.elegida = -1;
+    pintarExplorador();
+  } catch (e) { aviso(e.message, true); }
+}
+
+async function escucharFrase(notas, compases) {
+  if (!X.pista) return aviso("Elige en qué pista escuchar", true);
+  try {
+    const r = await api("/api/estudio/escuchar", {pista: X.pista, notas, compases});
+    X.escuchando = true;
+    if (!r.activo) aviso("Prende «Modo Estudio» para oírlo en la máquina", true);
+  } catch (e) { aviso(e.message, true); }
+  pintarExplorador();
+}
+
+function ponerEnSlot(notas, etiqueta) {
+  const p = {notas: notas.map((x) => x.slice()), grados: 0, etiqueta, madre: false};
+  if (X.slot >= X.piezas.length) X.piezas.push(p); else X.piezas[X.slot] = p;
+}
+
+function svgNotas(notas, compases, alto, marca) {
+  return svgClip({compases, notas}, alto);
+}
+
+function pintarExplorador() {
+  if (!X.abierto) return;
+  const c = E.arreglo.clips[X.cid];
+  const cont = $("es-explorador");
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const chips = (clave, lista) => el("div", {className: "x-chips"}, lista.map(([v, t]) => boton(t, () => { X.o[clave] = v; pedirCandidatas(); },
+    {"aria-pressed": X.o[clave] === v ? "true" : "false"})));
+  const T = X.bloque * TPC, total = Math.max(1, X.piezas.length) * X.bloque;
+  // Piezas (arriba): transponer por grados y ordenar sin mutar.
+  const piezas = el("div", {className: "x-piezas"}, [
+    ...X.piezas.map((p, i) => el("div", {className: "x-pieza" + (i === X.slot ? " sel" : "") + (p.madre ? " madre" : ""), onclick: () => { X.slot = i; pedirCandidatas(); }}, [
+      el("b", {textContent: `c${i * X.bloque + 1}`}), el("span", {textContent: p.etiqueta}),
+      el("span", {className: "gr", textContent: p.grados ? `${p.grados > 0 ? "+" : ""}${p.grados} gr` : ""}),
+      el("div", {className: "x-mini", style: {backgroundImage: svgNotas(notasPieza(p), X.bloque, 30)}}),
+      el("div", {className: "x-pbotones"}, [
+        boton("▲", (ev) => { ev.stopPropagation(); p.grados += 1; pintarExplorador(); }, {title: "Subir un grado (sin mutar)"}),
+        boton("▼", (ev) => { ev.stopPropagation(); p.grados -= 1; pintarExplorador(); }, {title: "Bajar un grado"}),
+        boton("◀", (ev) => { ev.stopPropagation(); if (i) { X.piezas.splice(i - 1, 0, X.piezas.splice(i, 1)[0]); X.slot = i - 1; pintarExplorador(); } }, {title: "Mover antes"}),
+        boton("▶", (ev) => { ev.stopPropagation(); if (i < X.piezas.length - 1) { X.piezas.splice(i + 1, 0, X.piezas.splice(i, 1)[0]); X.slot = i + 1; pintarExplorador(); } }, {title: "Mover después"}),
+        boton("⧉", (ev) => { ev.stopPropagation(); X.piezas.splice(i + 1, 0, Object.assign({}, p, {notas: p.notas.map((x) => x.slice())})); pintarExplorador(); }, {title: "Repetir"}),
+        boton("×", (ev) => { ev.stopPropagation(); X.piezas.splice(i, 1); X.slot = Math.min(X.slot, X.piezas.length); pintarExplorador(); }, {title: "Quitar"})])])),
+    el("div", {className: "x-pieza nueva" + (X.slot >= X.piezas.length ? " sel" : ""), onclick: () => { X.slot = X.piezas.length; pedirCandidatas(); }},
+      [el("b", {textContent: "+"}), el("span", {textContent: "Compás siguiente: elige abajo"})])]);
+  const roll = el("div", {className: "x-roll", style: {backgroundImage: svgNotas(notasFrase(), total, 150)}},
+    X.piezas.map((_, i) => el("div", {className: "es-grilla parte", style: {left: (100 * i / X.piezas.length) + "%"}})));
+  if (X.slot < X.piezas.length) roll.append(el("div", {className: "x-slot", style: {left: (100 * X.slot / X.piezas.length) + "%", width: (100 / X.piezas.length) + "%"}}));
+  const cands = el("div", {className: "x-cands"}, X.candidatas.map((k, i) => el("div", {className: "x-cand" + (i === X.elegida ? " sel" : ""),
+    onclick: () => { X.elegida = i; ponerEnSlot(k.notas, `Mut ${i + 1}`); pintarExplorador(); if (X.escuchando) escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque); }}, [
+    el("div", {className: "fila"}, [el("b", {textContent: `Mutación ${i + 1}`}), el("span", {className: "mut", textContent: k.seed})]),
+    el("div", {className: "x-mini grande", style: {backgroundImage: svgNotas(k.notas, X.bloque, 60)}}),
+    el("span", {className: "mut", textContent: `${k.notas.length} notas · ${k.distancia < 0.25 ? "muy cerca" : k.distancia < 0.5 ? "cerca" : k.distancia < 0.8 ? "media" : "lejana"}`})])));
+  const lado = el("aside", {className: "x-lado"}, [
+    el("h3", {textContent: "Mutar desde"}),
+    el("div", {className: "x-chips"}, [["anterior", "Compás anterior"], ["madre", "La madre"]].map(([v, t]) =>
+      boton(t, () => { X.desde = v; pedirCandidatas(); }, {"aria-pressed": X.desde === v ? "true" : "false"}))),
+    el("h3", {textContent: "Dirección"}),
+    el("label", {textContent: "Densidad"}), chips("densidad", DIRS.densidad),
+    el("label", {textContent: "Largo de notas"}), chips("largo", DIRS.largo),
+    el("label", {textContent: "Velocidad"}), chips("velocidad", DIRS.velocidad),
+    el("label", {textContent: "Ritmo"}), chips("ritmo", DIRS.ritmo),
+    el("h3", {textContent: "Qué muta"}),
+    el("div", {className: "x-chips"}, QUE.map(([v, t]) => boton(t, () => {
+      X.o.que = X.o.que.includes(v) ? X.o.que.filter((x) => x !== v) : X.o.que.concat(v); pedirCandidatas();
+    }, {"aria-pressed": X.o.que.includes(v) ? "true" : "false"}))),
+    el("label", {textContent: `Intensidad · ${Math.round(X.o.intensidad * 100)} %`}),
+    el("input", {type: "range", min: 0, max: 100, value: Math.round(X.o.intensidad * 100), onchange: (ev) => { X.o.intensidad = ev.target.value / 100; pedirCandidatas(); }}),
+    el("h3", {textContent: "Candados"}),
+    el("div", {className: "x-chips"}, [["primero", "Primera nota"], ["raiz", "Nota raíz"], ["remate", "Remata (resuelve)"]].map(([v, t]) =>
+      boton(t, () => { X.o[v] = !X.o[v]; pedirCandidatas(); }, {"aria-pressed": X.o[v] ? "true" : "false"})))]);
+  const pistas = E.arreglo.pistas.filter((p) => p.tipo !== "looper");
+  cont.replaceChildren(el("div", {className: "x-caja"}, [
+    el("header", {className: "x-top"}, [
+      el("b", {textContent: `Explorador de mutaciones · ${c ? c.nombre : ""}`}),
+      el("label", {}, ["Escuchar en ", el("select", {onchange: (ev) => { X.pista = ev.target.value; if (X.escuchando) escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque); }},
+        pistas.map((p) => el("option", {value: p.id, textContent: p.nombre, selected: p.id === X.pista})))]),
+      boton(X.escuchando ? "Escuchando la frase ■" : "Escuchar la frase", () => X.escuchando
+        ? api("/api/estudio/escuchar", {}).then(() => { X.escuchando = false; pintarExplorador(); })
+        : escucharFrase(notasFrase(), Math.max(1, X.piezas.length) * X.bloque), {"aria-pressed": X.escuchando ? "true" : "false"}),
+      boton("Guardar en el banco", () => guardarFrase(false), {className: "es-primario"}),
+      X.region ? boton("Guardar y poner en la región", () => guardarFrase(true)) : null,
+      boton("Cerrar", cerrarExplorador)]),
+    el("section", {className: "x-frase"}, [
+      el("div", {className: "fila"}, [el("b", {textContent: `Frase · ${X.piezas.length * X.bloque} compases`}),
+        el("span", {className: "mut", textContent: "▲▼ transpone por grados sin mutar · ◀ ▶ ordena · ⧉ repite"})]),
+      piezas, roll]),
+    el("div", {className: "x-medio"}, [
+      el("section", {className: "x-candidatas"}, [
+        el("div", {className: "fila"}, [el("b", {textContent: X.slot < X.piezas.length ? `Mutaciones para el compás ${X.slot * X.bloque + 1}` : "Mutaciones para el compás siguiente"}),
+          boton("Otras 8", () => pedirCandidatas(true))]),
+        cands]),
+      lado])]));
+}
+
+function guardarFrase(enRegion) {
+  if (!X.piezas.length) return aviso("La frase está vacía", true);
+  const madre = E.arreglo.clips[X.cid];
+  const compases = X.piezas.length * X.bloque;
+  const familia = madre.familia || X.cid;
+  const n = Object.values(E.arreglo.clips).filter((c) => c.familia === familia).length + 1;
+  const cid = id("c");
+  const clip = {nombre: `${madre.nombre.split(" · var")[0]} · var ${n}`.slice(0, 48), origen: madre.origen, motor: madre.motor, parte: madre.parte,
+    estilo: madre.estilo, seed: madre.seed, fav: false, familia, compases, notas: notasFrase()};
+  cambio((a) => {
+    a.clips[cid] = clip;
+    if (enRegion) {
+      const r = a.regiones.find((x) => x.id === X.region);
+      if (r) { r.clip = cid; r.recorte = 0; if (r.pasos < compases * 16) r.pasos = compases * 16; }
+    }
+  });
+  aviso(`«${clip.nombre}» en el banco${enRegion ? " y en la región" : ""}`);
+}
+
 // --- Arranque ---
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.arreglo = d.arreglo; E.escala = d.escala || []; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   pintarCaptura();
   prepararRegla();
   pintar();
@@ -909,6 +1101,7 @@ async function iniciar() {
   };
   document.addEventListener("keydown", (ev) => {
     if (ev.target.matches("input, select, textarea")) return;
+    if (X.abierto) { if (ev.key === "Escape") cerrarExplorador(); return; }
     const ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
     if (ctrl && k === "z") { ev.preventDefault(); deshacer(); }
     else if (ctrl && k === "c") { if (copiar()) ev.preventDefault(); }
