@@ -104,6 +104,8 @@ class Contexto:
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         motor.estudio = self.estudio
+        # Lo que cambia desde el Estudio mismo (una toma de perillas, un MIDI learn) queda guardado.
+        self.estudio.al_cambiar = lambda a: estudio.escribir(copy.deepcopy(a))
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -645,6 +647,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/bateria": self._estudio_bateria,
+                "/api/estudio/grabar": self._estudio_grabar,
+                "/api/estudio/aprender": self._estudio_aprender,
                 "/api/estudio/tema/guardar": self._estudio_tema_guardar,
                 "/api/estudio/tema/abrir": self._estudio_tema_abrir,
                 "/api/estudio/escuchar": self._estudio_escuchar,
@@ -1769,6 +1773,11 @@ def crear_servidor(ctx, puerto):
             """El arreglo completo (la app del PC lo manda entero al cambiar algo)."""
             nuevo = estudio.validar(datos.get("arreglo") if "arreglo" in datos else datos)
             with ctx.candado:
+                rev = (ctx.estudio.arreglo or {}).get("rev", 0)
+                if nuevo["rev"] < rev:
+                    # Mientras editabas se grabó una toma (o se aprendió una perilla): la app recarga.
+                    self._json({"ok": False, "recargar": True, "error": "El arreglo cambió en Yantra (una toma grabada): se recarga"})
+                    return
                 antes = ctx.estudio.activo
                 nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
                 ctx.estudio.soltar(ctx.motor._enviar_crudo)
@@ -1821,6 +1830,25 @@ def crear_servidor(ctx, puerto):
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _estudio_grabar(self, datos):
+            """Grabar perillas: {grabando, modo: escribir|latch|touch}."""
+            with ctx.candado:
+                ctx.estudio.grabar(bool(datos.get("grabando")), datos.get("modo"))
+                self._json(dict(self._estado_estudio(), ok=True, arreglo=ctx.estudio.arreglo))
+
+        def _estudio_aprender(self, datos):
+            """MIDI learn: {pista, cc_destino} espera la próxima perilla; {cancelar: true} deja de esperar."""
+            with ctx.candado:
+                e = ctx.estudio
+                if datos.get("cancelar"):
+                    e.aprendiendo = None
+                else:
+                    pid = str(datos.get("pista", ""))
+                    if not any(p["id"] == pid for p in (e.arreglo or {}).get("pistas", [])):
+                        raise ValueError("Esa pista no existe")
+                    e.aprendiendo = {"pista": pid, "cc_destino": max(0, min(127, int(datos.get("cc_destino", 74))))}
+                self._json(dict(self._estado_estudio(), ok=True))
 
         def _estudio_bateria(self, datos):
             """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""

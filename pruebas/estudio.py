@@ -264,4 +264,62 @@ if __name__ == "__main__":
     todo &= ok(("Circuit", "note_on", 9, 60, 112) in out and not [x for x in out if x[0] == "Circuit" and x[1] == "note_on" and x[3] == 65 + 5],
                "toca las Drums por el canal 10 sin transponer ni seguir la armonía")
 
+    print("Patches, automatización y MIDI learn")
+    pa = estudio.validar(dict(base, pistas=[dict(x, patches=[[16, 12, "Acid"], [0, 5, ""], [16, 13, "Otro"]],
+                                                 auto={"74": [[0, 0], [96, 96], [50, 999]], "300": [[0, 1]]}) if x["id"] == "bajo" else x
+                                          for x in base["pistas"]]))
+    bj = next(x for x in pa["pistas"] if x["id"] == "bajo")
+    todo &= ok(bj["patches"] == [[0, 5, ""], [16, 13, "Otro"]] and bj["auto"] == {"74": [[0, 0], [50, 127], [96, 96]]},
+               "patches y curvas se limpian (uno por paso, CC válidos, valores 0-127)")
+    todo &= ok(estudio.valor_en([[0, 0], [96, 96]], 48) == 48 and estudio.valor_en([[10, 5]], 3) is None and estudio.valor_en([[10, 5]], 500) == 5,
+               "el valor de la curva entre puntos, antes y después")
+    e = estudio.Estudio(dict(pa, activo=True, pistas=[dict(x, auto={"74": [[0, 0], [96, 96]]}) if x["id"] == "bajo" else x for x in pa["pistas"]]))
+    out = []
+    e.start()
+    for _ in range(200):
+        e.tick(lambda *x: out.append(x))
+    sal = next(x for x in pa["pistas"] if x["id"] == "bajo")["salida"]
+    ccs = [x[4] for x in out if x[:4] == (sal, "control_change", 3, 74)]
+    pcs = [x[3] for x in out if x[:3] == (sal, "program_change", 3)]
+    todo &= ok(ccs[:3] == [0, 0, 3] and ccs[-1] == 96 and ccs == sorted(ccs), f"la automatización sube el filtro de a poco ({len(ccs)} CC)")
+    todo &= ok(pcs[:2] == [4, 4] and 12 in pcs, "el patch se manda al empezar y cambia en su paso")
+    # Grabar perillas
+    e2 = estudio.Estudio(dict(pa, activo=True))
+    guardado = []
+    e2.al_cambiar = lambda a: guardado.append(a["rev"])
+    e2.grabar(True, "touch")
+    e2.start()
+    for t in range(192):
+        if 24 <= t < 48:
+            e2.recibir(f"{sal} MIDI 1", 4, 74, t * 2)
+        e2.tick(lambda *x: None)
+    e2.stop(lambda *x: None)
+    cur = next(x for x in e2.arreglo["pistas"] if x["id"] == "bajo")["auto"]["74"]
+    todo &= ok(cur[0] == [0, 0] and [24, 48] in cur and cur[-1] == [96, 96] and bool(guardado),
+               "touch: graba solo mientras se mueve la perilla (lo de antes y después queda) y se guarda")
+    todo &= ok(estudio.valor_en(cur, 30) == 60, "la toma tiene los valores de la perilla")
+    viejos = [[0, 10], [200, 10]]
+    ts = {50: 80, 60: 90}
+    todo &= ok(estudio.valor_en(estudio.mezclar_toma(viejos, ts, "touch", 0, 300), 150) == 10, "touch: después vuelve la curva de antes")
+    todo &= ok(estudio.valor_en(estudio.mezclar_toma(viejos, ts, "latch", 0, 300), 150) == 90, "latch: se queda en el último valor hasta parar")
+    esc = estudio.mezclar_toma(viejos, ts, "escribir", 0, 300)
+    todo &= ok(estudio.valor_en(esc, 5) == 80 and estudio.valor_en(esc, 250) == 90, "escribir: reemplaza todo lo que sonó")
+    # Que otra máquina no grabe en la pista que no es suya
+    e3 = estudio.Estudio(dict(pa, activo=True))
+    e3.grabar(True)
+    e3.start()
+    e3.tick(lambda *x: None)
+    e3.recibir("Otra cosa", 4, 74, 50)
+    e3.recibir(f"{sal} 1", 9, 74, 50)
+    todo &= ok(not e3.toma, "un CC de otra máquina u otro canal no se graba en la pista")
+    # MIDI learn
+    e3.aprendiendo = {"pista": "bajo", "cc_destino": 71}
+    e3.recibir("nanoKONTROL2 SLIDER/KNOB", 1, 16, 40)
+    todo &= ok(e3.arreglo["aprender"][-1] == {"puerto": "nanoKONTROL2 SLIDER/KNOB", "canal": 1, "cc": 16, "pista": "bajo", "cc_destino": 71},
+               "aprender: la próxima perilla queda asignada a la pista y el CC")
+    mandado = []
+    e3.recibir("nanoKONTROL2 SLIDER/KNOB", 1, 16, 99, lambda *x: mandado.append(x))
+    todo &= ok(mandado == [(sal, "control_change", 3, 71, 99)] and bool(e3.toma.get(("bajo", 71))), "y después la perilla mueve ese CC en la máquina y se graba")
+    todo &= ok(estudio.validar(e3.arreglo)["aprender"] == e3.arreglo["aprender"], "las asignaciones se guardan con el arreglo")
+
     print("TODO OK" if todo else "HAY FALLAS")

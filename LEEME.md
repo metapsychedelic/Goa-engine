@@ -799,6 +799,15 @@ ella y en **Generar** elige **Beat** (psy, rolling, goa, intro sin caja, break s
 siempre. En **Notas** ves la grilla de pasos por Drum: clic pone o saca un golpe, Alt + clic acento, Shift + clic
 ghost note. En Generar está el **kit**: qué papel tiene cada Drum y qué sample carga al empezar.
 
+**Patches y automatización** (pestaña A): con una pista elegida pones cambios de patch (número y un nombre para
+acordarte) en el punto o al comienzo del tramo, y dibujas curvas de cualquier CC: rampa en el tramo, pincel en el
+lienzo o borrar. **Grabar perillas**: «● Grabar» arriba (R), elige Touch (solo mientras mueves), Latch (desde que
+tocas hasta parar) o Escribir (todo lo que suena), dale Play con el Modo Estudio prendido y mueve las perillas de la
+máquina de cada pista: Yantra escucha las entradas MIDI de todas las máquinas. Al parar, la toma queda como curva.
+Con el ● de una pista armas solo esa. La máquina tiene que mandar sus CC por MIDI (en la Circuit: MIDI TX de CC
+prendido en la configuración). Si una máquina no manda CC, **Aprender perilla** asigna una perilla de otra (por
+ejemplo el nanoKONTROL2) a ese CC de esa pista. El **monitor MIDI** muestra qué CC manda cada perilla.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

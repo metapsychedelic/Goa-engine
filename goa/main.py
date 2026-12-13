@@ -241,6 +241,40 @@ def main():
     ctx.stomp = stomp
     RELOJ_STOMP = ("clock", "start", "stop", "continue")
 
+    def cc_al_estudio(puerto, msg):
+        """Las perillas de cualquier máquina, para el Estudio: monitor, MIDI learn y grabar
+        automatización. Solo con el Modo Estudio prendido."""
+        if msg.type != "control_change":
+            return
+        try:
+            with candado:
+                if ctx.estudio.activo:
+                    ctx.estudio.recibir(puerto or "", msg.channel + 1, msg.control, msg.value, motor._enviar_crudo)
+        except Exception:  # noqa: BLE001
+            log.exception("Error con un CC para el Estudio")
+
+    extras = {}   # entradas abiertas solo para el Estudio (MC-101, FM-1, nanoKONTROL2…)
+
+    def revisar_extras(disponibles, ya):
+        with candado:
+            quiero = ctx.estudio.activo
+        for nombre in list(extras):
+            if not quiero or nombre not in disponibles or nombre == ya:
+                extras.pop(nombre).close()
+        if not quiero:
+            return
+        for nombre in disponibles:
+            if nombre == ya or nombre in extras:
+                continue
+            try:
+                abierta = mido.open_input(nombre, callback=lambda m, n=nombre: cc_al_estudio(n, m))
+            except OSError as e:
+                log.warning("No pude abrir %s para el Estudio: %s", nombre, e)
+                continue
+            _sin_reloj(abierta)
+            extras[nombre] = abierta
+            log.info("Estudio escucha las perillas de %s", nombre)
+
     def al_recibir(msg):
         try:
             procesar(msg)
@@ -262,6 +296,8 @@ def main():
             # el candado del motor: si la app está aplicando un cambio, el reloj de las
             # máquinas de la cadena (la MC-101 y su looper) no espera.
             puertos.reenviar(thru["salida"], msg)
+        if t == "control_change":
+            cc_al_estudio(ctx.entrada, msg)
         if t in RELOJ_STOMP and stomp.salida is not None and ctx.config["stomp"]["reloj"]:
             stomp.reloj(msg)   # los delays y LFOs del pedal a tempo (sin el candado, como el thru)
         with candado:
@@ -367,6 +403,7 @@ def main():
             entrada_control = revisar_entrada(entrada_control, disponibles, nombre_entrada, "control", control, "Controlador")
             entrada_teclado = revisar_entrada(entrada_teclado, disponibles, nombre_entrada, "teclado", teclado, "Teclado")
             stomp.revisar(ctx.config["stomp"]["puerto"], disponibles, salidas_vistas)
+            revisar_extras(disponibles, entrada.name if entrada is not None else None)
             terminar.wait(2.0)
     finally:
         with candado:
@@ -376,7 +413,7 @@ def main():
             servidor.shutdown()
         if entrada is not None:
             entrada.close()
-        for abierta in (entrada_control, entrada_teclado):
+        for abierta in [entrada_control, entrada_teclado] + list(extras.values()):
             if abierta is not None:
                 abierta.close()
         puertos.cerrar()

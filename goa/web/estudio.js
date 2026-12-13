@@ -53,7 +53,10 @@ function cambio(fn) {
 function guardar() {
   clearTimeout(E.guardando);
   E.guardando = setTimeout(async () => {
-    try { await api("/api/estudio", {arreglo: E.arreglo}); }
+    try {
+      const r = await api("/api/estudio", {arreglo: E.arreglo});
+      if (r.recargar) { aviso(r.error, true); recargarArreglo(); }
+    }
     catch (e) { aviso("No se guardó: " + e.message, true); }
   }, 350);
 }
@@ -414,6 +417,7 @@ function pintarPistas(ancho) {
     const rg = E.rango;
     if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
+    if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
     if (P && P.pista === p.id) {
       const o = P.opciones[P.i], comp = Math.ceil((P.b - P.a) / 16);
@@ -496,6 +500,8 @@ function cabPista(p) {
     el("div", {className: "ms"}, [
       el("button", {type: "button", textContent: "M", title: "Mute", "aria-pressed": p.mute ? "true" : "false", onclick: () => cambio(() => { p.mute = !p.mute; })}),
       el("button", {type: "button", textContent: "S", title: "Solo", "aria-pressed": p.solo ? "true" : "false", onclick: () => cambio(() => { p.solo = !p.solo; })}),
+      p.tipo === "looper" ? null : el("button", {type: "button", className: "rec", textContent: "●", title: "Armar para grabar perillas (si ninguna está armada, graban todas)",
+        "aria-pressed": p.rec ? "true" : "false", onclick: () => cambio(() => { p.rec = !p.rec; })}),
       sel, canal]),
     p.tipo === "looper"
       ? el("label", {className: "antes", title: "Volumen de la pista del Looper cuando suena (CC 7); al terminar una región queda en 0"}, ["Looper · volumen",
@@ -974,8 +980,225 @@ async function sondear() {
     $("es-reloj").textContent = !e.reloj ? "Parado · Play en la maestra"
       : `${e.bpm ? e.bpm + " BPM · " : ""}${e.activo ? `compás ${Math.floor(e.compas) + 1}` : "Estudio apagado: Yantra genera"}`;
     pintarCursor();
+    pintarGrabar();
+    if ((e.rev || 0) > (E.arreglo.rev || 0) && !E.guardandoAhora) { aviso("Toma guardada en el arreglo"); recargarArreglo(); }
+    if (E.tab === "auto") pintarMonitor();
   } catch (_) { $("es-reloj").textContent = "Sin conexión con Yantra"; }
   setTimeout(sondear, E.estado && E.estado.activo && E.estado.corriendo ? 120 : 700);
+}
+
+
+// --- Patches, automatización y MIDI learn (etapa 3 de la beta) ---
+
+const CCS_CONOCIDOS = [[74, "Filtro (corte)"], [71, "Resonancia"], [1, "Modulación"], [7, "Volumen"], [10, "Paneo"], [91, "Reverb"],
+  [93, "Chorus / delay"], [5, "Portamento"], ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => [79 + k, `Macro ${k} (Circuit)`])];
+const nombreCC = (cc) => `CC ${cc}${(CCS_CONOCIDOS.find((x) => x[0] === +cc) || [0, ""])[1] ? " · " + CCS_CONOCIDOS.find((x) => x[0] === +cc)[1] : ""}`;
+E.autoVer = JSON.parse(localStorage.getItem("estudio:autover") || "{}");   // pista -> CC que se ve (y se edita)
+const ccVisto = (p) => {
+  const v = E.autoVer[p.id];
+  if (v != null) return String(v);
+  const ks = Object.keys(p.auto || {});
+  return ks.length ? ks[0] : "74";
+};
+const MODOS_TOMA = [["touch", "Touch: solo mientras la mueves"], ["latch", "Latch: desde que la tocas hasta parar"], ["escribir", "Escribir: todo lo que suena"]];
+
+// La pista sobre la que trabaja la pestaña: la del tramo, la de la región elegida o la del punto.
+function pistaAuto() {
+  const o = objetivo();
+  const pid = o ? o.pista : E.punto ? E.punto.pista : null;
+  return E.arreglo.pistas.find((p) => p.id === pid && p.tipo !== "looper") || null;
+}
+
+function valorEn(pts, t) {
+  if (!pts || !pts.length || t < pts[0][0]) return null;
+  let i = pts.length - 1;
+  while (i > 0 && pts[i][0] > t) i--;
+  if (i + 1 >= pts.length) return pts[i][1];
+  const [t0, v0] = pts[i], [t1, v1] = pts[i + 1];
+  return t1 > t0 ? Math.round(v0 + (v1 - v0) * (t - t0) / (t1 - t0)) : v1;
+}
+
+// Encima del carril: la curva del CC que se ve y las banderitas de los cambios de patch.
+function capaAuto(p, ancho, alto) {
+  const pts = (p.auto || {})[ccVisto(p)];
+  const capa = el("div", {className: "es-auto"});
+  if (pts && pts.length) {
+    const h = alto - 6, y = (v) => 3 + h - v / 127 * h;
+    let d = `M ${xp(pts[0][0] / 6).toFixed(1)} ${y(pts[0][1]).toFixed(1)}`;
+    for (const [t, v] of pts.slice(1)) d += ` L ${xp(t / 6).toFixed(1)} ${y(v).toFixed(1)}`;
+    d += ` L ${ancho} ${y(pts[pts.length - 1][1]).toFixed(1)}`;
+    capa.innerHTML = `<svg width="${ancho}" height="${alto}" aria-hidden="true"><path d="${d}" fill="none" stroke="${p.color}" stroke-width="1.5" stroke-opacity=".85"/></svg>`;
+    capa.title = nombreCC(ccVisto(p));
+  }
+  for (const [paso, prog, nombre] of p.patches || []) {
+    capa.append(el("div", {className: "es-patch", style: {left: xp(paso) + "px"}, textContent: `P${prog}${nombre ? " " + nombre : ""}`}));
+  }
+  return capa;
+}
+
+function pintarTabAuto(raiz) {
+  const cuerpo = el("div", {className: "auto-tab"});
+  raiz.append(cuerpo);
+  const p = pistaAuto();
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  if (!p) {
+    cuerpo.append(el("p", {className: "es-ayuda", textContent: "Haz clic en una pista (o marca un tramo) para ver sus patches y su automatización. Para grabar perillas: ● Grabar arriba (R) y toca el tema en Modo Estudio."}));
+    cuerpo.append(monitorMidi());
+    return;
+  }
+  const o = objetivo();
+  const a = o && o.pista === p.id ? o.a : (E.punto ? E.punto.paso : 0);
+  const b = o && o.pista === p.id ? o.b : totalCompases() * 16;
+  // Patches
+  const lista = el("div", {className: "auto-patches"}, (p.patches || []).length ? p.patches.map((x, k) => el("span", {className: "auto-chip"}, [
+    `${pasoTexto(x[0])} · ${x[1]}${x[2] ? " " + x[2] : ""}`,
+    el("button", {type: "button", textContent: "×", title: "Quitar este cambio", onclick: () => cambio(() => { p.patches.splice(k, 1); })})]))
+    : [el("span", {className: "es-ayuda", textContent: "Sin cambios: suena el patch que tenga la máquina."})]);
+  const num = el("input", {type: "number", min: 1, max: 128, value: (p.patches || []).slice(-1)[0]?.[1] || 1, style: {width: "64px"}, "aria-label": "Número de patch"});
+  const nom = el("input", {type: "text", placeholder: "nombre (opcional)", maxLength: 32, style: {width: "140px"}, "aria-label": "Nombre del patch"});
+  cuerpo.append(grupo(`Patches · ${p.nombre}`, el("div", {className: "auto-fila"}, [lista,
+    el("span", {className: "auto-fila"}, [`En ${pasoTexto(a)}:`, num, nom, boton("Poner patch", () => {
+      const prog = Math.max(1, Math.min(128, parseInt(num.value) || 1));
+      cambio(() => {
+        p.patches = (p.patches || []).filter((x) => x[0] !== a);
+        p.patches.push([a, prog, nom.value.slice(0, 32)]);
+        p.patches.sort((x, y) => x[0] - y[0]);
+      });
+    })])])));
+  // Automatización
+  const cc = ccVisto(p);
+  const opciones = Array.from(new Set([...Object.keys(p.auto || {}).map(Number), ...CCS_CONOCIDOS.map((x) => x[0])]));
+  const selCC = el("select", {"aria-label": "CC", onchange: (ev) => { E.autoVer[p.id] = ev.target.value; localStorage.setItem("estudio:autover", JSON.stringify(E.autoVer)); pintar(); }},
+    opciones.map((c) => el("option", {value: c, textContent: nombreCC(c) + ((p.auto || {})[c] ? " ●" : ""), selected: String(c) === cc})));
+  const otro = el("input", {type: "number", min: 0, max: 127, placeholder: "otro CC", style: {width: "84px"}, "aria-label": "Otro número de CC",
+    onchange: (ev) => { const v = parseInt(ev.target.value); if (v >= 0 && v <= 127) { E.autoVer[p.id] = String(v); localStorage.setItem("estudio:autover", JSON.stringify(E.autoVer)); pintar(); } }});
+  const desdeV = el("input", {type: "number", min: 0, max: 127, value: 20, style: {width: "60px"}, "aria-label": "Valor al empezar"});
+  const hastaV = el("input", {type: "number", min: 0, max: 127, value: 110, style: {width: "60px"}, "aria-label": "Valor al terminar"});
+  cuerpo.append(grupo("Automatización", el("div", {className: "auto-fila"}, [selCC, otro,
+    boton("Rampa en el tramo", () => {
+      const v0 = Math.max(0, Math.min(127, parseInt(desdeV.value) || 0)), v1 = Math.max(0, Math.min(127, parseInt(hastaV.value) || 0));
+      ponerPuntos(p, cc, a * 6, b * 6, [[a * 6, v0], [b * 6 - 1, v1]]);
+    }, {title: "Una subida (o bajada) recta del primer valor al segundo en el tramo"}), "de", desdeV, "a", hastaV,
+    boton("Borrar en el tramo", () => ponerPuntos(p, cc, a * 6, b * 6, []), {disabled: !(p.auto || {})[cc]}),
+    boton("Aprender perilla", async () => {
+      try { await api("/api/estudio/aprender", {pista: p.id, cc_destino: +cc}); aviso(`Mueve una perilla (de cualquier máquina o del nanoKONTROL2): queda moviendo ${nombreCC(cc)} de ${p.nombre}`); }
+      catch (e) { aviso(e.message, true); }
+    }, {title: "MIDI learn: la próxima perilla que muevas controla este CC de esta pista (y se graba)"})])));
+  cuerpo.append(dibujoAuto(p, cc, a, b));
+  const asign = (E.arreglo.aprender || []).filter((x) => x.pista === p.id);
+  if (asign.length) cuerpo.append(grupo("Perillas asignadas", el("div", {className: "auto-patches"}, asign.map((x) => el("span", {className: "auto-chip"}, [
+    `${x.puerto.split(/[:\s]/)[0]} ch${x.canal} CC${x.cc} → ${nombreCC(x.cc_destino)}`,
+    el("button", {type: "button", textContent: "×", onclick: () => cambio((ar) => { ar.aprender = ar.aprender.filter((y) => y !== x); })})])))));
+  cuerpo.append(monitorMidi(p));
+}
+
+// Lo dibujado o la rampa reemplaza los puntos de ese CC en [t0, t1).
+function ponerPuntos(p, cc, t0, t1, nuevos) {
+  cambio(() => {
+    p.auto = p.auto || {};
+    const viejos = (p.auto[cc] || []).filter(([t]) => t < t0 || t >= t1);
+    const todo = viejos.concat(nuevos).sort((x, y) => x[0] - y[0]);
+    if (todo.length) p.auto[cc] = todo; else delete p.auto[cc];
+  });
+}
+
+// El pincel: arrastra sobre el lienzo para dibujar la curva en el tramo.
+function dibujoAuto(p, cc, a, b) {
+  const lienzo = el("canvas", {className: "auto-lienzo", height: 110, title: "Pincel: arrastra para dibujar la curva en el tramo"});
+  const T0 = a * 6, T1 = b * 6;
+  const pintarLienzo = (extra) => {
+    const w = lienzo.clientWidth || 800, h = lienzo.height;
+    lienzo.width = w;
+    const g = lienzo.getContext("2d");
+    g.fillStyle = "#12101f"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#2c2944";
+    for (let s = a; s <= b; s += 16) { const x = (s - a) / (b - a) * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    const pts = ((p.auto || {})[cc] || []);
+    const xs = (t) => (t - T0) / (T1 - T0) * w, ys = (v) => 4 + (h - 8) * (1 - v / 127);
+    g.strokeStyle = p.color; g.lineWidth = 2; g.beginPath();
+    let empezo = false;
+    for (let x = 0; x <= w; x += 2) {
+      const t = T0 + x / w * (T1 - T0);
+      let v = extra && extra.has(Math.round(t / 3) * 3) ? extra.get(Math.round(t / 3) * 3) : valorEn(pts, t);
+      if (extra) { const k = [...extra.keys()]; if (k.length && t >= Math.min(...k) && t <= Math.max(...k)) v = valorEn([...extra.entries()].sort((x1, y1) => x1[0] - y1[0]), t); }
+      if (v == null) { empezo = false; continue; }
+      if (!empezo) { g.moveTo(x, ys(v)); empezo = true; } else g.lineTo(x, ys(v));
+    }
+    g.stroke();
+  };
+  lienzo.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    lienzo.setPointerCapture(ev.pointerId);
+    const dibujo = new Map();
+    const marca = (e) => {
+      const r = lienzo.getBoundingClientRect();
+      const t = Math.round((T0 + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (T1 - T0)) / 3) * 3;
+      const v = Math.round(127 * (1 - Math.max(0, Math.min(1, (e.clientY - r.top - 4) / (r.height - 8)))));
+      dibujo.set(Math.min(t, T1 - 1), v);
+      pintarLienzo(dibujo);
+    };
+    marca(ev);
+    const mover = (e) => marca(e);
+    const soltar = () => {
+      lienzo.removeEventListener("pointermove", mover);
+      lienzo.removeEventListener("pointerup", soltar);
+      const ts = [...dibujo.keys()].sort((x, y) => x - y);
+      if (!ts.length) return;
+      ponerPuntos(p, cc, ts[0], ts[ts.length - 1] + 1, ts.map((t) => [t, dibujo.get(t)]));
+    };
+    lienzo.addEventListener("pointermove", mover);
+    lienzo.addEventListener("pointerup", soltar);
+  });
+  requestAnimationFrame(() => pintarLienzo());
+  return el("div", {className: "auto-dibujo"}, [lienzo,
+    el("p", {className: "es-ayuda", textContent: `${nombreCC(cc)} · ${pasoTexto(a)} → ${pasoTexto(b)} · arrastra para dibujar (pincel) · la curva también se ve en la pista`})]);
+}
+
+// Lo último que llegó por MIDI: para saber qué CC manda cada perilla.
+function monitorMidi(p) {
+  const caja = el("div", {className: "auto-monitor", id: "auto-monitor"});
+  pintarMonitor(caja, p);
+  return el("div", {className: "ed-grupo"}, [el("span", {textContent: "Monitor MIDI (mueve una perilla)"}), caja]);
+}
+function pintarMonitor(caja, p) {
+  caja = caja || $("auto-monitor");
+  if (!caja) return;
+  p = p || pistaAuto();
+  const m = ((E.estado || {}).monitor || []).slice().reverse();
+  const ap = (E.estado || {}).aprendiendo;
+  caja.replaceChildren(
+    ap ? el("span", {className: "auto-esperando", textContent: `Esperando una perilla para ${nombreCC(ap.cc_destino)}…`},
+      []) : null,
+    ap ? el("button", {type: "button", textContent: "Cancelar", onclick: () => api("/api/estudio/aprender", {cancelar: true})}) : null,
+    ...(m.length ? m.slice(0, 6).map(([puerto, canal, cc, v]) => el("span", {className: "auto-chip"}, [
+      `${puerto.split(/[:]/)[0]} · ch${canal} · ${nombreCC(cc)} = ${v}`,
+      p ? el("button", {type: "button", textContent: "Ver", title: "Ver y editar este CC en la pista", onclick: () => { E.autoVer[p.id] = String(cc); localStorage.setItem("estudio:autover", JSON.stringify(E.autoVer)); pintar(); }}) : null]))
+      : [el("span", {className: "es-ayuda", textContent: (E.estado || {}).activo ? "Todavía no llega nada." : "Prende el Modo Estudio para escuchar las perillas de las máquinas."})]));
+}
+
+async function grabarPerillas(si, modo) {
+  try {
+    const r = await api("/api/estudio/grabar", {grabando: si, modo: modo || $("es-modo-toma").value});
+    E.estado = Object.assign(E.estado || {}, r);
+    if (!si && r.arreglo && r.arreglo.rev > (E.arreglo.rev || 0)) recargarArreglo(r.arreglo);
+    pintarGrabar();
+    aviso(si ? "Grabando perillas: dale Play y mueve las perillas de la máquina de cada pista (● en la pista = solo esas)" : "Grabación cerrada");
+  } catch (e) { aviso(e.message, true); }
+}
+function pintarGrabar() {
+  const e = E.estado || {};
+  const b = $("es-grabar");
+  b.setAttribute("aria-pressed", e.grabando ? "true" : "false");
+  b.classList.toggle("rec", !!e.grabando);
+  b.textContent = e.grabando ? `● Grabando${e.toma ? ` (${e.toma})` : ""}` : "● Grabar";
+  if (e.modo_toma && document.activeElement !== $("es-modo-toma")) $("es-modo-toma").value = e.modo_toma;
+}
+async function recargarArreglo(a) {
+  if (!a) a = (await api("/api/estudio")).arreglo;
+  E.historia.push(JSON.stringify(E.arreglo));
+  E.arreglo = a;
+  pintar();
 }
 
 
@@ -1297,7 +1520,7 @@ const QUE = [["notas", "Notas"], ["ritmo", "Ritmo"], ["octava", "Octava"], ["lar
 const VAR = Object.assign({densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35,
   primero: true, raiz: true, remate: false}, JSON.parse(localStorage.getItem("estudio:variar") || "{}"));
 const guardarVar = () => localStorage.setItem("estudio:variar", JSON.stringify(VAR));
-const TABS = [["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""], ["generar", "Generar", "G"], ["variar", "Variar", "V"], ["notas", "Notas", ""], ["ajustes", "Ajustes", ""]];
+const TABS = [["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""], ["generar", "Generar", "G"], ["variar", "Variar", "V"], ["notas", "Notas", ""], ["auto", "Patches y automatización", "A"], ["ajustes", "Ajustes", ""]];
 let P = null;          // la propuesta que suena en su lugar: {tipo, pista, a, b, opciones, i}
 let ayudaAbierta = false;
 
@@ -1515,6 +1738,7 @@ function pintarEditor() {
   if (E.tab === "generar") pintarTabGenerar(cuerpo, obj);
   else if (E.tab === "variar") pintarTabVariar(cuerpo, obj);
   else if (E.tab === "notas") pintarTabNotas(cuerpo, obj);
+  else if (E.tab === "auto") pintarTabAuto(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
   else if (E.tab === "estructura") pintarTabEstructura(cuerpo);
   else pintarInspector(cuerpo);
@@ -1686,13 +1910,14 @@ function pintarAyuda() {
   const rs = elegidas();
   let txt;
   if (P) txt = "← → opciones · Enter acepta · Esc cancela · Otras 8 pide más";
+  else if ((E.estado || {}).grabando) txt = "Grabando perillas: Play en Modo Estudio y mueve las perillas · R o Stop cierra la toma";
   else if (E.rango) txt = "G genera · V varía · Ctrl+C copia · Supr borra · Ctrl+D duplica";
   else if (rs.length) txt = "Barra de arriba: mover · bordes: recortar · arrastrar adentro: marcar un tramo · G · V · S parte";
   else txt = "Arrastra en una pista para marcar un tramo (también encima de una región) · clic en una región la elige";
   const lista = [["Arrastrar en una pista", "marca un tramo"], ["Barra de la región", "mover (Alt: duplicar)"], ["Bordes", "recortar"],
     ["Shift + arrastrar", "callar un tramo"], ["Ctrl + clic", "sumar a la selección"], ["G / V", "generar / variar"],
     ["← → · Enter · Esc", "opciones · aceptar · cancelar"], ["S", "partir en el punto"], ["Ctrl+C X V D Z", "copiar cortar pegar duplicar deshacer"],
-    ["Supr", "borrar"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
+    ["Supr", "borrar"], ["A", "patches y automatización"], ["R", "grabar perillas"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
   a.replaceChildren(...[el("span", {textContent: txt}),
     el("button", {type: "button", className: "ed-q", textContent: "?", "aria-expanded": ayudaAbierta ? "true" : "false", title: "Todos los atajos",
       onclick: () => { ayudaAbierta = !ayudaAbierta; pintarAyuda(); }}),
@@ -1717,6 +1942,9 @@ async function iniciar() {
     aviso(`${fuera.length} clips fuera · Deshacer los devuelve`);
   };
   $("es-deshacer").onclick = deshacer;
+  $("es-grabar").onclick = () => grabarPerillas(!(E.estado || {}).grabando);
+  $("es-modo-toma").replaceChildren(...MODOS_TOMA.map(([v, t]) => el("option", {value: v, textContent: t.split(":")[0], title: t})));
+  $("es-modo-toma").onchange = (ev) => { if ((E.estado || {}).grabando) grabarPerillas(true, ev.target.value); };
   const verBanco = (v) => { $("es-banco-ver").setAttribute("aria-pressed", v ? "true" : "false"); document.querySelector(".es-cuerpo").classList.toggle("sin-banco", !v); localStorage.setItem("estudio:banco", v ? "1" : "0"); };
   verBanco(localStorage.getItem("estudio:banco") !== "0");
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
@@ -1765,6 +1993,8 @@ async function iniciar() {
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); E.tab = "generar"; generarAqui(); return; }
     if (!ctrl && k === "v") { ev.preventDefault(); E.tab = "variar"; variarAqui(); return; }
+    if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
+    if (!ctrl && k === "a") { ev.preventDefault(); E.tab = "auto"; localStorage.setItem("estudio:tab", "auto"); pintarEditor(); return; }
     if (k === "?") { ayudaAbierta = !ayudaAbierta; pintarAyuda(); return; }
     if (ctrl && k === "z") { ev.preventDefault(); deshacer(); }
     else if (ctrl && k === "c") { if (copiar()) ev.preventDefault(); }

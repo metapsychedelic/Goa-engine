@@ -205,6 +205,9 @@ def validar(datos, salidas_validas=None):
                        "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
+        pistas[-1]["rec"] = bool(p.get("rec"))
+        pistas[-1]["patches"] = validar_patches(p.get("patches"))
+        pistas[-1]["auto"] = validar_auto(p.get("auto"))
         if pistas[-1]["tipo"] == "bateria":
             smp = (list(p.get("samples") or []) + [-1] * 4)[:4]
             pap = (list(p.get("papeles") or []) + [""] * 4)[:4]
@@ -270,7 +273,138 @@ def validar(datos, salidas_validas=None):
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
-            "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096)}
+            "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
+            "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9)}
+
+
+MAX_PUNTOS = 20000
+
+
+def validar_patches(datos):
+    """Cambios de patch de una pista: [[paso, programa 1-128, nombre]] ordenados (uno por paso)."""
+    res = {}
+    for x in (datos or [])[:256]:
+        try:
+            paso, prog = _num(x[0], 0, 0, 4096 * PASOS), _num(x[1], 1, 1, 128)
+        except (TypeError, IndexError, KeyError):
+            continue
+        res[paso] = [paso, prog, str(x[2] if len(x) > 2 and x[2] is not None else "")[:32]]
+    return [res[k] for k in sorted(res)]
+
+
+def validar_auto(datos):
+    """Automatización de una pista: {cc: [[pulso, valor 0-127]]} (curva por puntos, uno por pulso)."""
+    res = {}
+    if not isinstance(datos, dict):
+        return res
+    for cc, puntos in list(datos.items())[:16]:
+        try:
+            cc = int(cc)
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= cc <= 127 or not isinstance(puntos, list):
+            continue
+        pts = {}
+        for x in puntos[:MAX_PUNTOS]:
+            try:
+                pts[_num(x[0], 0, 0, 4096 * TICKS_POR_COMPAS)] = _num(x[1], 0, 0, 127)
+            except (TypeError, IndexError):
+                continue
+        if pts:
+            res[str(cc)] = [[t, pts[t]] for t in sorted(pts)]
+    return res
+
+
+def validar_aprender(datos, pistas):
+    """MIDI learn: [{puerto, canal 1-16, cc, pista, cc_destino}]: una perilla de cualquier máquina (o el
+    nanoKONTROL2) mueve ese CC de esa pista (y se graba como suyo)."""
+    res = []
+    for x in (datos or [])[:64]:
+        if not isinstance(x, dict) or x.get("pista") not in pistas:
+            continue
+        res.append({"puerto": str(x.get("puerto", ""))[:60], "canal": _num(x.get("canal"), 1, 1, 16), "cc": _num(x.get("cc"), 0, 0, 127),
+                    "pista": x["pista"], "cc_destino": _num(x.get("cc_destino"), 74, 0, 127)})
+    return res
+
+
+def valor_en(puntos, t):
+    """El valor de una curva en el pulso t (lineal entre puntos; antes del primero: None)."""
+    if not puntos or t < puntos[0][0]:
+        return None
+    lo, hi = 0, len(puntos) - 1
+    while lo < hi:
+        m = (lo + hi + 1) // 2
+        if puntos[m][0] <= t:
+            lo = m
+        else:
+            hi = m - 1
+    if lo + 1 >= len(puntos):
+        return puntos[lo][1]
+    (t0, v0), (t1, v1) = puntos[lo], puntos[lo + 1]
+    return round(v0 + (v1 - v0) * (t - t0) / (t1 - t0)) if t1 > t0 else v1
+
+
+def curva_a_mensajes(puntos, hasta=None, cada=3):
+    """Los CC que manda una curva: en cada punto y, entre dos puntos, cada `cada` pulsos si el valor
+    cambia. Devuelve [(pulso, valor)]."""
+    res, ultimo = [], None
+    for k, (t, v) in enumerate(puntos):
+        if ultimo != v:
+            res.append((t, v))
+            ultimo = v
+        if k + 1 < len(puntos):
+            t1, v1 = puntos[k + 1]
+            if v1 != v and t1 - t > cada:
+                for x in range(t + cada, t1, cada):
+                    val = round(v + (v1 - v) * (x - t) / (t1 - t))
+                    if val != ultimo:
+                        res.append((x, val))
+                        ultimo = val
+    return res
+
+
+def mezclar_toma(viejos, nuevos, modo, desde, hasta, pegado=48):
+    """Une lo grabado con la curva que había. `nuevos`: {pulso: valor} de la toma; `desde`/`hasta`:
+    los pulsos que sonaron mientras grababa. Modos (como un DAW):
+      escribir: reemplaza todo lo que sonó en la toma (antes de tocar, con el primer valor);
+      latch: reemplaza desde que tocaste la perilla hasta que paraste;
+      touch: reemplaza solo mientras la movías (después vuelve a la curva de antes)."""
+    if not nuevos:
+        return viejos
+    ts = sorted(nuevos)
+    if modo == "touch":
+        tramos, a, b = [], ts[0], ts[0]
+        for t in ts[1:]:
+            if t - b > pegado:
+                tramos.append((a, b + 1))
+                a = t
+            b = t
+        tramos.append((a, b + 1))
+    elif modo == "latch":
+        tramos = [(ts[0], max(hasta, ts[-1] + 1))]
+    else:
+        tramos = [(min(desde, ts[0]), max(hasta, ts[-1] + 1))]
+    dentro = lambda t: any(a <= t < b for a, b in tramos)  # noqa: E731
+    res = {t: v for t, v in viejos if not dentro(t)}
+    for a, b in tramos:
+        vals = [(t, nuevos[t]) for t in ts if a <= t < b]
+        if modo != "touch":
+            res[a] = vals[0][1]        # desde el comienzo del tramo, con el primer valor
+            res[b - 1] = vals[-1][1]   # y se queda en el último hasta el final
+        if modo == "touch":
+            antes = valor_en(viejos, b) if viejos else None
+            if antes is not None and b not in res:
+                res[b] = antes         # vuelve a la curva de antes
+        for t, v in vals:
+            res[t] = v
+    # Solo los puntos donde la curva cambia de dirección o de valor (las tomas vienen densas).
+    pts = [[t, res[t]] for t in sorted(res)]
+    limpio = []
+    for k, pt in enumerate(pts):
+        if 0 < k < len(pts) - 1 and pts[k - 1][1] == pt[1] == pts[k + 1][1]:
+            continue
+        limpio.append(pt)
+    return limpio[:MAX_PUNTOS]
 
 
 def leer(cfg=None):
@@ -619,6 +753,15 @@ class Estudio:
         self.escucha = None       # {pista, notas, compases}: el explorador prueba algo en esa pista (en loop)
         self.largo = 0            # pulsos del arreglo (las partes o la última región)
         self._lock = threading.Lock()
+        self.autos = {}           # pulso -> [(pista, cc, salida, canal, valor)]: la automatización
+        self.grabando = False
+        self.modo_toma = "touch"
+        self.toma = {}            # (pista, cc) -> {pulso: valor}
+        self.toma_rango = None    # [desde, hasta] pulsos que sonaron mientras grababa
+        self.tocado = {}          # (pista, cc) -> pulso en que se movió por última vez
+        self.aprendiendo = None   # {pista, cc_destino}: la próxima perilla que muevas queda asignada
+        self.monitor = []         # los últimos CC que llegaron: [puerto, canal, cc, valor]
+        self.al_cambiar = None    # guarda el arreglo cuando cambia desde acá (una toma, un aprender)
         self.compilar()
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
@@ -718,6 +861,17 @@ class Estudio:
                                       por_compas[dest] if dest < len(por_compas) else None)
                     n = max(0, min(127, nota + transp))
                     eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
+        autos = {}
+        for p in pistas.values():
+            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") == "looper":
+                continue
+            for k, (paso, prog, _n) in enumerate(p.get("patches") or []):
+                # Un poquito antes del paso, para que la primera nota ya suene con el patch nuevo.
+                mensajes.setdefault(max(0, paso * TICKS_PASO - 2), []).append((p["salida"], "program_change", p["canal"] - 1, prog - 1, 0))
+            for cc, pts in (p.get("auto") or {}).items():
+                for t, v in curva_a_mensajes(pts):
+                    autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
+        self.autos = autos
         self.eventos = eventos
         self.mensajes = mensajes
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
@@ -745,6 +899,8 @@ class Estudio:
         self.sonando = []
 
     def stop(self, enviar):
+        if self.grabando:
+            self.cerrar_toma()    # parar cierra la toma (la grabación sigue armada para la próxima)
         self.corriendo = False
         self.soltar(enviar)
 
@@ -752,22 +908,27 @@ class Estudio:
         """Un pulso del reloj (24 por negra)."""
         if not self.corriendo:
             return
-        if getattr(self, "preparar", False):
-            self.preparar = False
-            from .bateria import CC_SAMPLE
-            for p in (self.arreglo or {}).get("pistas", []):
-                if p.get("tipo") == "bateria" and not p.get("mute"):
-                    for k, smp in enumerate(p.get("samples") or []):
-                        if smp is not None and smp >= 0:
-                            enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
         lp = self._loop()
         if lp and not lp[0] <= self.pos < lp[1]:
             self.soltar(enviar)
             if self.pos >= lp[1] or self.pos % TICKS_POR_COMPAS == 0:
                 self.pos = lp[0]   # (fuera del loop: espera el uno para saltar, sin cortar a mitad de compás)
+                self.preparar = True
         elif not lp and self.largo and self.pos >= self.largo:
             self.soltar(enviar)
             self.pos = 0     # al final vuelve a empezar (como la cadena de escenas de la Circuit)
+            self.preparar = True
+        if getattr(self, "preparar", False):
+            self.preparar = False
+            self._preparar(enviar)
+        self._enviar = enviar
+        if self.grabando:
+            r = self.toma_rango
+            self.toma_rango = [self.pos, self.pos + 1] if r is None else [min(r[0], self.pos), max(r[1], self.pos + 1)]
+        for pid, cc, salida, canal, v in self.autos.get(self.pos, ()):
+            if self.grabando and self._tocando(pid, cc):
+                continue      # la perilla manda: no pelear con la curva que había
+            enviar(salida, "control_change", canal, cc, v)
         if self.sonando:
             quedan = []
             for s in self.sonando:
@@ -787,6 +948,107 @@ class Estudio:
             self.sonando.append((self.pos + dur, salida, canal, nota))
         self.pos += 1
 
+    def _preparar(self, enviar):
+        """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
+        baterías, el patch y el valor de cada automatización que valen en este punto."""
+        from .bateria import CC_SAMPLE
+        a = self.arreglo or {}
+        pistas = a.get("pistas", [])
+        hay_solo = any(p.get("solo") for p in pistas)
+        for p in pistas:
+            if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") == "looper":
+                continue
+            if p.get("tipo") == "bateria":
+                for k, smp in enumerate(p.get("samples") or []):
+                    if smp is not None and smp >= 0:
+                        enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
+            vale = [x for x in (p.get("patches") or []) if x[0] * TICKS_PASO - 2 < self.pos]
+            if vale:
+                enviar(p["salida"], "program_change", p["canal"] - 1, vale[-1][1] - 1, 0)
+            for cc, pts in (p.get("auto") or {}).items():
+                v = valor_en(pts, self.pos)
+                if v is not None:
+                    enviar(p["salida"], "control_change", p["canal"] - 1, int(cc), v)
+
+    # --- Grabar perillas (automatización) y MIDI learn ---
+
+    def _tocando(self, pid, cc):
+        t = self.tocado.get((pid, cc))
+        if t is None:
+            return False
+        return self.modo_toma != "touch" or abs(self.pos - t) <= 48
+
+    def recibir(self, puerto, canal, cc, valor, enviar=None):
+        """Un CC que llega de cualquier máquina (canal 1-16). Lo muestra en el monitor; si estás
+        aprendiendo, queda asignado; si una asignación lo usa, lo reenvía; y si estás grabando,
+        se graba en la pista de esa máquina (o en la asignada)."""
+        self.monitor = (self.monitor + [[puerto, canal, cc, valor]])[-12:]
+        a = self.arreglo or {}
+        if self.aprendiendo:
+            ap = self.aprendiendo
+            self.aprendiendo = None
+            lista = [x for x in a.get("aprender", []) if not (x["puerto"] == puerto and x["canal"] == canal and x["cc"] == cc)]
+            lista.append({"puerto": puerto, "canal": canal, "cc": cc, "pista": ap["pista"], "cc_destino": ap["cc_destino"]})
+            a["aprender"] = lista
+            self._cambio()
+            return
+        destinos = []
+        for x in a.get("aprender", []):
+            if x["canal"] == canal and x["cc"] == cc and x["puerto"] and x["puerto"].lower() in puerto.lower():
+                p = next((q for q in a.get("pistas", []) if q["id"] == x["pista"]), None)
+                if p:
+                    destinos.append((p, x["cc_destino"]))
+                    if enviar:
+                        enviar(p["salida"], "control_change", p["canal"] - 1, x["cc_destino"], valor)
+        if not destinos:
+            for p in a.get("pistas", []):
+                if p.get("tipo") != "looper" and p["canal"] == canal and p["salida"] and p["salida"].lower() in puerto.lower():
+                    destinos.append((p, cc))
+        if not (self.grabando and self.corriendo):
+            return
+        armadas = [p for p in a.get("pistas", []) if p.get("rec")]
+        for p, c in destinos:
+            if armadas and not p.get("rec"):
+                continue
+            self.toma.setdefault((p["id"], c), {})[self.pos] = valor
+            self.tocado[(p["id"], c)] = self.pos
+
+    def grabar(self, si, modo=None):
+        """Prende o apaga la grabación de perillas. Al apagar (o al parar) la toma queda en el arreglo."""
+        if modo in ("escribir", "latch", "touch"):
+            self.modo_toma = modo
+        if si and not self.grabando:
+            self.toma, self.toma_rango, self.tocado = {}, None, {}
+        elif not si and self.grabando:
+            self.cerrar_toma()
+        self.grabando = bool(si)
+
+    def cerrar_toma(self):
+        if not self.toma:
+            return False
+        a = self.arreglo or {}
+        pistas = {p["id"]: p for p in a.get("pistas", [])}
+        desde, hasta = self.toma_rango or (0, 0)
+        for (pid, cc), nuevos in self.toma.items():
+            p = pistas.get(pid)
+            if p is None:
+                continue
+            auto = p.setdefault("auto", {})
+            auto[str(cc)] = mezclar_toma(auto.get(str(cc), []), nuevos, self.modo_toma, desde, hasta)
+        self.toma, self.toma_rango, self.tocado = {}, None, {}
+        self._cambio()
+        return True
+
+    def _cambio(self):
+        a = self.arreglo or {}
+        a["rev"] = a.get("rev", 0) + 1
+        self.compilar()
+        if self.al_cambiar:
+            self.al_cambiar(a)
+
     def estado(self):
         return {"activo": self.activo, "corriendo": self.corriendo, "pos": self.pos,
-                "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS}
+                "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS,
+                "grabando": self.grabando, "modo_toma": self.modo_toma, "aprendiendo": self.aprendiendo,
+                "monitor": self.monitor, "rev": (self.arreglo or {}).get("rev", 0),
+                "toma": sum(len(v) for v in self.toma.values())}

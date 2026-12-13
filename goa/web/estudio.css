@@ -196,3 +196,19 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .dcel.tiempo{border-color:#3a3552}
 .dcel.compas{border-left:2px solid #6a6390}
 .dcel:disabled{opacity:1;cursor:default}
+.es-auto{position:absolute;inset:0;pointer-events:none;z-index:1}
+.es-auto svg{position:absolute;left:0;top:0}
+.es-patch{position:absolute;top:2px;font-size:10px;line-height:14px;padding:0 4px;border-left:2px solid #f0a46b;background:#1b1830cc;color:#f0c9a6;white-space:nowrap;margin-left:-1px}
+.es-grabar{display:inline-flex;gap:4px;align-items:center}
+.es-grabar select{max-width:96px}
+#es-grabar.rec{background:#5a1f2a;border-color:#e0596f;color:#ffd6dc}
+.ms .rec[aria-pressed=true]{color:#ff6b81;border-color:#e0596f}
+.auto-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.auto-patches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.auto-chip{display:inline-flex;gap:4px;align-items:center;font-size:12px;padding:2px 4px 2px 8px;border:1px solid #2c2944;border-radius:6px;background:#15132a}
+.auto-chip button{min-height:22px;padding:0 6px}
+.auto-dibujo{grid-column:1/-1;width:100%}
+.auto-lienzo{width:100%;height:110px;display:block;border-radius:6px;cursor:crosshair;touch-action:none}
+.auto-monitor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:28px}
+.auto-esperando{color:#f0a46b;font-size:12px}
+.auto-tab{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
