@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.174.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.175.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.175.0 · Estudio: todos los canales de Yantra, con el Looper.** El usuario no veía el Looper. `estudio.motores_de(cfg, con_looper)` ahora da (id, nombre, salida, canal, tipo): secuencias, bajo, pads, Diálogo · llamada y · respuesta, FX, Texturas, Obertura (cuerdas, cuernos, coro, percusión) y el Looper. Todos los de notas se capturan como clips (`capturar` prende el diálogo, FX, texturas u obertura según el caso). «+ Pista» es una lista con los motores que todavía no tienen pista (o una pista libre); un arreglo nuevo trae secuencias, bajo, pads y Looper. **Pista del Looper** (`pista.tipo = "looper"`, `nivel` = volumen CC 7): en el banco aparecen los 16 slots para arrastrarlos a esa pista; cada región es un slot (`region.slot`, sin clip, en compases enteros) y el reproductor hace lo mismo que el motor: Program Change medio compás antes (la MC-101 cambia en el uno), volumen en el uno, no repite el slot si la región siguiente está pegada con el mismo, y baja el volumen a 0 al terminar (`Estudio.mensajes`). Pruebas en pruebas/estudio.py (28).
 
 - **0.174.0 · Estudio: selección múltiple, rejilla fina con imán, zoom con la rueda y BPM estable.** (1) Varias regiones a la vez (`E.sels`): Ctrl+clic suma o quita, Ctrl+A todas, «Elegir sus regiones» desde un tramo; arrastrar una mueve todas (también de pista, manteniendo la distancia entre pistas), arrastrar un borde las recorta juntas, y Copiar/Cortar/Duplicar/Partir/Borrar/Transponer/Calla al final se aplican a todas (inspector «N regiones»). (2) Rejilla de 4 compases a semicorchea y botón **Imán** (sin imán todo va a la semicorchea, lo más fino del arreglo); la rejilla se dibuja como fondo con líneas de 4 compases, compás, negra y semicorchea según el zoom. (3) Zoom de 4 a 800 px por compás, con Ctrl + rueda donde está el mouse; la regla numera cada 1-16 compases según el zoom. (4) El usuario veía el BPM bailar ±1: era el jitter de los pulsos medido en 2 negras; ahora se muestra suavizado y redondeado (`_estado_estudio`). El arreglo nunca usa ese número: avanza con cada pulso, así que va siempre con la máquina maestra.
 

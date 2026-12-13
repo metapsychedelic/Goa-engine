@@ -51,7 +51,7 @@ if __name__ == "__main__":
 
     print("Arreglo")
     arr = estudio.nuevo(CFG)
-    todo &= ok([x["id"] for x in arr["pistas"]] == ["sec0", "sec1", "bajo", "pads"], "una pista por motor")
+    todo &= ok([x["id"] for x in arr["pistas"]] == ["sec0", "sec1", "bajo", "pads", "looper"], "una pista por motor, con el Looper")
     arr["clips"]["c1"] = estudio.capturar(CFG, "sec0", 2)
     arr["regiones"] = [{"id": "r1", "pista": "sec0", "clip": "c1", "inicio": 1, "largo": 3, "transponer": 2},
                        {"id": "r2", "pista": "fantasma", "clip": "c1", "inicio": 0, "largo": 1}]
@@ -143,5 +143,24 @@ if __name__ == "__main__":
     todo &= ok(t == [(12, 24), (36, 24), (60, 12)], f"recortado por los dos lados: empieza en el paso 2 con el clip desde su paso 4 y dura 10 pasos ({t})")
     t = notas_de(dict(base, regiones=[dict(reg, desde=0, pasos=32, recorte=8)]))
     todo &= ok([x for x, _ in t] == [0, 24, 48, 72, 96, 120, 144, 168], "con recorte el clip igual se repite entero después")
+
+    print("Otros motores y el Looper")
+    for mid in ("llamada", "respuesta", "texturas"):
+        k = estudio.capturar(CFG, mid, 4)
+        todo &= ok(k["notas"] and k["motor"] == mid, f"se captura {mid} ({len(k['notas'])} notas)")
+    lp = estudio.validar(dict(base, regiones=[{"id": "l1", "pista": "looper", "slot": 3, "desde": 16, "pasos": 32},
+                                              {"id": "l2", "pista": "looper", "slot": 3, "desde": 48, "pasos": 16},
+                                              {"id": "l3", "pista": "looper", "slot": 7, "desde": 64, "pasos": 16}]))
+    e = estudio.Estudio(lp)
+    msgs = sorted((t, tipo, a, b) for t, ms in e.mensajes.items() for (_s, tipo, _c, a, b) in ms)
+    todo &= ok(msgs == [(48, "program_change", 2, 0), (96, "control_change", 7, 100), (288, "control_change", 7, 100),
+                        (336, "program_change", 6, 0), (384, "control_change", 7, 100), (480, "control_change", 7, 0)],
+               "Looper: el slot se pide medio compás antes, sube el volumen en el uno, no repite el mismo slot y calla al terminar")
+    out = []
+    e.activo = True
+    e.start()
+    for _ in range(500):
+        e.tick(lambda *x: out.append(x))
+    todo &= ok(("MC-101", "program_change", 3, 2, 0) in out, "y el reproductor los manda por la pista del Looper")
 
     print("TODO OK" if todo else "HAY FALLAS")

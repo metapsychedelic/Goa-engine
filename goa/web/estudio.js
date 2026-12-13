@@ -79,7 +79,8 @@ const px = (compases) => compases * E.zoom;
 const xp = (pasos) => pasos * E.zoom / 16;
 const anchoCab = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cab")) || 240;
 const ajustar = (pasos) => { const q = E.iman ? E.ajuste : 1; return Math.round(pasos / q) * q; };
-const largoClip = (r) => E.arreglo.clips[r.clip].compases * 16;
+const esLoop = (r) => !r.clip;   // región del Looper (un slot), sin clip de notas
+const largoClip = (r) => esLoop(r) ? 1e9 : E.arreglo.clips[r.clip].compases * 16;
 const pasoTexto = (p) => `${Math.floor(p / 16) + 1}.${(p % 16) + 1}`;
 const largoTexto = (p) => (p % 16 ? `${Math.floor(p / 16) ? Math.floor(p / 16) + " c + " : ""}${p % 16} pasos` : `${p / 16} c`);
 
@@ -117,7 +118,7 @@ function trozo(r, a, b) {
   const ini = Math.max(a, r.desde), fin = Math.min(b, r.desde + r.pasos);
   if (fin <= ini) return null;
   const corrido = ini - r.desde, L = largoClip(r);
-  return copiaRegion(r, {desde: ini, pasos: fin - ini, recorte: ((r.recorte || 0) + corrido) % L,
+  return copiaRegion(r, {desde: ini, pasos: fin - ini, recorte: esLoop(r) ? 0 : ((r.recorte || 0) + corrido) % L,
     calla_fin: r.desde + r.pasos === fin ? r.calla_fin : 0,
     silencios: (r.silencios || []).map(([x, y]) => [Math.max(x, corrido) - corrido, Math.min(y, corrido + fin - ini) - corrido]).filter(([x, y]) => y > x)});
 }
@@ -358,12 +359,18 @@ function pintarPistas(ancho) {
     carril.addEventListener("dragleave", () => carril.classList.remove("drop"));
     carril.addEventListener("drop", (ev) => {
       ev.preventDefault(); carril.classList.remove("drop");
-      const cid = ev.dataTransfer.getData("text/clip");
+      const cid = ev.dataTransfer.getData("text/clip"), slot = parseInt(ev.dataTransfer.getData("text/slot"));
       const clip = E.arreglo.clips[cid];
-      if (!clip) return;
       const desde = Math.max(0, ajustar((ev.clientX - carril.getBoundingClientRect().left) / (E.zoom / 16)));
       const rid = id("r");
-      cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+      if (slot) {
+        if (p.tipo !== "looper") return aviso("Los loops van en la pista del Looper", true);
+        cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: "", slot, desde: Math.round(desde / 16) * 16, pasos: 64, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+      } else {
+        if (!clip) return;
+        if (p.tipo === "looper") return aviso("En la pista del Looper van loops (abajo en el banco)", true);
+        cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+      }
       elegir([rid]); E.rango = null; pintar();
     });
     carril.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".es-region")) marcarTramo(ev, carril, fila); });
@@ -422,12 +429,25 @@ function cabPista(p) {
       el("button", {type: "button", textContent: "M", title: "Mute", "aria-pressed": p.mute ? "true" : "false", onclick: () => cambio(() => { p.mute = !p.mute; })}),
       el("button", {type: "button", textContent: "S", title: "Solo", "aria-pressed": p.solo ? "true" : "false", onclick: () => cambio(() => { p.solo = !p.solo; })}),
       sel, canal]),
-    el("label", {className: "antes", title: "Calla los últimos pasos antes de cada cambio de parte (deja sonar el fill)"}, ["Calla antes del cambio",
-      el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
-        [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))])]);
+    p.tipo === "looper"
+      ? el("label", {className: "antes", title: "Volumen de la pista del Looper cuando suena (CC 7); al terminar una región queda en 0"}, ["Looper · volumen",
+          el("input", {type: "number", min: 0, max: 127, value: p.nivel ?? 100, style: {width: "64px"},
+            onchange: (ev) => cambio(() => { p.nivel = Math.max(0, Math.min(127, parseInt(ev.target.value) || 0)); })})])
+      : el("label", {className: "antes", title: "Calla los últimos pasos antes de cada cambio de parte (deja sonar el fill)"}, ["Calla antes del cambio",
+          el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
+            [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))])]);
 }
 
 function nodoRegion(r, p) {
+  if (esLoop(r)) {
+    const n = el("div", {className: "es-region loop" + (E.sels.has(r.id) ? " sel" : ""),
+      style: {left: xp(r.desde) + "px", width: Math.max(3, xp(r.pasos) - 2) + "px", borderColor: p.color, background: p.color + "40"},
+      title: `Loop ${r.slot} · empieza ${pasoTexto(r.desde)} · ${largoTexto(r.pasos)}`}, [
+      el("div", {className: "rt", textContent: `Loop ${r.slot}`}),
+      el("div", {className: "bordei", title: "Mover el inicio"}), el("div", {className: "borde", title: "Alargar o acortar"})]);
+    n.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, n));
+    return n;
+  }
   const clip = E.arreglo.clips[r.clip];
   const n = el("div", {className: "es-region" + (E.sels.has(r.id) ? " sel" : ""),
     style: {left: xp(r.desde) + "px", width: Math.max(3, xp(r.pasos) - 2) + "px", borderColor: p.color, background: p.color + "30",
@@ -477,12 +497,12 @@ function empezarArrastre(ev, r, nodo) {
     const d = Math.round((e.clientX - x0) / (E.zoom / 16));
     if (modo === "fin") {
       const delta = ajustar(ref.desde + ref.pasos + d) - (ref.desde + ref.pasos);
-      for (const o of orig) o.r.pasos = Math.max(1, o.pasos + delta);
+      for (const o of orig) o.r.pasos = esLoop(o.r) ? Math.max(16, Math.round((o.pasos + delta) / 16) * 16) : Math.max(1, o.pasos + delta);
     } else if (modo === "inicio") {
       const delta = ajustar(ref.desde + d) - ref.desde;
       for (const o of orig) {
         const corr = Math.max(-o.desde, Math.min(o.pasos - 1, delta));
-        o.r.desde = o.desde + corr; o.r.pasos = o.pasos - corr; o.r.recorte = (((o.recorte + corr) % o.L) + o.L) % o.L;
+        o.r.desde = o.desde + corr; o.r.pasos = o.pasos - corr; o.r.recorte = esLoop(o.r) ? 0 : (((o.recorte + corr) % o.L) + o.L) % o.L;
         o.r.silencios = o.silencios.map(([a, b]) => [a - corr, b - corr]).filter(([, b]) => b > 0).map(([a, b]) => [Math.max(0, a), b]);
       }
     } else {
@@ -491,6 +511,7 @@ function empezarArrastre(ev, r, nodo) {
       const df = fila < 0 ? null : Math.max(-filaMin, Math.min(pistas.length - 1 - filaMax, fila - ref.fila));
       for (const o of orig) {
         o.r.desde = o.desde + delta;
+        if (esLoop(o.r)) o.r.desde = Math.round(o.r.desde / 16) * 16;   // los loops entran en el uno
         if (df !== null) o.r.pista = pistas[o.fila + df].id;
       }
     }
@@ -579,6 +600,7 @@ function pintarClips() {
   });
   const total = Object.keys(E.arreglo.clips).length;
   $("es-limpiar").hidden = !Object.keys(E.arreglo.clips).some((cid) => !usos[cid] && !E.arreglo.clips[cid].fav);
+  if (E.arreglo.pistas.some((p) => p.tipo === "looper") && !q && E.filtro === "todos") cont.append(grupoLooper());
   if (!ids.length) {
     cont.append(el("p", {className: "es-ayuda", textContent: total ? "Ningún clip con ese filtro." : "Todavía no hay clips: captura uno arriba."}));
     return;
@@ -601,6 +623,26 @@ function pintarClips() {
     if (!cerrado) for (const cid of g.ids) caja.append(nodoClip(cid, usos[cid] || 0, cid === selClip));
     cont.append(caja);
   }
+}
+
+// Los 16 slots del Looper de la MC-101: se arrastran a la pista del Looper.
+function grupoLooper() {
+  const cerrado = E.cerrados.has("looper");
+  const caja = el("div", {className: "es-grupo"}, [
+    el("button", {type: "button", "aria-expanded": cerrado ? "false" : "true", onclick: () => {
+      if (cerrado) E.cerrados.delete("looper"); else E.cerrados.add("looper");
+      localStorage.setItem("estudio:cerrados", JSON.stringify([...E.cerrados])); pintarClips();
+    }}, [el("span", {className: "fl", textContent: cerrado ? "▸" : "▾"}), el("i", {style: {background: colorGrupo("looper")}}),
+      el("span", {textContent: "Looper (MC-101)"}), el("span", {className: "n", textContent: "16"})])]);
+  if (!cerrado) {
+    const usados = new Set(E.arreglo.regiones.filter(esLoop).map((r) => r.slot));
+    caja.append(el("div", {className: "es-slots"}, Array.from({length: 16}, (_, i) => {
+      const b = el("div", {className: "es-slot" + (usados.has(i + 1) ? " usado" : ""), draggable: true, textContent: String(i + 1), title: `Loop ${i + 1}: arrástralo a la pista del Looper`});
+      b.addEventListener("dragstart", (ev) => { ev.dataTransfer.setData("text/slot", String(i + 1)); ev.dataTransfer.effectAllowed = "copy"; });
+      return b;
+    })));
+  }
+  return caja;
 }
 
 function nodoClip(cid, usos, marcado) {
@@ -667,10 +709,22 @@ function pintarInspector() {
       E.portapapeles && E.punto ? boton(`Pegar en ${pasoTexto(E.punto.paso)}`, () => pegar(), "Ctrl+V") : null]));
     return;
   }
-  const clip = E.arreglo.clips[r.clip];
   const fila = (txt, valor, menos, mas) => el("div", {className: "fila"}, [el("span", {textContent: txt}),
     el("button", {type: "button", textContent: "−", onclick: menos}), el("b", {textContent: valor}), el("button", {type: "button", textContent: "+", onclick: mas})]);
-  const q = E.ajuste;
+  const q = E.iman ? E.ajuste : 1;
+  if (esLoop(r)) {
+    ins.replaceChildren(el("div", {className: "datos"}, [
+      el("b", {textContent: `Looper · loop ${r.slot}`}),
+      el("div", {className: "fila"}, [el("span", {textContent: "Slot"}),
+        el("select", {onchange: (ev) => cambio(() => { r.slot = parseInt(ev.target.value); })},
+          Array.from({length: 16}, (_, i) => el("option", {value: i + 1, textContent: `Loop ${i + 1}`, selected: r.slot === i + 1})))]),
+      fila("Empieza", pasoTexto(r.desde), () => cambio(() => { r.desde = Math.max(0, r.desde - q); }), () => cambio(() => { r.desde += q; })),
+      fila("Largo", largoTexto(r.pasos), () => cambio(() => { r.pasos = Math.max(16, r.pasos - Math.max(q, 16)); }), () => cambio(() => { r.pasos += Math.max(q, 16); })),
+      el("p", {className: "es-ayuda", textContent: "Yantra pide el slot medio compás antes y la MC-101 lo cambia en el uno. Al terminar la región (sin otra pegada) baja el volumen de la pista a 0."}),
+      el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"), boton("Borrar", borrar, "Supr")])]));
+    return;
+  }
+  const clip = E.arreglo.clips[r.clip];
   const datos = el("div", {className: "datos"}, [
     el("b", {textContent: clip.nombre}),
     fila("Empieza", pasoTexto(r.desde), () => cambio(() => { r.desde = Math.max(0, r.desde - q); }), () => cambio(() => { r.desde += q; })),
@@ -729,6 +783,14 @@ function prepararRegla() {
   });
 }
 
+// «+ Pista»: los motores de Yantra que todavía no tienen pista (también el Looper) o una libre.
+function pintarPistaNueva() {
+  const hay = new Set(E.arreglo.pistas.map((p) => p.id));
+  $("es-pista-nueva").replaceChildren(el("option", {value: "", textContent: "+ Pista…"}),
+    ...E.motores.filter((m) => !hay.has(m.id)).map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})),
+    el("option", {value: "_libre", textContent: "Pista libre (eliges máquina y canal)"}));
+}
+
 // Zoom manteniendo fijo el compás que está bajo el mouse (o el centro de la vista).
 function zoomEn(factor, clientX) {
   const sc = $("es-scroll"), b = sc.getBoundingClientRect();
@@ -742,7 +804,7 @@ function zoomEn(factor, clientX) {
 // --- Captura ---
 
 function pintarCaptura() {
-  $("es-cap-motor").replaceChildren(...E.motores.map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})));
+  $("es-cap-motor").replaceChildren(...E.motores.filter((m) => m.tipo !== "looper").map((m) => el("option", {value: m.id, textContent: `${m.nombre} · ${m.salida} ch ${m.canal}`})));
   $("es-cap-parte").replaceChildren(el("option", {value: "", textContent: "Como suena ahora (sin parte)"}),
     ...E.partesTema.map((p) => el("option", {value: p.i, textContent: `${p.i + 1}. ${p.nombre}`})));
 }
@@ -766,7 +828,8 @@ async function capturar() {
     cambio((a) => { a.clips[cid] = clip; });
     if (!E.arreglo.pistas.some((p) => p.id === motor)) {
       const m = E.motores.find((x) => x.id === motor);
-      if (m) cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false}));
+      if (m) cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: "notas", color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
+      pintarPistaNueva();
     }
     aviso(`Clip «${clip.nombre}» en el banco`);
   } catch (e) { aviso(e.message, true); }
@@ -826,10 +889,17 @@ async function iniciar() {
     try { const r = await api("/api/estudio/partes", {}); E.historia.push(JSON.stringify(E.arreglo)); E.arreglo.partes = r.partes; pintar(); aviso("Regla al día con las partes del tema"); }
     catch (e) { aviso(e.message, true); }
   };
-  $("es-pista-nueva").onclick = () => {
-    const m = E.motores[0] || {salida: E.salidas[0] || "", canal: 1};
-    cambio((a) => a.pistas.push({id: id("p"), nombre: `Pista ${a.pistas.length + 1}`, salida: m.salida, canal: m.canal,
+  pintarPistaNueva();
+  $("es-pista-nueva").onchange = (ev) => {
+    const v = ev.target.value;
+    ev.target.value = "";
+    if (!v) return;
+    const m = v === "_libre" ? {id: id("p"), nombre: `Pista ${E.arreglo.pistas.length + 1}`, salida: E.salidas[0] || "", canal: 1, tipo: "notas"}
+      : E.motores.find((x) => x.id === v);
+    if (!m) return;
+    cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: m.tipo || "notas", nivel: 100,
       color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
+    pintarPistaNueva();
   };
   $("es-modo").onchange = async (ev) => {
     try {

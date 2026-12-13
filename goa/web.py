@@ -424,7 +424,8 @@ def crear_servidor(ctx, puerto):
                 with ctx.candado:
                     cfg = ctx.config
                     self._json({"arreglo": ctx.estudio.arreglo, "estado": self._estado_estudio(),
-                                "motores": [{"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3]} for m in estudio.motores_de(cfg)],
+                                "motores": [{"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4]}
+                                            for m in estudio.motores_de(cfg, con_looper=True)],
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
                                 "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg)))})

@@ -109,3 +109,10 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-inspector .botones{display:flex;gap:4px;flex-wrap:wrap}
 .es-inspector .botones button{min-height:28px;padding:0 8px;font-size:12px}
 .es-inspector .datos{width:340px;overflow:auto}
+.es-slots{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.es-slot{text-align:center;padding:5px 0;border:1px solid var(--line2);border-radius:6px;background:var(--panel);cursor:grab;font-size:11px}
+.es-slot:hover{border-color:var(--acc)}
+.es-slot.usado{border-color:#d9c27a;color:#d9c27a}
+.es-region.loop{background-image:repeating-linear-gradient(90deg,#ffffff10 0 2px,transparent 2px 10px)}
+#es-pista-nueva{width:100%}
+.es-cab .antes input{background:var(--card);border:1px solid var(--line2);border-radius:6px;min-height:22px;padding:0 4px;font-size:11px}
