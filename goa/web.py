@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, bateria, beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -678,6 +678,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
+                "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
                 "/api/estudio/muestra/probar": self._muestra_probar,
                 "/api/estudio/dac": self._estudio_dac,
@@ -1813,8 +1814,15 @@ def crear_servidor(ctx, puerto):
                     return
                 antes = ctx.estudio.activo
                 nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
+                kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
                 ctx.estudio.soltar(ctx.motor._enviar_crudo)
                 ctx.estudio.poner(nuevo)
+                # Cambiaste el sample de una Drum: la Circuit lo carga al tiro (no hay que esperar al Play).
+                for p in nuevo["pistas"]:
+                    if p.get("tipo") == "bateria" and p["id"] in kits_antes and kits_antes[p["id"]] != p.get("samples"):
+                        for k, (a, b) in enumerate(zip(kits_antes[p["id"]] or [-1] * 4, p.get("samples") or [])):
+                            if b >= 0 and a != b:
+                                ctx.motor._enviar_crudo(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[k + 1], b)
             estudio.escribir(nuevo)
             self._json({"ok": True})
 
@@ -1863,6 +1871,21 @@ def crear_servidor(ctx, puerto):
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _probar_drum(self, datos):
+            """Toca una Drum de la Circuit ya (con su sample, si lo eligió): para saber qué suena en cada una."""
+            with ctx.candado:
+                p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == datos.get("pista") and x.get("tipo") == "bateria"), None)
+                if p is None:
+                    raise ValueError("Esa pista de batería no existe")
+                d = max(1, min(4, int(datos.get("drum", 1))))
+                smp = (p.get("samples") or [-1] * 4)[d - 1]
+                enviar = ctx.motor._enviar_crudo
+                if smp >= 0:
+                    enviar(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[d], smp)
+                enviar(p["salida"], "note_on", p["canal"] - 1, bateria.NOTAS[d], 110)
+                enviar(p["salida"], "note_off", p["canal"] - 1, bateria.NOTAS[d], 0)
+            self._json({"ok": True})
 
         def _muestra_borrar(self, datos):
             ctx.sampler.borrar(str(datos.get("nombre", "")))

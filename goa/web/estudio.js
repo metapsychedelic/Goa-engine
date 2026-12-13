@@ -1343,7 +1343,10 @@ function pintarGenerarBateria(cont, obj, p) {
       PAPELES_DRUM.map(([v, t]) => el("option", {value: v, textContent: t, selected: d.papel === v}))),
     el("select", {onchange: (ev) => cambio(() => { p.samples = kitDe(p).map((x) => x.sample); p.samples[k] = parseInt(ev.target.value); })},
       [el("option", {value: -1, textContent: "La que tenga la Circuit", selected: d.sample < 0}),
-        ...(E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: d.sample === n}))])])))));
+        ...(E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: d.sample === n}))]),
+    el("button", {type: "button", textContent: "▶", title: `Tocar la Drum ${d.drum} en la Circuit ahora`,
+      onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: d.drum}).catch((e) => aviso(e.message, true))})])))));
+  cont.append(el("p", {className: "es-ayuda", textContent: "Con ▶ oyes qué suena en cada Drum. Si no coincide con el papel, cámbialo aquí. Importante: en la Circuit usa un proyecto con los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y sus pasos con sample flip tapan el sample elegido."}));
   if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de batería y aprieta Generar."}));
 }
 

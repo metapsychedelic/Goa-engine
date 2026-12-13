@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.182.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.182.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.182.1 · Batería del Estudio: arreglos tras la prueba del usuario.** Reportó que el hat sonaba donde va el bombo y que cambiar el sample no hacía nada. El sample de una Drum solo se mandaba al dar Play: ahora `_estudio_guardar` manda el CC de sample (8/18/44/50) en el momento en que cambia. Cada Drum del kit tiene ▶ (`POST /api/estudio/probar_drum`: carga su sample y la toca ya) para oír qué suena en cada una y corregir el papel. Aviso en la UI: el proyecto de la Circuit tiene que tener los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y los sample flips de sus pasos tapan el sample elegido (causa probable de lo que oyó). Pendiente confirmar en el hardware.
 
 - **0.182.0 · Beta, etapa 4: samples en la Raspberry (DAC).** `goa/sampler.py`: los .wav viven en `muestras/` junto al config (`GOA_MUESTRAS` en pruebas); `leer_wav` (PCM 8/16/24/32 bits, mono/estéreo, cualquier tasa → float32 estéreo a 44.1 kHz, máx. 30 s / 25 MB); un hilo mezcla voces (máx. 24) en bloques de 256 frames con numpy y los escribe a `aplay` (alsa-utils; sin PortAudio), al ritmo del reloj (nunca más de `latencia_ms` por adelantado; tubo achicado con F_SETPIPE_SZ) y suelta el audio tras 30 s de silencio. Cada disparo va a los dos lados o solo a izquierda/derecha (cable en Y: izquierda → Input 1, derecha → Input 2 de la Circuit). Ajustes en `muestras/ajustes.json`: dispositivo ALSA, búfer, **adelanto** (compensa_ms) y volumen. Pista nueva tipo `samples` («+ Pista… → Samples (Raspberry)»): hasta 8 `slots` {muestra, papel (fx, rise, bombo, caja, hat, capa, otro), lado}; nota 36 + slot. El reproductor no la manda por MIDI: compila `Estudio.dac` y `_disparar_dac` pide cada sample unos pulsos antes con el retraso justo (tempo medido en `tick`, `t_pulso`), también a través del loop y la vuelta al comienzo. Generar en una pista de samples usa `beats` con los papeles de los slots (`notas=` de los slots: solo suenan los papeles que estén); fill nuevo **redoble** (rise que se acelera: corcheas, semis, fusas, con bombo en negras) también para la Circuit. UI: en Generar de la pista de samples: slots (sample, papel, salida, ▶ en la Raspberry, «En el punto» pone el one-shot donde marcaste, ×), **subir .wav desde el PC** (`POST /api/estudio/muestra/subir?nombre=`, crudo), lista con ▶ (Raspberry), ♪ (escuchar en el PC, `GET /api/estudio/muestra?nombre=`) y borrar, y la salida de audio (dispositivo, búfer, adelanto, volumen, estado). Notas = grilla por slot. install.sh suma python3-numpy y alsa-utils (correr install.sh de nuevo en la Pi). Pruebas: pruebas/estudio.py (+12: wav, mezcla, lados, adelanto con retraso, loop) y en el navegador (subir 3 wav, slots, rise de redoble en 16 pasos, one-shot en el punto).
 
