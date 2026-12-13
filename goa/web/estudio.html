@@ -16,12 +16,14 @@
   <div class="es-reloj" id="es-reloj">—</div>
   <div class="es-acciones">
     <label class="es-ajuste">Rejilla <select id="es-ajuste" title="A qué se ajustan mover, recortar y marcar">
-      <option value="16">Compás</option><option value="4">Negra</option><option value="2">Corchea</option><option value="1">Paso</option>
+      <option value="64">4 compases</option><option value="32">2 compases</option><option value="16">Compás</option>
+      <option value="8">Blanca</option><option value="4">Negra</option><option value="2">Corchea</option><option value="1">Semicorchea</option>
     </select></label>
+    <button type="button" id="es-iman" aria-pressed="true" title="Imán: con él, todo se ajusta a la rejilla; sin él, a la semicorchea">Imán</button>
     <button type="button" id="es-loop" aria-pressed="false" title="Loop de la zona marcada (arrastra en la regla para elegirla)">Loop</button>
     <button type="button" id="es-deshacer" title="Deshacer (Ctrl+Z)">Deshacer</button>
     <button type="button" id="es-partes" title="Poner la regla al día con las partes del tema">Partes del tema</button>
-    <span class="es-zoom"><button type="button" id="es-zmenos" aria-label="Alejar">−</button><button type="button" id="es-zmas" aria-label="Acercar">+</button></span>
+    <span class="es-zoom" title="Zoom (también Ctrl + rueda del mouse)"><button type="button" id="es-zmenos" aria-label="Alejar">−</button><button type="button" id="es-zmas" aria-label="Acercar">+</button></span>
   </div>
 </header>
 

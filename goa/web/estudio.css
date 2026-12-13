@@ -73,6 +73,7 @@ select{background:var(--card);border:1px solid var(--line2);border-radius:8px;mi
 .es-loopzona.apagado{background:#ffffff0c;border-color:var(--line2)}
 .es-cue{position:absolute;top:24px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #f0a46b;margin-left:-6px;pointer-events:none}
 .es-grilla{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.es-grilla.parte{background:#6a6390;width:2px}
 .es-grilla.parte{background:var(--line2)}
 .es-region{position:absolute;top:4px;bottom:4px;border-radius:6px;border:1px solid;overflow:hidden;cursor:grab;user-select:none;background-repeat:repeat-x;background-position:0 16px}
 .es-region .rt{position:absolute;left:0;right:0;top:0;height:16px;padding:0 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#0006}

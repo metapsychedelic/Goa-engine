@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.173.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.174.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.174.0 · Estudio: selección múltiple, rejilla fina con imán, zoom con la rueda y BPM estable.** (1) Varias regiones a la vez (`E.sels`): Ctrl+clic suma o quita, Ctrl+A todas, «Elegir sus regiones» desde un tramo; arrastrar una mueve todas (también de pista, manteniendo la distancia entre pistas), arrastrar un borde las recorta juntas, y Copiar/Cortar/Duplicar/Partir/Borrar/Transponer/Calla al final se aplican a todas (inspector «N regiones»). (2) Rejilla de 4 compases a semicorchea y botón **Imán** (sin imán todo va a la semicorchea, lo más fino del arreglo); la rejilla se dibuja como fondo con líneas de 4 compases, compás, negra y semicorchea según el zoom. (3) Zoom de 4 a 800 px por compás, con Ctrl + rueda donde está el mouse; la regla numera cada 1-16 compases según el zoom. (4) El usuario veía el BPM bailar ±1: era el jitter de los pulsos medido en 2 negras; ahora se muestra suavizado y redondeado (`_estado_estudio`). El arreglo nunca usa ese número: avanza con cada pulso, así que va siempre con la máquina maestra.
 
 - **0.173.0 · Estudio: recortar, cortar, copiar y pegar como en un DAW.** Pedido del usuario («quiero trimear el clip lo que quiera», cortar un pedazo de la línea de tiempo completa, copiar y arrastrar entre pistas). Las regiones pasan a medirse en pasos: `desde`, `pasos` y `recorte` (pasos del clip que se salta al inicio; las de la 0.171-0.172 en compases se convierten solas en `estudio.validar`). **Rejilla** (Compás, Negra, Corchea, Paso; se recuerda) para mover, recortar y marcar. Los dos bordes de una región la recortan (el izquierdo corre el recorte; el clip se sigue repitiendo entero después). En lo vacío de una pista: clic = punto (naranja: dónde pegar); arrastrar = **tramo** (también hacia arriba/abajo para varias pistas). Con un tramo: Copiar, Cortar, Borrar, Duplicar después y, en todas las pistas, «Quitar este tramo» (corre lo que sigue hacia atrás) e «Insertar un hueco así». Pegar (Ctrl+V) reemplaza lo que había en el punto, en las mismas pistas relativas. Un clic dentro de una región marca el punto y S la parte ahí; «Clip entero» quita los recortes. Atajos: Ctrl+C/X/V/D/Z, Supr, S, Esc. El inspector muestra en sombra la parte del clip que no suena. Arreglo: mover una región a otra pista no funcionaba (las filas se redibujaban durante el arrastre y se medían las viejas). Pruebas en pruebas/estudio.py (23) y en el navegador (recortar los dos bordes, mover a otra pista y deshacer, tramo en 2 pistas, copiar y pegar, partir, quitar tramo; lo guardado en la Raspberry coincide).
 

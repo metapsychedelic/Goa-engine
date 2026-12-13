@@ -10,7 +10,7 @@ const TPC = 96;   // pulsos por compás
 const E = {arreglo: null, motores: [], partesTema: [], salidas: [], estado: null,
   zoom: 28, sel: null, historia: [], guardando: null, arrastre: null,
   buscar: "", filtro: "todos", ajuste: parseInt(localStorage.getItem("estudio:ajuste") || "4"),
-  rango: null, punto: null, portapapeles: null, cerrados: new Set(JSON.parse(localStorage.getItem("estudio:cerrados") || "[]"))};
+  rango: null, punto: null, portapapeles: null, sels: new Set(), iman: localStorage.getItem("estudio:iman") !== "0", cerrados: new Set(JSON.parse(localStorage.getItem("estudio:cerrados") || "[]"))};
 const FILTROS = [["todos", "Todos"], ["usados", "En el tema"], ["sin_usar", "Sin usar"], ["fav", "★"]];
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +61,9 @@ function deshacer() {
   const prev = E.historia.pop();
   if (!prev) return aviso("Nada que deshacer");
   E.arreglo = JSON.parse(prev);
-  if (E.sel && !E.arreglo.regiones.some((r) => r.id === E.sel)) E.sel = null;
+  const ids = new Set(E.arreglo.regiones.map((r) => r.id));
+  E.sels = new Set([...E.sels].filter((x) => ids.has(x)));
+  if (E.sel && !ids.has(E.sel)) E.sel = null;
   pintar(); guardar();
 }
 
@@ -76,7 +78,7 @@ const totalCompases = () => {
 const px = (compases) => compases * E.zoom;
 const xp = (pasos) => pasos * E.zoom / 16;
 const anchoCab = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cab")) || 240;
-const ajustar = (pasos) => Math.round(pasos / E.ajuste) * E.ajuste;
+const ajustar = (pasos) => { const q = E.iman ? E.ajuste : 1; return Math.round(pasos / q) * q; };
 const largoClip = (r) => E.arreglo.clips[r.clip].compases * 16;
 const pasoTexto = (p) => `${Math.floor(p / 16) + 1}.${(p % 16) + 1}`;
 const largoTexto = (p) => (p % 16 ? `${Math.floor(p / 16) ? Math.floor(p / 16) + " c + " : ""}${p % 16} pasos` : `${p / 16} c`);
@@ -97,6 +99,14 @@ function silenciosRegion(r, p) {
 }
 
 // --- Operaciones sobre regiones (todas sin tocar el clip) ---
+
+// Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
+const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
+function elegir(ids, principal) {
+  E.sels = new Set(ids);
+  E.sel = principal !== undefined ? principal : ids.length ? ids[ids.length - 1] : null;
+}
+const filaDe = (pid) => E.arreglo.pistas.findIndex((p) => p.id === pid);
 
 function copiaRegion(r, extra) {
   return Object.assign({}, r, {id: id("r"), silencios: (r.silencios || []).map((z) => z.slice())}, extra || {});
@@ -139,10 +149,12 @@ function copiar() {
     aviso(`Copiado: ${largoTexto(rg.b - rg.a)} de ${ids.length} pista${ids.length > 1 ? "s" : ""}`);
     return true;
   }
-  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
-  if (!r) return false;
-  E.portapapeles = {largo: r.pasos, items: [{fila: 0, region: copiaRegion(r, {desde: 0})}]};
-  aviso("Región copiada");
+  const rs = elegidas();
+  if (!rs.length) return false;
+  const a0 = Math.min(...rs.map((r) => r.desde)), b0 = Math.max(...rs.map((r) => r.desde + r.pasos));
+  const f0 = Math.min(...rs.map((r) => filaDe(r.pista)));
+  E.portapapeles = {largo: b0 - a0, items: rs.map((r) => ({fila: filaDe(r.pista) - f0, region: copiaRegion(r, {desde: r.desde - a0})}))};
+  aviso(rs.length > 1 ? `${rs.length} regiones copiadas` : "Región copiada");
   return true;
 }
 
@@ -153,9 +165,10 @@ function cortar() {
 
 function borrar() {
   if (E.rango) { const rg = E.rango; cambio(() => vaciar(rg.a, rg.b, pistasDe(rg))); return; }
-  if (!E.sel) return;
-  const s = E.sel; E.sel = null;
-  cambio((a) => { a.regiones = a.regiones.filter((r) => r.id !== s); });
+  if (!E.sels.size) return;
+  const fuera = new Set(E.sels);
+  elegir([]);
+  cambio((a) => { a.regiones = a.regiones.filter((r) => !fuera.has(r.id)); });
 }
 
 // Pega en el punto marcado (paso y pista): reemplaza lo que había ahí.
@@ -186,22 +199,40 @@ function duplicar() {
     pintar();
     return;
   }
-  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
-  if (!r) return;
-  const nueva = copiaRegion(r, {desde: r.desde + r.pasos});
-  cambio((a) => { vaciar(nueva.desde, nueva.desde + nueva.pasos, [r.pista]); a.regiones.push(nueva); });
-  E.sel = nueva.id; pintar();
+  const rs = elegidas();
+  if (!rs.length) return;
+  const a0 = Math.min(...rs.map((r) => r.desde)), n = Math.max(...rs.map((r) => r.desde + r.pasos)) - a0;
+  const nuevas = rs.map((r) => copiaRegion(r, {desde: r.desde + n}));
+  cambio((a) => {
+    for (const pid of new Set(rs.map((r) => r.pista))) vaciar(a0 + n, a0 + 2 * n, [pid]);
+    a.regiones.push(...nuevas);
+  });
+  elegir(nuevas.map((r) => r.id)); pintar();
 }
 
 // Parte la región elegida en el punto marcado (o en el inicio del tramo).
+// Parte en el punto marcado todas las regiones elegidas que lo cruzan (en cualquier pista).
 function dividir() {
-  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
   const en = E.punto ? E.punto.paso : null;
-  if (!r || en == null || en <= r.desde || en >= r.desde + r.pasos) return aviso("Haz clic dentro de la región, donde quieras partirla, y después S", true);
+  const rs = en == null ? [] : elegidas().filter((r) => en > r.desde && en < r.desde + r.pasos);
+  if (!rs.length) return aviso("Haz clic dentro de la región, donde quieras partirla, y después S", true);
+  const nuevas = [];
   cambio((a) => {
-    const izq = trozo(r, r.desde, en), der = trozo(r, en, r.desde + r.pasos);
-    a.regiones = a.regiones.filter((x) => x !== r).concat([Object.assign(izq, {id: r.id}), der]);
+    for (const r of rs) {
+      const izq = trozo(r, r.desde, en), der = trozo(r, en, r.desde + r.pasos);
+      a.regiones = a.regiones.filter((x) => x !== r).concat([Object.assign(izq, {id: r.id}), der]);
+      nuevas.push(r.id, der.id);
+    }
   });
+  elegir(nuevas); pintar();
+}
+
+// Elige las regiones que tocan el tramo marcado (para moverlas o recortarlas juntas).
+function elegirDelTramo() {
+  const rg = E.rango, ids = pistasDe(rg);
+  const rs = E.arreglo.regiones.filter((r) => ids.includes(r.pista) && r.desde < rg.b && r.desde + r.pasos > rg.a);
+  E.rango = null; elegir(rs.map((r) => r.id)); pintar();
+  aviso(`${rs.length} regiones elegidas`);
 }
 
 // Quita el tramo en TODAS las pistas y corre lo que sigue hacia atrás (la línea de tiempo se acorta).
@@ -284,7 +315,7 @@ function pintarRegla(ancho) {
       textContent: p.nombre}));
     x += p.compases;
   }
-  const paso = E.zoom >= 20 ? 4 : E.zoom >= 10 ? 8 : 16;
+  const paso = E.zoom >= 60 ? 1 : E.zoom >= 30 ? 2 : E.zoom >= 15 ? 4 : E.zoom >= 8 ? 8 : 16;
   for (let c = 0; c < totalCompases(); c += paso) {
     r.append(el("div", {className: "es-compas", style: {left: px(c) + "px"}, textContent: String(c + 1)}));
   }
@@ -299,17 +330,26 @@ function inicioPartes() {
   return res;
 }
 
+// Las líneas de la rejilla como fondo (barato): cada 4 compases, cada compás, cada negra y cada
+// semicorchea, según cuánto zoom haya.
+function fondoRejilla() {
+  const capas = [], tam = [];
+  const linea = (color, cada) => { capas.push(`linear-gradient(to right, ${color} 1px, transparent 1px)`); tam.push(`${cada}px 100%`); };
+  if (E.zoom >= 220) linea("#1a1830", E.zoom / 16);
+  if (E.zoom >= 56) linea("#24213a", E.zoom / 4);
+  if (E.zoom >= 9) linea("#2c2944", E.zoom);
+  linea("#3a3552", E.zoom * 4);
+  return {backgroundImage: capas.join(","), backgroundSize: tam.join(",")};
+}
+
 function pintarPistas(ancho) {
   const cont = $("es-pistas");
   cont.replaceChildren();
   const cortes = inicioPartes();
   E.arreglo.pistas.forEach((p, fila) => {
-    const carril = el("div", {className: "es-carril", style: {width: ancho + "px"}});
+    const carril = el("div", {className: "es-carril", style: Object.assign({width: ancho + "px"}, fondoRejilla())});
     carril.dataset.fila = fila;
-    for (let c = 0; c < totalCompases(); c += 4) {
-      carril.append(el("div", {className: "es-grilla" + (cortes.includes(c) ? " parte" : ""), style: {left: px(c) + "px"}}));
-    }
-    for (const c of cortes) if (c % 4) carril.append(el("div", {className: "es-grilla parte", style: {left: px(c) + "px"}}));
+    for (const c of cortes) carril.append(el("div", {className: "es-grilla parte", style: {left: px(c) + "px"}}));
     const rg = E.rango;
     if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
@@ -324,7 +364,7 @@ function pintarPistas(ancho) {
       const desde = Math.max(0, ajustar((ev.clientX - carril.getBoundingClientRect().left) / (E.zoom / 16)));
       const rid = id("r");
       cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
-      E.sel = rid; E.rango = null; pintar();
+      elegir([rid]); E.rango = null; pintar();
     });
     carril.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".es-region")) marcarTramo(ev, carril, fila); });
     cont.append(el("div", {className: "es-fila"}, [cabPista(p), carril]));
@@ -346,7 +386,7 @@ function marcarTramo(ev, carril, fila) {
     arrastro = true;
     const a1 = paso(e.clientX), f1 = filaEn(e.clientY);
     E.rango = {a: Math.min(a0, a1), b: Math.max(a0, a1), p0: Math.min(fila, f1), p1: Math.max(fila, f1)};
-    E.sel = null;
+    elegir([]);
     pintarPistas(px(totalCompases()));
   };
   const soltar = () => {
@@ -355,7 +395,7 @@ function marcarTramo(ev, carril, fila) {
     if (!arrastro || !E.rango || E.rango.b <= E.rango.a) {
       E.rango = null;
       E.punto = {paso: a0, pista: E.arreglo.pistas[fila].id};
-      if (!E.sel || !E.arreglo.regiones.some((r) => r.id === E.sel && r.pista === E.punto.pista && r.desde < a0 && a0 < r.desde + r.pasos)) E.sel = null;
+      if (!ev.ctrlKey && !ev.metaKey) elegir([]);
     } else E.punto = {paso: E.rango.a, pista: E.arreglo.pistas[E.rango.p0].id};
     pintar();
   };
@@ -389,7 +429,7 @@ function cabPista(p) {
 
 function nodoRegion(r, p) {
   const clip = E.arreglo.clips[r.clip];
-  const n = el("div", {className: "es-region" + (E.sel === r.id ? " sel" : ""),
+  const n = el("div", {className: "es-region" + (E.sels.has(r.id) ? " sel" : ""),
     style: {left: xp(r.desde) + "px", width: Math.max(3, xp(r.pasos) - 2) + "px", borderColor: p.color, background: p.color + "30",
       backgroundImage: svgClip(clip, 40), backgroundSize: `${px(clip.compases)}px 40px`, backgroundPositionX: `${-xp(r.recorte || 0)}px`},
     title: `${clip.nombre} · empieza ${pasoTexto(r.desde)} · ${largoTexto(r.pasos)}`}, [
@@ -404,35 +444,55 @@ function nodoRegion(r, p) {
 }
 
 // Arrastrar una región: mover (cuerpo, también a otra pista), recortar el inicio (borde izquierdo)
-// o el final (borde derecho), Alt = duplicar, Shift = callar un tramo. Ajusta a la rejilla elegida.
+// o el final (borde derecho), Alt = duplicar, Shift = callar un tramo, Ctrl+clic = sumar/quitar de
+// la selección. Con varias elegidas, todo se aplica a todas juntas. Ajusta a la rejilla.
 function empezarArrastre(ev, r, nodo) {
   if (ev.button !== 0) return;
   ev.preventDefault();
-  E.sel = r.id; E.rango = null;
-  if (ev.shiftKey) return pintarSilencio(ev, r, nodo);
+  E.rango = null;
+  if (ev.ctrlKey || ev.metaKey) {
+    const ids = new Set(E.sels);
+    if (ids.has(r.id)) ids.delete(r.id); else ids.add(r.id);
+    elegir([...ids], ids.has(r.id) ? r.id : [...ids].pop() || null);
+    pintar();
+    return;
+  }
+  if (!E.sels.has(r.id)) elegir([r.id]); else E.sel = r.id;
+  if (ev.shiftKey) { elegir([r.id]); return pintarSilencio(ev, r, nodo); }
   const modo = ev.target.classList.contains("borde") ? "fin" : ev.target.classList.contains("bordei") ? "inicio" : "mover";
   const antes = JSON.stringify(E.arreglo);
-  let region = r;
+  let grupo = elegidas();
   if (ev.altKey && modo === "mover") {
-    region = copiaRegion(r);
-    E.arreglo.regiones.push(region);
-    E.sel = region.id;
+    grupo = grupo.map((x) => copiaRegion(x));
+    E.arreglo.regiones.push(...grupo);
+    elegir(grupo.map((x) => x.id));
   }
-  const x0 = ev.clientX, d0 = region.desde, p0 = region.pasos, rc0 = region.recorte || 0, L = largoClip(region);
-  const pistas = E.arreglo.pistas;
-  let movio = region !== r;
+  const orig = grupo.map((x) => ({r: x, desde: x.desde, pasos: x.pasos, recorte: x.recorte || 0, fila: filaDe(x.pista),
+    silencios: (x.silencios || []).map((z) => z.slice()), L: largoClip(x)}));
+  const ref = orig.find((o) => o.r.id === E.sel) || orig[0];
+  const x0 = ev.clientX, pistas = E.arreglo.pistas;
+  const filaMin = Math.min(...orig.map((o) => o.fila)), filaMax = Math.max(...orig.map((o) => o.fila));
+  let movio = ev.altKey && modo === "mover";
   const mover = (e) => {
     const d = Math.round((e.clientX - x0) / (E.zoom / 16));
-    if (modo === "fin") region.pasos = Math.max(1, ajustar(d0 + p0 + d) - d0);
-    else if (modo === "inicio") {
-      const nuevo = Math.min(d0 + p0 - 1, Math.max(0, ajustar(d0 + d)));
-      const corr = nuevo - d0;
-      region.desde = nuevo; region.pasos = p0 - corr; region.recorte = (((rc0 + corr) % L) + L) % L;
-      region.silencios = (r.silencios || []).map(([a, b]) => [a - corr, b - corr]).filter(([a, b]) => b > 0).map(([a, b]) => [Math.max(0, a), b]);
+    if (modo === "fin") {
+      const delta = ajustar(ref.desde + ref.pasos + d) - (ref.desde + ref.pasos);
+      for (const o of orig) o.r.pasos = Math.max(1, o.pasos + delta);
+    } else if (modo === "inicio") {
+      const delta = ajustar(ref.desde + d) - ref.desde;
+      for (const o of orig) {
+        const corr = Math.max(-o.desde, Math.min(o.pasos - 1, delta));
+        o.r.desde = o.desde + corr; o.r.pasos = o.pasos - corr; o.r.recorte = (((o.recorte + corr) % o.L) + o.L) % o.L;
+        o.r.silencios = o.silencios.map(([a, b]) => [a - corr, b - corr]).filter(([, b]) => b > 0).map(([a, b]) => [Math.max(0, a), b]);
+      }
     } else {
-      region.desde = Math.max(0, ajustar(d0 + d));
+      const delta = Math.max(-Math.min(...orig.map((o) => o.desde)), ajustar(ref.desde + d) - ref.desde);
       const fila = Array.from($("es-pistas").children).findIndex((f) => { const b = f.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
-      if (fila >= 0) region.pista = pistas[fila].id;
+      const df = fila < 0 ? null : Math.max(-filaMin, Math.min(pistas.length - 1 - filaMax, fila - ref.fila));
+      for (const o of orig) {
+        o.r.desde = o.desde + delta;
+        if (df !== null) o.r.pista = pistas[o.fila + df].id;
+      }
     }
     movio = true;
     pintarPistas(px(totalCompases()));
@@ -574,14 +634,32 @@ function pintarInspector() {
     ins.replaceChildren(el("div", {className: "datos"}, [
       el("b", {textContent: `Tramo ${pasoTexto(rg.a)} → ${pasoTexto(rg.b)} · ${largoTexto(rg.b - rg.a)} · ${n} pista${n > 1 ? "s" : ""}`}),
       el("div", {className: "botones"}, [boton("Copiar", copiar, "Ctrl+C"), boton("Cortar", cortar, "Ctrl+X"), boton("Borrar", borrar, "Supr"),
-        boton("Duplicar después", duplicar, "Ctrl+D")]),
+        boton("Duplicar después", duplicar, "Ctrl+D"), boton("Elegir sus regiones", elegirDelTramo, "Para moverlas o recortarlas juntas")]),
       el("b", {textContent: "En todas las pistas"}),
       el("div", {className: "botones"}, [boton("Quitar este tramo", quitarTiempo, "Borra el tramo en todas las pistas y corre lo que sigue hacia atrás"),
         boton("Insertar un hueco así", insertarTiempo, "Corre todo lo que sigue hacia adelante")]),
       el("p", {className: "es-ayuda", textContent: "Para pegar: clic en una pista (marca el punto) y Ctrl+V."})]));
     return;
   }
-  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
+  const rs = elegidas();
+  if (rs.length > 1) {
+    const todas = (fn) => () => cambio(() => rs.forEach(fn));
+    const tr = rs.every((x) => x.transponer === rs[0].transponer) ? rs[0].transponer : null;
+    ins.replaceChildren(el("div", {className: "datos"}, [
+      el("b", {textContent: `${rs.length} regiones elegidas · ${new Set(rs.map((x) => x.pista)).size} pistas`}),
+      el("p", {className: "es-ayuda", textContent: "Arrastra una para moverlas todas; arrastra un borde para recortarlas juntas. Ctrl+clic suma o quita una."}),
+      el("div", {className: "fila"}, [el("span", {textContent: "Transponer"}),
+        el("button", {type: "button", textContent: "−", onclick: todas((x) => { x.transponer = Math.max(-24, x.transponer - 1); })}),
+        el("b", {textContent: tr === null ? "varios" : `${tr > 0 ? "+" : ""}${tr}`}),
+        el("button", {type: "button", textContent: "+", onclick: todas((x) => { x.transponer = Math.min(24, x.transponer + 1); })})]),
+      el("div", {className: "fila"}, [el("span", {textContent: "Calla al final"}),
+        el("div", {className: "chips"}, [0, 2, 4, 8, 16].map((n) => el("button", {type: "button", textContent: n ? `${n}` : "no",
+          "aria-pressed": rs.every((x) => (x.calla_fin || 0) === n) ? "true" : "false", onclick: todas((x) => { x.calla_fin = n; })})))]),
+      el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
+        boton("Cortar", cortar, "Ctrl+X"), boton("Partir en el punto", dividir, "S"), boton("Borrar", borrar, "Supr")])]));
+    return;
+  }
+  const r = rs[0];
   if (!r) {
     ins.replaceChildren(el("div", {className: "datos"}, [
       el("p", {className: "es-ayuda", textContent: "Arrastra una región para moverla (también a otra pista). Sus bordes la recortan. Alt + arrastrar la duplica, Shift + arrastrar calla un tramo."}),
@@ -649,6 +727,16 @@ function prepararRegla() {
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
   });
+}
+
+// Zoom manteniendo fijo el compás que está bajo el mouse (o el centro de la vista).
+function zoomEn(factor, clientX) {
+  const sc = $("es-scroll"), b = sc.getBoundingClientRect();
+  const x = (clientX !== undefined ? clientX : b.left + b.width / 2) - b.left;
+  const compas = (sc.scrollLeft + x - anchoCab()) / E.zoom;
+  E.zoom = Math.max(4, Math.min(800, E.zoom * factor));
+  pintar();
+  sc.scrollLeft = Math.max(0, compas * E.zoom + anchoCab() - x);
 }
 
 // --- Captura ---
@@ -725,8 +813,15 @@ async function iniciar() {
   };
   $("es-deshacer").onclick = deshacer;
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
-  $("es-zmas").onclick = () => { E.zoom = Math.min(80, E.zoom * 1.4); pintar(); };
-  $("es-zmenos").onclick = () => { E.zoom = Math.max(4, E.zoom / 1.4); pintar(); };
+  $("es-zmas").onclick = () => zoomEn(1.4);
+  $("es-zmenos").onclick = () => zoomEn(1 / 1.4);
+  $("es-scroll").addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey && !ev.metaKey) return;      // Ctrl + rueda: zoom donde está el mouse
+    ev.preventDefault();
+    zoomEn(ev.deltaY < 0 ? 1.2 : 1 / 1.2, ev.clientX);
+  }, {passive: false});
+  $("es-iman").onclick = () => { E.iman = !E.iman; localStorage.setItem("estudio:iman", E.iman ? "1" : "0"); $("es-iman").setAttribute("aria-pressed", E.iman ? "true" : "false"); };
+  $("es-iman").setAttribute("aria-pressed", E.iman ? "true" : "false");
   $("es-partes").onclick = async () => {
     try { const r = await api("/api/estudio/partes", {}); E.historia.push(JSON.stringify(E.arreglo)); E.arreglo.partes = r.partes; pintar(); aviso("Regla al día con las partes del tema"); }
     catch (e) { aviso(e.message, true); }
@@ -750,9 +845,10 @@ async function iniciar() {
     else if (ctrl && k === "x") { ev.preventDefault(); cortar(); }
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
-    else if (ev.key === "Delete" || ev.key === "Backspace") { if (E.sel || E.rango) { ev.preventDefault(); borrar(); } }
-    else if (k === "s" && !ctrl && E.sel) { ev.preventDefault(); dividir(); }
-    else if (ev.key === "Escape") { E.rango = null; E.sel = null; pintar(); }
+    else if (ev.key === "Delete" || ev.key === "Backspace") { if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); } }
+    else if (k === "s" && !ctrl && E.sels.size) { ev.preventDefault(); dividir(); }
+    else if (ctrl && k === "a") { ev.preventDefault(); elegir(E.arreglo.regiones.map((r) => r.id)); E.rango = null; pintar(); }
+    else if (ev.key === "Escape") { E.rango = null; elegir([]); pintar(); }
   });
   $("es-ajuste").onchange = (ev) => { E.ajuste = parseInt(ev.target.value); localStorage.setItem("estudio:ajuste", ev.target.value); };
   $("es-ajuste").value = String(E.ajuste);

@@ -1733,7 +1733,18 @@ def crear_servidor(ctx, puerto):
             e = ctx.estudio.estado()
             r = list(m.relojes)
             bpm = 60.0 / ((r[-1] - r[0]) / (len(r) - 1) * 24) if len(r) > 8 and r[-1] > r[0] else None
-            e.update(reloj=bool(m.corriendo), bpm=round(bpm, 1) if bpm else None, version=__version__)
+            # Los pulsos llegan con un poco de jitter (USB, el sistema): medido en 2 negras el BPM
+            # «baila» ±1 aunque la máquina maestra esté firme. Se muestra suavizado y redondeado;
+            # el arreglo no lo usa (sigue cada pulso del reloj, así que va siempre con la maestra).
+            antes = getattr(ctx, "_bpm_suave", None)
+            if bpm is None:
+                suave = None
+            elif antes is None or abs(bpm - antes) > 4:
+                suave = bpm          # cambio de tempo de verdad: se sigue al tiro
+            else:
+                suave = antes + 0.08 * (bpm - antes)
+            ctx._bpm_suave = suave
+            e.update(reloj=bool(m.corriendo), bpm=round(suave) if suave else None, version=__version__)
             return e
 
         def _estudio_guardar(self, datos):
