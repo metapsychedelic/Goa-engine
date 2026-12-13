@@ -914,15 +914,17 @@ const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 const GEN_FABRICA = {
-  secuencia: {estilo: "clasico", figura: "auto", posicion: "offbeat", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: ""},
-  bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.6},
+  // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
+  // del tiempo a los riffs y figuras y sonaban a notas al azar.
+  secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: ""},
+  bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
-  JSON.parse(localStorage.getItem("estudio:generar") || "{}"));
+  JSON.parse(localStorage.getItem("estudio:generar2") || "{}"));
 for (const t in GEN_FABRICA) G.aj[t] = Object.assign({}, GEN_FABRICA[t], G.aj[t] || {});
 G.modo = "elegir";
-const guardarG = () => localStorage.setItem("estudio:generar", JSON.stringify({modo: G.modo, todo: G.todo, motor: G.motor, motorFijo: G.motorFijo, parte: G.parte, aj: G.aj}));
+const guardarG = () => localStorage.setItem("estudio:generar2", JSON.stringify({armonia: G.armonia, modo: G.modo, todo: G.todo, motor: G.motor, motorFijo: G.motorFijo, parte: G.parte, aj: G.aj}));
 const tipoMotor = (mid) => mid.startsWith("sec") ? "secuencia" : mid === "bajo" ? "bajo" : mid === "pads" ? "pads" : "otro";
 
 function pintarGenerar(cont, obj) {
@@ -945,6 +947,11 @@ function pintarGenerar(cont, obj) {
     ...E.motores.filter((m) => m.tipo === "notas").map((m) => el("option", {value: m.id, textContent: m.nombre, selected: G.motorFijo && G.motor === m.id}))])));
   const bq = obj ? bloqueEn(obj.a) : null;
   cont.append(grupo("Armonía", el("span", {className: "ed-info", textContent: bq ? textoBloque(bq) : "la del tramo (pista Armonía)"})));
+  if (tipoMotor(mid || "") !== "pads") cont.append(grupo("Notas", el("div", {className: "x-chips"}, [
+    boton("Puras (como la app)", () => { G.armonia = "pura"; guardarG(); if (P && P.tipo === "generar") regenerarMismas(); else pintarEditor(); },
+      {"aria-pressed": (G.armonia || "pura") === "pura" ? "true" : "false", title: "Las notas del estilo tal cual (en la tónica y escala del tema; siguen el tono y, en un viaje, al bajo)"}),
+    boton("Siguen los acordes", () => { G.armonia = "acordes"; guardarG(); if (P && P.tipo === "generar") regenerarMismas(); else pintarEditor(); },
+      {"aria-pressed": G.armonia === "acordes" ? "true" : "false", title: "Las notas se ajustan a cada acorde de la progresión (cambia la figura)"})])));
   G.modo = "elegir";   // el Estudio genera solo con lo que eliges aquí (no copia lo que suena en Yantra)
   cont.append(grupo("Ajustes", boton("Valores de fábrica", () => { G.aj = JSON.parse(JSON.stringify(GEN_FABRICA)); G.todo = false; repintar(); aviso("Generar vuelve a como suena una secuencia nueva en la app"); },
     {title: "Velocidad normal, densidad 100 %, estilo clásico… como una secuencia nueva de la app"})));
@@ -968,11 +975,11 @@ function pintarGenerar(cont, obj) {
     }
     cont.append(sel("Posición", "posicion", s.posicion || [], NOMBRES_POS), sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"}),
       sel("Octava", "octava", octavas, nombresOct), sel("Raga", "raga", s.raga || [""], {"": "Sin raga"}),
-      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 1 ? "ligadas" : `${Math.round(v * 100)} % del espacio`), todo);
+      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
   } else if (tipo === "bajo") {
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
     cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
-      rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 1 ? "ligadas" : `${Math.round(v * 100)} % del espacio`), todo);
+      rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
   } else if (tipo === "pads") {
     cont.append(sel("Progresión", "progresion", (op.pads || {}).progresion || [], {}));
   } else {
@@ -2423,7 +2430,7 @@ async function generarAqui(mismas, donde) {
       opciones = [clip];
     } else {
       const r = await api("/api/estudio/generar", {motor, parte, compases, ajustes: ajustesGenerar(motor), cuantas: 8, armonia: bloqueEn(obj.a),
-        desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), seeds: mismas || undefined});
+        desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), seeds: mismas || undefined, armonia_modo: G.armonia || "pura"});
       opciones = r.candidatas.map((k) => Object.assign(k.clip, {seed: k.seed}));
     }
     const largo = (obj.b - obj.a) * 6;

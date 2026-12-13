@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.188.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.189.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.189.0 · Lo que genera el Estudio suena igual que la app (chequeo exhaustivo).** El usuario: «el riff no es como el de antes, notas al azar al oído». Chequeo de todos los estilos y figuras (24 casos × 3 seeds, motor de la app de fábrica vs. Estudio, contando notas del clip y notas que suenan): solo 39 de 72 eran iguales. Tres causas: (1) la posición de fábrica del Estudio era «contratiempo» y una secuencia nueva de la app es «todos» (`PURA_SECUENCIA`): le sacaba los golpes del tiempo a riffs y figuras; (2) el Estudio generaba guiado por los acordes de la progresión del tema (pads guiando) y la app genera pura: cambiaba notas de la figura (ciclo, pedal, acordes, riff); (3) el largo de nota exacto (0.188.1) pisaba los largos de cada estilo (mantra, riff). Arreglos: posición de fábrica «todos» (guardado nuevo `estudio:generar2`); **notas puras** de fábrica (`capturar(..., pura=True)`: solo tónica y escala del bloque, sin pads guiando; contexto `pura`; al sonar, `armonia_por_compas(pura=True)` no sigue los acordes de una progresión pero sí el tono y el viaje del bajo); opción «Siguen los acordes» en Generar para lo de antes (los pads siempre siguen la progresión); el largo de nota en 55 % deja los largos del estilo y más o menos los escala en proporción (95 % = ligadas). Resultado: 72 de 72 iguales a la app (clip y lo que suena); también el bajo. Prueba nueva en pruebas/estudio.py.
 
 - **0.188.1 · Densidad y largo de nota exactos al generar.** El usuario: el deslizador de densidad no hacía nada ni el de largo; que el Estudio genere solo con sus controles (nada de «como está en Yantra»). En el motor la densidad es al azar por frase (con 20 % salían de 0 a 40 notas según la seed). Ahora `_estudio_generar` genera con densidad 1 y `estudio.exacto` deja justo esa parte de las notas (primero las del tiempo, después contratiempos y acentos; entre iguales decide la seed) y el largo de nota es la parte del espacio hasta la siguiente (100 % = ligadas). Mover un ajuste con opciones a la vista las rehace con **las mismas seeds** (`seeds` en `/api/estudio/generar`, `regenerarMismas`): se oye solo ese cambio. Se quitó «Fuente: como está en Yantra». El bajo tiene también largo de nota. Probado: 100 % → 128-192 notas, 50 % → justo la mitad, 25 % → un cuarto, con las mismas seeds.
 

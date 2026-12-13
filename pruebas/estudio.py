@@ -495,4 +495,29 @@ if __name__ == "__main__":
     todo &= ok(estudio.validar({"clips": {"x": {"compases": 2, "notas": [], "celulas": [{"etq": "Madre"}, {"etq": "M3.1", "tr": 2, "u": "st"}]}}})["clips"]["x"]["celulas"][1] == {"etq": "M3.1", "tr": 2, "u": "st"},
                "las células (de dónde sale cada compás y su transposición) se guardan con el clip")
 
+    print("Generar en el Estudio suena como la app (chequeo de notas)")
+    fab = estudio.de_fabrica(CFG, "sec0")
+    a0 = estudio.nuevo(CFG)
+    bq = a0["armonia"][0]
+    iguales = 0
+    casos = [("psytrance", "riff"), ("psytrance", "mantra"), ("clasico", "ciclo"), ("clasico", "pedal"), ("acido", "auto"), ("rolling", "auto")]
+    for est, fig in casos:
+        app = estudio.capturar(fab, "sec0", 2, None, {"estilo": est, "figura": fig, "seed": "7712"})["notas"]
+        clip = estudio.capturar(fab, "sec0", 2, None, {"estilo": est, "figura": fig, "posicion": "todos", "pulso": 1, "octava": 0,
+                                                      "densidad": 1.0, "raga": "", "seed": "7712"}, bq, 0, pura=True)
+        clip["notas"] = estudio.exacto(clip["notas"], 2, 1.0, 0.55, "7712")
+        arr = estudio.validar(dict(a0, clips={"c": clip}, regiones=[{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 32}],
+                                   loop={"activo": False}))
+        e = estudio.Estudio(dict(arr, activo=True))
+        sono = []
+        e.start()
+        for _ in range(2 * 96):
+            e.tick(lambda *x: sono.append(x[3]) if x[1] == "note_on" else None)
+        iguales += clip["notas"] == app and sono == [n for _t, n, *_r in app]
+    todo &= ok(iguales == len(casos), f"con la armonía del tema (i-bII) y valores de fábrica, lo generado y lo que suena es igual a la app ({iguales}/{len(casos)})")
+    vi = estudio.validar(dict(a0, armonia=[dict(bq, modo="viaje", viaje="0 2", cada=1, compases=a0["armonia"][0]["compases"])]))
+    pc = estudio.armonia_por_compas(vi, pura=True)
+    todo &= ok(pc[0][2] == 0 and pc[1][2] == 2 and estudio.armonia_por_compas(a0, pura=True)[2][2] == 0,
+               "una secuencia pura no sigue los acordes de la progresión pero sí el viaje del bajo")
+
     print("TODO OK" if todo else "HAY FALLAS")

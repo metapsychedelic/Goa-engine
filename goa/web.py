@@ -1937,7 +1937,7 @@ def crear_servidor(ctx, puerto):
                 seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
                 clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
                                         datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
-                                        int(datos.get("desde_bloque") or 0))
+                                        int(datos.get("desde_bloque") or 0), pura=datos.get("armonia_modo", "pura") != "acordes" and datos.get("motor") != "pads")
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed)
                 res.append({"seed": seed, "clip": clip})

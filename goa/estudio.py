@@ -517,7 +517,8 @@ def validar_contexto(c):
     if c.get("tonica") not in NOTAS or esc not in _escalas():
         return None
     return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
-            "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0]}
+            "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0],
+            **({"pura": True} if c.get("pura") else {})}
 
 
 def raices_de(bloque, compases):
@@ -527,14 +528,15 @@ def raices_de(bloque, compases):
     return [camino[(k // bloque["cada"]) % len(camino)] for k in range(compases)]
 
 
-def armonia_por_compas(arreglo):
-    """Por compás del tema: (tonica, escala, grado del acorde, tono) o None."""
+def armonia_por_compas(arreglo, pura=False):
+    """Por compás del tema: (tonica, escala, grado del acorde, tono) o None. Con `pura`, el grado de
+    los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí."""
     res = []
     for b in arreglo.get("armonia") or []:
         while len(res) < b["desde"]:
             res.append(None)
         for g in raices_de(b, b["compases"]):
-            res.append((b["tonica"], b["escala"], g, b["tono"]))
+            res.append((b["tonica"], b["escala"], 0 if pura and b["modo"] != "viaje" else g, b["tono"]))
     return res
 
 
@@ -625,8 +627,8 @@ SIN_SEED_AL_GENERAR = ("velocidad", "ritmo")
 def exacto(notas, compases, densidad=None, largo=None, seed=""):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
-    luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: cada nota dura esa parte
-    del espacio hasta la siguiente (1 = ligadas)."""
+    luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: 0,55 deja los largos del estilo
+    como los hace la app; menos o más los acorta o estira en proporción; desde 95 %, ligadas."""
     import random
     res = [list(n) for n in notas]
     total = compases * TICKS_POR_COMPAS
@@ -640,11 +642,14 @@ def exacto(notas, compases, densidad=None, largo=None, seed=""):
         elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
         res = sorted(elegidas, key=lambda n: n[0])
     if largo is not None and res:
+        # Como el «gate» de la app: la parte de una semicorchea; al máximo, ligadas hasta la siguiente.
         largo = max(0.05, min(1.0, largo))
         res.sort(key=lambda n: n[0])
         for i, n in enumerate(res):
             sig = next((m[0] for m in res[i + 1:] if m[0] > n[0]), total)
-            n[3] = max(1, round((sig - n[0]) * largo))
+            # 55 % (el de fábrica) deja los largos del estilo tal cual (mantra largo, riff con cortas y
+            # largas…); más o menos los estira o acorta en proporción; desde 95 %, ligadas.
+            n[3] = sig - n[0] if largo >= 0.95 else max(1, min(max(sig - n[0], n[3]), round(n[3] * largo / 0.55)))
     return res
 
 
@@ -688,7 +693,7 @@ def _con_ajustes(c, motor_id, ajustes):
         raise ValueError(str(e)) from e
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0):
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
@@ -701,7 +706,18 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         raise ValueError("Ese motor no existe")
     _mid, nombre, salida, canal, _tipo = motores[motor_id]
     bloque, previos = None, 1
-    if armonia:
+    if armonia and pura:
+        # Pura (como una secuencia nueva de la app): solo la tónica y la escala del bloque; los acordes
+        # no la tocan (al sonar en el tema sigue el tono y, en un «viaje», al bajo).
+        bloque = validar_bloque(armonia, validar_tema({"tonica": armonia.get("tonica"), "escala": armonia.get("escala")}))
+        c = copy.deepcopy(c)
+        c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], bloque["escala"]
+        if c.get("armonia_tema"):
+            c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=bloque["escala"])
+        c["musica"]["conjunto"] = "motores"
+        if motor_id != "pads":
+            c["pads"]["activo"] = False
+    elif armonia:
         bloque = validar_bloque(armonia, validar_tema({"tonica": armonia.get("tonica"), "escala": armonia.get("escala")}))
         c = con_armonia(c, bloque, motor_id)
         # Los compases de arranque que se descartan se eligen para que el clip quede con los
@@ -710,6 +726,8 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         camino = pads.PROGRESIONES[bloque["progresion"]] if bloque["modo"] == "progresion" else _grados(bloque["viaje"])
         vuelta = bloque["cada"] * len(camino)
         previos = max(0, int(desde_bloque or 0)) % vuelta or vuelta
+    if pura:
+        previos = 1
     c = _con_ajustes(c, motor_id, ajustes)
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
@@ -780,7 +798,9 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     if estilo in ("clasico", "psytrance") and sec.get("figura") not in (None, "", "auto"):
         estilo += f" {sec['figura']}"
     contexto = None
-    if bloque is not None:
+    if bloque is not None and pura:
+        contexto = {"tonica": bloque["tonica"], "escala": bloque["escala"], "tono": bloque["tono"], "raices": [0] * compases, "pura": True}
+    elif bloque is not None:
         raices = raices_de(bloque, compases + previos)[previos:]   # los compases de arranque se descartan
         contexto = {"tonica": bloque["tonica"], "escala": bloque["escala"], "tono": bloque["tono"], "raices": raices}
         if bloque["tono"]:
@@ -904,6 +924,7 @@ class Estudio:
                     else:
                         eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
+        por_compas_pura = armonia_por_compas(a, pura=True)
         dac = dac_esc
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
@@ -942,8 +963,9 @@ class Estudio:
                         # Sigue la armonía: de la del clip (en su compás) a la del tema (donde suena).
                         cc = (t // TICKS_POR_COMPAS) % len(ctx["raices"])
                         dest = (base + ini) // TICKS_POR_COMPAS
+                        destinos = por_compas_pura if ctx.get("pura") else por_compas
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      por_compas[dest] if dest < len(por_compas) else None)
+                                      destinos[dest] if dest < len(destinos) else None)
                     n = max(0, min(127, nota + transp))
                     if p.get("tipo") == "samples":
                         slots = p.get("slots") or []
