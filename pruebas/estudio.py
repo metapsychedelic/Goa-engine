@@ -59,7 +59,7 @@ if __name__ == "__main__":
     todo &= ok(len(v["regiones"]) == 1, "una región en una pista que no existe se descarta")
     sucio = dict(arr, regiones=[{"id": "x", "pista": "sec0", "clip": "c1", "inicio": -5, "largo": 99999, "transponer": 300}])
     r = estudio.validar(sucio)["regiones"][0]
-    todo &= ok(r["inicio"] == 0 and r["largo"] == 1024 and r["transponer"] == 24, "los números fuera de rango se acotan")
+    todo &= ok(r["desde"] == 0 and r["pasos"] == 1024 * 16 and r["transponer"] == 24, "los números fuera de rango se acotan (y lo viejo en compases pasa a pasos)")
     estudio.escribir(v)
     todo &= ok(estudio.leer() == v, "se guarda y se lee igual")
 
@@ -136,5 +136,12 @@ if __name__ == "__main__":
     corte = notas_de(dict(base, regiones=[dict(base["regiones"][0], silencios=[[2, 8]])]))
     todo &= ok(corte[0] == (0, 12) and (24, 24) not in corte and corte[1] == (48, 24),
                "un tramo pintado calla lo que cae adentro y corta la nota que entra en él")
+
+    print("Recortar (trim)")
+    reg = base["regiones"][0]
+    t = notas_de(dict(base, regiones=[dict(reg, desde=2, pasos=10, recorte=4)]))
+    todo &= ok(t == [(12, 24), (36, 24), (60, 12)], f"recortado por los dos lados: empieza en el paso 2 con el clip desde su paso 4 y dura 10 pasos ({t})")
+    t = notas_de(dict(base, regiones=[dict(reg, desde=0, pasos=32, recorte=8)]))
+    todo &= ok([x for x, _ in t] == [0, 24, 48, 72, 96, 120, 144, 168], "con recorte el clip igual se repite entero después")
 
     print("TODO OK" if todo else "HAY FALLAS")

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.172.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.173.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.173.0 · Estudio: recortar, cortar, copiar y pegar como en un DAW.** Pedido del usuario («quiero trimear el clip lo que quiera», cortar un pedazo de la línea de tiempo completa, copiar y arrastrar entre pistas). Las regiones pasan a medirse en pasos: `desde`, `pasos` y `recorte` (pasos del clip que se salta al inicio; las de la 0.171-0.172 en compases se convierten solas en `estudio.validar`). **Rejilla** (Compás, Negra, Corchea, Paso; se recuerda) para mover, recortar y marcar. Los dos bordes de una región la recortan (el izquierdo corre el recorte; el clip se sigue repitiendo entero después). En lo vacío de una pista: clic = punto (naranja: dónde pegar); arrastrar = **tramo** (también hacia arriba/abajo para varias pistas). Con un tramo: Copiar, Cortar, Borrar, Duplicar después y, en todas las pistas, «Quitar este tramo» (corre lo que sigue hacia atrás) e «Insertar un hueco así». Pegar (Ctrl+V) reemplaza lo que había en el punto, en las mismas pistas relativas. Un clic dentro de una región marca el punto y S la parte ahí; «Clip entero» quita los recortes. Atajos: Ctrl+C/X/V/D/Z, Supr, S, Esc. El inspector muestra en sombra la parte del clip que no suena. Arreglo: mover una región a otra pista no funcionaba (las filas se redibujaban durante el arrastre y se medían las viejas). Pruebas en pruebas/estudio.py (23) y en el navegador (recortar los dos bordes, mover a otra pista y deshacer, tramo en 2 pistas, copiar y pegar, partir, quitar tramo; lo guardado en la Raspberry coincide).
 
 - **0.172.0 · Estudio: callar tramos en la línea de tiempo (cortar el bajo antes del fill).** Pedido del usuario. Tres formas, todas sin tocar el clip: (1) **Calla antes del cambio** por pista (`pista.calla_antes`: no/2/4/8/16 pasos, en la cabecera): calla los últimos N pasos antes de cada cambio de parte de la regla, en todas sus regiones (el caso del bajo y el fill); (2) **Calla al final** por región (`region.calla_fin`, en el inspector); (3) **Shift + arrastrar** sobre una región pinta un tramo callado por pasos (`region.silencios` [[a, b]] en pasos desde el inicio; Shift + clic lo quita; se listan en el inspector como compás.paso y se quitan con ×). En el reproductor (`estudio.silencios_de`) lo que empieza en un tramo callado no suena y una nota larga que entra en él se corta donde empieza. Se ven rayados en la región (rojo lo pintado, naranja lo de la pista). Duplicar una región copia sus silencios. Pruebas en pruebas/estudio.py (21) y en el navegador.
 

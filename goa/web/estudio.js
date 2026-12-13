@@ -9,7 +9,8 @@ const TPC = 96;   // pulsos por compás
 
 const E = {arreglo: null, motores: [], partesTema: [], salidas: [], estado: null,
   zoom: 28, sel: null, historia: [], guardando: null, arrastre: null,
-  buscar: "", filtro: "todos", cerrados: new Set(JSON.parse(localStorage.getItem("estudio:cerrados") || "[]"))};
+  buscar: "", filtro: "todos", ajuste: parseInt(localStorage.getItem("estudio:ajuste") || "4"),
+  rango: null, punto: null, portapapeles: null, cerrados: new Set(JSON.parse(localStorage.getItem("estudio:cerrados") || "[]"))};
 const FILTROS = [["todos", "Todos"], ["usados", "En el tema"], ["sin_usar", "Sin usar"], ["fav", "★"]];
 
 const $ = (id) => document.getElementById(id);
@@ -64,33 +65,179 @@ function deshacer() {
   pintar(); guardar();
 }
 
-// --- Medidas ---
+// --- Medidas (todo en pasos: 16 por compás) ---
 
 const totalCompases = () => {
   const a = E.arreglo;
   const partes = a.partes.reduce((s, p) => s + p.compases, 0);
-  const fin = a.regiones.reduce((m, r) => Math.max(m, r.inicio + r.largo), 0);
+  const fin = a.regiones.reduce((m, r) => Math.max(m, Math.ceil((r.desde + r.pasos) / 16)), 0);
   return Math.max(partes, fin) + 16;
 };
 const px = (compases) => compases * E.zoom;
+const xp = (pasos) => pasos * E.zoom / 16;
 const anchoCab = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cab")) || 240;
+const ajustar = (pasos) => Math.round(pasos / E.ajuste) * E.ajuste;
+const largoClip = (r) => E.arreglo.clips[r.clip].compases * 16;
+const pasoTexto = (p) => `${Math.floor(p / 16) + 1}.${(p % 16) + 1}`;
+const largoTexto = (p) => (p % 16 ? `${Math.floor(p / 16) ? Math.floor(p / 16) + " c + " : ""}${p % 16} pasos` : `${p / 16} c`);
 
 // Tramos callados de una región, en pasos desde su inicio (como estudio.silencios_de):
 // [a, b, tipo] con tipo "mano" (pintado), "fin" (calla al final) o "pista" (antes del cambio de parte).
 function silenciosRegion(r, p) {
-  const largo = r.largo * 16, res = (r.silencios || []).map(([a, b]) => [a, b, "mano"]);
-  if (r.calla_fin) res.push([Math.max(0, largo - r.calla_fin), largo, "fin"]);
+  const res = (r.silencios || []).map(([a, b]) => [a, b, "mano"]);
+  if (r.calla_fin) res.push([Math.max(0, r.pasos - r.calla_fin), r.pasos, "fin"]);
   if (p.calla_antes) {
     let x = 0;
     for (const parte of E.arreglo.partes) {
-      x += parte.compases;
-      if (x > r.inicio && x <= r.inicio + r.largo) res.push([Math.max(0, (x - r.inicio) * 16 - p.calla_antes), (x - r.inicio) * 16, "pista"]);
+      x += parte.compases * 16;
+      if (x > r.desde && x <= r.desde + r.pasos) res.push([Math.max(0, x - r.desde - p.calla_antes), x - r.desde, "pista"]);
     }
   }
   return res;
 }
 
+// --- Operaciones sobre regiones (todas sin tocar el clip) ---
+
+function copiaRegion(r, extra) {
+  return Object.assign({}, r, {id: id("r"), silencios: (r.silencios || []).map((z) => z.slice())}, extra || {});
+}
+
+// El trozo de `r` entre los pasos absolutos [a, b) (recortado por los dos lados), o null.
+function trozo(r, a, b) {
+  const ini = Math.max(a, r.desde), fin = Math.min(b, r.desde + r.pasos);
+  if (fin <= ini) return null;
+  const corrido = ini - r.desde, L = largoClip(r);
+  return copiaRegion(r, {desde: ini, pasos: fin - ini, recorte: ((r.recorte || 0) + corrido) % L,
+    calla_fin: r.desde + r.pasos === fin ? r.calla_fin : 0,
+    silencios: (r.silencios || []).map(([x, y]) => [Math.max(x, corrido) - corrido, Math.min(y, corrido + fin - ini) - corrido]).filter(([x, y]) => y > x)});
+}
+
+// Quita [a, b) de las regiones de esas pistas (las parte si hace falta).
+function vaciar(a, b, pistas) {
+  const res = [];
+  for (const r of E.arreglo.regiones) {
+    if (!pistas.includes(r.pista) || r.desde >= b || r.desde + r.pasos <= a) { res.push(r); continue; }
+    const izq = trozo(r, r.desde, a), der = trozo(r, b, r.desde + r.pasos);
+    if (izq) res.push(Object.assign(izq, {id: r.id}));
+    if (der) res.push(der);
+  }
+  E.arreglo.regiones = res;
+}
+
+function pistasDe(rango) { return E.arreglo.pistas.slice(rango.p0, rango.p1 + 1).map((p) => p.id); }
+
+function copiar() {
+  const rg = E.rango;
+  if (rg) {
+    const ids = pistasDe(rg);
+    const items = [];
+    for (const r of E.arreglo.regiones) {
+      const k = ids.indexOf(r.pista), t = k >= 0 ? trozo(r, rg.a, rg.b) : null;
+      if (t) items.push({fila: k, region: Object.assign(t, {desde: t.desde - rg.a})});
+    }
+    E.portapapeles = {largo: rg.b - rg.a, items};
+    aviso(`Copiado: ${largoTexto(rg.b - rg.a)} de ${ids.length} pista${ids.length > 1 ? "s" : ""}`);
+    return true;
+  }
+  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
+  if (!r) return false;
+  E.portapapeles = {largo: r.pasos, items: [{fila: 0, region: copiaRegion(r, {desde: 0})}]};
+  aviso("Región copiada");
+  return true;
+}
+
+function cortar() {
+  if (!copiar()) return;
+  borrar();
+}
+
+function borrar() {
+  if (E.rango) { const rg = E.rango; cambio(() => vaciar(rg.a, rg.b, pistasDe(rg))); return; }
+  if (!E.sel) return;
+  const s = E.sel; E.sel = null;
+  cambio((a) => { a.regiones = a.regiones.filter((r) => r.id !== s); });
+}
+
+// Pega en el punto marcado (paso y pista): reemplaza lo que había ahí.
+function pegar(en) {
+  const pp = E.portapapeles, punto = en || E.punto;
+  if (!pp || !punto) return aviso(pp ? "Haz clic en una pista para marcar dónde pegar" : "No hay nada copiado", !pp);
+  const fila0 = E.arreglo.pistas.findIndex((p) => p.id === punto.pista);
+  cambio((a) => {
+    const filas = [...new Set(pp.items.map((x) => x.fila))];
+    const destinos = filas.map((f) => a.pistas[fila0 + f]).filter(Boolean).map((p) => p.id);
+    vaciar(punto.paso, punto.paso + pp.largo, destinos.length ? destinos : [punto.pista]);
+    for (const it of pp.items) {
+      const p = a.pistas[fila0 + it.fila];
+      if (p) a.regiones.push(copiaRegion(it.region, {pista: p.id, desde: punto.paso + it.region.desde}));
+    }
+  });
+  E.punto = {paso: punto.paso + pp.largo, pista: punto.pista};
+  pintar();
+}
+
+// Duplica después: la región elegida o el tramo marcado, justo a continuación.
+function duplicar() {
+  if (E.rango) {
+    const rg = E.rango;
+    copiar();
+    pegar({paso: rg.b, pista: E.arreglo.pistas[rg.p0].id});
+    E.rango = {a: rg.b, b: rg.b + (rg.b - rg.a), p0: rg.p0, p1: rg.p1};
+    pintar();
+    return;
+  }
+  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
+  if (!r) return;
+  const nueva = copiaRegion(r, {desde: r.desde + r.pasos});
+  cambio((a) => { vaciar(nueva.desde, nueva.desde + nueva.pasos, [r.pista]); a.regiones.push(nueva); });
+  E.sel = nueva.id; pintar();
+}
+
+// Parte la región elegida en el punto marcado (o en el inicio del tramo).
+function dividir() {
+  const r = E.arreglo.regiones.find((x) => x.id === E.sel);
+  const en = E.punto ? E.punto.paso : null;
+  if (!r || en == null || en <= r.desde || en >= r.desde + r.pasos) return aviso("Haz clic dentro de la región, donde quieras partirla, y después S", true);
+  cambio((a) => {
+    const izq = trozo(r, r.desde, en), der = trozo(r, en, r.desde + r.pasos);
+    a.regiones = a.regiones.filter((x) => x !== r).concat([Object.assign(izq, {id: r.id}), der]);
+  });
+}
+
+// Quita el tramo en TODAS las pistas y corre lo que sigue hacia atrás (la línea de tiempo se acorta).
+function quitarTiempo() {
+  const rg = E.rango;
+  if (!rg) return;
+  const n = rg.b - rg.a;
+  cambio((a) => {
+    vaciar(rg.a, rg.b, a.pistas.map((p) => p.id));
+    for (const r of a.regiones) if (r.desde >= rg.b) r.desde -= n;
+  });
+  E.rango = null; pintar();
+  aviso(`Quitado ${largoTexto(n)} en todas las pistas`);
+}
+
+// Abre un hueco del largo del tramo en TODAS las pistas (lo que sigue se corre hacia adelante).
+function insertarTiempo() {
+  const rg = E.rango;
+  if (!rg) return;
+  const n = rg.b - rg.a;
+  cambio((a) => {
+    const res = [];
+    for (const r of a.regiones) {
+      if (r.desde + r.pasos <= rg.a) { res.push(r); continue; }
+      if (r.desde >= rg.a) { r.desde += n; res.push(r); continue; }
+      const izq = trozo(r, r.desde, rg.a), der = trozo(r, rg.a, r.desde + r.pasos);
+      res.push(Object.assign(izq, {id: r.id}));
+      der.desde += n; res.push(der);
+    }
+    a.regiones = res;
+  });
+  aviso(`Hueco de ${largoTexto(n)} en todas las pistas`);
+}
+
 // --- Dibujo de notas (SVG en data URL, para el fondo de las regiones y el banco) ---
+
 
 const cacheSvg = {};
 function svgClip(clip, alto) {
@@ -156,13 +303,17 @@ function pintarPistas(ancho) {
   const cont = $("es-pistas");
   cont.replaceChildren();
   const cortes = inicioPartes();
-  for (const p of E.arreglo.pistas) {
+  E.arreglo.pistas.forEach((p, fila) => {
     const carril = el("div", {className: "es-carril", style: {width: ancho + "px"}});
+    carril.dataset.fila = fila;
     for (let c = 0; c < totalCompases(); c += 4) {
       carril.append(el("div", {className: "es-grilla" + (cortes.includes(c) ? " parte" : ""), style: {left: px(c) + "px"}}));
     }
     for (const c of cortes) if (c % 4) carril.append(el("div", {className: "es-grilla parte", style: {left: px(c) + "px"}}));
+    const rg = E.rango;
+    if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
+    if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
     carril.addEventListener("dragover", (ev) => { ev.preventDefault(); carril.classList.add("drop"); });
     carril.addEventListener("dragleave", () => carril.classList.remove("drop"));
     carril.addEventListener("drop", (ev) => {
@@ -170,13 +321,46 @@ function pintarPistas(ancho) {
       const cid = ev.dataTransfer.getData("text/clip");
       const clip = E.arreglo.clips[cid];
       if (!clip) return;
-      const inicio = Math.max(0, Math.floor((ev.clientX - carril.getBoundingClientRect().left) / E.zoom));
+      const desde = Math.max(0, ajustar((ev.clientX - carril.getBoundingClientRect().left) / (E.zoom / 16)));
       const rid = id("r");
-      cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, inicio, largo: clip.compases, transponer: 0, calla_fin: 0, silencios: []}));
-      E.sel = rid; pintar();
+      cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+      E.sel = rid; E.rango = null; pintar();
     });
+    carril.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".es-region")) marcarTramo(ev, carril, fila); });
     cont.append(el("div", {className: "es-fila"}, [cabPista(p), carril]));
-  }
+  });
+}
+
+// En lo vacío de una pista: clic = marca el punto (dónde pegar o partir); arrastrar = marca un tramo,
+// también hacia arriba o abajo para tomar varias pistas.
+function marcarTramo(ev, carril, fila) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const b = carril.getBoundingClientRect();
+  const paso = (x) => Math.max(0, ajustar((x - b.left) / (E.zoom / 16)));
+  const filaEn = (y) => { const i = Array.from($("es-pistas").children).findIndex((f) => { const r = f.getBoundingClientRect(); return y >= r.top && y < r.bottom; }); return i < 0 ? fila : i; };
+  const a0 = paso(ev.clientX), x0 = ev.clientX;
+  let arrastro = false;
+  const mover = (e) => {
+    if (!arrastro && Math.abs(e.clientX - x0) < 4) return;
+    arrastro = true;
+    const a1 = paso(e.clientX), f1 = filaEn(e.clientY);
+    E.rango = {a: Math.min(a0, a1), b: Math.max(a0, a1), p0: Math.min(fila, f1), p1: Math.max(fila, f1)};
+    E.sel = null;
+    pintarPistas(px(totalCompases()));
+  };
+  const soltar = () => {
+    window.removeEventListener("pointermove", mover);
+    window.removeEventListener("pointerup", soltar);
+    if (!arrastro || !E.rango || E.rango.b <= E.rango.a) {
+      E.rango = null;
+      E.punto = {paso: a0, pista: E.arreglo.pistas[fila].id};
+      if (!E.sel || !E.arreglo.regiones.some((r) => r.id === E.sel && r.pista === E.punto.pista && r.desde < a0 && a0 < r.desde + r.pasos)) E.sel = null;
+    } else E.punto = {paso: E.rango.a, pista: E.arreglo.pistas[E.rango.p0].id};
+    pintar();
+  };
+  window.addEventListener("pointermove", mover);
+  window.addEventListener("pointerup", soltar);
 }
 
 function cabPista(p) {
@@ -206,51 +390,59 @@ function cabPista(p) {
 function nodoRegion(r, p) {
   const clip = E.arreglo.clips[r.clip];
   const n = el("div", {className: "es-region" + (E.sel === r.id ? " sel" : ""),
-    style: {left: px(r.inicio) + "px", width: (px(r.largo) - 2) + "px", borderColor: p.color, background: p.color + "30",
-      backgroundImage: svgClip(clip, 40), backgroundSize: `${px(clip.compases)}px 40px`},
-    title: `${clip.nombre} · compás ${r.inicio + 1} · ${r.largo} compases`}, [
+    style: {left: xp(r.desde) + "px", width: Math.max(3, xp(r.pasos) - 2) + "px", borderColor: p.color, background: p.color + "30",
+      backgroundImage: svgClip(clip, 40), backgroundSize: `${px(clip.compases)}px 40px`, backgroundPositionX: `${-xp(r.recorte || 0)}px`},
+    title: `${clip.nombre} · empieza ${pasoTexto(r.desde)} · ${largoTexto(r.pasos)}`}, [
     el("div", {className: "rt", textContent: clip.nombre}),
     r.transponer ? el("div", {className: "tr", textContent: (r.transponer > 0 ? "+" : "") + r.transponer}) : null,
     ...silenciosRegion(r, p).map(([a, b, tipo]) => el("div", {className: "es-silencio" + (tipo === "pista" ? " pista" : ""),
-      style: {left: (a * E.zoom / 16) + "px", width: ((b - a) * E.zoom / 16) + "px"}})),
-    el("div", {className: "borde"})]);
+      style: {left: xp(a) + "px", width: xp(b - a) + "px"}})),
+    el("div", {className: "bordei", title: "Recortar el inicio"}),
+    el("div", {className: "borde", title: "Recortar o alargar el final"})]);
   n.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, n));
   return n;
 }
 
-// Arrastrar: mover (cuerpo), alargar (borde), Alt = duplicar. Ajusta a compases enteros.
+// Arrastrar una región: mover (cuerpo, también a otra pista), recortar el inicio (borde izquierdo)
+// o el final (borde derecho), Alt = duplicar, Shift = callar un tramo. Ajusta a la rejilla elegida.
 function empezarArrastre(ev, r, nodo) {
   if (ev.button !== 0) return;
   ev.preventDefault();
-  E.sel = r.id;
+  E.sel = r.id; E.rango = null;
   if (ev.shiftKey) return pintarSilencio(ev, r, nodo);
-  const modo = ev.target.classList.contains("borde") ? "largo" : "mover";
+  const modo = ev.target.classList.contains("borde") ? "fin" : ev.target.classList.contains("bordei") ? "inicio" : "mover";
   const antes = JSON.stringify(E.arreglo);
   let region = r;
   if (ev.altKey && modo === "mover") {
-    region = Object.assign({}, r, {id: id("r"), silencios: (r.silencios || []).map((z) => z.slice())});
+    region = copiaRegion(r);
     E.arreglo.regiones.push(region);
     E.sel = region.id;
   }
-  const x0 = ev.clientX, inicio0 = region.inicio, largo0 = region.largo;
+  const x0 = ev.clientX, d0 = region.desde, p0 = region.pasos, rc0 = region.recorte || 0, L = largoClip(region);
   const pistas = E.arreglo.pistas;
-  const filas = Array.from($("es-pistas").children);
   let movio = region !== r;
   const mover = (e) => {
-    const d = Math.round((e.clientX - x0) / E.zoom);
-    if (modo === "largo") region.largo = Math.max(1, largo0 + d);
-    else {
-      region.inicio = Math.max(0, inicio0 + d);
-      const fila = filas.findIndex((f) => { const b = f.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
+    const d = Math.round((e.clientX - x0) / (E.zoom / 16));
+    if (modo === "fin") region.pasos = Math.max(1, ajustar(d0 + p0 + d) - d0);
+    else if (modo === "inicio") {
+      const nuevo = Math.min(d0 + p0 - 1, Math.max(0, ajustar(d0 + d)));
+      const corr = nuevo - d0;
+      region.desde = nuevo; region.pasos = p0 - corr; region.recorte = (((rc0 + corr) % L) + L) % L;
+      region.silencios = (r.silencios || []).map(([a, b]) => [a - corr, b - corr]).filter(([a, b]) => b > 0).map(([a, b]) => [Math.max(0, a), b]);
+    } else {
+      region.desde = Math.max(0, ajustar(d0 + d));
+      const fila = Array.from($("es-pistas").children).findIndex((f) => { const b = f.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
       if (fila >= 0) region.pista = pistas[fila].id;
     }
     movio = true;
-    pintar();
+    pintarPistas(px(totalCompases()));
   };
+  const clicEn = ajustar((ev.clientX - nodo.getBoundingClientRect().left) / (E.zoom / 16)) + r.desde;
   const soltar = () => {
     window.removeEventListener("pointermove", mover);
     window.removeEventListener("pointerup", soltar);
     if (movio) { E.historia.push(antes); guardar(); }
+    else if (modo === "mover") E.punto = {paso: clicEn, pista: r.pista};   // un clic: ahí se parte (S)
     pintar();
   };
   window.addEventListener("pointermove", mover);
@@ -271,7 +463,7 @@ function colorGrupo(gid) {
 // Shift + arrastrar sobre una región: calla ese tramo (por pasos). Shift + clic en un tramo pintado lo quita.
 function pintarSilencio(ev, r, nodo) {
   const b = nodo.getBoundingClientRect();
-  const paso = (x) => Math.max(0, Math.min(r.largo * 16, Math.round((x - b.left) / (E.zoom / 16))));
+  const paso = (x) => Math.max(0, Math.min(r.pasos, Math.round((x - b.left) / (E.zoom / 16))));
   const p0 = paso(ev.clientX);
   const antes = JSON.stringify(E.arreglo);
   let p1 = p0;
@@ -376,49 +568,59 @@ function nodoClip(cid, usos, marcado) {
 
 function pintarInspector() {
   const ins = $("es-inspector");
+  const boton = (txt, fn, titulo) => el("button", {type: "button", textContent: txt, title: titulo || "", onclick: fn});
+  if (E.rango) {
+    const rg = E.rango, n = rg.p1 - rg.p0 + 1;
+    ins.replaceChildren(el("div", {className: "datos"}, [
+      el("b", {textContent: `Tramo ${pasoTexto(rg.a)} → ${pasoTexto(rg.b)} · ${largoTexto(rg.b - rg.a)} · ${n} pista${n > 1 ? "s" : ""}`}),
+      el("div", {className: "botones"}, [boton("Copiar", copiar, "Ctrl+C"), boton("Cortar", cortar, "Ctrl+X"), boton("Borrar", borrar, "Supr"),
+        boton("Duplicar después", duplicar, "Ctrl+D")]),
+      el("b", {textContent: "En todas las pistas"}),
+      el("div", {className: "botones"}, [boton("Quitar este tramo", quitarTiempo, "Borra el tramo en todas las pistas y corre lo que sigue hacia atrás"),
+        boton("Insertar un hueco así", insertarTiempo, "Corre todo lo que sigue hacia adelante")]),
+      el("p", {className: "es-ayuda", textContent: "Para pegar: clic en una pista (marca el punto) y Ctrl+V."})]));
+    return;
+  }
   const r = E.arreglo.regiones.find((x) => x.id === E.sel);
   if (!r) {
-    ins.replaceChildren(el("p", {className: "es-ayuda", textContent: "Elige una región para ver sus notas. Arrastra para moverla, el borde derecho para alargarla, Alt + arrastrar para duplicarla, Shift + arrastrar para callar un tramo, Supr para borrarla."}));
+    ins.replaceChildren(el("div", {className: "datos"}, [
+      el("p", {className: "es-ayuda", textContent: "Arrastra una región para moverla (también a otra pista). Sus bordes la recortan. Alt + arrastrar la duplica, Shift + arrastrar calla un tramo."}),
+      el("p", {className: "es-ayuda", textContent: "En lo vacío: clic marca un punto, arrastrar marca un tramo (también varias pistas). Ctrl+C, Ctrl+X, Ctrl+V, Supr, Ctrl+D, Ctrl+Z."}),
+      E.portapapeles && E.punto ? boton(`Pegar en ${pasoTexto(E.punto.paso)}`, () => pegar(), "Ctrl+V") : null]));
     return;
   }
   const clip = E.arreglo.clips[r.clip];
   const fila = (txt, valor, menos, mas) => el("div", {className: "fila"}, [el("span", {textContent: txt}),
     el("button", {type: "button", textContent: "−", onclick: menos}), el("b", {textContent: valor}), el("button", {type: "button", textContent: "+", onclick: mas})]);
+  const q = E.ajuste;
   const datos = el("div", {className: "datos"}, [
     el("b", {textContent: clip.nombre}),
-    fila("Empieza", `c. ${r.inicio + 1}`, () => cambio(() => { r.inicio = Math.max(0, r.inicio - 1); }), () => cambio(() => { r.inicio += 1; })),
-    fila("Largo", `${r.largo}`, () => cambio(() => { r.largo = Math.max(1, r.largo - 1); }), () => cambio(() => { r.largo += 1; })),
+    fila("Empieza", pasoTexto(r.desde), () => cambio(() => { r.desde = Math.max(0, r.desde - q); }), () => cambio(() => { r.desde += q; })),
+    fila("Largo", largoTexto(r.pasos), () => cambio(() => { r.pasos = Math.max(1, r.pasos - q); }), () => cambio(() => { r.pasos += q; })),
     fila("Transponer", `${r.transponer > 0 ? "+" : ""}${r.transponer}`, () => cambio(() => { r.transponer = Math.max(-24, r.transponer - 1); }), () => cambio(() => { r.transponer = Math.min(24, r.transponer + 1); })),
     el("div", {className: "fila"}, [el("span", {textContent: "Calla al final"}),
       el("div", {className: "chips"}, [0, 2, 4, 8, 16].map((n) => el("button", {type: "button", textContent: n ? `${n}` : "no",
         title: n ? `Calla los últimos ${n} pasos de la región` : "Suena hasta el final", "aria-pressed": (r.calla_fin || 0) === n ? "true" : "false",
         onclick: () => cambio(() => { r.calla_fin = n; })})))]),
-    el("div", {className: "zonas"}, (r.silencios || []).length
-      ? [el("span", {textContent: "Callado:"}), ...r.silencios.map(([a, b], i) => el("button", {type: "button", title: "Quitar este silencio",
-          textContent: `${pasoTexto(a)}–${pasoTexto(b - 1)} ×`, onclick: () => cambio(() => { r.silencios.splice(i, 1); })}))]
-      : [el("span", {textContent: "Shift + arrastrar sobre la región calla un tramo"})]),
-    el("div", {className: "fila"}, [
-      el("button", {type: "button", textContent: "Duplicar después", onclick: () => {
-        const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo, silencios: (r.silencios || []).map((z) => z.slice())});
-        cambio((a) => a.regiones.push(nueva)); E.sel = nueva.id; pintar();
-      }}),
-      el("button", {type: "button", textContent: "Borrar", onclick: borrarSel})])]);
+    (r.silencios || []).length ? el("div", {className: "zonas"}, [el("span", {textContent: "Callado:"}), ...r.silencios.map(([a, b], i) => el("button", {type: "button", title: "Quitar este silencio",
+      textContent: `${pasoTexto(a)}–${pasoTexto(b - 1)} ×`, onclick: () => cambio(() => { r.silencios.splice(i, 1); })}))]) : null,
+    el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
+      boton("Partir", dividir, "S · en el punto marcado"), boton("Borrar", borrar, "Supr"),
+      (r.recorte || 0) || r.pasos !== clip.compases * 16 ? boton("Clip entero", () => cambio(() => { r.recorte = 0; r.pasos = clip.compases * 16; }), "Quita los recortes") : null])]);
   const roll = el("div", {className: "roll"});
   roll.style.backgroundImage = svgClip(clip, 180);
   roll.style.backgroundRepeat = "no-repeat";
   roll.style.backgroundSize = "100% 100%";
   for (let c = 1; c < clip.compases; c++) roll.append(el("div", {className: "es-grilla parte", style: {left: (100 * c / clip.compases) + "%"}}));
+  // Lo que suena de este clip en la región (lo recortado queda en sombra).
+  const L = clip.compases * 16, rc = r.recorte || 0;
+  if (r.pasos < L) {
+    const fin = rc + r.pasos;
+    const sombra = (a, b) => el("div", {className: "es-fuera", style: {left: (100 * a / L) + "%", width: (100 * (b - a) / L) + "%"}});
+    if (fin <= L) { if (rc > 0) roll.append(sombra(0, rc)); if (fin < L) roll.append(sombra(fin, L)); }
+    else roll.append(sombra(fin - L, rc));
+  }
   ins.replaceChildren(datos, roll);
-}
-
-// Paso dentro de la región → «compás.paso» (1.1 = primer paso).
-const pasoTexto = (p) => `${Math.floor(p / 16) + 1}.${(p % 16) + 1}`;
-
-function borrarSel() {
-  if (!E.sel) return;
-  const s = E.sel;
-  E.sel = null;
-  cambio((a) => { a.regiones = a.regiones.filter((r) => r.id !== s); });
 }
 
 // --- Regla: un clic marca dónde parte el Play; arrastrar marca el loop ---
@@ -542,17 +744,18 @@ async function iniciar() {
   };
   document.addEventListener("keydown", (ev) => {
     if (ev.target.matches("input, select, textarea")) return;
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); deshacer(); }
-    else if (ev.key === "Delete" || ev.key === "Backspace") { if (E.sel) { ev.preventDefault(); borrarSel(); } }
-    else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d" && E.sel) {
-      ev.preventDefault();
-      const r = E.arreglo.regiones.find((x) => x.id === E.sel);
-      if (r) { const nueva = Object.assign({}, r, {id: id("r"), inicio: r.inicio + r.largo, silencios: (r.silencios || []).map((z) => z.slice())}); cambio((a) => a.regiones.push(nueva)); E.sel = nueva.id; pintar(); }
-    }
+    const ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+    if (ctrl && k === "z") { ev.preventDefault(); deshacer(); }
+    else if (ctrl && k === "c") { if (copiar()) ev.preventDefault(); }
+    else if (ctrl && k === "x") { ev.preventDefault(); cortar(); }
+    else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
+    else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
+    else if (ev.key === "Delete" || ev.key === "Backspace") { if (E.sel || E.rango) { ev.preventDefault(); borrar(); } }
+    else if (k === "s" && !ctrl && E.sel) { ev.preventDefault(); dividir(); }
+    else if (ev.key === "Escape") { E.rango = null; E.sel = null; pintar(); }
   });
-  $("es-pistas").addEventListener("pointerdown", (ev) => {
-    if (!ev.target.closest(".es-region") && ev.target.closest(".es-carril")) { E.sel = null; pintar(); }
-  });
+  $("es-ajuste").onchange = (ev) => { E.ajuste = parseInt(ev.target.value); localStorage.setItem("estudio:ajuste", ev.target.value); };
+  $("es-ajuste").value = String(E.ajuste);
   sondear();
 }
 

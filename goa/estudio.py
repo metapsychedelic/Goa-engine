@@ -8,8 +8,9 @@ El arreglo (estudio.json, junto al config):
 - `pistas`: [{id, nombre, salida, canal, color, mute, solo}] — a qué máquina va cada pista.
 - `clips`: {id: {nombre, origen, compases, notas: [[tick, nota, velocidad, duración], …]}}
   Las notas van en pulsos (24 por negra, 96 por compás), ya en la octava de la máquina.
-- `regiones`: [{id, pista, clip, inicio, largo, transponer}] — `inicio` y `largo` en compases;
-  si la región es más larga que el clip, el clip se repite.
+- `regiones`: [{id, pista, clip, desde, pasos, recorte, transponer, calla_fin, silencios}] — en pasos
+  (semicorcheas): dónde empieza, cuánto dura y cuántos pasos del clip se salta al inicio (recortar).
+  Si la región es más larga que el clip, el clip se repite.
 - `loop`: {activo, desde, hasta} en compases (hasta = exclusivo) · `desde`: compás donde parte el Play.
 
 Los clips se capturan simulando el motor (como `formacion.tocar`): lo que toca una secuencia,
@@ -132,16 +133,24 @@ def validar(datos, salidas_validas=None):
     for r in (datos.get("regiones") or [])[:MAX_REGIONES]:
         if str(r.get("pista")) not in ids or str(r.get("clip")) not in clips:
             continue
-        largo = _num(r.get("largo"), 1, 1, 1024)
+        # En pasos (semicorcheas): `desde` dónde empieza, `pasos` cuánto dura y `recorte` cuántos
+        # pasos del clip se saltan al inicio (recortar por la izquierda). Las regiones de la 0.171
+        # venían en compases (`inicio`, `largo`).
+        if "desde" in r:
+            desde, pasos = _num(r.get("desde"), 0, 0, 4096 * PASOS), _num(r.get("pasos"), PASOS, 1, 1024 * PASOS)
+        else:
+            desde, pasos = _num(r.get("inicio"), 0, 0, 4096) * PASOS, _num(r.get("largo"), 1, 1, 1024) * PASOS
+        vuelta = clips[str(r["clip"])]["compases"] * PASOS
         silencios = []
         for z in (r.get("silencios") or [])[:64]:
             if isinstance(z, (list, tuple)) and len(z) == 2:
-                a, b = _num(z[0], 0, 0, largo * PASOS), _num(z[1], 0, 0, largo * PASOS)
+                a, b = _num(z[0], 0, 0, pasos), _num(z[1], 0, 0, pasos)
                 if b > a:
                     silencios.append([a, b])
         regiones.append({"id": str(r.get("id", f"r{len(regiones)}"))[:24], "pista": str(r["pista"]),
-                         "clip": str(r["clip"]), "inicio": _num(r.get("inicio"), 0, 0, 4096),
-                         "largo": largo, "transponer": _num(r.get("transponer"), 0, -24, 24),
+                         "clip": str(r["clip"]), "desde": desde, "pasos": pasos,
+                         "recorte": _num(r.get("recorte"), 0, -100000, 100000) % vuelta,
+                         "transponer": _num(r.get("transponer"), 0, -24, 24),
                          "calla_fin": _num(r.get("calla_fin"), 0, 0, 64), "silencios": sorted(silencios)})
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
@@ -261,13 +270,13 @@ def capturar(cfg, motor_id, compases=4, parte=None):
 def silencios_de(r, pista, finales):
     """Tramos callados de una región, en pulsos desde su inicio: los que pintaste, su final
     (`calla_fin`) y los últimos pasos antes de cada cambio de parte (`calla_antes` de la pista)."""
-    largo = r["largo"] * TICKS_POR_COMPAS
+    largo = r["pasos"] * TICKS_PASO
     res = [(a * TICKS_PASO, b * TICKS_PASO) for a, b in r.get("silencios", [])]
     if r.get("calla_fin"):
         res.append((max(0, largo - r["calla_fin"] * TICKS_PASO), largo))
     n = pista.get("calla_antes", 0)
     if n:
-        base = r["inicio"] * TICKS_POR_COMPAS
+        base = r["desde"] * TICKS_PASO
         for f in finales:
             if base < f <= base + largo:
                 res.append((max(0, f - base - n * TICKS_PASO), f - base))
@@ -311,19 +320,22 @@ class Estudio:
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue
-            fin_regiones = max(fin_regiones, r["inicio"] + r["largo"])
+            fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):
                 continue
-            base, largo = r["inicio"] * TICKS_POR_COMPAS, r["largo"] * TICKS_POR_COMPAS
+            base, largo = r["desde"] * TICKS_PASO, r["pasos"] * TICKS_PASO
             vuelta = clip["compases"] * TICKS_POR_COMPAS
             if not clip["notas"] or vuelta <= 0:
                 continue
             calla = silencios_de(r, p, finales)
-            for k in range(0, largo, vuelta):
+            recorte = r.get("recorte", 0) * TICKS_PASO
+            for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
                 for t, nota, vel, dur in clip["notas"]:
-                    if k + t >= largo:
-                        break
                     ini = k + t
+                    if ini < 0:
+                        continue
+                    if ini >= largo:
+                        break
                     d = min(dur, largo - ini)   # la nota no pasa el final de la región
                     if any(a <= ini < b for a, b in calla):
                         continue                 # cae en un tramo callado

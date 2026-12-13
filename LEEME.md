@@ -788,6 +788,12 @@ Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en
 **Calla antes del cambio** (2, 4, 8 o 16 pasos antes de cada cambio de parte); en el inspector, **Calla al final**
 de una región; o **Shift + arrastrar** sobre una región para callar justo ese tramo (Shift + clic lo quita).
 
+**Editar como en un DAW**: arriba eliges la **Rejilla** (compás, negra, corchea o paso). Los bordes de una región
+la **recortan** (por los dos lados). En lo vacío de una pista, un clic marca el punto (dónde pegar) y arrastrar
+marca un **tramo**, también en varias pistas: Copiar (Ctrl+C), Cortar (Ctrl+X), Borrar (Supr), Duplicar después
+(Ctrl+D), o en todas las pistas «Quitar este tramo» (lo que sigue se corre hacia atrás) e «Insertar un hueco así».
+Ctrl+V pega en el punto. Clic dentro de una región y S la parte en dos.
+
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 
 ## Si algo falla
