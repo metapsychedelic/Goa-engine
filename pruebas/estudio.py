@@ -281,8 +281,8 @@ if __name__ == "__main__":
         e.tick(lambda *x: out.append((e.pos,) + x))
     cc = [(o[0], o[5]) for o in out if o[2] == "control_change" and o[4] == 18]
     golpes = [o[0] for o in out if o[2] == "note_on" and o[4] == 62]
-    todo &= ok((95, 40) in cc and (191, 21) in cc and 96 in golpes and not [t for t in golpes if 96 < t < 192],
-               "el crash cambia el sample justo antes, deja sonar 1 compás (calla la caja) y después vuelve el del kit")
+    todo &= ok(not [c for c in cc if c[0] > 0] and 96 in golpes and not [t for t in golpes if 96 < t < 192] and 204 in golpes,
+               "el golpe FX suena en su Drum (sin cambiar sample) y deja sonar 1 compás (calla la caja)")
     gh = beats.beat("psy", 2, "G", caja="ghosts")
     todo &= ok(not [n for t, n, *_r in gh if n == 62 and (t // 6) % 16 in (4, 12)] and bool([n for t, n, *_r in gh if n == 62]),
                "caja «la lleva el Looper»: solo ghosts, sin el 2 y el 4")

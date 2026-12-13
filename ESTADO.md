@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.193.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.193.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,10 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.193.1 — Carril FX sin cambio de sample.** La Circuit Tracks ignora el CC de patch select de las Drums (falla del
+  firmware; el selector del kit solo anota). `golpes_fx` ya no manda CC: los golpes suenan con el sample que la Drum
+  tiene en la Circuit, con fuerza y «deja sonar». El panel FX pierde el selector de sample y gana «Fuerza».
 
 - **0.193.0 — Carril FX de la batería + caja del Looper; DAC fuera de la interfaz.** `pista.golpes`
   [[paso, drum, sample, fuerza, deja_sonar]] (absolutos, fuera de los clips); `estudio.golpes_fx` cambia el sample de la

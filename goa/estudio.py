@@ -662,12 +662,10 @@ def validar_golpes(datos):
 
 
 def golpes_fx(eventos, mensajes, p):
-    """Pone los golpes del carril FX de una batería y cambia el sample de la Drum justo antes de
-    cada uno; antes del siguiente golpe normal de esa Drum le devuelve su sample del kit. Lo que
-    «deja sonar» calla los golpes de esa Drum para que la cola (un crash) no se corte."""
-    from .bateria import CC_SAMPLE, NOTAS
+    """Pone los golpes del carril FX de una batería (sueltos en la línea de tiempo, en la Drum que
+    eligió). Lo que «deja sonar» calla los otros golpes de esa Drum para que la cola no se corte."""
+    from .bateria import NOTAS
     salida, canal = p["salida"], p["canal"] - 1
-    kit = (list(p.get("samples") or []) + [-1] * 4)[:4]
     fx, callar = {}, {}
     for paso, drum, smp, vel, deja in p.get("golpes") or []:
         t, n = paso * TICKS_PASO, NOTAS[drum]
@@ -685,17 +683,8 @@ def golpes_fx(eventos, mensajes, p):
         eventos[t] = quedan
     for (t, n), (smp, vel) in fx.items():
         eventos.setdefault(t, []).append((salida, canal, n, vel, 3))
-    # El sample de cada Drum, golpe a golpe.
-    for drum, n in NOTAS.items():
-        golpes = sorted(t for t in eventos if any(e[0] == salida and e[1] == canal and e[2] == n for e in eventos[t]))
-        actual = kit[drum - 1]
-        for t in golpes:
-            quiere = fx[(t, n)][0] if (t, n) in fx else kit[drum - 1]
-            if quiere < 0:
-                continue          # su sample normal es «el que tenga la Circuit»: no hay a qué volver
-            if quiere != actual or (t, n) in fx:
-                mensajes.setdefault(max(0, t - 1), []).append((salida, "control_change", canal, CC_SAMPLE[drum], quiere))
-                actual = quiere
+    # (Sin cambiar el sample: la Circuit Tracks no hace caso al CC de patch select de las Drums; suena
+    # el sample que esa Drum tenga en la Circuit.)
 
 
 def validar_mods(datos):

@@ -437,7 +437,7 @@ function pintarPistas(ancho) {
     if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
     for (const g of p.tipo === "bateria" ? p.golpes || [] : []) {   // el carril FX: un rombo por golpe
-      carril.append(el("div", {className: "es-golpe", style: {left: xp(g[0]) + "px"}, title: `${pasoTexto(g[0])} · D${g[1]} · ${nombreMuestra(g[2])}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""}`}));
+      carril.append(el("div", {className: "es-golpe", style: {left: xp(g[0]) + "px"}, title: `${pasoTexto(g[0])} · D${g[1]}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""}`}));
       if (g[4]) carril.append(el("div", {className: "es-golpe-cola", style: {left: xp(g[0]) + "px", width: xp(g[4]) + "px"}}));
     }
     if (P && P.pista === p.id) {
@@ -2230,7 +2230,7 @@ function pintarKit(cont, p) {
         ...(E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: d.sample === n}))]),
     el("button", {type: "button", textContent: "▶", title: `Tocar la Drum ${d.drum} en la Circuit ahora`,
       onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: d.drum}).catch((e) => aviso(e.message, true))})])))));
-  cont.append(el("p", {className: "es-ayuda", textContent: "Con ▶ oyes qué suena en cada Drum. Si no coincide con el papel, cámbialo aquí. Importante: en la Circuit usa un proyecto con los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y sus pasos con sample flip tapan el sample elegido."}));
+  cont.append(el("p", {className: "es-ayuda", textContent: "Con ▶ oyes qué suena en cada Drum. El sample de cada Drum se elige en la Circuit (o en el proyecto que cargas con Components): la Circuit Tracks no acepta el cambio de sample por MIDI, así que aquí anota cuál tiene, para que el papel y los nombres calcen. Importante: en la Circuit usa un proyecto con los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y sus pasos con sample flip tapan el sample elegido."}));
 }
 
 async function generarBateria(obj, p) {
@@ -2260,7 +2260,7 @@ function pintarGrillaBateria(cuerpo, o, p) {
     for (let s = 0; s < pasos; s++) {
       const g = golpes.get(o.a + s);
       grilla.append(el("button", {type: "button", className: "dcel fx" + ((o.a + s) % 4 === 0 ? " tiempo" : "") + ((o.a + s) % 16 === 0 ? " compas" : "") + (g ? " on" : ""),
-        title: g ? `${pasoTexto(o.a + s)} · D${g[1]} · ${nombreMuestra(g[2])}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""} (clic: quitar)` : `${pasoTexto(o.a + s)} · clic: ${nombreMuestra(FX.sample)}`,
+        title: g ? `${pasoTexto(o.a + s)} · D${g[1]}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""} (clic: quitar)` : `${pasoTexto(o.a + s)} · clic: golpe en la D${FX.drum}`,
         textContent: g ? "◆" : "", disabled: !!P, onclick: () => ponerGolpe(p, o.a + s)}));
     }
   }
@@ -2297,20 +2297,20 @@ function ponerGolpe(p, paso) {
     p.golpes.sort((a, b) => a[0] - b[0]);
   });
   if (!(p.golpes || []).some((g) => g[0] === paso)) return;
-  api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum, sample: FX.sample}).catch(() => {});
+  api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum}).catch(() => {});
 }
 function panelFX(p) {
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   const rep = () => { guardarFX(); pintarEditor(); };
-  const kit = kitDe(p), dk = kit[FX.drum - 1];
+  const kit = kitDe(p);
   const caja = el("div", {className: "fx-panel"}, [
     el("b", {textContent: "Carril FX"}),
-    el("span", {className: "es-ayuda", textContent: "golpes sueltos con su propio sample: clic en la fila FX de la grilla"}),
+    el("span", {className: "es-ayuda", textContent: "golpes sueltos en la línea de tiempo (clic en la fila FX de la grilla); suena el sample que esa Drum tenga en la Circuit"}),
     grupo("Drum", el("select", {onchange: (ev) => { FX.drum = +ev.target.value; rep(); }},
       kit.map((d) => el("option", {value: d.drum, textContent: `D${d.drum} · ${(PAPELES_DRUM.find((x) => x[0] === d.papel) || ["", d.papel])[1].split(" ")[0]}`, selected: FX.drum === d.drum})))),
-    grupo("Sample", el("select", {onchange: (ev) => { FX.sample = +ev.target.value; rep(); }},
-      (E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: FX.sample === n})))),
-    el("button", {type: "button", textContent: "▶", title: "Oír ese sample en esa Drum", onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum, sample: FX.sample}).catch((e) => aviso(e.message, true))}),
+    el("button", {type: "button", textContent: "▶", title: "Oír esa Drum", onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: FX.drum}).catch((e) => aviso(e.message, true))}),
+    grupo("Fuerza", el("select", {onchange: (ev) => { FX.vel = +ev.target.value; rep(); }},
+      [[127, "a fondo"], [110, "fuerte"], [90, "media"], [60, "suave"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: FX.vel === v})))),
     grupo("Deja sonar", el("select", {title: "Calla los otros golpes de esa Drum para que la cola no se corte", onchange: (ev) => { FX.deja = +ev.target.value; rep(); }},
       [[0, "no (golpe corto)"], [4, "1 tiempo"], [8, "medio compás"], [16, "1 compás"], [32, "2 compases"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: FX.deja === v})))),
     el("button", {type: "button", textContent: "En el 1 de cada parte", title: "Un golpe así al comienzo de cada parte del tema (menos la primera)", onclick: () => {
@@ -2321,7 +2321,6 @@ function panelFX(p) {
       aviso(`${ini.length} golpes puestos`);
     }}),
     (p.golpes || []).length ? el("button", {type: "button", textContent: `Quitar los ${p.golpes.length}`, onclick: () => cambio(() => { p.golpes = []; })}) : null]);
-  if (dk && dk.sample < 0) caja.append(el("p", {className: "es-aviso-fx", textContent: `Elige el sample normal de la D${FX.drum} en el kit (abajo): sin eso, después del golpe la Drum no puede volver a su sonido.`}));
   return caja;
 }
 
