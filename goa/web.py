@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -111,6 +111,9 @@ class Contexto:
         # Los samples de la Raspberry (por el DAC): carpeta muestras/ junto al config.
         self.sampler = sampler.Sampler(os.environ.get("GOA_MUESTRAS") or Path(ruta_config).resolve().parent / "muestras")
         self.estudio.sampler = self.sampler
+        # Yantra Vivo: el mismo reproductor con setlist y puentes (con su modo prendido toca él).
+        self.vivo = vivo.Vivo(config)
+        self.vivo.sampler = self.sampler
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
         self.version_base = 0  # la última parte de la canción que la app ya conoce
@@ -459,6 +462,18 @@ def crear_servidor(ctx, puerto):
                     self._json({"error": "No existe ese sample"}, 404)
                 else:
                     self._estatico(ruta_wav.read_bytes(), "audio/wav", False)
+            elif self.path.split("?")[0] in ("/vivo", "/vivo.html"):
+                html = (PAGINA.parent / "vivo.html").read_text(encoding="utf-8")
+                html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
+                self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/vivo":
+                with ctx.candado:
+                    ctx.vivo.cfg = ctx.config
+                    self._json({"setlist": ctx.vivo.setlist, "disponibles": exportar.temas_vivo(), "tema": ctx.vivo.lo_basico(),
+                                "estado": self._estado_estudio(ctx.vivo)})
+            elif self.path.split("?")[0] == "/api/vivo/estado":
+                with ctx.candado:
+                    self._json(dict(self._estado_estudio(ctx.vivo), tema=ctx.vivo.lo_basico()))
             elif self.path.split("?")[0] == "/api/estudio/chequeo":
                 with ctx.candado:
                     a = copy.deepcopy(ctx.estudio.arreglo)
@@ -707,6 +722,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
+                "/api/vivo/modo": self._vivo_modo,
+                "/api/vivo/setlist": self._vivo_setlist,
+                "/api/vivo/accion": self._vivo_accion,
                 "/api/estudio/vivo/borrar": lambda d: (exportar.borrar_vivo(str(d.get("archivo", ""))), self._json({"ok": True, "vivo": exportar.temas_vivo()})),
                 "/api/estudio/circuit_proyecto": self._circuit_proyecto,
                 "/api/estudio/beats/guardar": self._beats_guardar,
@@ -1816,9 +1834,9 @@ def crear_servidor(ctx, puerto):
 
         # --- Yantra Estudio (goa/estudio.py) ---
 
-        def _estado_estudio(self):
+        def _estado_estudio(self, fuente=None):
             m = ctx.motor
-            e = ctx.estudio.estado()
+            e = (fuente or ctx.estudio).estado()
             r = list(m.relojes)
             bpm = 60.0 / ((r[-1] - r[0]) / (len(r) - 1) * 24) if len(r) > 8 and r[-1] > r[0] else None
             # Los pulsos llegan con un poco de jitter (USB, el sistema): medido en 2 negras el BPM
@@ -1873,6 +1891,10 @@ def crear_servidor(ctx, puerto):
             activo = bool(datos.get("activo"))
             with ctx.candado:
                 e = ctx.estudio
+                if activo and ctx.vivo.activo:
+                    ctx.vivo.stop(ctx.motor._enviar_crudo)
+                    ctx.vivo.activo = False
+                    ctx.motor.estudio = e
                 if activo and not e.activo:
                     ctx.motor.apagar_todo()          # lo generado se calla: entra el arreglo
                     e.corriendo = False              # en el próximo compás (Motor.reloj)
@@ -1903,6 +1925,67 @@ def crear_servidor(ctx, puerto):
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _vivo_modo(self, datos):
+            """Prende o apaga Yantra Vivo (con él prendido, la Raspberry toca el setlist)."""
+            activo = bool(datos.get("activo"))
+            with ctx.candado:
+                v, e, m = ctx.vivo, ctx.estudio, ctx.motor
+                v.cfg = ctx.config
+                if activo and not v.activo:
+                    if e.activo:
+                        e.stop(m._enviar_crudo)
+                        e.activo = False
+                        e.arreglo["activo"] = False
+                    m.apagar_todo()
+                    if v.tema is None and v.setlist:
+                        v.cargar(0)
+                    v.corriendo = False          # parte en el próximo compás
+                    m.estudio = v
+                    v.activo = True
+                elif not activo and v.activo:
+                    v.stop(m._enviar_crudo)
+                    v.activo = False
+                    m.estudio = e
+                self._json(dict(self._estado_estudio(v), ok=True, tema=v.lo_basico()))
+
+        def _vivo_setlist(self, datos):
+            with ctx.candado:
+                ctx.vivo.setlist = vivo.guardar_setlist(datos.get("setlist"))
+                if ctx.vivo.idx >= len(ctx.vivo.setlist):
+                    ctx.vivo.idx = len(ctx.vivo.setlist) - 1
+                self._json({"ok": True, "setlist": ctx.vivo.setlist})
+
+        def _vivo_accion(self, datos):
+            """{que: cargar|siguiente|parte|mute|sample|panico|al_fin, …}."""
+            que = datos.get("que")
+            with ctx.candado:
+                v, m = ctx.vivo, ctx.motor
+                v.cfg = ctx.config
+                if que == "cargar":
+                    v.soltar(m._enviar_crudo)
+                    v.cargar(int(datos.get("idx", 0)))
+                elif que == "siguiente":
+                    v.pedir_siguiente(bool(datos.get("si", True)))
+                elif que == "parte":
+                    v.ir_a_parte(int(datos.get("parte", 0)), datos.get("cuando", "parte"))
+                elif que == "cancelar_salto":
+                    v.salto = None
+                elif que == "mute":
+                    v.mute(str(datos.get("pista", "")))
+                elif que == "sample":
+                    v.disparar(str(datos.get("pista", "")), int(datos.get("slot", 0)))
+                elif que == "panico":
+                    v.soltar(m._enviar_crudo)
+                    m.apagar_todo()
+                    ctx.puertos.panico()
+                    if v.sampler:
+                        v.sampler.callar()
+                elif que == "al_fin":
+                    v.al_fin = "repetir" if datos.get("modo") == "repetir" else "siguiente"
+                else:
+                    raise ValueError("Acción desconocida")
+                self._json(dict(self._estado_estudio(v), ok=True, tema=v.lo_basico()))
 
         def _estudio_exportar(self, datos):
             """El tema abierto a Yantra Vivo (copia congelada en vivo_temas/), con su chequeo."""

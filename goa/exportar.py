@@ -76,7 +76,8 @@ def temas_vivo():
                         "bpm": t.get("bpm"), "tonica": t.get("tonica"), "escala": t.get("escala"),
                         "compases": sum(p.get("compases", 0) for p in a.get("partes", [])),
                         "partes": [p.get("nombre", "") for p in a.get("partes", [])],
-                        "circuit_proyecto": t.get("circuit_proyecto", 0), "avisos": d.get("avisos", [])})
+                        "circuit_proyecto": t.get("circuit_proyecto", 0), "avisos": d.get("avisos", []),
+                        "pistas": [{"id": p["id"], "nombre": p["nombre"], "tipo": p.get("tipo", "notas")} for p in a.get("pistas", [])]})
         except (OSError, ValueError, KeyError):
             continue
     return res

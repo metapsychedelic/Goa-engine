@@ -827,6 +827,11 @@ este tema («Cargar ya» lo prueba) y la escena de la MC-101; el chequeo dice si
 deja el tema en la Raspberry para tocarlo en vivo; «Descargar .ncs» baja un proyecto de la Circuit con el BPM, la
 escala y el kit del tema (lo cargas con Components en ese número de proyecto).
 
+**Yantra Vivo** (goa.local:8080/vivo, en el celular): arma el setlist con los temas exportados, elige en cada uno el
+puente al siguiente (dos voces, p. ej. pads + FM-1, cuántos compases del final repiten y cuánto dura) y prende el
+vivo. Tocas las partes (saltan al terminar la que suena o en el próximo compás), «Siguiente» pasa al tema que sigue
+con el puente (las demás máquinas cambian de proyecto o escena por detrás), mute por pista, samples y Pánico.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

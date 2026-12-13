@@ -434,4 +434,46 @@ if __name__ == "__main__":
     exportar.borrar_vivo("Viaje1")
     todo &= ok(exportar.temas_vivo() == [], "sacar un tema del vivo")
 
+    print("Yantra Vivo: setlist, partes y puentes")
+    from goa import vivo as vv
+    def tema_vivo(nombre, nota, proyecto):
+        a = estudio.validar(dict(base, tema=dict(base["tema"], nombre=nombre, circuit_proyecto=proyecto, mc_escena=proyecto),
+                                 partes=[{"nombre": "A", "compases": 2}, {"nombre": "B", "compases": 2}],
+                                 clips={"c": {"nombre": "x", "motor": "bajo", "compases": 1, "notas": [[0, nota, 100, 6]]}},
+                                 regiones=[{"id": "r1", "pista": "bajo", "clip": "c", "desde": 0, "pasos": 64},
+                                           {"id": "r2", "pista": "pads", "clip": "c", "desde": 0, "pasos": 64}]))
+        return exportar.exportar_vivo(a)[0]
+    t1, t2 = tema_vivo("Uno", 40, 3), tema_vivo("Dos", 50, 9)
+    sl = vv.guardar_setlist([{"archivo": t1, "puente": {"voces": ["pads"], "material": 1, "compases": 2}}, t2])
+    todo &= ok(len(sl) == 2 and sl[1]["puente"] == {"voces": [], "material": 4, "compases": 8}, "el setlist se guarda (con el puente de fábrica)")
+    v = vv.Vivo({"circuit": {"salida": "Circuit", "canal_control": 16}, "looper": {"salida": "MC-101"}, "obertura": {"canal_control": 16}})
+    v.activo = True
+    v.cargar(0)
+    out = []
+    v.start()
+    v.tick(lambda *x: None)
+    v.ir_a_parte(1, "parte")
+    for _ in range(95):
+        v.tick(lambda *x: out.append((v.pos, x)))
+    todo &= ok(v.salto is not None and v.parte_actual()[0] == 0, "saltar de parte espera el final de la parte que suena")
+    for _ in range(97):
+        v.tick(lambda *x: out.append((v.pos, x)))
+    todo &= ok(v.salto is None and v.parte_actual()[0] == 1, "y al cambio de parte salta")
+    v.pedir_siguiente()
+    out = []
+    puente_ticks = 0
+    for _ in range(96 * 6):
+        v.tick(lambda *x: out.append((v.estado_vivo, v.idx, x)))
+        puente_ticks += v.estado_vivo == "puente"
+    pcs = [x for _e, _i, x in out if x[1] == "program_change"]
+    todo &= ok(("Circuit", "program_change", 15, 63 + 9, 0) in pcs and ("MC-101", "program_change", 15, 8, 0) in pcs,
+               "en el puente la Circuit recibe el proyecto del tema siguiente en cola y la MC-101 su escena")
+    pads = next(p for p in base["pistas"] if p["id"] == "pads")
+    en_puente = {(x[0], x[2]) for e, _i, x in out if e == "puente" and x[1] == "note_on"}
+    todo &= ok(en_puente == {(pads["salida"], pads["canal"] - 1)}, f"en el puente solo suenan sus voces ({en_puente})")
+    todo &= ok(v.idx == 1 and v.estado_vivo == "tema" and v.tema["tema"]["nombre"] == "Dos" and 2 * 96 - 2 <= puente_ticks <= 2 * 96 + 2,
+               f"el puente dura sus 2 compases y entra el tema siguiente desde el compás 1 ({puente_ticks} pulsos)")
+    v.mute("bajo")
+    todo &= ok(next(p for p in v.arreglo["pistas"] if p["id"] == "bajo")["mute"], "mute de una pista en vivo")
+
     print("TODO OK" if todo else "HAY FALLAS")

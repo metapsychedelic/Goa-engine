@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a14">
+<title>Yantra Vivo</title>
+<link rel="stylesheet" href="/app/vivo.css">
+</head>
+<body>
+<header class="v-top">
+  <div class="v-logo">yantra</div>
+  <b>Vivo</b>
+  <label class="v-modo"><input type="checkbox" id="v-modo"> <span>Prendido</span></label>
+  <button type="button" id="v-panico" class="v-panico" title="Callar todo ya">Pánico</button>
+</header>
+<main class="v-main">
+  <section class="v-ahora" aria-live="polite">
+    <div class="v-reloj" id="v-reloj">—</div>
+    <h1 id="v-tema">Sin tema</h1>
+    <div class="v-sub" id="v-sub"></div>
+    <div class="v-sig" id="v-sig"></div>
+  </section>
+  <section>
+    <h2>Partes <span class="v-ayuda">toca una: salta al terminar la que suena</span></h2>
+    <div class="v-cuando" role="group" aria-label="Cuándo salta">
+      <button type="button" data-cuando="parte" aria-pressed="true">Al final de la parte</button>
+      <button type="button" data-cuando="compas" aria-pressed="false">En el próximo compás</button>
+    </div>
+    <div class="v-partes" id="v-partes"></div>
+  </section>
+  <section>
+    <button type="button" class="v-siguiente" id="v-siguiente">Siguiente tema ▶</button>
+    <label class="v-fin"><input type="checkbox" id="v-fin" checked> Al terminar el tema, puente al siguiente</label>
+  </section>
+  <section>
+    <h2>Pistas <span class="v-ayuda">toca para mute</span></h2>
+    <div class="v-pistas" id="v-pistas"></div>
+    <div class="v-samples" id="v-samples"></div>
+  </section>
+  <section>
+    <h2>Setlist</h2>
+    <ol class="v-setlist" id="v-setlist"></ol>
+    <div class="v-agregar"><select id="v-disponibles" aria-label="Tema exportado"></select><button type="button" id="v-agregar">Agregar</button></div>
+    <p class="v-ayuda">Los temas llegan desde el Estudio (Temas → Exportar a Yantra Vivo). En cada tema eliges el puente al siguiente: las dos voces que lo sostienen, cuántos compases del final se repiten y cuánto dura.</p>
+  </section>
+</main>
+<div class="v-aviso" id="v-aviso" hidden></div>
+<script src="/app/vivo.js"></script>
+</body>
+</html>

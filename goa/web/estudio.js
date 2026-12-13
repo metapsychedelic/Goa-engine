@@ -2126,7 +2126,8 @@ function seccionVivo(t) {
           el("a", {href: url, download: `${t.nombre}.ncs`}).click();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
         }})]),
-    el("h3", {textContent: "En Yantra Vivo"}), lista);
+    el("h3", {textContent: "En Yantra Vivo"}), lista,
+    el("a", {href: "/vivo", target: "_blank", textContent: "Abrir Yantra Vivo (setlist y puentes) →", style: {color: "var(--acc)"}}));
   return sec;
 }
 
