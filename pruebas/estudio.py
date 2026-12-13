@@ -390,4 +390,30 @@ if __name__ == "__main__":
     todo &= ok({n for _t, n, *_r in rd} == {36, 37} and len([1 for t, n, *_r in rd if n == 37 and t >= 72]) == 8,
                "rise de redoble: caja y bombo de los slots, en fusas al final")
 
+    print("Librería de beats y nombres del pack")
+    os.environ["GOA_BEATS"] = os.path.join(tempfile.mkdtemp(), "beats.json")
+    os.environ["GOA_BANCOS"] = os.path.join(tempfile.mkdtemp(), "bancos.json")
+    import importlib
+    from goa import libreria_beats as lb, banco_circuit as bc
+    importlib.reload(lb)
+    importlib.reload(bc)
+    k = [100] + [0] * 3 + [100] + [0] * 27
+    fill = {"id": "f1", "nombre": "Redoble", "tipo": "fill", "desde": 28, "carriles": {"K": [0] * 28 + [70, 80, 90, 120], "S": [0] * 32, "H": [0] * 32, "P": [0] * 32}}
+    n = lb.sumar([{"id": "b1", "nombre": "Groove", "tipo": "beat", "carriles": {"K": k, "S": [0] * 32, "H": [0, 0, 90, 0] * 8, "P": [0] * 32}},
+                  fill, {"id": "vacio", "carriles": {"K": [0] * 32}}, "basura"])
+    todo &= ok(n == 2 and [b["id"] for b in lb.cargar()] == ["b1", "f1"], "sumar beats del editor (descarta los vacíos y lo que no sirve)")
+    lb.sumar([dict(fill, nombre="Redoble 2")])
+    todo &= ok(len(lb.cargar()) == 2 and lb.cargar()[1]["nombre"] == "Redoble 2", "el mismo id se reemplaza")
+    np = {"bombo": 62, "caja": 60, "hat": 64, "capa": 65}
+    nb = lb.a_notas(lb.cargar()[0], np, 0, 64)
+    todo &= ok([t for t, n_, *_r in nb if n_ == 62] == [0, 24, 192, 216] and len([1 for _t, n_, *_r in nb if n_ == 64]) == 16,
+               "un beat va a la Drum de cada papel y se repite cada 2 compases")
+    nf = lb.a_notas(lb.cargar()[1], np, 0, 16)
+    todo &= ok([(t, v) for t, _n, v, _d in nf] == [(72, 70), (78, 80), (84, 90), (90, 120)], "un fill va pegado al final del tramo")
+    mio = lb.de_notas(nb, np, "Mío", "top")
+    todo &= ok(mio["origen"] == "mio" and mio["carriles"]["K"] == k and mio["tipo"] == "top", "lo del tramo vuelve a la librería como beat tuyo")
+    todo &= ok(bc.nombres()[0] == "Mecha CHH 8" and bc.nombres()[1] == "Kick 2", "los nombres son los de tu pack (el 0 es un hat, no un bombo)")
+    bc.sumar({"Otro.circuittrackspack": ["A", "B"]})
+    todo &= ok(bc.nombres("Otro")[:3] == ["A", "B", "Sample 2"] and len(bc.nombres("Otro")) == 64, "subir los nombres de otro pack")
+
     print("TODO OK" if todo else "HAY FALLAS")

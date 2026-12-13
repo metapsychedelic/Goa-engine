@@ -287,7 +287,8 @@ def validar(datos, salidas_validas=None):
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
-            "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9)}
+            "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
+            "banco": str(datos.get("banco") or "")[:60]}
 
 
 MAX_PUNTOS = 20000

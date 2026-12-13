@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.182.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.183.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.183.0 · Módulo de baterías del Estudio con la librería de beats.** La librería del editor de templates (D:\produccion_musica\circuit_tracks\editor_templates\datos: `libreria_loops.json`, 1.060 grooves sacados de sus loops con 90 % o más de calce, y `libreria_generada.json`, 21 fills/rises/breaks/intro con sus reglas; carriles K/S/H/P de 32 pasos con fuerza) ahora entra al Estudio: `goa/libreria_beats.py` (`beats_libreria.json` junto al config, `GOA_BEATS` en pruebas; `sumar` reemplaza por id, `a_notas` pone K/S/H/P en la Drum o slot con papel bombo/caja/hat/capa: un fill con `desde` va pegado al final del tramo, lo demás empieza en el tramo y se repite cada 2 compases; `de_notas`). Endpoints `GET /api/estudio/beats`, `POST /api/estudio/beats/subir` (lista de beats o nombres_banco.json), `/guardar` (origen «mio»), `/borrar`. **Causa del «hat donde va el bombo»**: el Estudio mostraba los nombres de `muestras_circuit.py` (banco viejo FROM GOA TO PSYT) y su pack actual «FROM GOA TO PSYTRANCE_yantra» tiene otro orden (el 0 es Mecha CHH 8, un hat). `goa/banco_circuit.py`: nombres por pack, por defecto el suyo; `arreglo.banco` elige el pack (selector «Pack cargado en la Circuit» sobre el kit); se pueden subir otros (`bancos_circuit.json`). El motor generativo sigue usando sus números de siempre. UI: en Generar de la batería (y de samples) el modo **Librería** (por defecto): filtros por tipo (beats, tops, fills, rises, breaks, intros), energía, etiqueta, buscar, percusión densa, solo los míos; lista con mini grilla y Probar; **Probar en el tramo (G)** hace propuesta con todos los filtrados (hasta 300, en orden al azar) para recorrer con ← → y Enter; subir los .json del editor. En Notas de la batería: «Guardar estos 2 compases en la librería» (nombre, tipo, energía). Botón ▴/▾ (Alt + ↑) para agrandar el editor. Pruebas: pruebas/estudio.py (+7) y en el navegador con la librería real (1.081 beats, nombres del pack, fills, propuesta de 300, guardar uno propio).
 
 - **0.182.1 · Batería del Estudio: arreglos tras la prueba del usuario.** Reportó que el hat sonaba donde va el bombo y que cambiar el sample no hacía nada. El sample de una Drum solo se mandaba al dar Play: ahora `_estudio_guardar` manda el CC de sample (8/18/44/50) en el momento en que cambia. Cada Drum del kit tiene ▶ (`POST /api/estudio/probar_drum`: carga su sample y la toca ya) para oír qué suena en cada una y corregir el papel. Aviso en la UI: el proyecto de la Circuit tiene que tener los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y los sample flips de sus pasos tapan el sample elegido (causa probable de lo que oyó). Pendiente confirmar en el hardware.
 

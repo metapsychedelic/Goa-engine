@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, bateria, beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, banco_circuit, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -102,6 +102,8 @@ class Contexto:
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
+        libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
+        banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         motor.estudio = self.estudio
         # Lo que cambia desde el Estudio mismo (una toma de perillas, un MIDI learn) queda guardado.
@@ -439,7 +441,8 @@ def crear_servidor(ctx, puerto):
                                 "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
                                 "beats": beats.ESTILOS, "fills": beats.FILLS,
-                                "muestras": [[n, nombre] for n, nombre in sorted(__import__("goa.muestras_circuit", fromlist=["M"]).MUESTRAS.items())],
+                                "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],
+                                "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
                                                 "bpm": x["bpm"]} for x in plantillas.lista()]})
@@ -456,6 +459,8 @@ def crear_servidor(ctx, puerto):
                     self._json({"error": "No existe ese sample"}, 404)
                 else:
                     self._estatico(ruta_wav.read_bytes(), "audio/wav", False)
+            elif self.path.split("?")[0] == "/api/estudio/beats":
+                self._json({"beats": libreria_beats.cargar()})
             elif self.path.split("?")[0] == "/api/estudio/temas":
                 self._json({"temas": estudio.temas()})
             elif self.path.split("?")[0] == "/api/estudio/estado":
@@ -588,7 +593,7 @@ def crear_servidor(ctx, puerto):
                     return
                 self._json({"ok": True, "nombre": guardado, "muestras": ctx.sampler.lista()})
                 return
-            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio") else MAX_CUERPO):
+            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/estudio/beats/subir") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
             try:
@@ -679,6 +684,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
+                "/api/estudio/beats/subir": self._beats_subir,
+                "/api/estudio/beats/guardar": self._beats_guardar,
+                "/api/estudio/beats/borrar": self._beats_borrar,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
                 "/api/estudio/muestra/probar": self._muestra_probar,
                 "/api/estudio/dac": self._estudio_dac,
@@ -1871,6 +1879,26 @@ def crear_servidor(ctx, puerto):
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _beats_subir(self, datos):
+            """Un archivo del editor de templates: libreria_loops.json / libreria_generada.json (lista de
+            beats) o nombres_banco.json ({pack: [nombres]})."""
+            datos = datos.get("archivo", datos) if isinstance(datos, dict) and "archivo" in datos else datos
+            if isinstance(datos, dict):
+                packs = banco_circuit.sumar(datos)
+                self._json({"ok": True, "bancos": banco_circuit.todos(), "texto": f"Nombres de samples: {', '.join(packs)}"})
+                return
+            n = libreria_beats.sumar(datos)
+            self._json({"ok": True, "beats": libreria_beats.cargar(), "texto": f"{n} beats en la librería"})
+
+        def _beats_guardar(self, datos):
+            """Un beat hecho en el Estudio: {beat: {nombre, tipo, energia, carriles}}."""
+            libreria_beats.sumar([datos.get("beat")], "mio")
+            self._json({"ok": True, "beats": libreria_beats.cargar()})
+
+        def _beats_borrar(self, datos):
+            libreria_beats.borrar(str(datos.get("id", "")))
+            self._json({"ok": True, "beats": libreria_beats.cargar()})
 
         def _probar_drum(self, datos):
             """Toca una Drum de la Circuit ya (con su sample, si lo eligió): para saber qué suena en cada una."""

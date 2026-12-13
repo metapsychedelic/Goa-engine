@@ -910,7 +910,11 @@ const tipoMotor = (mid) => mid.startsWith("sec") ? "secuencia" : mid === "bajo" 
 function pintarGenerar(cont, obj) {
   const pidObj = obj ? obj.pista : E.punto ? E.punto.pista : null;
   const pistaObj = pidObj ? E.arreglo.pistas.find((p) => p.id === pidObj) : null;
-  if (pistaObj && (pistaObj.tipo === "bateria" || pistaObj.tipo === "samples")) return pintarGenerarBateria(cont, obj, pistaObj);
+  if (pistaObj && (pistaObj.tipo === "bateria" || pistaObj.tipo === "samples")) {
+    const col = el("div", {className: "auto-tab"});
+    cont.append(col);
+    return pintarGenerarBateria(col, obj, pistaObj);
+  }
   const motorAuto = obj ? motorDe(obj.pista) : null;
   const mid = G.motorFijo ? G.motor : motorAuto || G.motor || (E.motores[0] || {}).id;
   const tipo = tipoMotor(mid || ""), op = E.opciones || {};
@@ -1253,7 +1257,8 @@ function pintarBibliotecaRasp(cont) {
           aviso(`Subido: ${j.nombre}`);
         } catch (e) { aviso(`${f.name}: ${e.message}`, true); }
       }
-      await cargarMuestrasRasp(); pintarEditor();
+      await cargarMuestrasRasp();
+  altoEditor(localStorage.getItem("estudio:alto") === "1"); pintarEditor();
     }});
   const lista = el("div", {className: "auto-patches"}, E.rasp.muestras.length ? E.rasp.muestras.map((m) => el("span", {className: "auto-chip"}, [
     `${m.nombre}${m.segundos != null ? ` · ${m.segundos} s` : ""}`,
@@ -1298,11 +1303,148 @@ function ponerOneShot(p, k) {
 }
 
 
+// --- Librería de beats (los grooves de tus loops y los fills/rises con tus reglas, del editor de templates) ---
+
+const LIB = Object.assign({tipo: "", energia: "", buscar: "", etiqueta: "", densa: false, mios: false},
+  JSON.parse(localStorage.getItem("estudio:libfiltro") || "{}"));
+const TIPOS_LIB = [["", "Todos"], ["beat", "Beats"], ["top", "Tops (sin bombo)"], ["fill", "Fills"], ["rise", "Rises"], ["break", "Breaks"], ["intro", "Intros"]];
+const CARRIL_PAPEL = {K: "bombo", S: "caja", H: "hat", P: "capa"};
+E.lib = null;
+
+async function cargarLib() {
+  try { E.lib = (await api("/api/estudio/beats")).beats; } catch (e) { E.lib = []; aviso(e.message, true); }
+}
+
+function filtrarLib() {
+  const q = LIB.buscar.trim().toLowerCase();
+  return (E.lib || []).filter((b) => (!LIB.tipo || b.tipo === LIB.tipo) && (!LIB.energia || b.energia === LIB.energia)
+    && (!LIB.etiqueta || b.etiquetas.includes(LIB.etiqueta)) && (LIB.densa || !b.etiquetas.includes("percusión densa"))
+    && (!LIB.mios || b.origen === "mio") && (!q || `${b.nombre} ${b.fuente} ${b.estilo} ${b.etiquetas.join(" ")}`.toLowerCase().includes(q)));
+}
+
+function notasPapel(p) {
+  const m = {};
+  for (const d of kitDe(p)) if (!(d.papel in m)) m[d.papel] = d.nota;
+  return m;
+}
+
+// Igual que libreria_beats.a_notas: un fill con «desde» va pegado al final del tramo; lo demás se repite.
+function beatANotas(b, p, a, bb) {
+  const largo = bb - a, np = notasPapel(p), res = [];
+  for (const [k, papel] of Object.entries(CARRIL_PAPEL)) {
+    const nota = np[papel];
+    if (nota == null) continue;
+    const fila = b.carriles[k];
+    if (b.desde != null) {
+      for (let s = b.desde; s < 32; s++) { const pos = largo - (32 - s); if (pos >= 0 && pos < largo && fila[s]) res.push([pos * 6, nota, fila[s], 3]); }
+    } else {
+      for (let pos = 0; pos < largo; pos++) { const v = fila[pos % 32]; if (v) res.push([pos * 6, nota, v, 3]); }
+    }
+  }
+  return res.sort((x, y) => x[0] - y[0]);
+}
+
+function miniBeat(b) {
+  const c = el("canvas", {className: "lib-mini", width: 128, height: 24});
+  const g = c.getContext("2d");
+  ["K", "S", "H", "P"].forEach((k, f) => b.carriles[k].forEach((v, s) => {
+    if (!v) return;
+    g.fillStyle = k === "K" ? `rgba(240,164,107,${0.4 + v / 210})` : `rgba(185,166,255,${0.35 + v / 200})`;
+    g.fillRect(s * 4, f * 6, 3, 5);
+  }));
+  if (b.desde != null) { g.fillStyle = "#ff7ad955"; g.fillRect(b.desde * 4, 0, 1, 24); }
+  return c;
+}
+
+async function probarLib(obj, p, desdeId) {
+  const lista = filtrarLib();
+  if (!lista.length) return aviso("No hay beats con esos filtros", true);
+  let orden = lista.slice();
+  for (let i = orden.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [orden[i], orden[j]] = [orden[j], orden[i]]; }
+  if (desdeId) { const k = orden.findIndex((b) => b.id === desdeId); if (k > 0) orden.unshift(...orden.splice(k, 1)); }
+  orden = orden.slice(0, 300);
+  const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16));
+  empezarPropuesta("generar", {pista: obj.pista, a: obj.a, b: obj.b}, orden.map((b) => ({
+    nombre: b.nombre, motor: p.tipo === "samples" ? "samples" : "bateria", estilo: `${b.tipo} · ${b.energia}`, seed: b.id,
+    compases, notas: beatANotas(b, p, obj.a, obj.b), contexto: null})));
+}
+
+async function subirLib(ev) {
+  for (const f of ev.target.files) {
+    try {
+      const datos = JSON.parse(await f.text());
+      const r = await api("/api/estudio/beats/subir", {archivo: datos});
+      if (r.beats) E.lib = r.beats;
+      if (r.bancos) E.bancos = r.bancos;
+      aviso(`${f.name}: ${r.texto}`);
+    } catch (e) { aviso(`${f.name}: ${e.message}`, true); }
+  }
+  pintarEditor();
+}
+
+function pintarLibreria(cont, obj, p) {
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  if (E.lib === null) { cargarLib().then(pintarEditor); cont.append(el("p", {className: "es-ayuda", textContent: "Cargando la librería…"})); return; }
+  const rep = () => { localStorage.setItem("estudio:libfiltro", JSON.stringify(LIB)); pintarEditor(); };
+  const subir = el("input", {type: "file", accept: ".json,application/json", multiple: true, "aria-label": "Cargar librería del editor", onchange: subirLib});
+  if (!E.lib.length) {
+    cont.append(grupo("Librería de beats", el("div", {className: "auto-tab"}, [
+      el("p", {className: "es-ayuda", textContent: "Todavía no está en la Raspberry. Sube los archivos del editor de templates: libreria_loops.json y libreria_generada.json (en D:\\produccion_musica\\circuit_tracks\\editor_templates\\datos), y nombres_banco.json para los nombres de tu pack."}),
+      el("label", {className: "auto-fila"}, ["Cargar archivos", subir])])));
+    return;
+  }
+  const lista = filtrarLib();
+  const etiquetas = Array.from(new Set(E.lib.flatMap((b) => b.etiquetas))).sort();
+  cont.append(el("div", {className: "auto-tab"}, [
+    el("div", {className: "auto-fila"}, [
+      el("div", {className: "x-chips"}, TIPOS_LIB.map(([v, t]) => boton(t, () => { LIB.tipo = v; rep(); }, {"aria-pressed": LIB.tipo === v ? "true" : "false"}))),
+      el("select", {"aria-label": "Energía", onchange: (ev) => { LIB.energia = ev.target.value; rep(); }},
+        [["", "Toda energía"], ["baja", "Energía baja"], ["media", "Media"], ["alta", "Alta"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: LIB.energia === v}))),
+      el("select", {"aria-label": "Etiqueta", onchange: (ev) => { LIB.etiqueta = ev.target.value; rep(); }},
+        [el("option", {value: "", textContent: "Toda etiqueta"}), ...etiquetas.map((t) => el("option", {value: t, textContent: t, selected: LIB.etiqueta === t}))]),
+      el("input", {type: "search", placeholder: "Buscar: pack, nombre…", value: LIB.buscar, style: {width: "170px"}, "aria-label": "Buscar beats",
+        onchange: (ev) => { LIB.buscar = ev.target.value; rep(); }}),
+      el("label", {className: "auto-fila"}, [el("input", {type: "checkbox", checked: LIB.densa, onchange: (ev) => { LIB.densa = ev.target.checked; rep(); }}), "percusión densa"]),
+      el("label", {className: "auto-fila"}, [el("input", {type: "checkbox", checked: LIB.mios, onchange: (ev) => { LIB.mios = ev.target.checked; rep(); }}), "solo los míos"])]),
+    el("div", {className: "auto-fila"}, [
+      el("b", {textContent: `${lista.length} de ${E.lib.length}`}),
+      el("button", {type: "button", className: "es-primario", disabled: !obj, onclick: () => probarLib(obj, p), title: "Prueba en el tramo marcado: ← → recorre, Enter deja el que te guste"},
+        ["Probar en el tramo", el("kbd", {textContent: "G"})]),
+      obj ? el("span", {className: "es-ayuda", textContent: `${pasoTexto(obj.a)} → ${pasoTexto(obj.b)} · los fills van pegados al final del tramo`})
+        : el("span", {className: "es-ayuda", textContent: "Marca un tramo en la pista para probarlos ahí"}),
+      el("label", {className: "auto-fila", style: {marginLeft: "auto"}}, ["Sumar archivos", subir])]),
+    el("div", {className: "lib-lista"}, lista.slice(0, 60).map((b) => el("div", {className: "lib-item"}, [
+      miniBeat(b),
+      el("div", {className: "lib-txt"}, [el("b", {textContent: b.nombre}),
+        el("span", {textContent: `${b.tipo} · ${b.energia}${b.bpm ? ` · ${b.bpm} BPM` : ""} · ${b.fuente}`})]),
+      boton("Probar", () => probarLib(obj, p, b.id), {disabled: !obj}),
+      b.origen === "mio" ? boton("×", async () => { E.lib = (await api("/api/estudio/beats/borrar", {id: b.id})).beats; pintarEditor(); }, {title: "Borrar de la librería"}) : null]))),
+    lista.length > 60 ? el("p", {className: "es-ayuda", textContent: `…y ${lista.length - 60} más: «Probar en el tramo» los recorre todos con ← →.`}) : null]));
+}
+
+// Lo que suena en el tramo de la batería, a la librería (como beat tuyo).
+async function guardarEnLib(o, p, nombre, tipo, energia) {
+  const np = notasPapel(p), papelDe = {};
+  for (const [papel, nota] of Object.entries(np)) papelDe[nota] = papel;
+  const carriles = {K: Array(32).fill(0), S: Array(32).fill(0), H: Array(32).fill(0), P: Array(32).fill(0)};
+  const inv = {bombo: "K", caja: "S", hat: "H", capa: "P"};
+  for (const [t, nota, vel] of notasEn(o.pista, o.a, Math.min(o.b, o.a + 32))) {
+    const k = inv[papelDe[nota]], s = Math.round(t / 6);
+    if (k && s < 32) carriles[k][s] = Math.max(carriles[k][s], vel);
+  }
+  try {
+    E.lib = (await api("/api/estudio/beats/guardar", {beat: {nombre, tipo, energia, fuente: "Estudio", carriles}})).beats;
+    aviso(`«${nombre}» quedó en la librería`);
+  } catch (e) { aviso(e.message, true); }
+}
+
+
 // --- Baterías (etapa 2 de la beta): la Circuit por MIDI, 4 Drums con su papel y su sample ---
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
 const NOTA_DRUM = [60, 62, 64, 65];
-const BAT = Object.assign({modo: "beat", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5},
+const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5},
   JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
 const guardarBat = () => localStorage.setItem("estudio:bateria", JSON.stringify(BAT));
 const esBateria = (pid) => (E.arreglo.pistas.find((p) => p.id === pid) || {}).tipo === "bateria";
@@ -1317,8 +1459,14 @@ function pintarGenerarBateria(cont, obj, p) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const rep = () => { guardarBat(); pintarEditor(); };
   cont.append(grupo("Qué", el("div", {className: "x-chips"}, [
+    boton("Librería", () => { BAT.modo = "libreria"; rep(); }, {"aria-pressed": BAT.modo === "libreria" ? "true" : "false"}),
     boton("Beat", () => { BAT.modo = "beat"; rep(); }, {"aria-pressed": BAT.modo === "beat" ? "true" : "false"}),
     boton("Fill (al final del tramo)", () => { BAT.modo = "fill"; rep(); }, {"aria-pressed": BAT.modo === "fill" ? "true" : "false"})])));
+  if (BAT.modo === "libreria") {
+    pintarLibreria(cont, obj, p);
+    if (p.tipo === "samples") pintarSlots(cont, p); else pintarKit(cont, p);
+    return;
+  }
   if (BAT.modo === "beat") {
     cont.append(grupo("Estilo", el("select", {onchange: (ev) => { BAT.estilo = ev.target.value; rep(); }},
       Object.entries(E.beats || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.estilo === k})))),
@@ -1336,6 +1484,16 @@ function pintarGenerarBateria(cont, obj, p) {
     if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de samples y Generar hace el fill o el rise con los slots de bombo y caja; los FX se ponen con «En el punto»."}));
     return;
   }
+  pintarKit(cont, p);
+  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de batería y aprieta Generar."}));
+}
+
+function pintarKit(cont, p) {
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const bancos = E.bancos || {};
+  cont.append(grupo("Pack cargado en la Circuit", el("select", {"aria-label": "Pack de la Circuit",
+    onchange: (ev) => { cambio((a) => { a.banco = ev.target.value; }); E.muestras = (bancos[ev.target.value] || []).map((n, i) => [i, n]); pintarEditor(); }},
+    Object.keys(bancos).map((k) => el("option", {value: k, textContent: k, selected: (E.arreglo.banco || E.bancoDefecto) === k})))));
   // El kit: qué papel y qué sample tiene cada Drum de la Circuit.
   cont.append(grupo("Kit de la Circuit (Drum: papel · sample)", el("div", {className: "kit"}, kitDe(p).map((d, k) => el("div", {className: "kit-fila"}, [
     el("b", {textContent: `D${d.drum}`}),
@@ -1347,10 +1505,10 @@ function pintarGenerarBateria(cont, obj, p) {
     el("button", {type: "button", textContent: "▶", title: `Tocar la Drum ${d.drum} en la Circuit ahora`,
       onclick: () => api("/api/estudio/probar_drum", {pista: p.id, drum: d.drum}).catch((e) => aviso(e.message, true))})])))));
   cont.append(el("p", {className: "es-ayuda", textContent: "Con ▶ oyes qué suena en cada Drum. Si no coincide con el papel, cámbialo aquí. Importante: en la Circuit usa un proyecto con los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y sus pasos con sample flip tapan el sample elegido."}));
-  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de batería y aprieta Generar."}));
 }
 
 async function generarBateria(obj, p) {
+  if (BAT.modo === "libreria") { if (E.lib === null) await cargarLib(); return probarLib(obj, p); }
   const papeles = kitDe(p).map((d) => d.papel);
   let a = obj.a, b = obj.b;
   if (BAT.modo === "fill") a = Math.max(obj.a, obj.b - BAT.pasosFill);
@@ -1382,8 +1540,13 @@ function pintarGrillaBateria(cuerpo, o, p) {
       grilla.append(c);
     }
   }
+  const nom = el("input", {type: "text", placeholder: "nombre", maxLength: 80, style: {width: "180px"}, "aria-label": "Nombre del beat"});
+  const tipo = el("select", {"aria-label": "Tipo"}, TIPOS_LIB.slice(1).map(([v, t]) => el("option", {value: v, textContent: t})));
+  const ene = el("select", {"aria-label": "Energía"}, ["baja", "media", "alta"].map((v) => el("option", {value: v, textContent: `energía ${v}`, selected: v === "media"})));
   cuerpo.append(el("div", {className: "ed-notas"}, [grilla,
-    el("p", {className: "es-ayuda", textContent: "Clic pone o saca un golpe · Alt + clic: acento · Shift + clic: ghost note."})]));
+    el("p", {className: "es-ayuda", textContent: "Clic pone o saca un golpe · Alt + clic: acento · Shift + clic: ghost note."}),
+    P ? null : el("div", {className: "auto-fila"}, ["Guardar estos 2 compases en la librería:", nom, tipo, ene,
+      el("button", {type: "button", textContent: "Guardar", onclick: () => guardarEnLib(o, p, nom.value.trim() || "Mi beat", tipo.value, ene.value)})])]));
 }
 
 function tocarCelda(o, s, nota, habia, vel) {
@@ -1818,6 +1981,9 @@ function pintarEditor() {
   else if (rs.length > 1) titulo = `${rs.length} regiones`;
   else if (rs.length === 1) titulo = esLoop(rs[0]) ? `Loop ${rs[0].slot}` : `${E.arreglo.clips[rs[0].clip].nombre} · ${pasoTexto(rs[0].desde)} · ${largoTexto(rs[0].pasos)}`;
   $("ed-titulo").textContent = titulo;
+  if (!$("ed-alto")) $("ed-titulo").after(el("button", {type: "button", id: "ed-alto", className: "ed-alto", title: "Editor más alto o más bajo (Alt + ↑)",
+    onclick: () => altoEditor()}));
+  $("ed-alto").textContent = E.alto ? "▾" : "▴";
   if (P) {
     const o = P.opciones[P.i];
     $("ed-herr").replaceChildren(
@@ -2031,11 +2197,18 @@ function pintarAyuda() {
     ayudaAbierta ? el("div", {className: "ed-lista"}, lista.map(([k, v]) => el("div", {}, [el("kbd", {textContent: k}), el("span", {textContent: v})]))) : null].filter(Boolean));
 }
 
+function altoEditor(v) {
+  E.alto = v ?? !E.alto;
+  localStorage.setItem("estudio:alto", E.alto ? "1" : "0");
+  $("es-editor").classList.toggle("alto", E.alto);
+  if ($("ed-alto")) $("ed-alto").textContent = E.alto ? "▾" : "▴";
+}
+
 // --- Arranque ---
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   E.tab = localStorage.getItem("estudio:tab") || "estructura";
   await cargarMuestrasRasp();
   $("es-temas-abrir").onclick = abrirTemas;
@@ -2102,6 +2275,7 @@ async function iniciar() {
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); E.tab = "generar"; generarAqui(); return; }
     if (!ctrl && k === "v") { ev.preventDefault(); E.tab = "variar"; variarAqui(); return; }
+    if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); altoEditor(); return; }
     if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
     if (!ctrl && k === "a") { ev.preventDefault(); E.tab = "auto"; localStorage.setItem("estudio:tab", "auto"); pintarEditor(); return; }
     if (k === "?") { ayudaAbierta = !ayudaAbierta; pintarAyuda(); return; }

@@ -815,6 +815,13 @@ con ▶. Los FX van con «En el punto»; con un tramo marcado, Generar hace fill
 que se acelera) con los slots de bombo y caja. Si los samples caen tarde o antes que la Circuit, ajusta el
 **Adelanto** (ms). Necesita `python3-numpy` y `alsa-utils`: corre `install.sh` otra vez después de actualizar.
 
+**Librería de beats**: en Generar de la batería, «Librería». La primera vez sube los archivos del editor de templates
+(`libreria_loops.json`, `libreria_generada.json` y `nombres_banco.json`, en `circuit_tracks\editor_templates\datos`).
+Filtra por tipo, energía o etiqueta, marca un tramo y «Probar en el tramo» (G): con ← → recorres los grooves sonando
+en la Circuit y Enter deja el que te guste; los fills se pegan al final del tramo. Lo editas en Notas (grilla) y lo
+puedes guardar como beat tuyo. Elige arriba del kit el **pack cargado en la Circuit** para que los nombres de los
+samples sean los reales.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,
