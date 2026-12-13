@@ -54,7 +54,7 @@ def main():
         except (urllib.error.URLError, OSError) as e:
             bien = False
             print(f"  X  {nombre}: no pude conectar con {a.yantra} ({e}). ¿La Raspberry está prendida y en la misma red?")
-    print("Listo: abre el Estudio, pista de batería → Generar → Librería." if bien else "Hubo errores (arriba).")
+    print("Listo: abre el Estudio, haz clic en la pista de batería → pestaña Secuencia → Librería." if bien else "Hubo errores (arriba).")
     if os.name == "nt":
         input("Enter para cerrar…")
     sys.exit(0 if bien else 1)

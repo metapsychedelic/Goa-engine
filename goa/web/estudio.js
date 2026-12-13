@@ -1341,7 +1341,7 @@ function ponerOneShot(p, k) {
 
 // --- Librería de beats (los grooves de tus loops y los fills/rises con tus reglas, del editor de templates) ---
 
-const LIB = Object.assign({tipo: "", energia: "", buscar: "", etiqueta: "", densa: false, mios: false},
+const LIB = Object.assign({tipo: "beat", energia: "", buscar: "", etiqueta: "", densa: false, mios: false, psy: true, negras: true},
   JSON.parse(localStorage.getItem("estudio:libfiltro") || "{}"));
 const TIPOS_LIB = [["", "Todos"], ["beat", "Beats"], ["top", "Tops (sin bombo)"], ["fill", "Fills"], ["rise", "Rises"], ["break", "Breaks"], ["intro", "Intros"]];
 const CARRIL_PAPEL = {K: "bombo", S: "caja", H: "hat", P: "capa"};
@@ -1351,9 +1351,16 @@ async function cargarLib() {
   try { E.lib = (await api("/api/estudio/beats")).beats; } catch (e) { E.lib = []; aviso(e.message, true); }
 }
 
+// Un beat «psy»: el bombo cae en las 4 negras de cada compás y no hay bombo de más (muchos loops
+// pasaron a MIDI con el bombo mal leído).
+function bomboPsy(b) {
+  const k = b.carriles.K;
+  return [0, 4, 8, 12, 16, 20, 24, 28].every((s) => k[s]) && k.filter(Boolean).length <= 12;
+}
+
 function filtrarLib() {
   const q = LIB.buscar.trim().toLowerCase();
-  return (E.lib || []).filter((b) => (!LIB.tipo || b.tipo === LIB.tipo) && (!LIB.energia || b.energia === LIB.energia)
+  return (E.lib || []).filter((b) => (!LIB.psy || b.tipo !== "beat" || b.origen === "mio" || bomboPsy(b)) && (!LIB.tipo || b.tipo === LIB.tipo) && (!LIB.energia || b.energia === LIB.energia)
     && (!LIB.etiqueta || b.etiquetas.includes(LIB.etiqueta)) && (LIB.densa || !b.etiquetas.includes("percusión densa"))
     && (!LIB.mios || b.origen === "mio") && (!q || `${b.nombre} ${b.fuente} ${b.estilo} ${b.etiquetas.join(" ")}`.toLowerCase().includes(q)));
 }
@@ -1367,10 +1374,12 @@ function notasPapel(p) {
 // Igual que libreria_beats.a_notas: un fill con «desde» va pegado al final del tramo; lo demás se repite.
 function beatANotas(b, p, a, bb) {
   const largo = bb - a, np = notasPapel(p), res = [];
+  const negras = LIB.negras && ["beat", "top", "intro"].includes(b.tipo);
   for (const [k, papel] of Object.entries(CARRIL_PAPEL)) {
     const nota = np[papel];
     if (nota == null) continue;
-    const fila = b.carriles[k];
+    // «Bombo en negras»: el bombo de la librería se cambia por uno psy firme; el groove sale de lo demás.
+    const fila = k === "K" && negras ? Array.from({length: 32}, (_, s) => (s % 4 === 0 ? (s % 16 === 0 ? 114 : 106) : 0)) : b.carriles[k];
     if (b.desde != null) {
       for (let s = b.desde; s < 32; s++) { const pos = largo - (32 - s); if (pos >= 0 && pos < largo && fila[s]) res.push([pos * 6, nota, fila[s], 3]); }
     } else {
@@ -1383,7 +1392,8 @@ function beatANotas(b, p, a, bb) {
 function miniBeat(b) {
   const c = el("canvas", {className: "lib-mini", width: 128, height: 24});
   const g = c.getContext("2d");
-  ["K", "S", "H", "P"].forEach((k, f) => b.carriles[k].forEach((v, s) => {
+  const negras = LIB.negras && ["beat", "top", "intro"].includes(b.tipo);
+  ["K", "S", "H", "P"].forEach((k, f) => (k === "K" && negras ? Array.from({length: 32}, (_, s) => (s % 4 === 0 ? 110 : 0)) : b.carriles[k]).forEach((v, s) => {
     if (!v) return;
     g.fillStyle = k === "K" ? `rgba(240,164,107,${0.4 + v / 210})` : `rgba(185,166,255,${0.35 + v / 200})`;
     g.fillRect(s * 4, f * 6, 3, 5);
@@ -1442,7 +1452,11 @@ function pintarLibreria(cont, obj, p) {
       el("input", {type: "search", placeholder: "Buscar: pack, nombre…", value: LIB.buscar, style: {width: "170px"}, "aria-label": "Buscar beats",
         onchange: (ev) => { LIB.buscar = ev.target.value; rep(); }}),
       el("label", {className: "auto-fila"}, [el("input", {type: "checkbox", checked: LIB.densa, onchange: (ev) => { LIB.densa = ev.target.checked; rep(); }}), "percusión densa"]),
-      el("label", {className: "auto-fila"}, [el("input", {type: "checkbox", checked: LIB.mios, onchange: (ev) => { LIB.mios = ev.target.checked; rep(); }}), "solo los míos"])]),
+      el("label", {className: "auto-fila"}, [el("input", {type: "checkbox", checked: LIB.mios, onchange: (ev) => { LIB.mios = ev.target.checked; rep(); }}), "solo los míos"]),
+      el("label", {className: "auto-fila", title: "Esconde los beats cuyo bombo no cae en las 4 negras (los loops que se pasaron mal a MIDI)"},
+        [el("input", {type: "checkbox", checked: LIB.psy, onchange: (ev) => { LIB.psy = ev.target.checked; rep(); }}), "solo con bombo psy"]),
+      el("label", {className: "auto-fila", title: "Al probar o poner un beat, su bombo se cambia por uno en negras firme (los fills y rises quedan como son)"},
+        [el("input", {type: "checkbox", checked: LIB.negras, onchange: (ev) => { LIB.negras = ev.target.checked; rep(); }}), "bombo en negras"])]),
     el("div", {className: "auto-fila"}, [
       el("b", {textContent: `${lista.length} de ${E.lib.length}`}),
       el("button", {type: "button", className: "es-primario", disabled: !obj, onclick: () => probarLib(obj, p), title: "Prueba en el tramo marcado: ← → recorre, Enter deja el que te guste"},
@@ -1661,7 +1675,7 @@ async function tocarFrase(si) {
       if (!r.activo) aviso("Prende «Modo Estudio» para oír la frase en las máquinas", true);
     } else await api("/api/estudio/escuchar", {});
   } catch (e) { aviso(e.message, true); }
-  if (E.tab === "explorar") pintarEditor();
+  if (E.tab === "secuencia") pintarEditor();
 }
 
 function conTema() {
@@ -1782,8 +1796,15 @@ function finEscena(f) {
 function pintarTabExplorar(cuerpo) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const f = fraseActual();
+  const ladoGenerar = () => {
+    const gen = el("div", {className: "ex-gen"});
+    pintarGenerar(gen, objetivo());
+    return [el("div", {className: "ex-tit", textContent: "Generar (G)"}), gen];
+  };
   if (!f) {
-    cuerpo.append(el("p", {className: "es-ayuda", textContent: "Elige una región de una secuencia, bajo o pads (o marca un tramo): el explorador la abre como frase por compases. Sirve para seeds de estilo, clips de tu biblioteca o lo que hayas generado."}));
+    cuerpo.append(el("div", {className: "ex"}, [
+      el("div", {className: "ex-main"}, [el("p", {className: "es-ayuda", textContent: "Haz clic en una pista (o elige una región, o marca un tramo) y aprieta G: llena la escena con una secuencia nueva (← → para escuchar opciones, Enter para dejarla). Después la editas aquí: lápiz, pinceles, mutar un compás o toda la frase."})]),
+      el("aside", {className: "ex-lado"}, ladoGenerar())]));
     return;
   }
   if (EX.compas >= f.nb) EX.compas = f.nb - 1;
@@ -1853,6 +1874,7 @@ function pintarTabExplorar(cuerpo) {
   // Panel derecho
   const aside = el("aside", {className: "ex-lado"});
   const tit = (t) => el("div", {className: "ex-tit", textContent: t});
+  aside.append(...ladoGenerar(), el("div", {className: "ex-tit ex-sep", textContent: "Mutar (V y compases)"}));
   const interruptor = (txt, si, fn) => el("button", {type: "button", className: "ex-sw", "aria-pressed": si ? "true" : "false", onclick: fn}, [el("i"), txt]);
   const rehacer = () => { guardarVar(); if (EX.cands.length) mutacionesCompas(); else pintarEditor(); };
   aside.append(tit("Qué muta"), ...QUE_EX.map(([v, t]) => interruptor(t, VAR.que.includes(v), () => {
@@ -2260,7 +2282,9 @@ const QUE = [["notas", "Notas"], ["ritmo", "Ritmo"], ["octava", "Octava"], ["lar
 const VAR = Object.assign({densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35,
   primero: true, raiz: true, remate: false}, JSON.parse(localStorage.getItem("estudio:variar") || "{}"));
 const guardarVar = () => localStorage.setItem("estudio:variar", JSON.stringify(VAR));
-const TABS = [["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""], ["generar", "Generar", "G"], ["variar", "Variar", "V"], ["explorar", "Explorador", "E"], ["notas", "Notas", ""], ["auto", "Patches y automatización", "A"], ["ajustes", "Ajustes", ""]];
+// Generar, mutar y editar notas viven juntos en «Secuencia» (las pestañas viejas llevan ahí).
+const TABS = [["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""], ["secuencia", "Secuencia", "E"], ["auto", "Patches y automatización", "A"], ["ajustes", "Ajustes", ""]];
+const TAB_VIEJA = {generar: "secuencia", variar: "secuencia", explorar: "secuencia", notas: "secuencia"};
 let P = null;          // la propuesta que suena en su lugar: {tipo, pista, a, b, opciones, i}
 let ayudaAbierta = false;
 
@@ -2372,8 +2396,8 @@ function aceptarPropuesta() {
   elegir([rid]); E.rango = null;
   terminarPropuesta();
   const pq = E.arreglo.pistas.find((x) => x.id === q.pista);
-  if (q.tipo === "generar" && pq && pq.tipo === "notas") { E.tab = "explorar"; localStorage.setItem("estudio:tab", "explorar"); altoEditor(true); pintar(); }
-  aviso(`Listo: «${o.nombre}»${pq && pq.tipo === "notas" ? " · ahora recórtala, edítala y muta en el Explorador" : ""}`);
+  if (pq && pq.tipo === "notas") { irASecuencia(); pintar(); }
+  aviso(`Listo: «${o.nombre}»${pq && pq.tipo === "notas" ? " · recórtala en la pista y edítala o muta aquí" : ""}`);
 }
 
 const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo === "notas") ? pid : G.motor || (E.motores[0] || {}).id;
@@ -2488,14 +2512,12 @@ function pintarEditor() {
       herr("Deshacer", "Ctrl+Z", deshacer, E.historia.length > 0));
   }
   $("ed-tabs").replaceChildren(...TABS.map(([k, t, atajo]) => el("button", {type: "button", role: "tab", "aria-selected": E.tab === k ? "true" : "false",
-    onclick: () => { E.tab = k; localStorage.setItem("estudio:tab", k); if (k === "explorar") altoEditor(true); pintarEditor(); }}, [t, atajo ? tecla(atajo) : null])));
+    onclick: () => { E.tab = k; localStorage.setItem("estudio:tab", k); if (k === "secuencia") altoEditor(true); pintarEditor(); }}, [t, atajo ? tecla(atajo) : null])));
   const cuerpo = $("ed-cuerpo");
   cuerpo.replaceChildren();
-  if (E.tab === "generar") pintarTabGenerar(cuerpo, obj);
-  else if (E.tab === "variar") pintarTabVariar(cuerpo, obj);
-  else if (E.tab === "notas") pintarTabNotas(cuerpo, obj);
+  if (TAB_VIEJA[E.tab]) E.tab = TAB_VIEJA[E.tab];
+  if (E.tab === "secuencia") pintarTabSecuencia(cuerpo, obj);
   else if (E.tab === "auto") pintarTabAuto(cuerpo);
-  else if (E.tab === "explorar") pintarTabExplorar(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
   else if (E.tab === "estructura") pintarTabEstructura(cuerpo);
   else pintarInspector(cuerpo);
@@ -2664,6 +2686,31 @@ async function abrirTemas() {
   caja.hidden = false;
 }
 
+function irASecuencia() {
+  if (E.tab !== "secuencia") { E.tab = "secuencia"; localStorage.setItem("estudio:tab", "secuencia"); altoEditor(true); }
+}
+
+// Una sola pantalla para la pista elegida: batería o samples → librería/generador, kit y grilla de pasos;
+// secuencias → la frase (editar con lápiz, pinceles, mutar compases o toda) con los ajustes de Generar
+// y de Mutar a la derecha.
+function pintarTabSecuencia(cuerpo, obj) {
+  const pid = obj ? obj.pista : P ? P.pista : E.punto ? E.punto.pista : null;
+  const p = pid ? E.arreglo.pistas.find((x) => x.id === pid) : null;
+  if (p && (p.tipo === "bateria" || p.tipo === "samples")) {
+    const col = el("div", {className: "auto-tab"});
+    cuerpo.append(col);
+    const o = P && P.pista === p.id ? {pista: P.pista, a: P.a, b: P.b} : obj;
+    if (o) pintarGrillaBateria(col, o, p);
+    pintarGenerarBateria(col, obj, p);
+    return;
+  }
+  if (p && p.tipo === "looper") {
+    cuerpo.append(el("p", {className: "es-ayuda", textContent: "El Looper toca los loops de la MC-101: arrástralos del banco a la pista."}));
+    return;
+  }
+  pintarTabExplorar(cuerpo);
+}
+
 function pintarTabGenerar(cuerpo, obj) {
   const campos = el("div", {className: "ed-campos"});
   pintarGenerar(campos, obj);
@@ -2804,11 +2851,11 @@ async function iniciar() {
       if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
     }
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
-    if (!ctrl && k === "g") { ev.preventDefault(); E.tab = "generar"; generarAqui(); return; }
-    if (!ctrl && k === "v") { ev.preventDefault(); E.tab = "variar"; variarAqui(); return; }
+    if (!ctrl && k === "g") { ev.preventDefault(); irASecuencia(); generarAqui(); return; }
+    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); variarAqui(); return; }
     if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); altoEditor(); return; }
     if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
-    if (!ctrl && k === "e") { ev.preventDefault(); E.tab = "explorar"; localStorage.setItem("estudio:tab", "explorar"); altoEditor(true); pintarEditor(); return; }
+    if (!ctrl && k === "e") { ev.preventDefault(); irASecuencia(); pintarEditor(); return; }
     if (!ctrl && k === "a") { ev.preventDefault(); E.tab = "auto"; localStorage.setItem("estudio:tab", "auto"); pintarEditor(); return; }
     if (k === "?") { ayudaAbierta = !ayudaAbierta; pintarAyuda(); return; }
     if (ctrl && k === "z") { ev.preventDefault(); deshacer(); }

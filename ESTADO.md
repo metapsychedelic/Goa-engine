@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.187.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.188.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.188.0 · Una sola pestaña «Secuencia» y baterías más usables.** Las pestañas Generar, Variar, Explorador y Notas pasan a **Secuencia** (E; las viejas guardadas llevan ahí, `TAB_VIEJA`): con una pista de notas es el Explorador con los ajustes de **Generar (G)** arriba en el panel derecho y los de **Mutar (V y compases)** abajo; sin frase muestra cómo empezar y los ajustes de Generar. Con batería o samples: la grilla de pasos del tramo arriba y la librería/generador y el kit abajo. G, V y E llevan ahí; al dejar una secuencia queda en Secuencia. **Beats con seed** (`beats.beat` reescrito): bombo siempre en negras (pickup opcional), caja en 2 y 4 o solo en el 4 con ghosts, hats de 9 patrones (contratiempo, galope, semis con acento cada 3/4/5…) o euclidianos, capa de 8 patrones (abierto a contratiempo, ride 3-3-2, perc 7-15, cowbell, shaker cada 3…) o euclidiana y una variación cada 2 o 4 compases; la densidad de hats cambia el patrón. **Librería**: «solo con bombo psy» (de fábrica: esconde los beats cuyo bombo no cae en las 4 negras, que son los loops que se pasaron mal a MIDI; quedan ~211 de 1.022) y «bombo en negras» (de fábrica: al probar o poner un beat, top o intro su bombo se cambia por uno firme en negras; fills y rises quedan como son; la vista previa lo muestra igual). La librería abre en Beats.
 
 - **0.187.0 · Generar como la app y un flujo más integrado (pedido del usuario).** Las secuencias salían raras (pocas notas, a veces a ½ y se quedaban así): se generaban desde la config viva de Yantra (lo que quedó movido) y con «la seed decide todo» la seed elegía también velocidad y densidad. Ahora `_estudio_generar` parte de **fábrica** (`estudio.de_fabrica`: como una secuencia nueva de la app; salida y canal se quedan) y la seed nunca decide velocidad ni ritmo/densidad (`SIN_SEED_AL_GENERAR`): van con el selector y el deslizador. Botón «Valores de fábrica» en Generar. **Flujo**: un clic en una pista (sin tramo ni región) hace que `objetivo()` sea **la escena entera** donde hiciste clic: G llena la escena y después recortas. Al dejar una secuencia generada se abre el **Explorador** con ella. En el Explorador: «Generar nueva (G)» y «Mutar toda (V)» para la frase entera (mientras pruebas, la frase muestra la opción que suena y una franja con ← →, Dejar esta y Cancelar) y el pincel **Lápiz** (clic en un lugar vacío pone una nota en la escala, arrastrar la alarga; clic en una nota la borra). Probado en el navegador (clic en Secuencia B → escena de 16 compases → 8 opciones → Explorador → mutar toda → lápiz).
 

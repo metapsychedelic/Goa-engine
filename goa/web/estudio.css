@@ -271,3 +271,9 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .ex-arbol{font-family:"Plex Mono Local",monospace;font-size:11px;line-height:1.7;background:#12101f;border:1px solid var(--line);border-radius:8px;padding:8px;margin:0;white-space:pre;overflow:auto}
 .ex-prop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid #f0c27a;border-radius:8px;background:#2a2316}
 .ex-prop button{min-height:28px}
+.ex-gen{display:flex;flex-direction:column;gap:6px}
+.ex-gen .ed-grupo{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0}
+.ex-gen .ed-grupo>span{font-size:11px;color:var(--mut)}
+.ex-gen select,.ex-gen input[type=range]{width:100%}
+.ex-gen .x-chips{display:flex;flex-wrap:wrap;gap:3px}
+.ex-sep{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}

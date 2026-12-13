@@ -261,7 +261,7 @@ if __name__ == "__main__":
     todo &= ok(("Circuit", "control_change", 9, 8, 3) in out and ("Circuit", "control_change", 9, 18, 21) in out
                and not [x for x in out if x[1] == "control_change" and x[3] == 50],
                "al empezar elige los samples del kit (y deja la Drum que no sabe)")
-    todo &= ok(("Circuit", "note_on", 9, 60, 112) in out and not [x for x in out if x[0] == "Circuit" and x[1] == "note_on" and x[3] == 65 + 5],
+    todo &= ok(any(x[:4] == ("Circuit", "note_on", 9, 60) for x in out) and not [x for x in out if x[0] == "Circuit" and x[1] == "note_on" and x[3] == 65 + 5],
                "toca las Drums por el canal 10 sin transponer ni seguir la armonía")
 
     print("Patches, automatización y MIDI learn")

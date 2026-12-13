@@ -58,8 +58,39 @@ def _mapa(papeles, notas):
     return {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
 
 
+# Patrones de hats y de la capa de encima (16 pasos; 1 = golpe, 2 = acento). La seed elige uno de cada
+# lista y una variación cada 2 o 4 compases: así dos seeds suenan distinto sin salirse del psy.
+HATS = {
+    "contra": "0020002000200020",
+    "contra_doble": "0021002100210021",
+    "semis_acento4": "1121112111211121",
+    "semis_huecos": "0121012101210121",
+    "galope": "0211021102110211",
+    "semis_3": "2112112112112112",
+    "semis_5": "2111121111211112",
+    "casi_todo": "1121112111211120",
+    "contra_y_16": "0020002000200121",
+}
+CAPAS = {
+    "abierto_contra": "0020002000200020",
+    "ride_332": "2002002020020020",
+    "ride_negras": "2000200020002000",
+    "perc_7_15": "0000000200000002",
+    "cowbell": "0002001000020010",
+    "shaker_3": "1001001001001001",
+    "perc_respuesta": "0000002000000120",
+    "nada": "0000000000000000",
+}
+
+
+def _patron(texto):
+    return [int(c) for c in texto]
+
+
 def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None):
-    """Notas de un beat de `compases` compases (un compás que se repite con variaciones chicas)."""
+    """Notas de un beat de `compases` compases. Bombo en negras siempre (salvo break e intro que lo
+    van metiendo), caja firme en 2 y 4 (o solo en el 4), hats estrictos y una capa con otro ritmo
+    encima; la seed elige cada parte y una variación cada 2 o 4 compases."""
     rng = random.Random(f"beat:{estilo}:{seed}")
     D = _mapa(papeles, notas)
     notas = []
@@ -68,70 +99,70 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
         if papel in D:
             notas.append([paso * PASO, D[papel], max(1, min(127, int(vel))), dur])
 
-    # Elecciones de la seed (fijas en todo el beat: no suena a random).
-    hat_modo = rng.choice(("contra", "semis", "semis_acento", "contra_mas", "euclides"))
-    capa_modo = rng.choice(("contra_abierto", "ride_332", "euclides5", "euclides7", "ride_negras", "nada"))
-    capa_giro = rng.randrange(0, 4)
-    acento_ciclo = rng.choice((3, 4, 6))
-    ghosts = [p for p in (3, 7, 9, 11, 13, 15, 14, 6) if rng.random() < ghost * 0.5]
-    caja_extra = rng.random() < 0.3   # una caja más al final del 2.º compás de cada 2
+    def eucl(k, giro=0):
+        return [2 if x else 0 for x in _euclides(k, 16, giro)]
+
+    # Elecciones de la seed (fijas en todo el beat).
+    hats = list(HATS.values()) + ["E7", "E9", "E11"]
+    hat = rng.choice(hats)
+    hat = eucl(int(hat[1:]), rng.randrange(4)) if hat.startswith("E") else _patron(hat)
+    if densidad < 0.4:
+        hat = [v if i % 4 == 2 else 0 for i, v in enumerate(hat)]          # pocos: solo los contratiempos
+    elif densidad > 0.8:
+        hat = [v or (1 if i % 2 else 0) for i, v in enumerate(hat)]        # muchos: rellena corcheas
+    capas = list(CAPAS.values()) + ["E5", "E7"]
+    capa = rng.choice(capas)
+    capa = eucl(int(capa[1:]), rng.randrange(4)) if capa.startswith("E") else _patron(capa)
+    caja_modo = rng.choice(("2y4", "2y4", "2y4", "solo4"))
+    ghosts = sorted(rng.sample((3, 6, 7, 9, 10, 11, 14, 15), k=int(round(ghost * 3 * rng.random()))))
+    cada = rng.choice((2, 4))
+    variacion = rng.choice(("bombo_pickup", "hat_hueco", "caja_doble", "capa_cambia", "ghost_final"))
+    vel_hat = rng.choice((78, 86, 94))
     for c in range(compases):
         base = c * 16
-        ultimo_de_4 = (c % 4) == 3
-        # Bombo
-        if estilo not in ("sin_bombo",):
+        ultimo = (c % cada) == cada - 1
+        # Bombo: negras firmes
+        if estilo != "sin_bombo":
             for t in (0, 4, 8, 12):
-                vel = 112 if t == 0 else 104
-                if estilo == "intro_bombo":
-                    vel = 88 + (c * 4)
+                vel = (114 if t == 0 else 106) if estilo != "intro_bombo" else 86 + min(30, c * 4)
                 g(base + t, "bombo", vel)
-        # Caja (no en intro ni sin bombo; en minimal solo en el 4)
+            if ultimo and variacion == "bombo_pickup" and estilo not in ("intro_bombo", "minimal"):
+                g(base + 15, "bombo", 72)
+        # Caja
         if estilo in ("psy", "rolling", "goa", "climax"):
-            for t in (4, 12):
+            for t in ((4, 12) if caja_modo == "2y4" or estilo == "climax" else (12,)):
                 g(base + t, "caja", 108)
             for t in ghosts:
-                if t not in (4, 12) and rng.random() < 0.85:
-                    g(base + t, "caja", 38 + rng.randrange(0, 18))
-            if caja_extra and c % 2 == 1:
-                g(base + 15, "caja", 70)
+                g(base + t, "caja", 34 + rng.randrange(0, 16))
+            if ultimo and variacion == "caja_doble":
+                g(base + 14, "caja", 80)
+                g(base + 15, "caja", 92)
+            if ultimo and variacion == "ghost_final":
+                g(base + 13, "caja", 50)
         elif estilo == "minimal" and c % 2 == 1:
             g(base + 12, "caja", 96)
-        # Hats estrictos
-        dens = densidad if estilo != "intro_bombo" else min(1.0, 0.2 + c * 0.15)
-        for t in range(16):
-            on = False
-            vel = 80
-            if hat_modo == "contra":
-                on = t % 4 == 2
-            elif hat_modo == "contra_mas":
-                on = t % 4 == 2 or (t % 4 == 3 and dens > 0.5)
-            elif hat_modo in ("semis", "semis_acento"):
-                on = dens > 0.35 or t % 2 == 0
-                vel = 96 if t % 4 == 2 else 62 if hat_modo == "semis" else (100 if t % acento_ciclo == 0 else 58)
-            else:
-                on = _euclides(9 if dens > 0.5 else 7, 16)[t]
-                vel = 90 if t % 4 == 2 else 64
-            if estilo == "minimal":
-                on = t % 4 == 2
-            if on and (estilo != "intro_bombo" or rng.random() < dens):
-                g(base + t, "hat", vel, 2)
-        # Capa (otro ritmo encima, sin salirse del beat)
-        if estilo in ("climax", "goa", "rolling", "sin_bombo", "minimal") or (estilo == "psy" and capa_modo != "nada"):
-            modo = capa_modo if estilo != "goa" else "contra_abierto"
-            if estilo == "climax" and modo == "nada":
-                modo = "ride_332"
-            patron = {"contra_abierto": [t % 4 == 2 for t in range(16)],
-                      "ride_332": [t in (0, 3, 6, 8, 11, 14) for t in range(16)],
-                      "euclides5": _euclides(5, 16, capa_giro),
-                      "euclides7": _euclides(7, 16, capa_giro),
-                      "ride_negras": [t % 4 == 0 for t in range(16)],
-                      "nada": [False] * 16}[modo]
-            for t in range(16):
-                if patron[t]:
-                    g(base + t, "capa", 84 if t % 4 == 0 else 70, 6 if modo == "contra_abierto" else 3)
-        # Cada 4 compases, un detalle chico en el último (no un fill: eso va aparte)
-        if ultimo_de_4 and estilo in ("psy", "rolling", "goa", "climax") and rng.random() < 0.5:
-            g(base + 14, "bombo", 70)
+        # Hats
+        patron = hat if estilo not in ("minimal",) else _patron(HATS["contra"])
+        for t, v in enumerate(patron):
+            if not v:
+                continue
+            if ultimo and variacion == "hat_hueco" and t >= 12:
+                continue
+            if estilo == "intro_bombo" and rng.random() > min(1.0, 0.25 + c * 0.2):
+                continue
+            g(base + t, "hat", vel_hat + (24 if v == 2 else 0) - (0 if t % 2 == 0 else 8), 2)
+        # Capa
+        if estilo != "intro_bombo":
+            cp = capa
+            if ultimo and variacion == "capa_cambia":
+                cp = _patron(CAPAS["perc_respuesta"])
+            if estilo == "goa" and not any(cp):
+                cp = _patron(CAPAS["abierto_contra"])
+            if estilo == "climax" and not any(cp):
+                cp = _patron(CAPAS["ride_332"])
+            for t, v in enumerate(cp):
+                if v:
+                    g(base + t, "capa", 72 + (18 if v == 2 else 0), 6 if cp == _patron(CAPAS["abierto_contra"]) else 3)
     return sorted(notas)
 
 
