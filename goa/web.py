@@ -1918,6 +1918,9 @@ def crear_servidor(ctx, puerto):
             cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
+            # Parte de fábrica (como suena una secuencia nueva en la app): lo que quedó movido en Yantra
+            # (velocidad ½, densidad baja, mutaciones, la seed decide…) no se cuela en lo que se genera.
+            cfg = estudio.de_fabrica(cfg, str(datos.get("motor", "")))
             base = "%04X" % random.randrange(65536)
             res = []
             for k in range(cuantas):

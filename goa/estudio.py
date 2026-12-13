@@ -617,6 +617,26 @@ def opciones():
             "pads": {"progresion": [p for p in pads.PROGRESIONES if p != "aleatoria"], "ancla": list(anclas.MOTORES["pads"])}}
 
 
+# Al generar con «la seed decide todo» la velocidad y la densidad no las decide la seed: van con lo
+# elegido en el Estudio (normal y el deslizador), como al generar en la app.
+SIN_SEED_AL_GENERAR = ("velocidad", "ritmo")
+
+
+def de_fabrica(cfg, motor_id):
+    """`cfg` con el motor que va a generar en sus ajustes de fábrica (salida, canal y género se quedan)."""
+    from .config import fabrica_motor
+    try:
+        if motor_id.startswith("sec"):
+            return fabrica_motor(cfg, "secuencia", int(motor_id[3:]))
+        if motor_id in ("bajo", "pads"):
+            return fabrica_motor(cfg, motor_id)
+        if motor_id in ("llamada", "respuesta"):
+            return fabrica_motor(cfg, "dialogo")
+    except (ValueError, IndexError):
+        pass
+    return cfg
+
+
 def _con_ajustes(c, motor_id, ajustes):
     """Pone los ajustes elegidos en el Estudio (estilo, figura, seed…) en la sección del motor y
     deja que `normalizar` los valide y aplique «La seed también decide» (anclas)."""
@@ -634,6 +654,8 @@ def _con_ajustes(c, motor_id, ajustes):
     for k, v in ajustes.items():
         if isinstance(k, str) and k in sec and k not in ("salida", "canal", "nombre", "activo", "activa"):
             sec[k] = v
+    if "ancla" in sec:
+        sec["ancla"] = ",".join(m for m in str(ajustes.get("ancla", "")).split(",") if m and m not in SIN_SEED_AL_GENERAR)
     try:
         return normalizar(c)
     except ConfigError as e:

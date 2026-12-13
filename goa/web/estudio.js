@@ -948,6 +948,8 @@ function pintarGenerar(cont, obj) {
     boton("Elegir aquí", () => { G.modo = "elegir"; repintar(); }, {"aria-pressed": G.modo === "elegir" ? "true" : "false"}),
     boton("Como está en Yantra", () => { G.modo = "yantra"; repintar(); }, {"aria-pressed": G.modo === "yantra" ? "true" : "false"})])));
   if (G.modo === "yantra") return;
+  cont.append(grupo("Ajustes", boton("Valores de fábrica", () => { G.aj = JSON.parse(JSON.stringify(GEN_FABRICA)); G.todo = false; repintar(); aviso("Generar vuelve a como suena una secuencia nueva en la app"); },
+    {title: "Velocidad normal, densidad 100 %, estilo clásico… como una secuencia nueva de la app"})));
   const aj = G.aj[tipo] || {};
   const set = (k, v) => { aj[k] = v; repintar(); };
   const sel = (txt, k, lista, nombres) => grupo(txt, el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
@@ -976,7 +978,7 @@ function pintarGenerar(cont, obj) {
   } else {
     cont.append(el("p", {className: "es-ayuda", textContent: "Este motor solo cambia la seed (sus ajustes vienen de Yantra)."}));
   }
-  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en una pista (arrastra) y aprieta Generar."}));
+  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Haz clic en una pista: G llena toda esa escena (después la recortas). También puedes marcar un tramo o elegir una región."}));
 }
 
 function ajustesGenerar(mid) {
@@ -1613,7 +1615,7 @@ function reemplazarTramo(o, notas, nombre, extra) {
 // transposición, pinceles con seed, contexto del tema y mutaciones del compás elegido. ---
 
 const QUE_EX = [["notas", "Notas"], ["ritmo", "Ritmo"], ["octava", "Octava"], ["largos", "Largos"], ["acentos", "Acentos"], ["slides", "Slides"]];
-const PINCELES = [["contorno", "Contorno"], ["mutar", "Mutar zona"], ["densidad", "Densidad"], ["largos", "Largos"], ["acentos", "Acentos"]];
+const PINCELES = [["lapiz", "Lápiz"], ["contorno", "Contorno"], ["mutar", "Mutar zona"], ["densidad", "Densidad"], ["largos", "Largos"], ["acentos", "Acentos"]];
 const EX = Object.assign({compas: 0, desde: "anterior", pincel: "contorno", paso: "gr", remate: true, candado: false, cands: [], tocando: false},
   JSON.parse(localStorage.getItem("estudio:explorador") || "{}"), {cands: [], tocando: false, candado: false});
 EX.seedPincel = EX.seedPincel || nuevaSeedPincel();
@@ -1630,6 +1632,11 @@ function fraseActual() {
   const rb = regionBajo(o), clip = rb ? E.arreglo.clips[rb.clip] : null;
   const propias = clip && rb.desde === o.a && clip.celulas ? clip.celulas : [];
   const celulas = Array.from({length: nb}, (_, k) => propias[k] || {etq: k === 0 ? "Madre" : `c${k + 1}`, tr: 0, u: "gr"});
+  // Mientras pruebas opciones (G o V) la frase muestra la que suena.
+  if (P && P.tipo !== "armonia" && P.pista === o.pista && P.a === o.a) {
+    const nP = Math.max(1, Math.ceil((P.b - P.a) / 16));
+    return {o, p, nb: nP, notas: P.opciones[P.i].notas, celulas: Array.from({length: nP}, (_, k) => ({etq: k === 0 ? "Madre" : `c${k + 1}`, tr: 0, u: "gr"})), clip, propuesta: true};
+  }
   return {o, p, nb, notas: notasEn(o.pista, o.a, o.a + nb * 16), celulas, clip};
 }
 
@@ -1783,11 +1790,21 @@ function pintarTabExplorar(cuerpo) {
   const fe = finEscena(f);
   const wrap = el("div", {className: "ex"});
   const main = el("div", {className: "ex-main"});
+  if (f.propuesta) {
+    main.append(el("div", {className: "ex-prop"}, [
+      el("b", {textContent: `${P.tipo === "variar" ? "Mutando toda la frase" : "Generando"}: opción ${P.i + 1} de ${P.opciones.length}`}),
+      el("span", {textContent: P.opciones[P.i].nombre || ""}),
+      boton("←", () => moverPropuesta(-1)), boton("→", () => moverPropuesta(1)),
+      el("button", {type: "button", className: "es-primario", textContent: "Dejar esta (Enter)", onclick: aceptarPropuesta}),
+      boton("Cancelar (Esc)", terminarPropuesta)]));
+  }
   // Cabecera
   main.append(el("div", {className: "ex-cab"}, [
     el("b", {textContent: "Frase en construcción"}),
     el("span", {className: "es-ayuda", textContent: `${f.p.nombre} · ${f.p.salida} · ${f.nb} compases`}),
     el("span", {className: "ex-largo"}, ["Largo:", ...[1, 2, 4, 8, 16, 32].map((n) => boton(String(n), () => largoFrase(n), {"aria-pressed": f.nb === n ? "true" : "false"}))]),
+    el("button", {type: "button", textContent: "Generar nueva (G)", title: "8 secuencias nuevas para toda la frase: ← → y Enter", onclick: () => generarAqui()}),
+    el("button", {type: "button", textContent: "Mutar toda (V)", title: "8 mutaciones de toda la frase con lo elegido a la derecha: ← → y Enter", onclick: () => variarAqui()}),
     el("button", {type: "button", className: EX.tocando ? "es-primario" : "", textContent: EX.tocando ? "■ Parar frase" : "▶ Play frase", onclick: () => tocarFrase(!EX.tocando)}),
     boton("Escuchar con el tema", conTema)]));
   // Contexto: mini mapa del tema y carriles de las otras pistas.
@@ -1808,13 +1825,14 @@ function pintarTabExplorar(cuerpo) {
     el("span", {className: "ex-seed", textContent: `seed del pincel ${EX.seedPincel}`}),
     boton("Otra seed", otraSeedPincel, {title: "Rehace el último trazo con otra seed"}),
     el("span", {className: "es-ayuda", textContent: "· zona rápida:"}),
-    ...[["Últimos 4", 4], ["Últimos 8", 8]].map(([t, n]) => boton(t, () => aplicarPincel(f, EX.pincel, [(f.nb * 16 - n) * 6, f.nb * 16 * 6], {dir: "mas"}), {disabled: EX.pincel === "contorno"})),
-    fe ? boton("El fill", () => aplicarPincel(f, EX.pincel, [fe.fill * 6, fe.paso * 6], {dir: "menos"}), {disabled: EX.pincel === "contorno"}) : null,
-    boton("2.ª mitad", () => aplicarPincel(f, EX.pincel, [f.nb * 8 * 6, f.nb * 16 * 6], {dir: "mas"}), {disabled: EX.pincel === "contorno"})]));
+    ...[["Últimos 4", 4], ["Últimos 8", 8]].map(([t, n]) => boton(t, () => aplicarPincel(f, EX.pincel, [(f.nb * 16 - n) * 6, f.nb * 16 * 6], {dir: "mas"}), {disabled: EX.pincel === "contorno" || EX.pincel === "lapiz"})),
+    fe ? boton("El fill", () => aplicarPincel(f, EX.pincel, [fe.fill * 6, fe.paso * 6], {dir: "menos"}), {disabled: EX.pincel === "contorno" || EX.pincel === "lapiz"}) : null,
+    boton("2.ª mitad", () => aplicarPincel(f, EX.pincel, [f.nb * 8 * 6, f.nb * 16 * 6], {dir: "mas"}), {disabled: EX.pincel === "contorno" || EX.pincel === "lapiz"})]));
   // El piano roll de la frase
   main.append(rollFrase(f, fe));
   main.append(el("div", {className: "ex-pie"}, [
     el("span", {className: "es-ayuda", textContent: EX.candado ? "Candados: clic en un paso para fijarlo (sus notas no mutan)."
+      : EX.pincel === "lapiz" ? "Lápiz: clic en un lugar vacío pone una nota (arrastra a la derecha para alargarla); clic en una nota la borra."
       : EX.pincel === "contorno" ? "Dibuja la curva sobre el roll: las notas la siguen sin calcarla." : EX.pincel === "densidad" || EX.pincel === "largos" ? "Arrastra hacia arriba (más / largas) o hacia abajo (menos / cortas) sobre la zona." : "Arrastra sobre la zona que quieres cambiar."}),
     el("span", {className: "ex-paso"}, ["Paso:", ...[["gr", "grado"], ["st", "semitono"], ["oct", "octava"]].map(([v, t]) => boton(t, () => { EX.paso = v; guardarEX(); pintarEditor(); }, {"aria-pressed": EX.paso === v ? "true" : "false"}))])]));
   if (fe && fe.pasa) main.append(el("p", {className: "t-aviso", textContent: `La frase se pasa del cambio de escena (parte ${fe.parte} → ${fe.parte + 1}) en el paso ${pasoTexto(f.o.a + fe.paso)}.`}));
@@ -1945,6 +1963,22 @@ function rollFrase(f, fe) {
     const r = cv.getBoundingClientRect();
     const tick = (x) => Math.max(0, Math.min(largo - 1, Math.round((x - r.left) / r.width * largo / 6) * 6));
     const nota = (y) => Math.round(lo + (r.height - 6 - (y - r.top)) / (r.height - 12) * (hi - lo));
+    if (f.propuesta) return aviso("Primero deja o cancela la opción que estás probando", true);
+    if (EX.pincel === "lapiz" && !EX.candado) {
+      // Lápiz: clic en una nota la borra; en un lugar vacío pone una (arrastrar a la derecha la alarga).
+      const t = tick(ev.clientX), n = nota(ev.clientY);
+      const esta = notas.find((x) => t >= x[0] && t < x[0] + Math.max(6, x[3]) && Math.abs(x[1] - n) <= 0);
+      if (esta) { ponerFrase(f, notas.filter((x) => x !== esta), f.celulas); pintarEditor(); return; }
+      const enEscala = E.escala.length ? E.escala.reduce((m, x) => (Math.abs(x - n) < Math.abs(m - n) ? x : m), E.escala[0]) : n;
+      const nueva = [t, enEscala, 100, 6];
+      const mover = (e) => { nueva[3] = Math.max(3, tick(e.clientX) - t + 6); };
+      const soltarL = () => {
+        window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltarL);
+        ponerFrase(f, notas.concat([nueva]).sort((x, y) => x[0] - y[0]), f.celulas); pintarEditor();
+      };
+      window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltarL);
+      return;
+    }
     if (EX.candado) {
       const s = tick(ev.clientX) / 6, fijos = new Set(EX.fijos || []);
       fijos.has(s) ? fijos.delete(s) : fijos.add(s);
@@ -2247,6 +2281,17 @@ function objetivo() {
   }
   const rs = elegidas();
   if (rs.length === 1 && !esLoop(rs[0])) return {pista: rs[0].pista, a: rs[0].desde, b: rs[0].desde + rs[0].pasos, region: rs[0]};
+  // Solo un clic en la pista: la escena (parte) entera donde hiciste clic; después la recortas.
+  if (!rs.length && E.punto) {
+    const p = E.arreglo.pistas.find((x) => x.id === E.punto.pista);
+    if (p && p.tipo !== "looper") {
+      const ini = inicioPartes(), c = Math.floor(E.punto.paso / 16);
+      let k = ini.length - 1;
+      while (k > 0 && ini[k] > c) k--;
+      const parte = E.arreglo.partes[k];
+      if (parte) return {pista: p.id, a: ini[k] * 16, b: (ini[k] + parte.compases) * 16, escena: k};
+    }
+  }
   return null;
 }
 
@@ -2326,7 +2371,9 @@ function aceptarPropuesta() {
   });
   elegir([rid]); E.rango = null;
   terminarPropuesta();
-  aviso(`Listo: «${o.nombre}»`);
+  const pq = E.arreglo.pistas.find((x) => x.id === q.pista);
+  if (q.tipo === "generar" && pq && pq.tipo === "notas") { E.tab = "explorar"; localStorage.setItem("estudio:tab", "explorar"); altoEditor(true); pintar(); }
+  aviso(`Listo: «${o.nombre}»${pq && pq.tipo === "notas" ? " · ahora recórtala, edítala y muta en el Explorador" : ""}`);
 }
 
 const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo === "notas") ? pid : G.motor || (E.motores[0] || {}).id;

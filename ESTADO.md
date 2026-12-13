@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.186.4** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.187.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.187.0 · Generar como la app y un flujo más integrado (pedido del usuario).** Las secuencias salían raras (pocas notas, a veces a ½ y se quedaban así): se generaban desde la config viva de Yantra (lo que quedó movido) y con «la seed decide todo» la seed elegía también velocidad y densidad. Ahora `_estudio_generar` parte de **fábrica** (`estudio.de_fabrica`: como una secuencia nueva de la app; salida y canal se quedan) y la seed nunca decide velocidad ni ritmo/densidad (`SIN_SEED_AL_GENERAR`): van con el selector y el deslizador. Botón «Valores de fábrica» en Generar. **Flujo**: un clic en una pista (sin tramo ni región) hace que `objetivo()` sea **la escena entera** donde hiciste clic: G llena la escena y después recortas. Al dejar una secuencia generada se abre el **Explorador** con ella. En el Explorador: «Generar nueva (G)» y «Mutar toda (V)» para la frase entera (mientras pruebas, la frase muestra la opción que suena y una franja con ← →, Dejar esta y Cancelar) y el pincel **Lápiz** (clic en un lugar vacío pone una nota en la escala, arrastrar la alarga; clic en una nota la borra). Probado en el navegador (clic en Secuencia B → escena de 16 compases → 8 opciones → Explorador → mutar toda → lápiz).
 
 - **0.186.4 · Nunca dos regiones encimadas en la misma pista.** El usuario veía secuencias nuevas «arriba de la otra». Generar, variar, pegar y duplicar ya vaciaban el tramo, pero mover una región (y Alt + mover), recortar o alargar sus bordes y soltar un clip o un loop del banco dejaban la de abajo sonando. `aplanar(ganan)` en estudio.js: lo que se movió, alargó o soltó manda y lo de debajo en esa pista se corta (`vaciar`). Al abrir el Estudio, `sinPisadas()` arregla los temas guardados con regiones encimadas (manda la más nueva de la lista) y avisa. Probado en el navegador (tema con dos regiones encimadas y mover una encima de otra).
 
