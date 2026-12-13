@@ -776,6 +776,13 @@ si sube, la respuesta baja) o **cerrando** (con sus notas, pero termina en la ra
 Abre `http://goa.local:8080/estudio` en el navegador del computador (también desde Ajustes → Yantra Estudio).
 Es una línea de tiempo del tema: tú armas el tema y la Raspberry lo toca.
 
+**Tema desde cero**: botón **Temas** → Tema nuevo (tónica, escala, BPM y una plantilla o partes vacías); ahí mismo
+guardas y abres temas. Las **partes** se editan tocándolas en la regla (pestaña «Tema y partes»: nombre, tipo, largo,
+mover, duplicar, borrar; lo que sigue se corre solo). La pista **Armonía** (bajo la regla) tiene bloques: tónica,
+escala, progresión o **viaje** (el bajo conduce y todo lo sigue), cada cuántos compases cambia y **tono** (± semitonos,
+por ejemplo +1 en el último clímax). «Uno por parte» arma un bloque por parte; con un bloque elegido, G propone
+progresiones que suenan al tiro. Todo lo que generas sigue la armonía: si la cambias, las notas se reacomodan.
+
 1. Prende **Modo Estudio** (la Raspberry toca el arreglo; dale Play en la máquina maestra).
 2. **Marca un tramo** arrastrando en una pista (por ejemplo 8 compases en la del lead) y aprieta **Generar** (o G).
    Abajo eliges el tipo (estilo, figura, velocidad…). Las opciones suenan ahí mismo, con el resto del tema:

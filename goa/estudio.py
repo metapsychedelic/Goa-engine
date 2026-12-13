@@ -90,8 +90,75 @@ def nuevo(cfg):
         if mid.startswith("sec") or mid in principales:
             pistas.append({"id": mid, "nombre": nombre, "salida": salida, "canal": canal, "tipo": tipo,
                            "color": COLORES[k % len(COLORES)], "mute": False, "solo": False, "calla_antes": 0})
-    return {"version": 1, "activo": False, "partes": partes_de(cfg), "pistas": pistas,
+    m = cfg.get("musica", {})
+    tema = validar_tema({"nombre": (cfg.get("cancion") or {}).get("nombre") or "Tema", "tonica": m.get("tonica", "F"),
+                         "escala": m.get("escala", "frigio"), "bpm": 140})
+    partes = partes_de(cfg)
+    total = sum(p["compases"] for p in partes)
+    armonia = [validar_bloque({"desde": 0, "compases": total, "progresion": (cfg.get("pads") or {}).get("progresion", "i_bII"),
+                               "cada": 2}, tema)]
+    return {"version": 1, "activo": False, "tema": tema, "armonia": armonia, "partes": partes, "pistas": pistas,
             "clips": {}, "regiones": [], "loop": {"activo": False, "desde": 0, "hasta": 16}, "desde": 0}
+
+
+def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16):
+    """Un tema desde cero: partes de una plantilla (o N partes iguales), una pista por motor
+    principal y un solo bloque de armonía con la tónica y la escala elegidas."""
+    from . import plantillas
+    base = nuevo(cfg)
+    tema = validar_tema({"nombre": nombre, "tonica": tonica, "escala": escala, "bpm": bpm})
+    if plantilla:
+        lista = [{"nombre": p["nombre"], "compases": p["compases"], "tipo": p.get("tipo", ""),
+                  "energia": round((p.get("energia", 0.5) + p.get("energia_fin", p.get("energia", 0.5))) / 2, 2)}
+                 for p in plantillas.partes_de(plantilla)]
+    else:
+        lista = [{"nombre": f"Parte {i + 1}", "compases": compases, "tipo": ""} for i in range(partes)]
+    total = sum(p["compases"] for p in lista)
+    return validar(dict(base, tema=tema, partes=lista, armonia=[{"desde": 0, "compases": total}], activo=False))
+
+
+# --- Temas guardados (estudio_temas/ junto al config) ---
+
+def _carpeta_temas():
+    c = _RUTA.parent / "estudio_temas"
+    c.mkdir(exist_ok=True)
+    return c
+
+
+def _archivo_tema(nombre):
+    import re
+    limpio = re.sub(r"[^\w\- ]", "", str(nombre)).strip()[:48] or "Tema"
+    return _carpeta_temas() / f"{limpio}.json"
+
+
+def temas():
+    res = []
+    for f in sorted(_carpeta_temas().glob("*.json")):
+        try:
+            a = json.loads(f.read_text(encoding="utf-8"))
+            t = a.get("tema") or {}
+            res.append({"archivo": f.stem, "nombre": t.get("nombre", f.stem), "tonica": t.get("tonica"), "escala": t.get("escala"),
+                        "bpm": t.get("bpm"), "compases": sum(p.get("compases", 0) for p in a.get("partes", [])),
+                        "fecha": int(f.stat().st_mtime)})
+        except (OSError, ValueError):
+            continue
+    return res
+
+
+def guardar_tema(arreglo, nombre=None):
+    a = dict(arreglo, activo=False)
+    if nombre:
+        a["tema"] = dict(a["tema"], nombre=str(nombre)[:48])
+    f = _archivo_tema(a["tema"]["nombre"])
+    f.write_text(json.dumps(a, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return f.stem
+
+
+def abrir_tema(archivo):
+    f = _archivo_tema(archivo)
+    if not f.exists():
+        raise ValueError("Ese tema no existe")
+    return validar(json.loads(f.read_text(encoding="utf-8")))
 
 
 def _num(x, defecto, minimo=None, maximo=None, tipo=int):
@@ -113,7 +180,7 @@ def validar(datos, salidas_validas=None):
     partes = []
     for p in (datos.get("partes") or [])[:64]:
         partes.append({"nombre": str(p.get("nombre", ""))[:32], "compases": _num(p.get("compases"), 16, 1, 256),
-                       "tipo": str(p.get("tipo", ""))[:16]})
+                       "tipo": str(p.get("tipo", ""))[:16], "energia": _num(p.get("energia"), 0.5, 0.0, 1.0, float)})
     pistas, ids = [], set()
     for p in (datos.get("pistas") or [])[:32]:
         pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"
@@ -146,6 +213,7 @@ def validar(datos, salidas_validas=None):
                                 "parte": str(c.get("parte", ""))[:32], "estilo": str(c.get("estilo", ""))[:24],
                                 "seed": str(c.get("seed", ""))[:24], "fav": bool(c.get("fav")),
                                 "familia": str(c.get("familia") or "")[:24],
+                                "contexto": validar_contexto(c.get("contexto")),
                                 "compases": compases, "notas": notas}
     regiones = []
     tipos = {p["id"]: p["tipo"] for p in pistas}
@@ -180,18 +248,26 @@ def validar(datos, salidas_validas=None):
         regiones.append({"id": str(r.get("id", f"r{len(regiones)}"))[:24], "pista": str(r["pista"]),
                          "clip": str(r["clip"]), "desde": desde, "pasos": pasos,
                          "recorte": _num(r.get("recorte"), 0, -100000, 100000) % vuelta,
-                         "transponer": _num(r.get("transponer"), 0, -24, 24),
+                         "transponer": _num(r.get("transponer"), 0, -24, 24), "sigue": r.get("sigue", True) is not False,
                          "calla_fin": _num(r.get("calla_fin"), 0, 0, 64), "silencios": sorted(silencios)})
+    tema = validar_tema(datos.get("tema") or {})
+    armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128)
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
-    return {"version": 1, "activo": bool(datos.get("activo")), "partes": partes, "pistas": pistas, "clips": clips,
-            "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096)}
+    return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
+            "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096)}
 
 
-def leer():
+def leer(cfg=None):
     try:
-        return validar(json.loads(_RUTA.read_text(encoding="utf-8")))
+        datos = json.loads(_RUTA.read_text(encoding="utf-8"))
+        if cfg is not None and "tema" not in datos:
+            # Un arreglo de antes de la armonía del Estudio: toma la tónica y la escala del tema de Yantra.
+            m = cfg.get("musica", {})
+            datos["tema"] = {"nombre": (cfg.get("cancion") or {}).get("nombre") or "Tema", "tonica": m.get("tonica", "F"),
+                             "escala": m.get("escala", "frigio")}
+        return validar(datos)
     except (OSError, ValueError) as e:
         if _RUTA.exists():
             log.warning("No pude leer %s: %s", _RUTA, e)
@@ -202,6 +278,146 @@ def escribir(arreglo):
     tmp = _RUTA.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(arreglo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(_RUTA)
+
+
+# --- Armonía del tema (tónica, escala, progresión o viaje y tono, por bloques de compases) ---
+
+def _escalas():
+    from . import escalas, raga
+    return escalas.ESCALAS | escalas.ESCALAS_COLOR | {f"raga:{k}": v["escala"] for k, v in raga.RAGAS.items()}
+
+
+NOTAS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+MODOS_ARMONIA = ("progresion", "viaje")
+
+
+def validar_tema(t):
+    ton = str(t.get("tonica", "F"))
+    if ton not in NOTAS:
+        ton = "F"
+    esc = str(t.get("escala", "frigio"))
+    if esc not in _escalas():
+        esc = "frigio"
+    return {"nombre": str(t.get("nombre", "Tema nuevo"))[:48] or "Tema nuevo", "bpm": _num(t.get("bpm"), 140, 60, 200),
+            "tonica": ton, "escala": esc}
+
+
+def _grados(texto):
+    try:
+        g = [int(x) for x in str(texto).replace(",", " ").split()]
+    except ValueError:
+        g = []
+    return [max(-7, min(14, x)) for x in g][:16] or [0]
+
+
+def validar_bloque(b, tema):
+    from . import pads
+    ton = b.get("tonica", tema["tonica"])
+    esc = b.get("escala", tema["escala"])
+    return {"desde": _num(b.get("desde"), 0, 0, 4096), "compases": _num(b.get("compases"), 16, 1, 1024),
+            "tonica": ton if ton in NOTAS else tema["tonica"], "escala": esc if esc in _escalas() else tema["escala"],
+            "modo": b.get("modo") if b.get("modo") in MODOS_ARMONIA else "progresion",
+            "progresion": b.get("progresion") if b.get("progresion") in pads.PROGRESIONES and b.get("progresion") != "aleatoria" else "i_bII",
+            "cada": _num(b.get("cada"), 2, 1, 16), "viaje": " ".join(map(str, _grados(b.get("viaje", "0 2 3 4")))),
+            "tono": _num(b.get("tono"), 0, -12, 12)}
+
+
+def validar_armonia(lista, tema, total):
+    """Bloques seguidos que cubren el tema (sin huecos ni encimas)."""
+    bloques = sorted((validar_bloque(b, tema) for b in (lista or [])[:128] if isinstance(b, dict)), key=lambda b: b["desde"])
+    res, x = [], 0
+    for b in bloques:
+        if b["desde"] + b["compases"] <= x:
+            continue
+        b["compases"] -= max(0, x - b["desde"])
+        b["desde"] = x
+        res.append(b)
+        x = b["desde"] + b["compases"]
+    if not res:
+        res = [validar_bloque({"desde": 0, "compases": total}, tema)]
+    elif x < total:
+        res[-1]["compases"] += total - x   # el último llega hasta el final del tema
+    return res
+
+
+def validar_contexto(c):
+    if not isinstance(c, dict):
+        return None
+    esc = c.get("escala")
+    if c.get("tonica") not in NOTAS or esc not in _escalas():
+        return None
+    return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
+            "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0]}
+
+
+def raices_de(bloque, compases):
+    """El grado (de la escala) del acorde en cada compás del bloque."""
+    from . import pads
+    camino = pads.PROGRESIONES[bloque["progresion"]] if bloque["modo"] == "progresion" else _grados(bloque["viaje"])
+    return [camino[(k // bloque["cada"]) % len(camino)] for k in range(compases)]
+
+
+def armonia_por_compas(arreglo):
+    """Por compás del tema: (tonica, escala, grado del acorde, tono) o None."""
+    res = []
+    for b in arreglo.get("armonia") or []:
+        while len(res) < b["desde"]:
+            res.append(None)
+        for g in raices_de(b, b["compases"]):
+            res.append((b["tonica"], b["escala"], g, b["tono"]))
+    return res
+
+
+_tons = {}
+
+
+def _ton(tonica, escala):
+    from .escalas import Tonalidad
+    clave = (tonica, escala)
+    if clave not in _tons:
+        _tons[clave] = Tonalidad(tonica, escala)
+    return _tons[clave]
+
+
+def mapear(n, origen, destino):
+    """Una nota de un clip, de su armonía (`origen`) a la del lugar donde suena (`destino`):
+    (tonica, escala, grado del acorde, tono). Conserva su distancia en grados al acorde y su
+    octava respecto de la tónica; lo cromático (fuera de la escala) se mantiene como adorno."""
+    if origen is None or destino is None or origen == destino:
+        return n
+    ts, es_, gs, tos = origen
+    td, ed, gd, tod = destino
+    so, de = _ton(ts, es_), _ton(td, ed)
+    m = n - tos
+    i = min(range(len(so.notas)), key=lambda j: abs(so.notas[j] - m))
+    croma = m - so.notas[i]
+    ks, kd = len(so.intervalos), len(de.intervalos)
+    base_s = next(j for j, x in enumerate(so.notas) if (x - so.tonica) % 12 == 0)
+    base_d = next(j for j, x in enumerate(de.notas) if (x - de.tonica) % 12 == 0)
+    o, d = divmod(i - base_s - gs, ks)
+    if kd != ks:
+        d = min(kd - 1, round(d * kd / ks))
+    j = base_d + gd + o * kd + d
+    j = max(0, min(len(de.notas) - 1, j))
+    return max(0, min(127, de.notas[j] + croma + tod))
+
+
+def con_armonia(cfg, bloque, motor_id):
+    """La configuración para generar dentro de un bloque de la armonía del tema."""
+    c = copy.deepcopy(cfg)
+    c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], bloque["escala"]
+    if c.get("armonia_tema"):
+        c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=bloque["escala"])
+    if bloque["modo"] == "viaje":
+        c["musica"]["conjunto"] = "viaje"
+        c["musica"]["viaje"], c["musica"]["viaje_cada"] = bloque["viaje"], bloque["cada"]
+    else:
+        c["musica"]["conjunto"] = "motores"
+        c["pads"]["progresion"], c["pads"]["cambia_cada"] = bloque["progresion"], bloque["cada"]
+        c["pads"]["azar"] = False
+        if motor_id != "pads":
+            c["pads"]["activo"], c["pads"]["suenan"] = True, False   # guían la armonía sin sonar
+    return c
 
 
 # --- Captura: lo que toca un motor, nota por nota ---
@@ -254,7 +470,7 @@ def _con_ajustes(c, motor_id, ajustes):
         raise ValueError(str(e)) from e
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
@@ -266,6 +482,16 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
     if motor_id not in motores:
         raise ValueError("Ese motor no existe")
     _mid, nombre, salida, canal, _tipo = motores[motor_id]
+    bloque, previos = None, 1
+    if armonia:
+        bloque = validar_bloque(armonia, validar_tema({"tonica": armonia.get("tonica"), "escala": armonia.get("escala")}))
+        c = con_armonia(c, bloque, motor_id)
+        # Los compases de arranque que se descartan se eligen para que el clip quede con los
+        # mismos acordes que el tramo donde va (empieza en el compás `desde_bloque` del bloque).
+        from . import pads
+        camino = pads.PROGRESIONES[bloque["progresion"]] if bloque["modo"] == "progresion" else _grados(bloque["viaje"])
+        vuelta = bloque["cada"] * len(camino)
+        previos = max(0, int(desde_bloque or 0)) % vuelta or vuelta
     c = _con_ajustes(c, motor_id, ajustes)
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
@@ -299,7 +525,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
     m = Motor(c, enviar)
     ref["m"] = m
     m.start()
-    total = (compases + 1) * TICKS_POR_COMPAS
+    total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):
         m.reloj()
         if tick % TICKS_POR_COMPAS == 1:
@@ -307,7 +533,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
                 if m.disparos[ch].raiz is None:
                     m.nota_on(ch, 41)
     m.stop()
-    inicio, fin = TICKS_POR_COMPAS, total
+    inicio, fin = previos * TICKS_POR_COMPAS, total
     abiertas, notas = {}, []
     for t, tipo, n, v in eventos:
         if tipo == "note_on":
@@ -335,7 +561,13 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
     estilo = str(sec.get("estilo") or sec.get("progresion") or "")
     if estilo in ("clasico", "psytrance") and sec.get("figura") not in (None, "", "auto"):
         estilo += f" {sec['figura']}"
-    return {"nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
+    contexto = None
+    if bloque is not None:
+        raices = raices_de(bloque, compases + previos)[previos:]   # los compases de arranque se descartan
+        contexto = {"tonica": bloque["tonica"], "escala": bloque["escala"], "tono": bloque["tono"], "raices": raices}
+        if bloque["tono"]:
+            res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
+    return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
             "fav": False, "compases": compases, "notas": res}
@@ -431,10 +663,12 @@ class Estudio:
                 for t, nota, vel, dur in esc["notas"]:
                     if k + t < fin:
                         eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
+        por_compas = armonia_por_compas(a)
         for r in a.get("regiones", []):
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue
+            ctx = clip.get("contexto") if r.get("sigue", True) and por_compas else None
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):
                 continue
@@ -461,6 +695,12 @@ class Estudio:
                         continue                 # tapado por lo que se está probando
                     if tapa and tapa[0] == r["pista"] and base + ini < tapa[1] < base + ini + d:
                         d = tapa[1] - base - ini
+                    if ctx is not None:
+                        # Sigue la armonía: de la del clip (en su compás) a la del tema (donde suena).
+                        cc = (t // TICKS_POR_COMPAS) % len(ctx["raices"])
+                        dest = (base + ini) // TICKS_POR_COMPAS
+                        nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
+                                      por_compas[dest] if dest < len(por_compas) else None)
                     n = max(0, min(127, nota + r.get("transponer", 0)))
                     eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
         self.eventos = eventos

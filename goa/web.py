@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, estudio, mutar, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, estudio, mutar, pads, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -102,7 +102,7 @@ class Contexto:
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
-        self.estudio = estudio.Estudio(estudio.leer() or estudio.nuevo(config))
+        self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         motor.estudio = self.estudio
         self.entrada = None  # nombre de la entrada conectada, o None
         self.entradas_disponibles = []  # puertos de entrada que ve la Pi
@@ -429,7 +429,13 @@ def crear_servidor(ctx, puerto):
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
                                 "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg))),
-                                "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones()})
+                                "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones(),
+                                "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
+                                "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
+                                "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
+                                                "bpm": x["bpm"]} for x in plantillas.lista()]})
+            elif self.path.split("?")[0] == "/api/estudio/temas":
+                self._json({"temas": estudio.temas()})
             elif self.path.split("?")[0] == "/api/estudio/estado":
                 with ctx.candado:
                     self._json(self._estado_estudio())
@@ -634,6 +640,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/partes": self._estudio_partes,
                 "/api/estudio/mutar": self._estudio_mutar,
                 "/api/estudio/generar": self._estudio_generar,
+                "/api/estudio/nuevo": self._estudio_nuevo,
+                "/api/estudio/tema/guardar": self._estudio_tema_guardar,
+                "/api/estudio/tema/abrir": self._estudio_tema_abrir,
                 "/api/estudio/escuchar": self._estudio_escuchar,
                 "/api/tema/evolucionar": self._tema_evolucionar,
                 "/api/tema/variar": self._tema_variar,
@@ -1770,7 +1779,8 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
             ajustes = datos.get("ajustes") if isinstance(datos.get("ajustes"), dict) else None
-            clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, ajustes)
+            clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, ajustes,
+                                    datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
             self._json({"clip": clip})
 
         def _estudio_modo(self, datos):
@@ -1802,9 +1812,47 @@ def crear_servidor(ctx, puerto):
             res = []
             for k in range(cuantas):
                 seed = f"{base}-{random.randrange(65536):04X}"
-                clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, dict(ajustes, seed=seed))
+                clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, dict(ajustes, seed=seed),
+                                        datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
+                                        int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
+
+        def _estudio_poner(self, arreglo):
+            with ctx.candado:
+                e = ctx.estudio
+                arreglo["activo"] = e.activo
+                e.soltar(ctx.motor._enviar_crudo)
+                e.escucha = None
+                e.poner(arreglo)
+            estudio.escribir(arreglo)
+
+        def _estudio_nuevo(self, datos):
+            """Un tema desde cero: {nombre, tonica, escala, bpm, plantilla? | partes y compases}."""
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            plantilla = datos.get("plantilla") or None
+            if plantilla and plantilla not in {p["clave"] for p in plantillas.lista()}:
+                raise ValueError("Esa plantilla no existe")
+            a = estudio.tema_nuevo(cfg, str(datos.get("nombre") or "Tema nuevo"), datos.get("tonica", "F"), datos.get("escala", "frigio"),
+                                   datos.get("bpm", 140), plantilla, max(1, min(32, int(datos.get("partes", 8)))),
+                                   max(1, min(64, int(datos.get("compases", 16)))))
+            self._estudio_poner(a)
+            self._json({"ok": True, "arreglo": a})
+
+        def _estudio_tema_guardar(self, datos):
+            with ctx.candado:
+                a = copy.deepcopy(ctx.estudio.arreglo)
+            nombre = estudio.guardar_tema(a, datos.get("nombre"))
+            if datos.get("nombre"):
+                a["tema"]["nombre"] = str(datos["nombre"])[:48]
+                self._estudio_poner(a)
+            self._json({"ok": True, "archivo": nombre, "temas": estudio.temas()})
+
+        def _estudio_tema_abrir(self, datos):
+            a = estudio.abrir_tema(str(datos.get("archivo", "")))
+            self._estudio_poner(a)
+            self._json({"ok": True, "arreglo": a})
 
         def _estudio_mutar(self, datos):
             """Explorador: `cuantas` variantes de un trozo (notas de `compases` compases)."""
@@ -1813,6 +1861,8 @@ def crear_servidor(ctx, puerto):
             notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
             with ctx.candado:
                 ton = mutar.tonalidad_de(ctx.config)
+            if datos.get("tonica") in estudio.NOTAS and datos.get("escala") in estudio._escalas():
+                ton = estudio._ton(datos["tonica"], datos["escala"])   # la armonía del tramo
             seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
             cuantas = max(1, min(16, int(datos.get("cuantas", 8))))
             self._json({"seed": seed, "candidatas": mutar.candidatas(notas, largo, seed, datos.get("opciones"), ton, cuantas)})

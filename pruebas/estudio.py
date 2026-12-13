@@ -209,4 +209,28 @@ if __name__ == "__main__":
                "una propuesta en un tramo suena solo ahí; antes y después sigue lo que había")
     todo &= ok(e._loop() == (96, 192), "y el loop se ajusta solo a sus compases mientras se prueba")
 
+    print("Tema desde cero y armonía")
+    t = estudio.tema_nuevo(CFG, "Viaje", "E", "frigio", 145, "template1")
+    todo &= ok(len(t["partes"]) == 16 and t["armonia"][0]["compases"] == sum(p["compases"] for p in t["partes"]) and t["tema"]["tonica"] == "E",
+               "tema nuevo desde una plantilla: 16 partes y un bloque de armonía que cubre todo")
+    bl = dict(t["armonia"][0], compases=8)
+    k = estudio.capturar(CFG, "sec0", 4, None, {"estilo": "clasico", "seed": "H1"}, bl)
+    ton = mutar.tonalidad_de({"musica": {"tonica": "E", "escala": "frigio"}})
+    todo &= ok(k["contexto"]["tonica"] == "E" and all(n in ton.notas for _t, n, _v, _d in k["notas"]),
+               f"lo generado en un bloque queda en su escala y guarda su armonía ({k['contexto']['raices']})")
+    todo &= ok(estudio.mapear(64, ("E", "frigio", 0, 0), ("E", "frigio", 1, 0)) == 65 and estudio.mapear(64, ("E", "frigio", 0, 0), ("E", "frigio", 0, 2)) == 66
+               and estudio.mapear(67, ("E", "frigio", 0, 0), ("F", "frigio", 0, 0)) == 68, "mapear: otro acorde, otro tono, otra tónica")
+    arr = dict(t, clips={"k": k}, regiones=[{"id": "r", "pista": "sec0", "clip": "k", "desde": 0, "pasos": 64}],
+               armonia=[dict(t["armonia"][0], compases=240)])
+    antes = sorted((tt, n) for tt, xs in estudio.Estudio(estudio.validar(arr)).eventos.items() for (_s, _c, n, _v, _d) in xs)
+    arr2 = dict(arr, armonia=[dict(t["armonia"][0], compases=240, tono=2)])
+    despues = sorted((tt, n) for tt, xs in estudio.Estudio(estudio.validar(arr2)).eventos.items() for (_s, _c, n, _v, _d) in xs)
+    todo &= ok(len(antes) == len(despues) and all(b == a + 2 for (_x, a), (_y, b) in zip(antes, despues)), "subir el tono del bloque sube la región (sigue la armonía)")
+    arr3 = dict(arr2, regiones=[dict(arr["regiones"][0], sigue=False)])
+    quieto = sorted((tt, n) for tt, xs in estudio.Estudio(estudio.validar(arr3)).eventos.items() for (_s, _c, n, _v, _d) in xs)
+    todo &= ok(quieto == antes, "con «sigue la armonía» apagado suena como se grabó")
+    estudio.guardar_tema(estudio.validar(arr), "Mi viaje")
+    lista = estudio.temas()
+    todo &= ok(any(x["nombre"] == "Mi viaje" for x in lista) and estudio.abrir_tema("Mi viaje")["tema"]["nombre"] == "Mi viaje", "guardar y abrir temas")
+
     print("TODO OK" if todo else "HAY FALLAS")
