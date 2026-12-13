@@ -715,6 +715,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/modo": self._estudio_modo,
                 "/api/estudio/partes": self._estudio_partes,
                 "/api/estudio/mutar": self._estudio_mutar,
+                "/api/estudio/pincel": self._estudio_pincel,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/bateria": self._estudio_bateria,
@@ -2136,6 +2137,21 @@ def crear_servidor(ctx, puerto):
             a = estudio.abrir_tema(str(datos.get("archivo", "")))
             self._estudio_poner(a)
             self._json({"ok": True, "arreglo": a})
+
+        def _estudio_pincel(self, datos):
+            """Un pincel del explorador sobre una frase: {notas, compases, tipo, zona [a, b] en pulsos, seed, params, opciones}."""
+            compases = max(1, min(64, int(datos.get("compases", 1))))
+            largo = compases * estudio.TICKS_POR_COMPAS
+            notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+            with ctx.candado:
+                ton = mutar.tonalidad_de(ctx.config)
+            if datos.get("tonica") in estudio.NOTAS and datos.get("escala") in estudio._escalas():
+                ton = mutar.tonalidad_de({"musica": {"tonica": datos["tonica"], "escala": datos["escala"]}})
+            zona = datos.get("zona") or [0, largo]
+            res = mutar.pincel(notas, largo, str(datos.get("tipo", "")), (int(zona[0]), int(zona[1])), str(datos.get("seed", "1")), ton,
+                               datos.get("params") if isinstance(datos.get("params"), dict) else {},
+                               datos.get("opciones") if isinstance(datos.get("opciones"), dict) else None)
+            self._json({"notas": res})
 
         def _estudio_mutar(self, datos):
             """Explorador: `cuantas` variantes de un trozo (notas de `compases` compases)."""

@@ -476,4 +476,23 @@ if __name__ == "__main__":
     v.mute("bajo")
     todo &= ok(next(p for p in v.arreglo["pistas"] if p["id"] == "bajo")["mute"], "mute de una pista en vivo")
 
+    print("Explorador: candados por paso, slides y pinceles")
+    ton = mutar.tonalidad_de(CFG)
+    frase = [[t, 53 + (t // 24) % 3, 100, 6] for t in range(0, 384, 12)]
+    fj = mutar.mutar(frase, 384, "F1", {"que": ["notas", "ritmo"], "intensidad": 1.0, "primero": False, "raiz": False, "pasos_fijos": [2, 4]}, ton)
+    todo &= ok([12, 53, 100, 6] in fj and [24, 54, 100, 6] in fj and fj != frase, "un candado de paso deja esas notas como estaban")
+    sl = mutar.mutar(frase, 384, "S1", {"que": ["slides"], "intensidad": 1.0}, ton)
+    todo &= ok(any(d > 12 for _t, _n, _v, d in sl), "slides: algunas notas se ligan a la siguiente")
+    c1 = mutar.pincel(frase, 384, "contorno", (96, 192), "b-1", ton, {"curva": [[96, 70], [191, 76]]})
+    todo &= ok(c1 == mutar.pincel(frase, 384, "contorno", (96, 192), "b-1", ton, {"curva": [[96, 70], [191, 76]]}), "pincel: mismo trazo y seed, mismo resultado")
+    dentro = [n for t, n, *_r in c1 if 96 <= t < 192]
+    todo &= ok(min(dentro) > 60 and all(x in frase for x in c1 if not 96 <= x[0] < 192), "contorno: las notas de la zona van hacia la curva y lo de fuera no se toca")
+    todo &= ok(all(n in ton.notas for n in dentro) and len({t for t, *_r in c1}) == len({t for t, *_r in frase}), "contorno: quedan en la escala y conservan el ritmo")
+    d1 = mutar.pincel(frase, 384, "densidad", (192, 384), "b-2", ton, {"dir": "menos"})
+    todo &= ok(len(d1) < len(frase) and [x for x in d1 if x[0] < 192] == [x for x in frase if x[0] < 192], "densidad: menos notas solo en la zona")
+    a1 = mutar.pincel(frase, 384, "acentos", (0, 96), "b-3", ton)
+    todo &= ok({v for t, _n, v, _d in a1 if t < 96} >= {118}, "acentos: en ciclo en la zona")
+    todo &= ok(estudio.validar({"clips": {"x": {"compases": 2, "notas": [], "celulas": [{"etq": "Madre"}, {"etq": "M3.1", "tr": 2, "u": "st"}]}}})["clips"]["x"]["celulas"][1] == {"etq": "M3.1", "tr": 2, "u": "st"},
+               "las células (de dónde sale cada compás y su transposición) se guardan con el clip")
+
     print("TODO OK" if todo else "HAY FALLAS")

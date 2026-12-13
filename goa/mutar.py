@@ -15,7 +15,7 @@ from .escalas import Tonalidad
 TPC = 96
 PASO = 6
 
-QUE = ("notas", "ritmo", "octava", "largos", "acentos")
+QUE = ("notas", "ritmo", "octava", "largos", "acentos", "slides")
 DENSIDAD = ("menos", "igual", "mas")
 LARGO = ("cortas", "igual", "largas")
 VELOCIDAD = (2.0, 1.0, 0.5, 0.25)
@@ -42,7 +42,9 @@ def opciones_limpias(o):
             "ritmo": o.get("ritmo") if o.get("ritmo") in RITMO else "igual",
             "primero": bool(o.get("primero", True)),
             "raiz": bool(o.get("raiz", True)),
-            "remate": bool(o.get("remate"))}
+            "remate": bool(o.get("remate")),
+            # Candados por paso: las notas que empiezan en esos pasos (semicorcheas del trozo) no cambian.
+            "pasos_fijos": sorted({int(x) for x in (o.get("pasos_fijos") or []) if str(x).lstrip("-").isdigit() and 0 <= int(x) < 1024})}
 
 
 def _limpiar(notas, largo):
@@ -104,8 +106,11 @@ def mutar(notas, largo, seed, opciones, ton):
     base = _ritmo(base, largo, o["ritmo"], rng, p)
     primera = min((x[0] for x in base), default=None)
 
+    fijos = set(o["pasos_fijos"])
+
     def fija(x):
-        return (o["primero"] and x[0] == primera) or (o["raiz"] and (x[1] - ton.tonica) % 12 == 0)
+        return ((o["primero"] and x[0] == primera) or (o["raiz"] and (x[1] - ton.tonica) % 12 == 0)
+                or x[0] // PASO in fijos)
 
     rango = (min((x[1] for x in base), default=48), max((x[1] for x in base), default=72))
     res = []
@@ -148,6 +153,14 @@ def mutar(notas, largo, seed, opciones, ton):
             sig = res[i + 1][0] if i + 1 < len(res) else largo
             x[3] = min(x[3], 3) if o["largo"] == "cortas" else max(x[3], min(sig - x[0], 4 * TPC // 4))
 
+    # Slides: algunas notas se ligan a la siguiente (se pisan un poco: el sinte hace el portamento).
+    if "slides" in o["que"] and len(res) > 1:
+        res.sort()
+        for i, x in enumerate(res[:-1]):
+            sig = res[i + 1]
+            if sig[0] > x[0] and sig[1] != x[1] and not fija(x) and rng.random() < p * 0.5:
+                x[3] = sig[0] - x[0] + 2
+
     # Remate: la última nota resuelve en la tónica más cercana y respira hasta el final.
     if o["remate"] and res:
         res.sort()
@@ -156,6 +169,71 @@ def mutar(notas, largo, seed, opciones, ton):
         u[1] = min(tonicas, key=lambda m: abs(m - u[1]))
         u[3] = max(u[3], min(largo - u[0], TPC // 4))
     return _limpiar(res, largo)
+
+
+def _en(x, zona):
+    return zona[0] <= x[0] < zona[1]
+
+
+def pincel(notas, largo, tipo, zona, seed, ton, params=None, opciones=None):
+    """Un pincel sobre la zona [a, b) (pulsos) de una frase. Siempre con seed: el mismo trazo con la
+    misma seed da lo mismo; con otra seed, otra versión. Lo de fuera de la zona no se toca.
+      contorno: las notas van hacia la curva dibujada (params.curva [[pulso, nota], …]) sin calcarla:
+        conservan su ritmo y algo de su movimiento, y quedan en la escala.
+      mutar: una mutación (con las opciones del explorador) solo en la zona.
+      densidad: params.dir «mas» o «menos».
+      largos: params.dir «largas» o «cortas».
+      acentos: acentos en ciclo (cada 3 o 4 semicorcheas, según la seed) y lo demás más suave."""
+    params = params or {}
+    rng = random.Random(f"pincel:{tipo}:{seed}")
+    a, b = max(0, int(zona[0])), min(largo, int(zona[1]))
+    base = _limpiar([list(x) for x in notas], largo)
+    fuera = [x for x in base if not a <= x[0] < b]
+    dentro = [x for x in base if a <= x[0] < b]
+    if tipo == "contorno":
+        curva = sorted([int(t), int(n)] for t, n in (params.get("curva") or []))
+        if not curva or not dentro:
+            return base
+
+        def objetivo(t):
+            if t <= curva[0][0]:
+                return curva[0][1]
+            for (t0, n0), (t1, n1) in zip(curva, curva[1:]):
+                if t0 <= t <= t1:
+                    return n0 + (n1 - n0) * (t - t0) / max(1, t1 - t0)
+            return curva[-1][1]
+        fuerza = 0.55 + 0.35 * rng.random()
+        for x in dentro:
+            meta = objetivo(x[0]) + rng.choice((-2, -1, 0, 0, 1, 2))
+            nueva = x[1] + (meta - x[1]) * fuerza
+            x[1] = min(ton.notas, key=lambda m: abs(m - nueva)) if ton.notas else round(nueva)
+        return _limpiar(fuera + dentro, largo)
+    if tipo == "mutar":
+        trozo = [[t - a, n, v, d] for t, n, v, d in dentro]
+        nuevo = mutar(trozo, b - a, seed, opciones or {"que": ["notas", "ritmo"], "intensidad": 0.5}, ton)
+        return _limpiar(fuera + [[t + a, n, v, d] for t, n, v, d in nuevo], largo)
+    if tipo == "densidad":
+        trozo = [[t - a, n, v, d] for t, n, v, d in dentro]
+        o = {"que": [], "densidad": "mas" if params.get("dir") == "mas" else "menos", "intensidad": 0.5 + 0.4 * rng.random()}
+        nuevo = mutar(trozo, b - a, seed, o, ton) if trozo else []
+        return _limpiar(fuera + [[t + a, n, v, d] for t, n, v, d in nuevo], largo)
+    if tipo == "largos":
+        dentro.sort()
+        todas = sorted(base)
+        for x in dentro:
+            sig = next((y[0] for y in todas if y[0] > x[0]), largo)
+            if params.get("dir") == "cortas":
+                x[3] = max(1, min(x[3], rng.choice((2, 3, 4))))
+            else:
+                x[3] = max(x[3], min(sig - x[0], rng.choice((2, 3, 4)) * PASO))
+        return _limpiar(fuera + dentro, largo)
+    if tipo == "acentos":
+        ciclo, giro = rng.choice((3, 4, 3)), rng.randrange(0, 3)
+        for x in dentro:
+            s = (x[0] - a) // PASO
+            x[2] = 118 if (s + giro) % ciclo == 0 else max(45, min(90, x[2] - 20))
+        return _limpiar(fuera + dentro, largo)
+    raise ValueError("Pincel desconocido")
 
 
 def distancia(a, b):

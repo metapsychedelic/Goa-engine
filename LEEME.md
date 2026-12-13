@@ -832,6 +832,13 @@ puente al siguiente (dos voces, p. ej. pads + FM-1, cuántos compases del final 
 vivo. Tocas las partes (saltan al terminar la que suena o en el próximo compás), «Siguiente» pasa al tema que sigue
 con el puente (las demás máquinas cambian de proyecto o escena por detrás), mute por pista, samples y Pánico.
 
+**Explorador de mutaciones** (pestaña E): elige una región (p. ej. una seed madre de 1 compás) y alárgala con «Largo».
+Cada compás es una célula: clic la elige, arrastrar arriba/abajo la transpone sin mutar, a los lados la cambia de lugar.
+«Mutar este compás» da 8 versiones (desde la madre o el compás anterior, con lo que elijas a la derecha: qué muta,
+intensidad, densidad, largos, velocidad, ritmo, candados y remate); clic en una la pone. Los pinceles (contorno, mutar
+zona, densidad, largos, acentos) se pasan sobre el roll y llevan seed («Otra seed» rehace el trazo). Arriba ves el tema,
+las otras pistas y el fin de escena; abajo, el bombo.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

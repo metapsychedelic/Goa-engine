@@ -245,6 +245,11 @@ def validar(datos, salidas_validas=None):
                                 "familia": str(c.get("familia") or "")[:24],
                                 "contexto": validar_contexto(c.get("contexto")),
                                 "compases": compases, "notas": notas}
+        if isinstance(c.get("celulas"), list):
+            # Explorador de mutaciones: de dónde salió cada compás (Madre, M3, M3.1…) y su transposición.
+            clips[str(cid)[:24]]["celulas"] = [{"etq": str((x or {}).get("etq", ""))[:20], "tr": _num((x or {}).get("tr"), 0, -48, 48),
+                                                "u": (x or {}).get("u") if (x or {}).get("u") in ("gr", "st", "oct") else "gr"}
+                                               for x in c["celulas"][:MAX_COMPASES_CLIP]]
     regiones = []
     tipos = {p["id"]: p["tipo"] for p in pistas}
     for r in (datos.get("regiones") or [])[:MAX_REGIONES]:
