@@ -29,14 +29,19 @@
 
 <div class="es-cuerpo">
   <aside class="es-banco">
-    <h2>Capturar un clip</h2>
-    <p class="es-ayuda">Lo que toca un motor en una parte del tema, nota por nota, con su seed.</p>
+    <h2>Generar</h2>
     <label>Motor <select id="es-cap-motor"></select></label>
-    <label>Parte <select id="es-cap-parte"></select></label>
+    <label>Armonía de la parte <select id="es-cap-parte"></select></label>
+    <div class="es-modo-gen" role="group" aria-label="Cómo generar">
+      <button type="button" id="es-gen-yantra" aria-pressed="false" title="Lo que el motor tiene ahora en Yantra, tal cual">Como está en Yantra</button>
+      <button type="button" id="es-gen-elegir" aria-pressed="true" title="Eliges aquí el tipo de secuencia">Elegir aquí</button>
+    </div>
+    <div id="es-gen-campos" class="es-gen-campos"></div>
     <label>Compases <select id="es-cap-compases">
       <option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option><option>32</option>
     </select></label>
-    <button type="button" class="es-primario" id="es-capturar">Capturar</button>
+    <button type="button" class="es-primario" id="es-capturar">Generar 8 opciones</button>
+    <div id="es-candidatas" class="es-clips"></div>
     <h2>Banco de clips</h2>
     <input type="search" id="es-buscar" class="es-buscar" placeholder="Buscar: estilo, parte, seed…" aria-label="Buscar clips">
     <div class="es-filtros" id="es-filtros" role="group" aria-label="Qué clips mostrar"></div>

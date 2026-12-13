@@ -819,31 +819,137 @@ function pintarCaptura() {
     ...E.partesTema.map((p) => el("option", {value: p.i, textContent: `${p.i + 1}. ${p.nombre}`})));
 }
 
+// --- Generar: elegir el tipo de secuencia y pedir 8 opciones con seeds nuevas ---
+
+const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
+  euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
+  marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
+const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
+const GEN_FABRICA = {
+  secuencia: {estilo: "clasico", figura: "auto", posicion: "offbeat", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: ""},
+  bajo: {estilo: "rolling", octava: 0, densidad: 1},
+  pads: {progresion: "i_bII"},
+};
+const G = Object.assign({modo: "elegir", todo: false, aj: JSON.parse(JSON.stringify(GEN_FABRICA)), cand: [], sonando: -1},
+  JSON.parse(localStorage.getItem("estudio:generar") || "{}"));
+for (const t in GEN_FABRICA) G.aj[t] = Object.assign({}, GEN_FABRICA[t], G.aj[t] || {});
+const guardarG = () => localStorage.setItem("estudio:generar", JSON.stringify({modo: G.modo, todo: G.todo, aj: G.aj}));
+const tipoMotor = (mid) => mid.startsWith("sec") ? "secuencia" : mid === "bajo" ? "bajo" : mid === "pads" ? "pads" : "otro";
+
+function pintarGenerar() {
+  const mid = $("es-cap-motor").value, tipo = tipoMotor(mid), op = E.opciones || {};
+  $("es-gen-yantra").setAttribute("aria-pressed", G.modo === "yantra" ? "true" : "false");
+  $("es-gen-elegir").setAttribute("aria-pressed", G.modo === "elegir" ? "true" : "false");
+  $("es-capturar").textContent = G.modo === "yantra" ? "Capturar (como está)" : "Generar 8 opciones";
+  const cont = $("es-gen-campos");
+  cont.replaceChildren();
+  if (G.modo === "yantra") { cont.append(el("p", {className: "es-ayuda", textContent: "Toma lo que ese motor tiene ahora en Yantra, con su seed."})); return; }
+  const aj = G.aj[tipo] || {};
+  const set = (k, v) => { aj[k] = v; guardarG(); pintarGenerar(); };
+  const sel = (txt, k, lista, nombres) => el("label", {}, [txt, el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
+    lista.map((v) => el("option", {value: v, textContent: (nombres && nombres[v]) || (v === "" ? "—" : String(v)), selected: String(aj[k]) === String(v)})))]);
+  const rango = (txt, k, min, max, paso, fmt) => el("label", {}, [`${txt} · ${fmt(aj[k])}`,
+    el("input", {type: "range", min, max, step: paso, value: aj[k], onchange: (ev) => set(k, parseFloat(ev.target.value))})]);
+  const todo = el("label", {className: "es-check", title: "Activa «La seed también decide» en todos sus módulos: cada opción puede traer otro estilo, figura, ritmo y articulación"}, [
+    el("input", {type: "checkbox", checked: G.todo, onchange: (ev) => { G.todo = ev.target.checked; guardarG(); pintarGenerar(); }}),
+    "La seed decide todo (estilo incluido)"]);
+  if (tipo === "secuencia") {
+    const s = op.secuencia || {};
+    const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
+    if (figuras && !figuras.includes(aj.figura)) aj.figura = "auto";
+    cont.append(todo);
+    if (!G.todo) {
+      cont.append(sel("Estilo", "estilo", s.estilo || [], NOMBRES_ESTILO));
+      if (figuras) cont.append(sel("Figura", "figura", figuras, {auto: "La elige la seed"}));
+    }
+    cont.append(el("div", {className: "dos"}, [sel("Posición", "posicion", s.posicion || [], NOMBRES_POS),
+      sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"})]),
+    el("div", {className: "dos"}, [sel("Octava", "octava", [-2, -1, 0, 1, 2], {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"}),
+      sel("Raga", "raga", s.raga || [""], {"": "Sin raga"})]),
+    rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`),
+    rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => `${Math.round(v * 100)} %`));
+  } else if (tipo === "bajo") {
+    cont.append(todo);
+    if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
+    cont.append(el("div", {className: "dos"}, [sel("Octava", "octava", [-2, -1, 0, 1, 2], {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"})]),
+      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`));
+  } else if (tipo === "pads") {
+    cont.append(sel("Progresión", "progresion", (op.pads || {}).progresion || [], {}));
+  } else {
+    cont.append(el("p", {className: "es-ayuda", textContent: "Para este motor cambia solo la seed (sus ajustes los tomas de Yantra)."}));
+  }
+}
+
+function ajustesGenerar(mid) {
+  const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
+  if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }
+  return tipo === "otro" ? {} : aj;
+}
+
+function alBanco(clip, motor) {
+  const igual = Object.entries(E.arreglo.clips).find(([, c]) => c.motor === clip.motor && c.compases === clip.compases
+    && JSON.stringify(c.notas) === JSON.stringify(clip.notas));
+  if (igual) { aviso(`Ya está en el banco: «${igual[1].nombre}»`); return; }
+  const cid = id("c");
+  cambio((a) => { a.clips[cid] = clip; });
+  if (!E.arreglo.pistas.some((p) => p.id === motor)) {
+    const m = E.motores.find((x) => x.id === motor);
+    if (m) cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: "notas", color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
+    pintarPistaNueva();
+  }
+  aviso(`«${clip.nombre}» en el banco`);
+}
+
 async function capturar() {
   const boton = $("es-capturar");
   const motor = $("es-cap-motor").value, parte = $("es-cap-parte").value, compases = parseInt($("es-cap-compases").value);
+  const datos = {motor, parte: parte === "" ? null : parseInt(parte), compases};
   boton.disabled = true;
   try {
-    const {clip} = await api("/api/estudio/capturar", {motor, parte: parte === "" ? null : parseInt(parte), compases});
-    if (!clip.notas.length) aviso("Ese motor no tocó nada ahí (¿está apagado en esa parte?)", true);
-    const igual = Object.entries(E.arreglo.clips).find(([, c]) => c.motor === clip.motor && c.compases === clip.compases
-      && JSON.stringify(c.notas) === JSON.stringify(clip.notas));
-    if (igual) {   // la misma captura otra vez: no se repite en el banco
-      E.buscar = ""; $("es-buscar").value = ""; E.cerrados.delete(clip.motor); pintarClips();
-      aviso(`Ya está en el banco: «${igual[1].nombre}»`);
-      boton.disabled = false;
-      return;
+    if (G.modo === "yantra") {
+      const {clip} = await api("/api/estudio/capturar", datos);
+      if (!clip.notas.length) aviso("Ese motor no tocó nada ahí (¿está apagado en esa parte?)", true);
+      else alBanco(clip, motor);
+    } else {
+      const r = await api("/api/estudio/generar", Object.assign(datos, {ajustes: ajustesGenerar(motor), cuantas: 8}));
+      if (G.sonando >= 0) await api("/api/estudio/escuchar", {}).catch(() => {});
+      G.cand = r.candidatas.map((x) => Object.assign(x, {motor})); G.sonando = -1;
+      pintarCandidatas();
     }
-    const cid = id("c");
-    cambio((a) => { a.clips[cid] = clip; });
-    if (!E.arreglo.pistas.some((p) => p.id === motor)) {
-      const m = E.motores.find((x) => x.id === motor);
-      if (m) cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: "notas", color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
-      pintarPistaNueva();
-    }
-    aviso(`Clip «${clip.nombre}» en el banco`);
   } catch (e) { aviso(e.message, true); }
   boton.disabled = false;
+}
+
+function pintarCandidatas() {
+  const cont = $("es-candidatas");
+  cont.replaceChildren();
+  if (!G.cand.length) return;
+  cont.append(el("div", {className: "fila", style: {display: "flex", justifyContent: "space-between", alignItems: "center"}}, [
+    el("b", {textContent: "Opciones", style: {fontSize: "12px"}}),
+    el("button", {type: "button", textContent: "Limpiar", style: {minHeight: "24px", fontSize: "11px", padding: "0 8px"}, onclick: async () => {
+      if (G.sonando >= 0) await api("/api/estudio/escuchar", {}).catch(() => {});
+      G.cand = []; G.sonando = -1; pintarCandidatas();
+    }})]));
+  G.cand.forEach((k, i) => {
+    const c = k.clip;
+    const pista = (E.arreglo.pistas.find((p) => p.id === k.motor) || E.arreglo.pistas.find((p) => p.tipo !== "looper") || {}).id;
+    cont.append(el("div", {className: "es-cand" + (G.sonando === i ? " sonando" : ""), title: `Seed ${k.seed}`}, [
+      el("div", {className: "fila"}, [el("span", {textContent: `${i + 1}. ${c.nombre}`}),
+        el("button", {type: "button", textContent: G.sonando === i ? "■" : "▶", title: "Escuchar en su pista (con Modo Estudio)", onclick: async () => {
+          try {
+            if (G.sonando === i) { await api("/api/estudio/escuchar", {}); G.sonando = -1; }
+            else {
+              const r = await api("/api/estudio/escuchar", {pista, notas: c.notas, compases: c.compases}); G.sonando = i;
+              if (!r.activo) aviso("Prende «Modo Estudio» para oírlo en la máquina", true);
+            }
+          } catch (e) { aviso(e.message, true); }
+          pintarCandidatas();
+        }}),
+        el("button", {type: "button", textContent: "+ Banco", onclick: () => alBanco(c, k.motor)})]),
+      el("div", {className: "mini", style: {backgroundImage: svgClip(c, 18), height: "18px", borderRadius: "4px", backgroundColor: "#0d0b17", backgroundSize: "100% 100%"}}),
+      el("span", {className: "meta", style: {fontSize: "11px", color: "var(--mut)"}, textContent: `${c.notas.length} notas · seed ${k.seed}`})]));
+  });
 }
 
 // --- Cursor y estado del reloj ---
@@ -1053,11 +1159,15 @@ function guardarFrase(enRegion) {
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo; E.escala = d.escala || []; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   pintarCaptura();
   prepararRegla();
   pintar();
   $("es-capturar").onclick = capturar;
+  $("es-cap-motor").onchange = pintarGenerar;
+  $("es-gen-yantra").onclick = () => { G.modo = "yantra"; guardarG(); pintarGenerar(); };
+  $("es-gen-elegir").onclick = () => { G.modo = "elegir"; guardarG(); pintarGenerar(); };
+  pintarGenerar();
   $("es-buscar").oninput = (ev) => { E.buscar = ev.target.value; pintarClips(); };
   $("es-limpiar").onclick = () => {
     const usados = new Set(E.arreglo.regiones.map((r) => r.clip));

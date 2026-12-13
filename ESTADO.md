@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.176.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.177.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.177.0 · Estudio: elegir qué tipo de secuencia generar.** El usuario sentía que solo capturaba «una secuencia que se genera sin control». El panel izquierdo pasa a «Generar»: motor, armonía de la parte y dos modos: **Como está en Yantra** (la captura de antes) o **Elegir aquí**: para una secuencia, estilo (Goa clásico y Psytrance con su figura —o «la elige la seed»—, rolling, galope, arpegio, ácido, psy chill, euclidiano, notas largas, ambient, marbles), posición, velocidad (½, ¼, ⅛), octava, raga, densidad y largo de nota; para el bajo, estilo, octava y densidad; para los pads, la progresión; los demás, solo la seed. Casilla «La seed decide todo» (ancla en todos los módulos del motor: cada opción trae otro estilo, figura, ritmo…). «Generar 8 opciones» (`POST /api/estudio/generar`) captura 8 clips con seeds nuevas; cada una se escucha en su pista (▶, con Modo Estudio) y se lleva al banco (+ Banco). Lo elegido se recuerda en el navegador. `estudio.capturar(..., ajustes)` pone los ajustes en la sección del motor y pasa por `config.normalizar` (valida y aplica las anclas); `estudio.opciones()` da las listas. Pruebas en pruebas/estudio.py (40) y en el navegador.
 
 - **0.176.0 · Estudio etapa 2: explorador de mutaciones.** Botón «Explorar» en cada clip del banco y «Explorar mutaciones» en el inspector de una región. `goa/mutar.py`: `mutar(notas, largo, seed, opciones, tonalidad)` = una variante determinista (misma seed, misma variante) de un trozo; `opciones`: qué muta (notas por grados de la escala del tema, ritmo ±1-2 pasos, octava, largos, acentos), intensidad, y la **dirección** que pidió el usuario: densidad (menos quita lo menos importante —nunca el uno, la raíz ni los tiempos fuertes primero—, más suma notas en los huecos), largo de notas (cortas / largas hasta la siguiente), velocidad (×2, ×1, ½, ¼) y ritmo (a tiempo, contratiempo, corrido, síncopa); candados (primera nota, nota raíz) y remate (la última resuelve en la tónica). `candidatas` da 8 distintas (si salen repetidas, las siguientes se atreven más). La frase se arma por piezas de un compás: arriba se transponen por grados (▲▼, sin mutar), se ordenan (◀ ▶), se repiten (⧉) o quitan; abajo se eligen las mutaciones para el compás elegido o el siguiente, mutando desde el compás anterior o desde la madre. «Escuchar la frase» (`POST /api/estudio/escuchar`, `Estudio.escucha`) la toca en loop en la pista elegida en lugar de sus regiones (con el Modo Estudio prendido); al elegir otra mutación se oye al tiro. «Guardar en el banco» crea una variante (`clip.familia` = la madre; en el banco va debajo de su madre); desde una región, «Guardar y poner en la región». API `POST /api/estudio/mutar`; `GET /api/estudio` trae la escala del tema. Pendiente de esta etapa: pinceles, mini mapa del tema y bloques de más de un compás. Pruebas en pruebas/estudio.py (36) y en el navegador.
 

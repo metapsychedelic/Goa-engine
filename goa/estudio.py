@@ -220,7 +220,41 @@ def config_de_parte(cfg, parte=None):
     return c
 
 
-def capturar(cfg, motor_id, compases=4, parte=None):
+def opciones():
+    """Lo que se puede elegir al generar en el Estudio (lo valida igual `config.normalizar`)."""
+    from . import anclas, bajo, generador, pads, raga
+    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca")],
+                          "figura_clasico": list(generador.FIGURAS), "figura_psy": list(generador.FIGURAS_PSY),
+                          "posicion": list(generador.POSICIONES), "raga": list(raga.NOMBRES),
+                          "ancla": list(anclas.MOTORES["secuencia"])},
+            "bajo": {"estilo": [e for e in bajo.ESTILOS if e != "tresillo"], "ancla": list(anclas.MOTORES["bajo"])},
+            "pads": {"progresion": [p for p in pads.PROGRESIONES if p != "aleatoria"], "ancla": list(anclas.MOTORES["pads"])}}
+
+
+def _con_ajustes(c, motor_id, ajustes):
+    """Pone los ajustes elegidos en el Estudio (estilo, figura, seed…) en la sección del motor y
+    deja que `normalizar` los valide y aplique «La seed también decide» (anclas)."""
+    from .config import ConfigError, normalizar
+    if not ajustes:
+        return c
+    if motor_id.startswith("sec"):
+        sec = c["secuencia"][int(motor_id[3:])]
+    elif motor_id in ("llamada", "respuesta"):
+        sec = c["dialogo"]
+    else:
+        sec = c.get(motor_id.split(":")[0])
+    if sec is None:
+        return c
+    for k, v in ajustes.items():
+        if isinstance(k, str) and k in sec and k not in ("salida", "canal", "nombre", "activo", "activa"):
+            sec[k] = v
+    try:
+        return normalizar(c)
+    except ConfigError as e:
+        raise ValueError(str(e)) from e
+
+
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
@@ -232,6 +266,7 @@ def capturar(cfg, motor_id, compases=4, parte=None):
     if motor_id not in motores:
         raise ValueError("Ese motor no existe")
     _mid, nombre, salida, canal, _tipo = motores[motor_id]
+    c = _con_ajustes(c, motor_id, ajustes)
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
     for i, s in enumerate(c.get("secuencia", [])):
@@ -298,6 +333,8 @@ def capturar(cfg, motor_id, compases=4, parte=None):
     clave = "dialogo" if motor_id in ("llamada", "respuesta") else motor_id.split(":")[0]
     sec = c["secuencia"][int(motor_id[3:])] if motor_id.startswith("sec") else c.get(clave, {})
     estilo = str(sec.get("estilo") or sec.get("progresion") or "")
+    if estilo in ("clasico", "psytrance") and sec.get("figura") not in (None, "", "auto"):
+        estilo += f" {sec['figura']}"
     return {"nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),

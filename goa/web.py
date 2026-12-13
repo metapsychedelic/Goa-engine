@@ -429,7 +429,7 @@ def crear_servidor(ctx, puerto):
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
                                 "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg))),
-                                "escala": mutar.tonalidad_de(cfg).notas})
+                                "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones()})
             elif self.path.split("?")[0] == "/api/estudio/estado":
                 with ctx.candado:
                     self._json(self._estado_estudio())
@@ -633,6 +633,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/modo": self._estudio_modo,
                 "/api/estudio/partes": self._estudio_partes,
                 "/api/estudio/mutar": self._estudio_mutar,
+                "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/escuchar": self._estudio_escuchar,
                 "/api/tema/evolucionar": self._tema_evolucionar,
                 "/api/tema/variar": self._tema_variar,
@@ -1768,7 +1769,8 @@ def crear_servidor(ctx, puerto):
             parte = None if parte in (None, "", -1) else int(parte)
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
-            clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte)
+            ajustes = datos.get("ajustes") if isinstance(datos.get("ajustes"), dict) else None
+            clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, ajustes)
             self._json({"clip": clip})
 
         def _estudio_modo(self, datos):
@@ -1786,6 +1788,23 @@ def crear_servidor(ctx, puerto):
             estudio.escribir(arreglo)
             with ctx.candado:
                 self._json(dict(self._estado_estudio(), ok=True))
+
+        def _estudio_generar(self, datos):
+            """Genera clips con lo elegido en el Estudio (estilo, figura…) y una seed nueva cada uno:
+            {motor, parte, compases, ajustes, cuantas}. Devuelve [{seed, clip}]."""
+            parte = datos.get("parte")
+            parte = None if parte in (None, "", -1) else int(parte)
+            ajustes = datos.get("ajustes") if isinstance(datos.get("ajustes"), dict) else {}
+            cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            base = "%04X" % random.randrange(65536)
+            res = []
+            for k in range(cuantas):
+                seed = f"{base}-{random.randrange(65536):04X}"
+                clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, dict(ajustes, seed=seed))
+                res.append({"seed": seed, "clip": clip})
+            self._json({"candidatas": res})
 
         def _estudio_mutar(self, datos):
             """Explorador: `cuantas` variantes de un trozo (notas de `compases` compases)."""

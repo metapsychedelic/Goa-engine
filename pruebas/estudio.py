@@ -163,6 +163,20 @@ if __name__ == "__main__":
         e.tick(lambda *x: out.append(x))
     todo &= ok(("MC-101", "program_change", 3, 2, 0) in out, "y el reproductor los manda por la pista del Looper")
 
+    print("Generar con lo elegido en el Estudio")
+    g1 = estudio.capturar(CFG, "sec0", 2, None, {"estilo": "psytrance", "figura": "rafaga", "seed": "G-1"})
+    g2 = estudio.capturar(CFG, "sec0", 2, None, {"estilo": "psytrance", "figura": "rafaga", "seed": "G-1"})
+    g3 = estudio.capturar(CFG, "sec0", 2, None, {"estilo": "psytrance", "figura": "rafaga", "seed": "G-2"})
+    todo &= ok(g1 == g2 and g1["notas"] != g3["notas"] and g1["estilo"] == "psytrance rafaga" and g1["seed"] == "G-1",
+               "estilo y figura elegidos: misma seed = mismo clip, otra seed = otro")
+    b1 = estudio.capturar(CFG, "bajo", 2, None, {"estilo": "galope", "seed": "B-9"})
+    todo &= ok(b1["estilo"] == "galope" and b1["notas"], "el bajo con el estilo elegido")
+    try:
+        estudio.capturar(CFG, "sec0", 2, None, {"estilo": "no_existe"})
+        todo &= ok(False, "un estilo que no existe se rechaza")
+    except ValueError:
+        todo &= ok(True, "un estilo que no existe se rechaza")
+
     print("Explorador de mutaciones")
     from goa import mutar
     ton = mutar.tonalidad_de(CFG)
