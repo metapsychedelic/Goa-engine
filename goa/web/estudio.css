@@ -187,3 +187,12 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .es-explorador[hidden]{display:none}
 .x-top{display:flex;align-items:center;gap:10px;padding:10px 14px}
 .x-top b{font-size:15px;margin-right:auto}
+.kit{display:flex;flex-direction:column;gap:3px}
+.kit-fila{display:flex;gap:6px;align-items:center}
+.kit-fila select{min-height:26px;font-size:11px}
+.dgrid{display:grid;gap:2px;overflow-x:auto}
+.dnombre{font-size:11px;color:var(--mut);display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.dcel{min-height:22px;padding:0;border-radius:3px;background:#12101f;border:1px solid #221f33}
+.dcel.tiempo{border-color:#3a3552}
+.dcel.compas{border-left:2px solid #6a6390}
+.dcel:disabled{opacity:1;cursor:default}

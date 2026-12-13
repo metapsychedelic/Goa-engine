@@ -435,6 +435,7 @@ function pintarPistas(ancho) {
       } else {
         if (!clip) return;
         if (p.tipo === "looper") return aviso("En la pista del Looper van loops (abajo en el banco)", true);
+        if ((p.tipo === "bateria") !== (clip.motor === "bateria")) return aviso(p.tipo === "bateria" ? "En la batería van beats y fills" : "Los beats y fills van en la pista de batería", true);
         cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
       }
       elegir([rid]); E.rango = null; pintar();
@@ -901,6 +902,8 @@ const guardarG = () => localStorage.setItem("estudio:generar", JSON.stringify({m
 const tipoMotor = (mid) => mid.startsWith("sec") ? "secuencia" : mid === "bajo" ? "bajo" : mid === "pads" ? "pads" : "otro";
 
 function pintarGenerar(cont, obj) {
+  const pistaObj = obj ? E.arreglo.pistas.find((p) => p.id === obj.pista) : null;
+  if (pistaObj && pistaObj.tipo === "bateria") return pintarGenerarBateria(cont, obj, pistaObj);
   const motorAuto = obj ? motorDe(obj.pista) : null;
   const mid = G.motorFijo ? G.motor : motorAuto || G.motor || (E.motores[0] || {}).id;
   const tipo = tipoMotor(mid || ""), op = E.opciones || {};
@@ -910,7 +913,7 @@ function pintarGenerar(cont, obj) {
   // Qué motor genera: el de la pista (automático) u otro elegido a mano.
   cont.append(grupo("Motor", el("select", {onchange: (ev) => { G.motorFijo = ev.target.value !== ""; G.motor = ev.target.value || G.motor; repintar(); }}, [
     el("option", {value: "", textContent: motorAuto ? `El de la pista (${(E.motores.find((m) => m.id === motorAuto) || {}).nombre || motorAuto})` : "El de la pista", selected: !G.motorFijo}),
-    ...E.motores.filter((m) => m.tipo !== "looper").map((m) => el("option", {value: m.id, textContent: m.nombre, selected: G.motorFijo && G.motor === m.id}))])));
+    ...E.motores.filter((m) => m.tipo === "notas").map((m) => el("option", {value: m.id, textContent: m.nombre, selected: G.motorFijo && G.motor === m.id}))])));
   const bq = obj ? bloqueEn(obj.a) : null;
   cont.append(grupo("Armonía", el("span", {className: "ed-info", textContent: bq ? textoBloque(bq) : "la del tramo (pista Armonía)"})));
   cont.append(grupo("Fuente", el("div", {className: "x-chips"}, [
@@ -975,6 +978,109 @@ async function sondear() {
   setTimeout(sondear, E.estado && E.estado.activo && E.estado.corriendo ? 120 : 700);
 }
 
+
+// --- Baterías (etapa 2 de la beta): la Circuit por MIDI, 4 Drums con su papel y su sample ---
+
+const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
+const NOTA_DRUM = [60, 62, 64, 65];
+const BAT = Object.assign({modo: "beat", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5},
+  JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
+const guardarBat = () => localStorage.setItem("estudio:bateria", JSON.stringify(BAT));
+const esBateria = (pid) => (E.arreglo.pistas.find((p) => p.id === pid) || {}).tipo === "bateria";
+const nombreMuestra = (n) => n >= 0 ? `${n} · ${((E.muestras || []).find((m) => m[0] === n) || [n, "?"])[1]}` : "La que tenga";
+function kitDe(p) {
+  return [0, 1, 2, 3].map((k) => ({drum: k + 1, nota: NOTA_DRUM[k], papel: (p.papeles || [])[k] || PAPELES_DRUM[k][0], sample: (p.samples || [])[k] ?? -1}));
+}
+
+function pintarGenerarBateria(cont, obj, p) {
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const rep = () => { guardarBat(); pintarEditor(); };
+  cont.append(grupo("Qué", el("div", {className: "x-chips"}, [
+    boton("Beat", () => { BAT.modo = "beat"; rep(); }, {"aria-pressed": BAT.modo === "beat" ? "true" : "false"}),
+    boton("Fill (al final del tramo)", () => { BAT.modo = "fill"; rep(); }, {"aria-pressed": BAT.modo === "fill" ? "true" : "false"})])));
+  if (BAT.modo === "beat") {
+    cont.append(grupo("Estilo", el("select", {onchange: (ev) => { BAT.estilo = ev.target.value; rep(); }},
+      Object.entries(E.beats || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.estilo === k})))),
+    grupo(`Hats ${Math.round(BAT.densidad * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.densidad * 100), onchange: (ev) => { BAT.densidad = ev.target.value / 100; rep(); }})),
+    grupo(`Ghost notes ${Math.round(BAT.ghost * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.ghost * 100), onchange: (ev) => { BAT.ghost = ev.target.value / 100; rep(); }})));
+  } else {
+    cont.append(grupo("Fill", el("select", {onchange: (ev) => { BAT.fill = ev.target.value; rep(); }},
+      Object.entries(E.fills || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.fill === k})))),
+    grupo("Largo", el("div", {className: "x-chips"}, [4, 6, 8, 12, 16].map((n) => boton(`${n} pasos`, () => { BAT.pasosFill = n; rep(); }, {"aria-pressed": BAT.pasosFill === n ? "true" : "false"})))));
+  }
+  const desc = BAT.modo === "beat" ? (E.beats || {})[BAT.estilo] : (E.fills || {})[BAT.fill];
+  if (desc) cont.append(el("p", {className: "es-ayuda", textContent: desc}));
+  // El kit: qué papel y qué sample tiene cada Drum de la Circuit.
+  cont.append(grupo("Kit de la Circuit (Drum: papel · sample)", el("div", {className: "kit"}, kitDe(p).map((d, k) => el("div", {className: "kit-fila"}, [
+    el("b", {textContent: `D${d.drum}`}),
+    el("select", {onchange: (ev) => cambio(() => { p.papeles = kitDe(p).map((x) => x.papel); p.papeles[k] = ev.target.value; })},
+      PAPELES_DRUM.map(([v, t]) => el("option", {value: v, textContent: t, selected: d.papel === v}))),
+    el("select", {onchange: (ev) => cambio(() => { p.samples = kitDe(p).map((x) => x.sample); p.samples[k] = parseInt(ev.target.value); })},
+      [el("option", {value: -1, textContent: "La que tenga la Circuit", selected: d.sample < 0}),
+        ...(E.muestras || []).map(([n, t]) => el("option", {value: n, textContent: `${n} · ${t}`, selected: d.sample === n}))])])))));
+  if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de batería y aprieta Generar."}));
+}
+
+async function generarBateria(obj, p) {
+  const papeles = kitDe(p).map((d) => d.papel);
+  let a = obj.a, b = obj.b;
+  if (BAT.modo === "fill") a = Math.max(obj.a, obj.b - BAT.pasosFill);
+  const compases = Math.max(1, Math.ceil((b - a) / 16));
+  try {
+    const r = await api("/api/estudio/bateria", {modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
+      papeles, densidad: BAT.densidad, ghost: BAT.ghost, cuantas: 8});
+    const largo = (b - a) * 6;
+    empezarPropuesta("generar", {pista: obj.pista, a, b}, r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo)})));
+  } catch (e) { aviso(e.message, true); }
+}
+
+// Notas de una batería: grilla de pasos por Drum. Clic = golpe, Alt + clic = acento, Shift + clic = ghost.
+function pintarGrillaBateria(cuerpo, o, p) {
+  const notas = P ? P.opciones[P.i].notas : notasEn(o.pista, o.a, o.b);
+  const pasos = o.b - o.a, kit = kitDe(p);
+  const hay = new Map();
+  for (const n of notas) hay.set(`${Math.round(n[0] / 6)}:${n[1]}`, n[2]);
+  const grilla = el("div", {className: "dgrid", style: {gridTemplateColumns: `110px repeat(${pasos}, minmax(14px, 1fr))`}});
+  for (const d of [...kit].reverse()) {
+    grilla.append(el("div", {className: "dnombre", title: nombreMuestra(d.sample), textContent: `${(PAPELES_DRUM.find((x) => x[0] === d.papel) || ["", d.papel])[1].split(" ")[0]} · D${d.drum}`}));
+    for (let s = 0; s < pasos; s++) {
+      const v = hay.get(`${s}:${d.nota}`);
+      const c = el("button", {type: "button", className: "dcel" + ((o.a + s) % 4 === 0 ? " tiempo" : "") + ((o.a + s) % 16 === 0 ? " compas" : ""),
+        style: v ? {background: `rgba(185,166,255,${0.25 + v / 170})`} : {}, title: `${pasoTexto(o.a + s)}${v ? ` · fuerza ${v}` : ""}`,
+        disabled: !!P, onclick: (ev) => tocarCelda(o, s, d.nota, v, ev.altKey ? 124 : ev.shiftKey ? 45 : 100)});
+      grilla.append(c);
+    }
+  }
+  cuerpo.append(el("div", {className: "ed-notas"}, [grilla,
+    el("p", {className: "es-ayuda", textContent: "Clic pone o saca un golpe · Alt + clic: acento · Shift + clic: ghost note."})]));
+}
+
+function tocarCelda(o, s, nota, habia, vel) {
+  const notas = notasEn(o.pista, o.a, o.b).filter((n) => !(Math.round(n[0] / 6) === s && n[1] === nota));
+  if (!habia || (vel !== 100 && habia !== vel)) notas.push([s * 6, nota, vel, 3]);
+  reemplazarTramo(o, notas.sort((x, y) => x[0] - y[0]), "Batería");
+}
+
+// Deja `notas` (pulsos desde o.a) como lo que suena en el tramo: si una región ocupa justo el tramo y
+// su clip es solo suyo, lo cambia ahí mismo; si no, un clip nuevo en su lugar.
+function reemplazarTramo(o, notas, nombre) {
+  const rb = regionBajo(o), madre = (rb && E.arreglo.clips[rb.clip]) || {};
+  const largo = (o.b - o.a) * 6, compases = Math.ceil((o.b - o.a) / 16);
+  if (rb && rb.desde === o.a && rb.pasos === o.b - o.a && !(rb.recorte || 0) && E.arreglo.regiones.filter((r) => r.clip === rb.clip).length === 1
+      && madre.compases * 16 >= rb.pasos) {
+    cambio(() => { madre.notas = notas.filter((n) => n[0] < largo); });
+    return;
+  }
+  const cid = id("c"), rid = id("r");
+  cambio((a) => {
+    a.clips[cid] = {nombre: madre.nombre || nombre, origen: madre.origen || "", motor: madre.motor || o.pista, parte: "", estilo: madre.estilo || "",
+      seed: madre.seed || "", fav: false, familia: madre.familia || (rb ? rb.clip : ""), contexto: null, compases, notas: notas.filter((n) => n[0] < largo)};
+    vaciar(o.a, o.b, [o.pista]);
+    a.regiones.push({id: rid, pista: o.pista, clip: cid, desde: o.a, pasos: o.b - o.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+  });
+  if (rb && E.sels.has(rb.id)) { E.sels = new Set([rid]); pintarEditor(); }
+}
 
 // --- Tema, estructura y armonía (etapa 1 de la beta) ---
 // El Estudio es dueño del tema: partes (la regla), armonía por bloques (progresión o viaje, con
@@ -1294,11 +1400,13 @@ function aceptarPropuesta() {
   aviso(`Listo: «${o.nombre}»`);
 }
 
-const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo !== "looper") ? pid : G.motor || (E.motores[0] || {}).id;
+const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo === "notas") ? pid : G.motor || (E.motores[0] || {}).id;
 
 async function generarAqui() {
   const obj = objetivo();
   if (!obj) return aviso("Marca un tramo en una pista (arrastra) o elige una región", true);
+  const pista = E.arreglo.pistas.find((p) => p.id === obj.pista);
+  if (pista && pista.tipo === "bateria") return generarBateria(obj, pista);
   const motor = G.motorFijo ? G.motor : motorDe(obj.pista);
   const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), parte = null;
   aviso("Generando…");
@@ -1320,6 +1428,7 @@ async function generarAqui() {
 async function variarAqui(nuevaSeed) {
   const obj = P ? {pista: P.pista, a: P.a, b: P.b} : objetivo();
   if (!obj) return aviso("Marca un tramo en una pista o elige una región", true);
+  if (esBateria(obj.pista)) return aviso("En la batería: Generar (beat o fill) o edita los pasos en Notas", true);
   const base = P && P.tipo === "variar" ? P.base : notasEn(obj.pista, obj.a, obj.b);
   if (!base.length) return aviso("Ahí no suena nada para variar: genera primero (G)", true);
   const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), largo = (obj.b - obj.a) * 6;
@@ -1558,6 +1667,8 @@ function pintarTabVariar(cuerpo, obj) {
 function pintarTabNotas(cuerpo, obj) {
   const o = P ? {pista: P.pista, a: P.a, b: P.b} : obj;
   if (!o) { cuerpo.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo o elige una región para ver sus notas por compás."})); return; }
+  const pistaO = E.arreglo.pistas.find((p) => p.id === o.pista);
+  if (pistaO && pistaO.tipo === "bateria") return pintarGrillaBateria(cuerpo, o, pistaO);
   const notas = P ? P.opciones[P.i].notas : notasEn(o.pista, o.a, o.b);
   const compases = Math.max(1, Math.ceil((o.b - o.a) / 16));
   const roll = el("div", {className: "ed-roll", style: {backgroundImage: svgClip({compases, notas}, 160)}});
@@ -1592,7 +1703,7 @@ function pintarAyuda() {
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.plantillas = d.plantillas || []; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   E.tab = localStorage.getItem("estudio:tab") || "estructura";
   $("es-temas-abrir").onclick = abrirTemas;
   prepararRegla();
@@ -1632,6 +1743,7 @@ async function iniciar() {
       : E.motores.find((x) => x.id === v);
     if (!m) return;
     cambio((a) => a.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: m.tipo || "notas", nivel: 100,
+      samples: m.tipo === "bateria" ? E.kitYantra.slice() : undefined,
       color: COLORES[a.pistas.length % COLORES.length], mute: false, solo: false, calla_antes: 0}));
     pintarPistaNueva();
   };

@@ -793,6 +793,12 @@ progresiones que suenan al tiro. Todo lo que generas sigue la armonía: si la ca
 5. La barra de arriba de una región la mueve (Alt: duplica), sus bordes la recortan, Shift + arrastrar calla un tramo.
    Abajo hay una línea de ayuda y «?» muestra todos los atajos. Todo tiene también su botón.
 
+**Batería (Circuit)**: la pista de batería toca las 4 Drums de la Circuit por MIDI (canal 10). Marca un tramo en
+ella y en **Generar** elige **Beat** (psy, rolling, goa, intro sin caja, break sin bombo, clímax, minimal) o **Fill**
+(al final del tramo, 4 a 16 pasos: redoble de bombo, bombo corrido, caja, corte, bombo y caja). G, ← → y Enter como
+siempre. En **Notas** ves la grilla de pasos por Drum: clic pone o saca un golpe, Alt + clic acento, Shift + clic
+ghost note. En Generar está el **kit**: qué papel tiene cada Drum y qué sample carga al empezar.
+
 Lo que aceptas queda guardado en el **banco** (botón «Banco» arriba), con su seed, por si quieres reutilizarlo.
 
 Para callar un tramo sin tocar el clip (por ejemplo, el bajo antes del fill): en la cabecera de la pista,

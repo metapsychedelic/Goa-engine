@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, estudio, mutar, pads, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, beats, estudio, mutar, pads, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -432,6 +432,9 @@ def crear_servidor(ctx, puerto):
                                 "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones(),
                                 "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
+                                "beats": beats.ESTILOS, "fills": beats.FILLS,
+                                "muestras": [[n, nombre] for n, nombre in sorted(__import__("goa.muestras_circuit", fromlist=["M"]).MUESTRAS.items())],
+                                "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
                                                 "bpm": x["bpm"]} for x in plantillas.lista()]})
             elif self.path.split("?")[0] == "/api/estudio/temas":
@@ -641,6 +644,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/mutar": self._estudio_mutar,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
+                "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/tema/guardar": self._estudio_tema_guardar,
                 "/api/estudio/tema/abrir": self._estudio_tema_abrir,
                 "/api/estudio/escuchar": self._estudio_escuchar,
@@ -1816,6 +1820,27 @@ def crear_servidor(ctx, puerto):
                                         datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
                                         int(datos.get("desde_bloque") or 0))
                 res.append({"seed": seed, "clip": clip})
+            self._json({"candidatas": res})
+
+        def _estudio_bateria(self, datos):
+            """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""
+            papeles = [x for x in (datos.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
+            cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
+            base = "%04X" % random.randrange(65536)
+            res = []
+            for k in range(cuantas):
+                seed = f"{base}-{k}"
+                if datos.get("modo") == "fill":
+                    tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
+                    pasos = max(2, min(32, int(datos.get("pasos", 8))))
+                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles), f"Fill {tipo}", max(1, -(-pasos // 16))
+                else:
+                    estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
+                    comp = max(1, min(16, int(datos.get("compases", 4))))
+                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)))
+                    nombre = f"Beat {estilo}"
+                res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": "bateria", "estilo": nombre, "seed": seed,
+                                                   "compases": comp, "notas": notas, "contexto": None}})
             self._json({"candidatas": res})
 
         def _estudio_poner(self, arreglo):

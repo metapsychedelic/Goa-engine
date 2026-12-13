@@ -73,6 +73,9 @@ def motores_de(cfg, con_looper=False):
     lp = cfg.get("looper") or {}
     if con_looper and lp.get("salida"):
         res.append(("looper", "Looper", lp["salida"], int(lp.get("canal", 4)), "looper"))
+    bt = cfg.get("bateria") or {}
+    if con_looper and bt.get("salida"):
+        res.append(("bateria", "Batería (Circuit)", bt["salida"], int(bt.get("canal", 10)), "bateria"))
     return res
 
 
@@ -82,14 +85,20 @@ def partes_de(cfg):
         [{"nombre": f"Parte {i + 1}", "compases": 16, "tipo": ""} for i in range(8)]
 
 
+PAPELES_DRUM = ("bombo", "caja", "hat", "capa")
+
+
 def nuevo(cfg):
     """Un arreglo vacío con una pista por motor y las partes del tema."""
     pistas = []
-    principales = {"bajo", "pads", "looper"}
+    principales = {"bajo", "pads", "looper", "bateria"}
     for k, (mid, nombre, salida, canal, tipo) in enumerate(motores_de(cfg, con_looper=True)):
         if mid.startswith("sec") or mid in principales:
             pistas.append({"id": mid, "nombre": nombre, "salida": salida, "canal": canal, "tipo": tipo,
                            "color": COLORES[k % len(COLORES)], "mute": False, "solo": False, "calla_antes": 0})
+            if tipo == "bateria":
+                bt = cfg.get("bateria") or {}
+                pistas[-1]["samples"] = [int(bt.get(f"sample_d{d}", -1)) for d in (1, 2, 3, 4)]
     m = cfg.get("musica", {})
     tema = validar_tema({"nombre": (cfg.get("cancion") or {}).get("nombre") or "Tema", "tonica": m.get("tonica", "F"),
                          "escala": m.get("escala", "frigio"), "bpm": 140})
@@ -193,9 +202,14 @@ def validar(datos, salidas_validas=None):
         pistas.append({"id": pid, "nombre": str(p.get("nombre", pid))[:40], "salida": salida,
                        "canal": _num(p.get("canal"), 1, 1, 16), "color": str(p.get("color", "#b9a6ff"))[:16],
                        "mute": bool(p.get("mute")), "solo": bool(p.get("solo")),
-                       "tipo": "looper" if p.get("tipo") == "looper" else "notas",
+                       "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
+        if pistas[-1]["tipo"] == "bateria":
+            smp = (list(p.get("samples") or []) + [-1] * 4)[:4]
+            pap = (list(p.get("papeles") or []) + [""] * 4)[:4]
+            pistas[-1]["samples"] = [_num(x, -1, -1, 63) for x in smp]
+            pistas[-1]["papeles"] = [x if x in PAPELES_DRUM else PAPELES_DRUM[k] for k, x in enumerate(pap)]
     clips = {}
     for cid, c in list((datos.get("clips") or {}).items())[:MAX_CLIPS]:
         compases = _num(c.get("compases"), 1, 1, MAX_COMPASES_CLIP)
@@ -668,7 +682,8 @@ class Estudio:
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue
-            ctx = clip.get("contexto") if r.get("sigue", True) and por_compas else None
+            ctx = clip.get("contexto") if r.get("sigue", True) and por_compas and p.get("tipo") != "bateria" else None
+            transp = 0 if p.get("tipo") == "bateria" else r.get("transponer", 0)
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
             if p.get("mute") or (hay_solo and not p.get("solo")):
                 continue
@@ -701,7 +716,7 @@ class Estudio:
                         dest = (base + ini) // TICKS_POR_COMPAS
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       por_compas[dest] if dest < len(por_compas) else None)
-                    n = max(0, min(127, nota + r.get("transponer", 0)))
+                    n = max(0, min(127, nota + transp))
                     eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
         self.eventos = eventos
         self.mensajes = mensajes
@@ -718,6 +733,7 @@ class Estudio:
         return None
 
     def start(self):
+        self.preparar = True      # en el primer pulso: los samples del kit de cada pista de batería
         a = self.arreglo or {}
         lp = self._loop()
         self.pos = lp[0] if lp else int(a.get("desde", 0)) * TICKS_POR_COMPAS
@@ -736,6 +752,14 @@ class Estudio:
         """Un pulso del reloj (24 por negra)."""
         if not self.corriendo:
             return
+        if getattr(self, "preparar", False):
+            self.preparar = False
+            from .bateria import CC_SAMPLE
+            for p in (self.arreglo or {}).get("pistas", []):
+                if p.get("tipo") == "bateria" and not p.get("mute"):
+                    for k, smp in enumerate(p.get("samples") or []):
+                        if smp is not None and smp >= 0:
+                            enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
         lp = self._loop()
         if lp and not lp[0] <= self.pos < lp[1]:
             self.soltar(enviar)

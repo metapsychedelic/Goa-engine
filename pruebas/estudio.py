@@ -51,7 +51,7 @@ if __name__ == "__main__":
 
     print("Arreglo")
     arr = estudio.nuevo(CFG)
-    todo &= ok([x["id"] for x in arr["pistas"]] == ["sec0", "sec1", "bajo", "pads", "looper"], "una pista por motor, con el Looper")
+    todo &= ok([x["id"] for x in arr["pistas"]] == ["sec0", "sec1", "bajo", "pads", "looper", "bateria"], "una pista por motor, con el Looper y la batería")
     arr["clips"]["c1"] = estudio.capturar(CFG, "sec0", 2)
     arr["regiones"] = [{"id": "r1", "pista": "sec0", "clip": "c1", "inicio": 1, "largo": 3, "transponer": 2},
                        {"id": "r2", "pista": "fantasma", "clip": "c1", "inicio": 0, "largo": 1}]
@@ -232,5 +232,36 @@ if __name__ == "__main__":
     estudio.guardar_tema(estudio.validar(arr), "Mi viaje")
     lista = estudio.temas()
     todo &= ok(any(x["nombre"] == "Mi viaje" for x in lista) and estudio.abrir_tema("Mi viaje")["tema"]["nombre"] == "Mi viaje", "guardar y abrir temas")
+
+    print("Baterías de la Circuit")
+    from goa import beats
+    b = beats.beat("psy", 4, "S1")
+    todo &= ok(b == beats.beat("psy", 4, "S1") and b != beats.beat("psy", 4, "S2"), "beat: misma seed, mismo beat; otra seed, otro")
+    bombos = [t for t, n, _v, _d in b if n == 60 and t < 96]
+    cajas = [t for t, n, v, _d in b if n == 62 and v > 90 and t < 96]
+    todo &= ok(bombos[:4] == [0, 24, 48, 72] and cajas == [24, 72], "psy: bombo en negras y caja en 2 y 4")
+    todo &= ok(not [1 for _t, n, *_r in beats.beat("intro_bombo", 4, "S1") if n == 62], "intro: sin caja")
+    todo &= ok(not [1 for _t, n, *_r in beats.beat("sin_bombo", 4, "S1") if n in (60, 62)], "break: sin bombo ni caja")
+    f = beats.fill("bombo", 8, "F", compases=1)
+    todo &= ok(all(n in (60, 62, 64, 65) for _t, n, *_r in f) and max(t for t, *_r in f) < 96 and any(n == 60 and t >= 48 for t, n, *_r in f),
+               "fill de bombo al final del compás, solo con las Drums")
+    todo &= ok(any(t < 48 and n == 62 for t, n, *_r in f), "antes del fill sigue el beat")
+    k2 = beats.beat("psy", 1, "K", papeles=["caja", "bombo", "hat", "capa"])
+    todo &= ok([n for t, n, *_r in k2 if t == 0 and n in (60, 62)] == [62], "el papel de cada Drum se respeta (bombo en la Drum 2)")
+    ba = dict(base, pistas=[x for x in base["pistas"] if x["id"] != "bateria"] + [{"id": "bateria", "nombre": "Batería", "salida": "Circuit", "canal": 10, "tipo": "bateria", "samples": [3, 21, 32, -1]}],
+              clips=dict(base["clips"], kb={"nombre": "Beat", "motor": "bateria", "compases": 1, "notas": b[:20]}),
+              regiones=base["regiones"] + [{"id": "rb", "pista": "bateria", "clip": "kb", "desde": 0, "pasos": 16, "transponer": 5}])
+    ba = estudio.validar(ba)
+    todo &= ok(ba["pistas"][-1]["tipo"] == "bateria" and ba["pistas"][-1]["samples"] == [3, 21, 32, -1], "la pista de batería guarda su kit")
+    e = estudio.Estudio(dict(ba, activo=True))
+    out = []
+    e.start()
+    for _ in range(100):
+        e.tick(lambda *x: out.append(x))
+    todo &= ok(("Circuit", "control_change", 9, 8, 3) in out and ("Circuit", "control_change", 9, 18, 21) in out
+               and not [x for x in out if x[1] == "control_change" and x[3] == 50],
+               "al empezar elige los samples del kit (y deja la Drum que no sabe)")
+    todo &= ok(("Circuit", "note_on", 9, 60, 112) in out and not [x for x in out if x[0] == "Circuit" and x[1] == "note_on" and x[3] == 65 + 5],
+               "toca las Drums por el canal 10 sin transponer ni seguir la armonía")
 
     print("TODO OK" if todo else "HAY FALLAS")
