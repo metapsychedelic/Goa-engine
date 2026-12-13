@@ -138,6 +138,23 @@ function vaciar(a, b, pistas) {
   E.arreglo.regiones = res;
 }
 
+// Lo que se movió, alargó o soltó encima manda: lo que quedaba debajo en esa pista se corta (nunca
+// dos regiones sonando una arriba de la otra).
+function aplanar(ganan) {
+  const ids = new Set(ganan.map((r) => r.id));
+  const quedan = E.arreglo.regiones.filter((r) => ids.has(r.id));
+  E.arreglo.regiones = E.arreglo.regiones.filter((r) => !ids.has(r.id));
+  for (const r of quedan) vaciar(r.desde, r.desde + r.pasos, [r.pista]);
+  E.arreglo.regiones.push(...quedan);
+}
+
+// Un tema guardado con regiones encimadas (de antes de aplanar): la que está más adelante en la lista manda.
+function sinPisadas() {
+  const antes = JSON.stringify(E.arreglo.regiones);
+  for (const r of [...E.arreglo.regiones].reverse()) if (E.arreglo.regiones.includes(r)) aplanar([r]);
+  return JSON.stringify(E.arreglo.regiones) !== antes;
+}
+
 function pistasDe(rango) { return E.arreglo.pistas.slice(rango.p0, rango.p1 + 1).map((p) => p.id); }
 
 function copiar() {
@@ -435,12 +452,12 @@ function pintarPistas(ancho) {
       const rid = id("r");
       if (slot) {
         if (p.tipo !== "looper") return aviso("Los loops van en la pista del Looper", true);
-        cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: "", slot, desde: Math.round(desde / 16) * 16, pasos: 64, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+        cambio((a) => { a.regiones.push({id: rid, pista: p.id, clip: "", slot, desde: Math.round(desde / 16) * 16, pasos: 64, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}); aplanar([a.regiones[a.regiones.length - 1]]); });
       } else {
         if (!clip) return;
         if (p.tipo === "looper") return aviso("En la pista del Looper van loops (abajo en el banco)", true);
         if ((p.tipo || "notas") !== tipoClip(clip)) return aviso(p.tipo === "bateria" ? "En la batería van beats y fills" : p.tipo === "samples" ? "En la pista de samples van clips de samples" : "Ese clip va en una pista de batería o de samples", true);
-        cambio((a) => a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}));
+        cambio((a) => { a.regiones.push({id: rid, pista: p.id, clip: cid, desde, pasos: clip.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []}); aplanar([a.regiones[a.regiones.length - 1]]); });
       }
       elegir([rid]); E.rango = null; pintar();
     });
@@ -601,7 +618,7 @@ function empezarArrastre(ev, r, nodo) {
   const soltar = () => {
     window.removeEventListener("pointermove", mover);
     window.removeEventListener("pointerup", soltar);
-    if (movio) { E.historia.push(antes); guardar(); }
+    if (movio) { aplanar(orig.map((o) => o.r)); E.historia.push(antes); guardar(); }
     else if (modo === "mover") E.punto = {paso: clicEn, pista: r.pista};   // un clic: ahí se parte (S)
     pintar();
   };
@@ -2676,6 +2693,7 @@ async function iniciar() {
   const d = await api("/api/estudio");
   E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   E.tab = localStorage.getItem("estudio:tab") || "estructura";
+  if (sinPisadas()) { guardar(); setTimeout(() => aviso("Había regiones una encima de otra en la misma pista: quedó la última"), 800); }
   await cargarMuestrasRasp();
   $("es-temas-abrir").onclick = abrirTemas;
   prepararRegla();

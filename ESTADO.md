@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.186.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.186.4** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.186.4 · Nunca dos regiones encimadas en la misma pista.** El usuario veía secuencias nuevas «arriba de la otra». Generar, variar, pegar y duplicar ya vaciaban el tramo, pero mover una región (y Alt + mover), recortar o alargar sus bordes y soltar un clip o un loop del banco dejaban la de abajo sonando. `aplanar(ganan)` en estudio.js: lo que se movió, alargó o soltó manda y lo de debajo en esa pista se corta (`vaciar`). Al abrir el Estudio, `sinPisadas()` arregla los temas guardados con regiones encimadas (manda la más nueva de la lista) y avisa. Probado en el navegador (tema con dos regiones encimadas y mover una encima de otra).
 
 - **0.186.3 · Elegir el DAC y probarlo.** El usuario dice que no reconoce el DAC: «default» suele ser la salida de la placa, no el DAC USB. `Sampler.dispositivos()` lee `aplay -l` y arma ids `plughw:CARD=…,DEV=n` (las USB primero); `GET /api/estudio/muestras` los trae. `Sampler.tono()` manda un pitido de 0,2 s sin numpy por la salida elegida y devuelve el error de aplay si falla (`POST /api/estudio/dac/tono`). UI de la salida de audio: lista de salidas (con «no lo veo conectado» si la guardada no está), «Probar tono», ↻ para buscar de nuevo y aviso si hay un DAC USB y la salida sigue en default.
 
