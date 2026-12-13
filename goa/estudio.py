@@ -283,7 +283,7 @@ def validar(datos, salidas_validas=None):
         regiones.append({"id": str(r.get("id", f"r{len(regiones)}"))[:24], "pista": str(r["pista"]),
                          "clip": str(r["clip"]), "desde": desde, "pasos": pasos,
                          "recorte": _num(r.get("recorte"), 0, -100000, 100000) % vuelta,
-                         "transponer": _num(r.get("transponer"), 0, -24, 24), "sigue": r.get("sigue", True) is not False,
+                         "transponer": _num(r.get("transponer"), 0, -24, 24), "sigue": r.get("sigue", True) is not False, "inactiva": bool(r.get("inactiva")),
                          "calla_fin": _num(r.get("calla_fin"), 0, 0, 64), "silencios": sorted(silencios)})
     tema = validar_tema(datos.get("tema") or {})
     armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128)
@@ -877,7 +877,7 @@ class Estudio:
             x += parte["compases"] * TICKS_POR_COMPAS
             finales.append(x)
         mensajes = {}
-        loops = sorted((r for r in a.get("regiones", []) if (pistas.get(r["pista"]) or {}).get("tipo") == "looper"),
+        loops = sorted((r for r in a.get("regiones", []) if (pistas.get(r["pista"]) or {}).get("tipo") == "looper" and not r.get("inactiva")),
                        key=lambda r: r["desde"])
         for k, r in enumerate(loops):
             p = pistas[r["pista"]]
@@ -927,6 +927,8 @@ class Estudio:
         por_compas_pura = armonia_por_compas(a, pura=True)
         dac = dac_esc
         for r in a.get("regiones", []):
+            if r.get("inactiva"):
+                continue          # desactivada (tecla 0, como en Ableton): queda en la pista pero no suena
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue

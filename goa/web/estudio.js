@@ -434,7 +434,7 @@ function pintarPistas(ancho) {
     const rg = E.rango;
     if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
-    if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, 98));
+    if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
     if (P && P.pista === p.id) {
       const o = P.opciones[P.i], comp = Math.ceil((P.b - P.a) / 16);
@@ -540,7 +540,7 @@ function nodoRegion(r, p) {
     return n;
   }
   const clip = E.arreglo.clips[r.clip];
-  const n = el("div", {className: "es-region" + (E.sels.has(r.id) ? " sel" : ""),
+  const n = el("div", {className: "es-region" + (E.sels.has(r.id) ? " sel" : "") + (r.inactiva ? " inactiva" : ""),
     style: {left: xp(r.desde) + "px", width: Math.max(3, xp(r.pasos) - 2) + "px", borderColor: p.color, background: p.color + "30",
       backgroundImage: svgClip(clip, 40), backgroundSize: `${px(clip.compases)}px 40px`, backgroundPositionX: `${-xp(r.recorte || 0)}px`},
     title: `${clip.nombre} · empieza ${pasoTexto(r.desde)} · ${largoTexto(r.pasos)}`}, [
@@ -551,6 +551,8 @@ function nodoRegion(r, p) {
     el("div", {className: "bordei", title: "Recortar el inicio"}),
     el("div", {className: "borde", title: "Recortar o alargar el final"})]);
   n.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, n));
+  // Doble clic: abre el clip abajo (como en Ableton).
+  n.addEventListener("dblclick", () => { elegir([r.id]); E.rango = null; irASecuencia(); verDetalle(true); pintar(); });
   return n;
 }
 
@@ -1285,7 +1287,13 @@ function pintarBibliotecaRasp(cont) {
         } catch (e) { aviso(`${f.name}: ${e.message}`, true); }
       }
       await cargarMuestrasRasp();
-  altoEditor(localStorage.getItem("estudio:alto") === "1"); pintarEditor();
+  altoDetalle(parseInt(localStorage.getItem("estudio:altopx") || "0") || (localStorage.getItem("estudio:alto") === "1" ? window.innerHeight * 0.62 : window.innerHeight * 0.4));
+  verDetalle(localStorage.getItem("estudio:detalle") !== "0");
+  document.body.classList.toggle("finas", localStorage.getItem("estudio:finas") === "1");
+  $("es-finas").setAttribute("aria-pressed", document.body.classList.contains("finas") ? "true" : "false");
+  $("es-finas").onclick = () => verFinas();
+  $("es-detalle-ver").onclick = () => verDetalle();
+  iniciarDivisor(); pintarEditor();
     }});
   const lista = el("div", {className: "auto-patches"}, E.rasp.muestras.length ? E.rasp.muestras.map((m) => el("span", {className: "auto-chip"}, [
     `${m.nombre}${m.segundos != null ? ` · ${m.segundos} s` : ""}`,
@@ -2290,7 +2298,7 @@ const VAR = Object.assign({densidad: "igual", largo: "igual", velocidad: 1, ritm
   primero: true, raiz: true, remate: false}, JSON.parse(localStorage.getItem("estudio:variar") || "{}"));
 const guardarVar = () => localStorage.setItem("estudio:variar", JSON.stringify(VAR));
 // Generar, mutar y editar notas viven juntos en «Secuencia» (las pestañas viejas llevan ahí).
-const TABS = [["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""], ["secuencia", "Secuencia", "E"], ["auto", "Patches y automatización", "A"], ["ajustes", "Ajustes", ""]];
+const TABS = [["secuencia", "Clip", "E"], ["auto", "Pista", "A"], ["ajustes", "Región", ""], ["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""]];
 const TAB_VIEJA = {generar: "secuencia", variar: "secuencia", explorar: "secuencia", notas: "secuencia"};
 let P = null;          // la propuesta que suena en su lugar: {tipo, pista, a, b, opciones, i}
 let ayudaAbierta = false;
@@ -2780,18 +2788,91 @@ function pintarAyuda() {
   const lista = [["Arrastrar en una pista", "marca un tramo"], ["Barra de la región", "mover (Alt: duplicar)"], ["Bordes", "recortar"],
     ["Shift + arrastrar", "callar un tramo"], ["Ctrl + clic", "sumar a la selección"], ["G / V", "generar / variar"],
     ["← → · Enter · Esc", "opciones · aceptar · cancelar"], ["S", "partir en el punto"], ["Ctrl+C X V D Z", "copiar cortar pegar duplicar deshacer"],
-    ["Supr", "borrar"], ["A", "patches y automatización"], ["R", "grabar perillas"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
+    ["Supr", "borrar"], ["A", "pista: patches y automatización"], ["R", "grabar perillas"], ["Doble clic", "abrir el clip"], ["Shift+Tab", "ver/ocultar el detalle"],
+    ["Ctrl+Alt+B", "navegador"], ["Alt+H", "pistas finas"], ["Ctrl+L", "loop en la selección"], ["Ctrl+E", "partir"], ["Ctrl+Shift+M", "clip vacío"],
+    ["0", "activar/desactivar región"], ["Z", "zoom a la selección"], ["B", "lápiz"], ["Tab", "Session (Yantra Vivo)"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
   a.replaceChildren(...[el("span", {textContent: txt}),
     el("button", {type: "button", className: "ed-q", textContent: "?", "aria-expanded": ayudaAbierta ? "true" : "false", title: "Todos los atajos",
       onclick: () => { ayudaAbierta = !ayudaAbierta; pintarAyuda(); }}),
     ayudaAbierta ? el("div", {className: "ed-lista"}, lista.map(([k, v]) => el("div", {}, [el("kbd", {textContent: k}), el("span", {textContent: v})]))) : null].filter(Boolean));
 }
 
+// La vista de detalle (abajo, como en Ableton): su alto se arrastra con el divisor y queda guardado.
+function altoDetalle(px) {
+  const max = Math.max(160, window.innerHeight - 170);
+  E.altoPx = Math.round(Math.max(120, Math.min(max, px)));
+  document.documentElement.style.setProperty("--alto-detalle", E.altoPx + "px");
+  localStorage.setItem("estudio:altopx", String(E.altoPx));
+  if ($("ed-alto")) $("ed-alto").textContent = E.altoPx > window.innerHeight * 0.45 ? "▾" : "▴";
+}
 function altoEditor(v) {
-  E.alto = v ?? !E.alto;
-  localStorage.setItem("estudio:alto", E.alto ? "1" : "0");
-  $("es-editor").classList.toggle("alto", E.alto);
-  if ($("ed-alto")) $("ed-alto").textContent = E.alto ? "▾" : "▴";
+  const grande = E.altoPx > window.innerHeight * 0.45;
+  const quiero = v ?? !grande;
+  if (quiero && !grande) altoDetalle(window.innerHeight * 0.62);
+  else if (!quiero && grande) altoDetalle(window.innerHeight * 0.34);
+  verDetalle(true);
+}
+function verDetalle(v) {
+  const ver = v ?? document.body.classList.contains("sin-detalle");
+  document.body.classList.toggle("sin-detalle", !ver);
+  $("es-detalle-ver").setAttribute("aria-pressed", ver ? "true" : "false");
+  localStorage.setItem("estudio:detalle", ver ? "1" : "0");
+}
+function verFinas(v) {
+  const fin = v ?? !document.body.classList.contains("finas");
+  document.body.classList.toggle("finas", fin);
+  $("es-finas").setAttribute("aria-pressed", fin ? "true" : "false");
+  localStorage.setItem("estudio:finas", fin ? "1" : "0");
+  pintar();
+}
+function iniciarDivisor() {
+  const d = $("es-divisor");
+  d.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    d.setPointerCapture(ev.pointerId); d.classList.add("arrastrando");
+    const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges();
+    const abajo = $("es-editor").getBoundingClientRect().bottom;
+    const mover = (e) => altoDetalle(abajo - e.clientY - 4);
+    const soltar = () => { d.classList.remove("arrastrando"); d.removeEventListener("pointermove", mover); d.removeEventListener("pointerup", soltar); };
+    d.addEventListener("pointermove", mover); d.addEventListener("pointerup", soltar);
+  });
+  d.addEventListener("dblclick", () => altoEditor());
+}
+function zoomASeleccion() {
+  const o = objetivo() || (E.rango ? {a: E.rango.a, b: E.rango.b} : null);
+  if (!o) return aviso("Elige una región o marca un tramo para hacer zoom", true);
+  const sc = $("es-scroll"), ancho = sc.clientWidth - anchoCab() - 30;
+  E.zoom = Math.max(4, Math.min(800, ancho / Math.max(1, (o.b - o.a) / 16)));
+  pintar();
+  sc.scrollLeft = Math.max(0, px(o.a / 16) - 10);
+}
+function loopASeleccion() {
+  const o = objetivo() || (E.rango ? {a: E.rango.a, b: E.rango.b} : null);
+  if (!o) return aviso("Elige una región o marca un tramo para el loop", true);
+  cambio((a) => { a.loop = {activo: true, desde: Math.floor(o.a / 16), hasta: Math.max(Math.floor(o.a / 16) + 1, Math.ceil(o.b / 16))}; });
+  aviso("Loop en la selección");
+}
+function activarRegiones() {
+  const rs = elegidas();
+  if (!rs.length) return;
+  const apagar = rs.some((r) => !r.inactiva);
+  cambio(() => { for (const r of rs) r.inactiva = apagar; });
+  aviso(apagar ? "Región desactivada (0 la vuelve a activar)" : "Región activada");
+}
+// Un clip vacío en el tramo (o la escena) para dibujar con el lápiz, como Ctrl+Shift+M en Ableton.
+function clipVacio() {
+  const o = objetivo();
+  const p = o ? E.arreglo.pistas.find((x) => x.id === o.pista) : null;
+  if (!o || !p || p.tipo === "looper") return aviso("Haz clic en una pista o marca un tramo", true);
+  const cid = id("c"), rid = id("r"), compases = Math.max(1, Math.ceil((o.b - o.a) / 16));
+  cambio((a) => {
+    a.clips[cid] = {nombre: "Clip nuevo", origen: "", motor: p.tipo === "notas" ? p.id : p.tipo, parte: "", estilo: "", seed: "", fav: false, familia: "",
+      contexto: p.tipo === "notas" ? contextoDe(o.a, o.b) : null, compases, notas: []};
+    vaciar(o.a, o.b, [p.id]);
+    a.regiones.push({id: rid, pista: p.id, clip: cid, desde: o.a, pasos: o.b - o.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+  });
+  elegir([rid]); E.rango = null; EX.pincel = "lapiz"; irASecuencia(); pintar();
+  aviso("Clip vacío: dibuja con el lápiz (B)");
 }
 
 // --- Arranque ---
@@ -2863,6 +2944,16 @@ async function iniciar() {
       if (ev.key === "Enter") { ev.preventDefault(); aceptarPropuesta(); return; }
       if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
     }
+    if (ev.key === "Tab" && ev.shiftKey) { ev.preventDefault(); verDetalle(); return; }
+    if (ev.key === "Tab" && !ctrl) { ev.preventDefault(); window.open("/vivo", "yantra-vivo"); return; }
+    if (ctrl && ev.altKey && k === "b") { ev.preventDefault(); $("es-banco-ver").click(); return; }
+    if (ev.altKey && k === "h") { ev.preventDefault(); verFinas(); return; }
+    if (ctrl && k === "l") { ev.preventDefault(); loopASeleccion(); return; }
+    if (ctrl && k === "e") { ev.preventDefault(); dividir(); return; }
+    if (ctrl && ev.shiftKey && k === "m") { ev.preventDefault(); clipVacio(); return; }
+    if (!ctrl && k === "0") { ev.preventDefault(); activarRegiones(); return; }
+    if (!ctrl && k === "z") { ev.preventDefault(); zoomASeleccion(); return; }
+    if (!ctrl && k === "b" && E.tab === "secuencia") { ev.preventDefault(); EX.pincel = EX.pincel === "lapiz" ? "contorno" : "lapiz"; EX.candado = false; pintarEditor(); aviso(EX.pincel === "lapiz" ? "Lápiz (B)" : "Pinceles"); return; }
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); irASecuencia(); generarAqui(); return; }
     if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); variarAqui(); return; }

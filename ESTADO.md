@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.189.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.190.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.190.0 · El flujo de Ableton Live en el Estudio.** El usuario: la línea de tiempo ocupaba toda la pantalla y abajo quedaba poco espacio; pidió clonar el workflow de Ableton. **Barra de control** de una fila (40 px; Deshacer y «Partes del tema» escondidos, los nombres no se parten). **Navegador** (el banco) se esconde con Ctrl+Alt+B. **Pistas finas** (Alt+H, botón): 30 px, solo nombre, M y S; las regiones quedan como barras. **Vista de detalle** abajo con **divisor** que se arrastra (alto guardado, `--alto-detalle`; doble clic alterna 62 % / 34 %), Shift+Tab la muestra u oculta; pestañas en orden Ableton: **Clip** (E, lo que era Secuencia), **Pista** (A, patches y automatización), Región, Tema y partes, Armonía. **Doble clic en una región** abre su clip abajo. Atajos: Ctrl+L loop en la selección, Ctrl+E partir, Ctrl+Shift+M clip vacío (lápiz listo), 0 activa/desactiva la región (`inactiva`: queda en la pista y no suena; también loops del Looper), Z zoom a la selección, B lápiz en el clip, Tab abre la Session (Yantra Vivo) en otra pestaña. Ayuda (?) con los atajos nuevos.
 
 - **0.189.0 · Lo que genera el Estudio suena igual que la app (chequeo exhaustivo).** El usuario: «el riff no es como el de antes, notas al azar al oído». Chequeo de todos los estilos y figuras (24 casos × 3 seeds, motor de la app de fábrica vs. Estudio, contando notas del clip y notas que suenan): solo 39 de 72 eran iguales. Tres causas: (1) la posición de fábrica del Estudio era «contratiempo» y una secuencia nueva de la app es «todos» (`PURA_SECUENCIA`): le sacaba los golpes del tiempo a riffs y figuras; (2) el Estudio generaba guiado por los acordes de la progresión del tema (pads guiando) y la app genera pura: cambiaba notas de la figura (ciclo, pedal, acordes, riff); (3) el largo de nota exacto (0.188.1) pisaba los largos de cada estilo (mantra, riff). Arreglos: posición de fábrica «todos» (guardado nuevo `estudio:generar2`); **notas puras** de fábrica (`capturar(..., pura=True)`: solo tónica y escala del bloque, sin pads guiando; contexto `pura`; al sonar, `armonia_por_compas(pura=True)` no sigue los acordes de una progresión pero sí el tono y el viaje del bajo); opción «Siguen los acordes» en Generar para lo de antes (los pads siempre siguen la progresión); el largo de nota en 55 % deja los largos del estilo y más o menos los escala en proporción (95 % = ligadas). Resultado: 72 de 72 iguales a la app (clip y lo que suena); también el bajo. Prueba nueva en pruebas/estudio.py.
 

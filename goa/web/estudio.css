@@ -14,14 +14,14 @@ button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc)}
 button:disabled{opacity:.4;cursor:default}
 select,input:not([type]),input[type=text],input[type=number]{background:var(--card);border:1px solid var(--line2);border-radius:8px;min-height:32px;padding:0 6px}
 .es-primario{background:var(--acc);color:#14111f;border-color:var(--acc);font-weight:600}
-.es-top{display:flex;align-items:center;gap:16px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.es-logo{font-family:"Megrim Local",cursive;font-size:28px;color:var(--acc);letter-spacing:2px}
+.es-top{display:flex;align-items:center;gap:10px;padding:4px 12px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-height:40px}
+.es-logo{font-family:"Megrim Local",cursive;font-size:22px;color:var(--acc);letter-spacing:2px}
 .es-titulo{display:flex;flex-direction:column}
 .es-titulo b{font-size:15px}
 .es-titulo span{font-size:12px;color:var(--mut)}
 .es-modo{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px;cursor:pointer}
 .es-modo:has(input:checked){border-color:var(--acc);background:var(--accbg)}
-.es-reloj{font-family:"Plex Mono Local",monospace;color:var(--mut);width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.es-reloj{font-family:"Plex Mono Local",monospace;color:var(--mut);width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .es-acciones{margin-left:auto;display:flex;gap:6px;align-items:center}
 .es-zoom{display:flex;gap:2px}
 .es-zoom button{width:32px;padding:0}
@@ -277,3 +277,31 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .ex-gen select,.ex-gen input[type=range]{width:100%}
 .ex-gen .x-chips{display:flex;flex-wrap:wrap;gap:3px}
 .ex-sep{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+.es-top button,.es-top select{min-height:28px;padding:0 9px}
+.es-titulo b{font-size:13px}.es-titulo span{font-size:11px}
+.es-acciones{flex-wrap:nowrap;overflow:hidden}
+.es-session{color:var(--acc);text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:4px 9px;white-space:nowrap}
+/* Vista de detalle (como la de Ableton): divisor que se arrastra, se esconde con Shift+Tab */
+.es-divisor{flex:none;height:7px;cursor:row-resize;background:var(--line);border-top:1px solid #0006;border-bottom:1px solid #0006;position:relative}
+.es-divisor::after{content:"";position:absolute;left:50%;top:2px;width:40px;height:2px;margin-left:-20px;border-radius:1px;background:var(--line2)}
+.es-divisor:hover,.es-divisor.arrastrando{background:var(--accbg)}
+.es-editor{height:var(--alto-detalle,300px)}
+.es-editor.alto{height:var(--alto-detalle,62vh)}
+body.sin-detalle .es-editor,body.sin-detalle .es-divisor{display:none}
+/* Pistas finas */
+body.finas .es-pistas .es-cab,body.finas #es-pistas .es-cab{flex-direction:row;align-items:center;gap:6px;padding:2px 6px}
+body.finas #es-pistas .es-cab .ms select,body.finas #es-pistas .es-cab .ms .dac,body.finas #es-pistas .es-cab .antes,body.finas #es-pistas .es-cab .ms .rec{display:none}
+body.finas #es-pistas .es-cab .nombre{flex:1;min-width:0}
+body.finas #es-pistas .es-cab .nombre button{display:none}
+body.finas #es-pistas .es-carril{min-height:30px;height:30px}
+body.finas .es-region{top:2px;bottom:2px;background-position:0 12px}
+body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
+.es-region.inactiva{filter:grayscale(1);opacity:.45}
+.es-top button,.es-top label,.es-top a{white-space:nowrap}
+.es-top .es-modo{padding:2px 8px}
+.es-titulo span{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.es-top .es-reloj{width:150px}
+.es-top #es-ajuste{max-width:110px}
+.es-top .es-ajuste{display:flex;gap:4px;align-items:center;white-space:nowrap}
+.es-top #es-modo-toma{max-width:78px}
+@media (max-width:1400px){.es-titulo{display:none}.es-top .es-reloj{width:120px}}
