@@ -170,7 +170,7 @@ if __name__ == "__main__":
     todo &= ok(g1 == g2 and g1["notas"] != g3["notas"] and g1["estilo"] == "psytrance rafaga" and g1["seed"] == "G-1",
                "estilo y figura elegidos: misma seed = mismo clip, otra seed = otro")
     b1 = estudio.capturar(CFG, "bajo", 2, None, {"estilo": "galope", "seed": "B-9"})
-    todo &= ok(b1["estilo"] == "galope" and b1["notas"], "el bajo con el estilo elegido")
+    todo &= ok(b1["estilo"] == "galope" and bool(b1["notas"]), "el bajo con el estilo elegido")
     try:
         estudio.capturar(CFG, "sec0", 2, None, {"estilo": "no_existe"})
         todo &= ok(False, "un estilo que no existe se rechaza")
