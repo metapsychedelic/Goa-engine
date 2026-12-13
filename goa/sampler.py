@@ -221,6 +221,43 @@ class Sampler:
             return "Falta aplay (sudo apt install alsa-utils)"
         return None
 
+    @staticmethod
+    def dispositivos():
+        """Las salidas de audio que ve ALSA (aplay -l): [{id: "plughw:CARD=X,DEV=n", nombre}], primero las USB."""
+        if shutil.which("aplay") is None:
+            return []
+        try:
+            r = subprocess.run(["aplay", "-l"], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return []
+        res = []
+        import re
+        for linea in r.stdout.splitlines():
+            m = re.match(r"card (\d+): (\S+) \[(.*?)\], device (\d+): .*?\[(.*?)\]", linea)
+            if m:
+                _n, corto, largo, dev, desc = m.groups()
+                res.append({"id": f"plughw:CARD={corto},DEV={dev}", "nombre": f"{largo} · {desc}",
+                            "usb": "usb" in (largo + desc + corto).lower()})
+        res.sort(key=lambda x: not x["usb"])
+        return res
+
+    def tono(self, dispositivo=None):
+        """Un pitido corto por la salida (sin numpy), para saber si el DAC suena. Devuelve None o el error."""
+        if shutil.which("aplay") is None:
+            return "Falta aplay: sudo apt install alsa-utils"
+        import array
+        import math
+        muestras = array.array("h", (int(9000 * math.sin(2 * math.pi * 440 * i / TASA) * min(1, (4410 - abs(i - 4410)) / 800))
+                                     for i in range(8820) for _c in (0, 1)))
+        disp = dispositivo or self.ajustes["dispositivo"]
+        self.parar()          # suelta la salida si el sampler la tenía
+        try:
+            r = subprocess.run(["aplay", "-q", "-D", disp, "-f", "S16_LE", "-c", "2", "-r", str(TASA), "-t", "raw"],
+                               input=muestras.tobytes(), capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            return str(e)
+        return r.stderr.decode(errors="replace").strip()[-300:] if r.returncode else None
+
     def disparar(self, nombre, vel=100, lado="ambos", retraso_s=0.0):
         """Toca un sample. `retraso_s`: cuánto después del bloque que viene (para caer a tiempo)."""
         arr = self.cargar(nombre)

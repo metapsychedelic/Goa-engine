@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.186.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.186.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.186.3 · Elegir el DAC y probarlo.** El usuario dice que no reconoce el DAC: «default» suele ser la salida de la placa, no el DAC USB. `Sampler.dispositivos()` lee `aplay -l` y arma ids `plughw:CARD=…,DEV=n` (las USB primero); `GET /api/estudio/muestras` los trae. `Sampler.tono()` manda un pitido de 0,2 s sin numpy por la salida elegida y devuelve el error de aplay si falla (`POST /api/estudio/dac/tono`). UI de la salida de audio: lista de salidas (con «no lo veo conectado» si la guardada no está), «Probar tono», ↻ para buscar de nuevo y aviso si hay un DAC USB y la salida sigue en default.
 
 - **0.186.2 · Samples: subir sin numpy y salida mono.** El usuario va a usar el DAC de la Raspberry en **una sola entrada de la Circuit**. Ajuste nuevo del DAC `mono` (de fábrica prendido): todo sale igual por los dos lados y el selector de lado de cada slot se esconde; sin mono vuelve el izquierda → Input 1 / derecha → Input 2. Subir un .wav ya no necesita numpy (`sampler.revisar_wav` mira la cabecera; la duración en la lista sale de la cabecera); tocarlos sí: el aviso dice el comando (`sudo apt install python3-numpy alsa-utils` y `sudo systemctl restart goa`). Probado sin numpy.
 

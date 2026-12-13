@@ -450,7 +450,7 @@ def crear_servidor(ctx, puerto):
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
                                                 "bpm": x["bpm"]} for x in plantillas.lista()]})
             elif self.path.split("?")[0] == "/api/estudio/muestras":
-                self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado()})
+                self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado(), "dispositivos": ctx.sampler.dispositivos()})
             elif self.path.split("?")[0] == "/api/estudio/muestra":
                 # El .wav tal cual, para escucharlo en el navegador del PC.
                 nombre = parse_qs(urlparse(self.path).query).get("nombre", [""])[0]
@@ -733,6 +733,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
                 "/api/estudio/muestra/probar": self._muestra_probar,
                 "/api/estudio/dac": self._estudio_dac,
+                "/api/estudio/dac/tono": lambda d: self._json({"error_audio": ctx.sampler.tono(str(d.get("dispositivo") or "") or None)}),
                 "/api/estudio/aprender": self._estudio_aprender,
                 "/api/estudio/tema/guardar": self._estudio_tema_guardar,
                 "/api/estudio/tema/abrir": self._estudio_tema_abrir,

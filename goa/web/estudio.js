@@ -1275,9 +1275,21 @@ function pintarBibliotecaRasp(cont) {
   const campo = (k, txt, min, max) => el("label", {className: "auto-fila"}, [txt, el("input", {type: "number", min, max, value: aj[k] ?? "", style: {width: "70px"},
     onchange: async (ev) => { try { E.rasp.estado = (await api("/api/estudio/dac", {[k]: +ev.target.value})).estado; } catch (e) { aviso(e.message, true); } }})]);
   cont.append(grupo("Salida de audio (DAC)", el("div", {className: "auto-fila"}, [
-    el("label", {className: "auto-fila"}, ["Dispositivo", el("input", {type: "text", value: aj.dispositivo || "default", style: {width: "150px"},
-      title: "Nombre ALSA (por ejemplo default, hw:1,0 o plughw:CARD=Device)",
-      onchange: async (ev) => { try { E.rasp.estado = (await api("/api/estudio/dac", {dispositivo: ev.target.value})).estado; } catch (e) { aviso(e.message, true); } }})]),
+    el("label", {className: "auto-fila"}, ["Salida de audio", el("select", {"aria-label": "Salida de audio de la Raspberry",
+      onchange: async (ev) => { try { E.rasp.estado = (await api("/api/estudio/dac", {dispositivo: ev.target.value})).estado; pintarEditor(); } catch (e) { aviso(e.message, true); } }},
+      [...(E.rasp.dispositivos || []).map((d) => el("option", {value: d.id, textContent: `${d.usb ? "USB · " : ""}${d.nombre}`, selected: aj.dispositivo === d.id})),
+        el("option", {value: "default", textContent: "default (la del sistema)", selected: aj.dispositivo === "default"}),
+        ...(aj.dispositivo && aj.dispositivo !== "default" && !(E.rasp.dispositivos || []).some((d) => d.id === aj.dispositivo)
+          ? [el("option", {value: aj.dispositivo, textContent: `${aj.dispositivo} (no lo veo conectado)`, selected: true})] : [])])]),
+    el("button", {type: "button", textContent: "Probar tono", title: "Un pitido por la salida elegida (no necesita samples ni numpy)", onclick: async () => {
+      try {
+        const r = await api("/api/estudio/dac/tono", {});
+        if (r.error_audio) aviso(`La salida no sonó: ${r.error_audio}`, true); else aviso("Pitido enviado: ¿sonó por la Circuit?");
+      } catch (e) { aviso(e.message, true); }
+    }}),
+    el("button", {type: "button", textContent: "↻", title: "Buscar otra vez las salidas de audio (si recién conectaste el DAC)", onclick: async () => { await cargarMuestrasRasp(); pintarEditor(); }}),
+    (aj.dispositivo === "default" && (E.rasp.dispositivos || []).some((d) => d.usb)) ? el("span", {className: "auto-esperando", textContent: "Hay un DAC USB: elígelo en la lista (default suele ser la salida de la placa)"}) : null,
+    (E.rasp.dispositivos || []).length ? null : el("span", {className: "auto-esperando", textContent: "No veo salidas de audio (¿falta alsa-utils o el DAC no está conectado?)"}),
     el("label", {className: "auto-fila", title: "Un solo cable a una entrada de la Circuit: todo suena igual por los dos lados. Sin marcar: cada slot elige izquierda (Input 1) o derecha (Input 2)."}, [
       el("input", {type: "checkbox", checked: aj.mono !== false, onchange: async (ev) => {
         try { E.rasp.estado = (await api("/api/estudio/dac", {mono: ev.target.checked})).estado; pintarEditor(); } catch (e) { aviso(e.message, true); } }}),
