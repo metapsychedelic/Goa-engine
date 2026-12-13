@@ -245,6 +245,9 @@ def validar(datos, salidas_validas=None):
                                 "familia": str(c.get("familia") or "")[:24],
                                 "contexto": validar_contexto(c.get("contexto")),
                                 "compases": compases, "notas": notas}
+        mods = validar_mods(c.get("mods"))
+        if mods:
+            clips[str(cid)[:24]]["mods"] = mods
         if isinstance(c.get("celulas"), list):
             # Explorador de mutaciones: de dónde salió cada compás (Madre, M3, M3.1…) y su transposición.
             clips[str(cid)[:24]]["celulas"] = [{"etq": str((x or {}).get("etq", ""))[:20], "tr": _num((x or {}).get("tr"), 0, -48, 48),
@@ -624,6 +627,93 @@ def opciones():
 SIN_SEED_AL_GENERAR = ("velocidad", "ritmo")
 
 
+# --- Modificadores no destructivos del clip (las notas guardadas no cambian; se aplican al sonar) ---
+# Igual que aplicarMods en estudio.js: lo que ves en el editor es lo que suena.
+MODS = ("densidad", "largo", "velocidad", "transponer")
+
+
+def _curva(puntos, defecto):
+    res = []
+    for p in (puntos or [])[:64]:
+        try:
+            res.append([max(0.0, min(1.0, float(p[0]))), max(0.0, min(1.0, float(p[1])))])
+        except (TypeError, ValueError, IndexError):
+            continue
+    res.sort()
+    return res or [[0.0, defecto], [1.0, defecto]]
+
+
+def validar_mods(datos):
+    res = []
+    for m in (datos or [])[:12]:
+        if not isinstance(m, dict) or m.get("tipo") not in MODS:
+            continue
+        x = {"tipo": m["tipo"], "on": m.get("on", True) is not False}
+        if m["tipo"] == "densidad":
+            x["curva"] = _curva(m.get("curva"), 1.0)
+        elif m["tipo"] == "velocidad":
+            x["curva"] = _curva(m.get("curva"), 0.8)
+        elif m["tipo"] == "largo":
+            x["factor"] = max(0.1, min(4.0, float(m.get("factor", 1) or 1)))
+            x["ligado"] = bool(m.get("ligado"))
+        else:
+            x["semitonos"] = _num(m.get("semitonos"), 0, -36, 36)
+            x["grados"] = _num(m.get("grados"), 0, -14, 14)
+        res.append(x)
+    return res
+
+
+def valor_curva(curva, x):
+    if x <= curva[0][0]:
+        return curva[0][1]
+    for (x0, y0), (x1, y1) in zip(curva, curva[1:]):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else y1
+    return curva[-1][1]
+
+
+def fuerza_nota(n):
+    """Cuánto pesa una nota al sacar notas: el 1 de cada tiempo, después el contratiempo, después el
+    resto; más fuerte si es acento; un desempate fijo (sin azar: siempre las mismas)."""
+    paso = (n[0] // TICKS_PASO) % 16
+    return (3 if paso % 4 == 0 else 2 if paso % 4 == 2 else 1) + n[2] / 254 + ((n[0] * 7919 + n[1] * 104729) % 1000) / 2500
+
+
+def aplicar_mods(notas, compases, mods, contexto=None):
+    """Las notas como suenan con los modificadores prendidos (no cambia `notas`)."""
+    res = [list(n) for n in notas]
+    if not mods:
+        return res
+    total = max(1, compases * TICKS_POR_COMPAS)
+    for m in mods:
+        if not m.get("on", True) or not res:
+            continue
+        if m["tipo"] == "densidad":
+            orden = sorted(range(len(res)), key=lambda i: (-fuerza_nota(res[i]), res[i][0], res[i][1]))
+            rango = {i: (k + 0.5) / len(res) for k, i in enumerate(orden)}
+            res = [n for i, n in enumerate(res) if rango[i] <= valor_curva(m["curva"], n[0] / total) + 1e-9]
+        elif m["tipo"] == "velocidad":
+            for n in res:
+                n[2] = max(1, min(127, round(n[2] * valor_curva(m["curva"], n[0] / total) / 0.8)))
+        elif m["tipo"] == "largo":
+            res.sort()
+            for i, n in enumerate(res):
+                sig = next((x[0] for x in res[i + 1:] if x[0] > n[0]), total)
+                n[3] = sig - n[0] if m.get("ligado") else max(1, min(max(sig - n[0], n[3]), round(n[3] * m["factor"])))
+        elif m["tipo"] == "transponer":
+            esc = None
+            if m.get("grados") and contexto:
+                t = _ton(contexto["tonica"], contexto["escala"])
+                esc = t.notas
+            for n in res:
+                v = n[1]
+                if esc:
+                    i = min(range(len(esc)), key=lambda j: abs(esc[j] - v))
+                    v = esc[max(0, min(len(esc) - 1, i + m["grados"]))] + (v - esc[i])
+                n[1] = max(0, min(127, v + m.get("semitonos", 0)))
+    return sorted(res)
+
+
 def exacto(notas, compases, densidad=None, largo=None, seed=""):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
@@ -944,8 +1034,9 @@ class Estudio:
                 continue
             calla = silencios_de(r, p, finales)
             recorte = r.get("recorte", 0) * TICKS_PASO
+            notas_clip = aplicar_mods(clip["notas"], clip["compases"], clip.get("mods"), clip.get("contexto")) if clip.get("mods") else clip["notas"]
             for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
-                for t, nota, vel, dur in clip["notas"]:
+                for t, nota, vel, dur in notas_clip:
                     ini = k + t
                     if ini < 0:
                         continue

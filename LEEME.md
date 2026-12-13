@@ -853,6 +853,18 @@ Ctrl+V pega en el punto. Clic dentro de una región y S la parte en dos.
 
 Cada pista elige su máquina y canal, con mute y solo. El arreglo se guarda solo en `estudio.json`, junto al config.
 
+### Editor de clip y modificadores
+
+Doble clic en una región (o pestaña **Clip**, E) abre su piano roll: doble clic pone o borra una nota, arrastrar la mueve
+(Alt copia), desde el borde la alargas, un recuadro elige varias, clic en la regla elige compases. ↑↓ semitono (Shift
+octava), ←→ un paso de rejilla (Shift alarga), Ctrl+D duplica, Q cuantiza, Supr borra, B cambia a lápiz. Abajo arrastras
+la velocidad. **Mutar** (V) cambia lo elegido —o todo— y te da 8 opciones que suenan en su lugar (← → Enter Esc).
+
+**Modificadores** (a la derecha) no tocan tus notas: se aplican al sonar y los apagas, cambias o quitas cuando quieras.
+*Densidad* en curva (Sube = parte vacía y se llena; Baja; V; Λ; o la dibujas): se van primero las notas débiles y el
+1 de cada tiempo queda hasta el final; las que saca se ven como contorno. *Velocidad* en curva, *Largo* (× o ligadas) y
+*Transponer* (semitonos o grados de la escala). «Fijar en las notas» los vuelve notas (Ctrl+Z lo deshace).
+
 ## Si algo falla
 
 - `goa-log` muestra lo que está haciendo el motor.

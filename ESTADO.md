@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.190.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.191.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,14 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.191.0 — Editor de clip nuevo + modificadores no destructivos.** La pestaña Clip es un piano roll al estilo Ableton
+  (doble clic pone/borra, arrastrar mueve, Alt copia, borde alarga, recuadro elige, regla elige compases, ↑↓ ←→, Ctrl+D,
+  Ctrl+C/V, Q, Supr, B lápiz, rejilla 1/8-1/32, «Solo la escala», carril de velocidad). A la derecha: Modificadores
+  (Densidad y Velocidad en curva con presets Plana/Sube/Baja/V/Λ o dibujada, Largo ×factor/ligadas, Transponer st/grados),
+  cada uno con encendido, × y «Fijar en las notas»; las notas que la densidad saca se ven como contorno. `clip.mods` se
+  guarda en el clip y se aplica al compilar (`estudio.aplicar_mods`; espejo exacto en JS `aplicarMods`). Mutar actúa sobre
+  lo elegido (o todo) con 8 opciones en su lugar. Se quitaron del flujo las células/pinceles/árbol.
 
 - **0.190.0 · El flujo de Ableton Live en el Estudio.** El usuario: la línea de tiempo ocupaba toda la pantalla y abajo quedaba poco espacio; pidió clonar el workflow de Ableton. **Barra de control** de una fila (40 px; Deshacer y «Partes del tema» escondidos, los nombres no se parten). **Navegador** (el banco) se esconde con Ctrl+Alt+B. **Pistas finas** (Alt+H, botón): 30 px, solo nombre, M y S; las regiones quedan como barras. **Vista de detalle** abajo con **divisor** que se arrastra (alto guardado, `--alto-detalle`; doble clic alterna 62 % / 34 %), Shift+Tab la muestra u oculta; pestañas en orden Ableton: **Clip** (E, lo que era Secuencia), **Pista** (A, patches y automatización), Región, Tema y partes, Armonía. **Doble clic en una región** abre su clip abajo. Atajos: Ctrl+L loop en la selección, Ctrl+E partir, Ctrl+Shift+M clip vacío (lápiz listo), 0 activa/desactiva la región (`inactiva`: queda en la pista y no suena; también loops del Looper), Z zoom a la selección, B lápiz en el clip, Tab abre la Session (Yantra Vivo) en otra pestaña. Ayuda (?) con los atajos nuevos.
 

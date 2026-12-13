@@ -305,3 +305,20 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-top .es-ajuste{display:flex;gap:4px;align-items:center;white-space:nowrap}
 .es-top #es-modo-toma{max-width:78px}
 @media (max-width:1400px){.es-titulo{display:none}.es-top .es-reloj{width:120px}}
+.ce-roll{display:flex;flex-direction:column;gap:3px}
+.ce-lienzo{width:100%;display:block;border-radius:6px;touch-action:none;cursor:default;outline:none}
+.ce-vel{width:100%;height:54px;display:block;border-radius:6px;cursor:ns-resize}
+.ce-mods{display:flex;flex-direction:column;gap:6px}
+.ce-mod{border:1px solid var(--line2);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:5px;background:#12101f}
+.ce-mod.off{opacity:.55}
+.ce-mod-cab{display:flex;align-items:center;gap:8px}
+.ce-mod-cab b{flex:1;font-size:12px}
+.ce-mod-cab button{min-height:24px;padding:0 8px}
+.ce-on{width:26px;height:14px;min-height:14px !important;padding:0 !important;border-radius:7px;background:#3a3552}
+.ce-on[aria-pressed=true]{background:var(--acc)}
+.ce-chips{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.ce-chips button{min-height:26px;padding:0 8px;font-size:12px}
+.ce-fila{display:flex;gap:6px;align-items:center;font-size:12px}
+.ce-fila input[type=range]{flex:1}
+.ce-curva{width:100%;height:56px;border-radius:4px;cursor:crosshair;touch-action:none}
+.ex-tit small{text-transform:none;letter-spacing:0}

@@ -1293,7 +1293,9 @@ function pintarBibliotecaRasp(cont) {
   $("es-finas").setAttribute("aria-pressed", document.body.classList.contains("finas") ? "true" : "false");
   $("es-finas").onclick = () => verFinas();
   $("es-detalle-ver").onclick = () => verDetalle();
-  iniciarDivisor(); pintarEditor();
+  iniciarDivisor();
+  // Las teclas del clip (Supr, flechas, Ctrl+D…) solo cuando trabajas en el clip.
+  document.addEventListener("pointerdown", (ev) => { CE.activo = !!ev.target.closest(".ce-roll, .ex-lado, .ex-main"); }, true); pintarEditor();
     }});
   const lista = el("div", {className: "auto-patches"}, E.rasp.muestras.length ? E.rasp.muestras.map((m) => el("span", {className: "auto-chip"}, [
     `${m.nombre}${m.segundos != null ? ` · ${m.segundos} s` : ""}`,
@@ -1505,6 +1507,465 @@ async function guardarEnLib(o, p, nombre, tipo, energia) {
 }
 
 
+// --- Editor de clip (como el de Ableton) con modificadores no destructivos ---
+// Un solo flujo: eliges notas → aplicas algo → escuchas → te quedas. Las notas guardadas son la base;
+// los modificadores (densidad en curva, velocidad, largo, transponer) se aplican al sonar y se
+// pueden prender, apagar, cambiar o quitar cuando quieras. «Fijar» los vuelve notas.
+
+const CE = Object.assign({grid: 6, fold: false, modo: "sel", sel: new Set(), top: null, rango: null, filas: 22},
+  JSON.parse(localStorage.getItem("estudio:clipedit") || "{}"), {sel: new Set(), rango: null, top: null});
+const guardarCE = () => localStorage.setItem("estudio:clipedit", JSON.stringify({grid: CE.grid, fold: CE.fold, filas: CE.filas}));
+const claveNota = (n) => `${n[0]}:${n[1]}`;
+
+// ---- Modificadores: igual que estudio.aplicar_mods (Python) ----
+function valorCurva(curva, x) {
+  if (x <= curva[0][0]) return curva[0][1];
+  for (let i = 0; i + 1 < curva.length; i++) {
+    const [x0, y0] = curva[i], [x1, y1] = curva[i + 1];
+    if (x0 <= x && x <= x1) return x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1;
+  }
+  return curva[curva.length - 1][1];
+}
+function fuerzaNota(n) {
+  const paso = Math.floor(n[0] / 6) % 16;
+  return (paso % 4 === 0 ? 3 : paso % 4 === 2 ? 2 : 1) + n[2] / 254 + ((n[0] * 7919 + n[1] * 104729) % 1000) / 2500;
+}
+function aplicarMods(notas, compases, mods, contexto) {
+  let res = notas.map((n) => n.slice());
+  const total = Math.max(1, compases * TPC);
+  for (const m of mods || []) {
+    if (m.on === false || !res.length) continue;
+    if (m.tipo === "densidad") {
+      const orden = res.map((_, i) => i).sort((i, j) => (fuerzaNota(res[j]) - fuerzaNota(res[i])) || (res[i][0] - res[j][0]) || (res[i][1] - res[j][1]));
+      const rango = new Map(orden.map((i, k) => [i, (k + 0.5) / res.length]));
+      res = res.filter((n, i) => rango.get(i) <= valorCurva(m.curva, n[0] / total) + 1e-9);
+    } else if (m.tipo === "velocidad") {
+      for (const n of res) n[2] = Math.max(1, Math.min(127, Math.round(n[2] * valorCurva(m.curva, n[0] / total) / 0.8)));
+    } else if (m.tipo === "largo") {
+      res.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      res.forEach((n, i) => {
+        const sig = (res.slice(i + 1).find((x) => x[0] > n[0]) || [total])[0];
+        n[3] = m.ligado ? sig - n[0] : Math.max(1, Math.min(Math.max(sig - n[0], n[3]), Math.round(n[3] * m.factor)));
+      });
+    } else if (m.tipo === "transponer") {
+      const esc = m.grados && contexto ? escalaDe(contexto) : null;
+      for (const n of res) {
+        let v = n[1];
+        if (esc && esc.length) {
+          let i = 0; esc.forEach((x, j) => { if (Math.abs(x - v) < Math.abs(esc[i] - v)) i = j; });
+          v = esc[Math.max(0, Math.min(esc.length - 1, i + m.grados))] + (v - esc[i]);
+        }
+        n[1] = Math.max(0, Math.min(127, v + (m.semitonos || 0)));
+      }
+    }
+  }
+  return res.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const CURVAS = {
+  plana: (v) => [[0, v], [1, v]], sube: () => [[0, 0.15], [1, 1]], baja: () => [[0, 1], [1, 0.15]],
+  v: () => [[0, 1], [0.5, 0.2], [1, 1]], lambda: () => [[0, 0.2], [0.5, 1], [1, 0.2]]};
+
+// El clip del editor tiene que ser solo de esta frase para guardarle modificadores.
+function clipPropio(f) {
+  const rb = regionBajo(f.o);
+  if (rb && f.clip && rb.desde === f.o.a && rb.pasos === f.nb * 16 && !(rb.recorte || 0)
+      && E.arreglo.regiones.filter((r) => r.clip === rb.clip).length === 1 && f.clip.compases * 16 >= rb.pasos) return f.clip;
+  ponerFrase(f, f.notas, f.celulas);
+  const g = fraseActual();
+  return g && g.clip;
+}
+function cambiarMods(f, fn) {
+  const c = clipPropio(f);
+  if (!c) return;
+  cambio(() => { c.mods = c.mods || []; fn(c.mods); if (!c.mods.length) delete c.mods; });
+  if (EX.tocando) tocarFrase(true);
+  pintarEditor();
+}
+function efectivas(f) { return aplicarMods(f.notas, f.nb, (f.clip || {}).mods, (f.clip || {}).contexto || bloqueEn(f.o.a)); }
+
+// ---- Edición de notas ----
+function guardarNotas(f, notas, seleccion) {
+  const L = f.nb * TPC;
+  const limpias = notas.filter((n) => n[0] >= 0 && n[0] < L).map(([t, n, v, d]) => [t, Math.max(0, Math.min(127, n)), Math.max(1, Math.min(127, v)), Math.max(1, Math.min(L - t, d))])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  ponerFrase(f, limpias, f.celulas);
+  if (seleccion) CE.sel = new Set(seleccion.map(claveNota));
+  pintarEditor();
+}
+const elegidasCE = (f) => f.notas.filter((n) => CE.sel.has(claveNota(n)));
+
+function teclaClip(ev) {
+  if (E.tab !== "secuencia" || !CE.activo) return false;
+  const f = fraseActual();
+  if (!f || f.propuesta) return false;
+  const ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+  const sel = elegidasCE(f), resto = f.notas.filter((n) => !CE.sel.has(claveNota(n)));
+  const mover = (dt, dn, dd) => {
+    if (!sel.length) return true;
+    const nuevas = sel.map(([t, n, v, d]) => [t + dt, n + dn, v, Math.max(1, d + dd)]);
+    guardarNotas(f, resto.concat(nuevas), nuevas);
+    return true;
+  };
+  if (ev.key === "Delete" || ev.key === "Backspace") { if (sel.length) { guardarNotas(f, resto, []); } return true; }
+  if (ev.key === "ArrowUp" && !ev.altKey) return mover(0, ev.shiftKey ? 12 : 1, 0);
+  if (ev.key === "ArrowDown" && !ev.altKey) return mover(0, ev.shiftKey ? -12 : -1, 0);
+  if (ev.key === "ArrowRight") return ev.shiftKey ? mover(0, 0, CE.grid) : mover(CE.grid, 0, 0);
+  if (ev.key === "ArrowLeft") return ev.shiftKey ? mover(0, 0, -CE.grid) : mover(-CE.grid, 0, 0);
+  if (ctrl && k === "a") { CE.sel = new Set(f.notas.map(claveNota)); pintarEditor(); return true; }
+  if (ctrl && k === "d" && sel.length) {
+    const a = Math.min(...sel.map((n) => n[0])), b = Math.max(...sel.map((n) => n[0] + n[3]));
+    const largo = Math.ceil((b - a) / CE.grid) * CE.grid;
+    const nuevas = sel.map(([t, n, v, d]) => [t + largo, n, v, d]);
+    guardarNotas(f, f.notas.filter((x) => !nuevas.some((y) => y[0] === x[0] && y[1] === x[1])).concat(nuevas), nuevas);
+    return true;
+  }
+  if (ctrl && k === "c" && sel.length) { CE.copia = sel.map((n) => n.slice()); aviso(`${sel.length} notas copiadas`); return true; }
+  if (ctrl && k === "v" && CE.copia) {
+    const a0 = Math.min(...CE.copia.map((n) => n[0])), donde = CE.cursor ?? (sel.length ? Math.max(...sel.map((n) => n[0] + n[3])) : 0);
+    const nuevas = CE.copia.map(([t, n, v, d]) => [t - a0 + donde, n, v, d]);
+    guardarNotas(f, f.notas.concat(nuevas), nuevas);
+    return true;
+  }
+  if (!ctrl && k === "q" && sel.length) {
+    const q = sel.map(([t, n, v, d]) => [Math.round(t / CE.grid) * CE.grid, n, v, d]);
+    guardarNotas(f, resto.concat(q), q);
+    return true;
+  }
+  if (!ctrl && k === "b") { CE.modo = CE.modo === "lapiz" ? "sel" : "lapiz"; pintarEditor(); aviso(CE.modo === "lapiz" ? "Lápiz: clic pone o borra" : "Selección"); return true; }
+  if (ev.key === "Escape") { if (CE.sel.size || CE.rango) { CE.sel.clear(); CE.rango = null; pintarEditor(); } return true; }
+  return false;
+}
+
+// ---- El piano roll ----
+function rollClip(f) {
+  const L = f.nb * TPC;
+  const caja = el("div", {className: "ce-roll"});
+  const cv = el("canvas", {className: "ce-lienzo", tabIndex: 0});
+  const vel = el("canvas", {className: "ce-vel", height: 54, title: "Velocidad: arrastra arriba o abajo"});
+  caja.append(cv, vel);
+  caja.addEventListener("pointerenter", () => { CE.activo = true; });
+  caja.addEventListener("pointerdown", () => { CE.activo = true; });
+  const esc = escalaDe(bloqueEn(f.o.a));
+  const ef = efectivas(f), quedan = new Set(ef.map(claveNota));
+  const mods = (f.clip || {}).mods || [];
+  const conDens = mods.some((m) => m.on !== false && m.tipo === "densidad");
+  // Filas: notas de la escala (fold) o todas, centradas en lo que hay.
+  const alturas = f.notas.map((n) => n[1]);
+  const medio = alturas.length ? Math.round((Math.min(...alturas) + Math.max(...alturas)) / 2) : 60;
+  const todas = [];
+  for (let n = 127; n >= 0; n--) if (!CE.fold || esc.includes(n)) todas.push(n);
+  const filas = Math.max(12, CE.filas);
+  if (CE.top == null || !todas.includes(CE.top)) {
+    const i = todas.findIndex((n) => n <= medio);
+    CE.top = todas[Math.max(0, Math.min(todas.length - filas, i - Math.floor(filas / 2)))];
+  }
+  const i0 = todas.indexOf(CE.top), visibles = todas.slice(i0, i0 + filas);
+  const fila = (n) => visibles.indexOf(n);
+  const TECL = 46, REG = 18, FH = 14;
+  const dibujar = (extra) => {
+    const w = cv.clientWidth || 900, h = REG + filas * FH;
+    cv.width = w; cv.height = h; cv.style.height = h + "px";
+    const g = cv.getContext("2d"), anchoN = w - TECL;
+    const X = (t) => TECL + t / L * anchoN;
+    g.fillStyle = "#0d0b17"; g.fillRect(0, 0, w, h);
+    // filas
+    visibles.forEach((n, k) => {
+      const y = REG + k * FH;
+      g.fillStyle = !esc.includes(n) ? "#09080f" : (n % 12 === (esc[0] || 0) % 12 ? "#1a1730" : "#121022");
+      g.fillRect(TECL, y, anchoN, FH);
+      g.fillStyle = [1, 3, 6, 8, 10].includes(n % 12) ? "#222" : "#ddd";
+      g.fillRect(0, y, TECL - 2, FH - 1);
+      if (n % 12 === 0 || esc[0] % 12 === n % 12) { g.fillStyle = [1, 3, 6, 8, 10].includes(n % 12) ? "#bbb" : "#333"; g.font = "9px sans-serif"; g.fillText(`${E.notasNombres[n % 12] || ""}${Math.floor(n / 12) - 1}`, 3, y + 10); }
+    });
+    // rejilla
+    for (let t = 0; t <= L; t += CE.grid) {
+      g.fillStyle = t % TPC === 0 ? "#4a4468" : t % 24 === 0 ? "#2c2944" : "#1b1930";
+      g.fillRect(X(t), REG, 1, h - REG);
+    }
+    // regla
+    g.fillStyle = "#16142a"; g.fillRect(TECL, 0, anchoN, REG);
+    if (CE.rango) { g.fillStyle = "#b9a6ff33"; g.fillRect(X(CE.rango[0]), 0, X(CE.rango[1]) - X(CE.rango[0]), h); }
+    g.fillStyle = "#a9a3c2"; g.font = "10px sans-serif";
+    for (let k = 0; k < f.nb; k++) g.fillText(String(Math.floor(f.o.a / 16) + k + 1), X(k * TPC) + 3, 12);
+    const fe = finEscena(f);
+    if (fe) { g.fillStyle = "#e58fb8"; g.fillRect(X(fe.paso * 6) - 1, 0, 2, h); }
+    // notas: la base; las que la densidad saca, solo el contorno
+    for (const n of f.notas) {
+      const k = fila(n[1]);
+      if (k < 0) continue;
+      const x = X(n[0]), y = REG + k * FH + 1, ww = Math.max(3, X(n[0] + n[3]) - x - 1);
+      const sel = CE.sel.has(claveNota(n)), suena = !conDens || quedan.has(claveNota(n)) || mods.some((m) => m.on !== false && m.tipo === "transponer");
+      if (suena) {
+        g.fillStyle = sel ? "#f0a46b" : `rgba(185,166,255,${0.5 + n[2] / 260})`;
+        g.fillRect(x, y, ww, FH - 2);
+        g.fillStyle = "#0006"; g.fillRect(x + ww - 2, y, 2, FH - 2);
+      } else {
+        g.strokeStyle = sel ? "#f0a46b" : "#6a6390"; g.strokeRect(x + 0.5, y + 0.5, ww - 1, FH - 3);
+      }
+    }
+    if (extra && extra.caja) { const [a, b] = extra.caja; g.strokeStyle = "#f0a46b"; g.setLineDash([4, 3]); g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); g.setLineDash([]); }
+    if (extra && extra.fantasmas) for (const n of extra.fantasmas) {
+      const k = fila(n[1]); if (k < 0) continue;
+      g.fillStyle = "#f0a46b88"; g.fillRect(X(n[0]), REG + k * FH + 1, Math.max(3, X(n[0] + n[3]) - X(n[0]) - 1), FH - 2);
+    }
+    // velocidad
+    const wv = vel.clientWidth || w; vel.width = wv;
+    const gv = vel.getContext("2d");
+    gv.fillStyle = "#0d0b17"; gv.fillRect(0, 0, wv, 54);
+    gv.fillStyle = "#3a3552"; gv.fillRect(0, 0, TECL - 2, 54);
+    gv.fillStyle = "#a9a3c2"; gv.font = "9px sans-serif"; gv.fillText("vel", 8, 30);
+    for (const n of f.notas) {
+      const x = TECL + n[0] / L * (wv - TECL), hh = n[2] / 127 * 48;
+      gv.fillStyle = CE.sel.has(claveNota(n)) ? "#f0a46b" : "#b9a6ff";
+      gv.fillRect(x, 52 - hh, 3, hh); gv.fillRect(x - 2, 52 - hh, 7, 2);
+    }
+  };
+  requestAnimationFrame(() => dibujar());
+  // --- interacción ---
+  const pos = (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const anchoN = r.width - TECL;
+    const t = Math.max(0, Math.min(L - 1, (x - TECL) / anchoN * L));
+    const k = Math.floor((y - REG) / FH);
+    return {x, y, t, ts: Math.floor(t / CE.grid) * CE.grid, n: visibles[k], k, regla: y < REG, teclas: x < TECL, anchoN};
+  };
+  const notaEn = (p) => f.notas.slice().reverse().find((n) => n[1] === p.n && p.t >= n[0] && p.t < n[0] + Math.max(n[3], L / p.anchoN * 4));
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const i = todas.indexOf(CE.top) + (e.deltaY > 0 ? 2 : -2);
+    CE.top = todas[Math.max(0, Math.min(todas.length - filas, i))]; dibujar();
+  }, {passive: false});
+  cv.addEventListener("dblclick", (e) => {
+    const p = pos(e);
+    if (p.regla || p.teclas || p.n == null) return;
+    const n = notaEn(p);
+    if (n) guardarNotas(f, f.notas.filter((x) => x !== n), []);
+    else { const nueva = [p.ts, p.n, 100, CE.grid]; guardarNotas(f, f.notas.concat([nueva]), [nueva]); }
+  });
+  cv.addEventListener("pointerdown", (e) => {
+    if (f.propuesta) return aviso("Primero deja (Enter) o cancela (Esc) la opción que estás probando", true);
+    e.preventDefault(); cv.focus();
+    const p0 = pos(e);
+    if (p0.teclas) return;
+    if (p0.regla) {   // regla: elegir compases (y sus notas)
+      const c0 = Math.floor(p0.t / TPC);
+      const fijar = (pp) => { const c1 = Math.floor(pp.t / TPC); CE.rango = [Math.min(c0, c1) * TPC, (Math.max(c0, c1) + 1) * TPC]; CE.sel = new Set(f.notas.filter((n) => n[0] >= CE.rango[0] && n[0] < CE.rango[1]).map(claveNota)); dibujar(); };
+      fijar(p0);
+      const mv = (ev) => fijar(pos(ev));
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); pintarEditor(); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      return;
+    }
+    if (p0.n == null) return;
+    const nota = notaEn(p0);
+    if (CE.modo === "lapiz") {
+      if (nota) return guardarNotas(f, f.notas.filter((x) => x !== nota), []);
+      const nueva = [p0.ts, p0.n, 100, CE.grid];
+      const mv = (ev) => { const pp = pos(ev); nueva[3] = Math.max(CE.grid, Math.ceil((pp.t - nueva[0]) / CE.grid) * CE.grid); dibujar({fantasmas: [nueva]}); };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); guardarNotas(f, f.notas.concat([nueva]), [nueva]); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      return;
+    }
+    if (nota) {
+      if (!CE.sel.has(claveNota(nota))) { if (!e.shiftKey) CE.sel.clear(); CE.sel.add(claveNota(nota)); }
+      else if (e.shiftKey) { CE.sel.delete(claveNota(nota)); dibujar(); return; }
+      dibujar();
+      const borde = Math.abs(p0.x - (TECL + (nota[0] + nota[3]) / L * p0.anchoN)) < 6;
+      const sel = elegidasCE(f), copia = e.altKey;
+      let dt = 0, dn = 0, dd = 0, movio = false;
+      const mv = (ev) => {
+        const pp = pos(ev);
+        if (borde) dd = Math.round((pp.t - p0.t) / CE.grid) * CE.grid;
+        else { dt = Math.round((pp.t - p0.t) / CE.grid) * CE.grid; dn = (pp.n ?? p0.n) - p0.n; }
+        movio = movio || dt || dn || dd;
+        dibujar({fantasmas: sel.map(([t, n, v, d]) => [t + dt, n + dn, v, Math.max(1, d + dd)])});
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        if (!movio) return dibujar();   // (sin rehacer la pantalla: así el doble clic llega)
+        const nuevas = sel.map(([t, n, v, d]) => [t + dt, n + dn, v, Math.max(1, d + dd)]);
+        const base = copia ? f.notas : f.notas.filter((x) => !CE.sel.has(claveNota(x)));
+        guardarNotas(f, base.concat(nuevas), nuevas);
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      return;
+    }
+    // vacío: recuadro de selección
+    CE.cursor = p0.ts;
+    const a = [p0.x, p0.y];
+    const mv = (ev) => { const pp = pos(ev); dibujar({caja: [a, [pp.x, pp.y]]}); };
+    const up = (ev) => {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+      const pp = pos(ev);
+      if (Math.abs(pp.x - p0.x) < 4 && Math.abs(pp.y - p0.y) < 4) { if (!e.shiftKey) CE.sel.clear(); CE.rango = null; dibujar(); return; }
+      const t0 = Math.min(p0.t, pp.t), t1 = Math.max(p0.t, pp.t), k0 = Math.min(p0.k, pp.k), k1 = Math.max(p0.k, pp.k);
+      if (!e.shiftKey) CE.sel.clear();
+      for (const n of f.notas) { const k = fila(n[1]); if (k >= k0 && k <= k1 && n[0] + n[3] > t0 && n[0] < t1) CE.sel.add(claveNota(n)); }
+      CE.rango = null; pintarEditor();
+    };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  });
+  vel.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const r = vel.getBoundingClientRect(), L2 = r.width - TECL;
+    const tx = (e.clientX - r.left - TECL) / L2 * L;
+    const cerca = f.notas.reduce((m, n) => (Math.abs(n[0] - tx) < Math.abs((m || [1e9])[0] - tx) ? n : m), null);
+    if (!cerca) return;
+    const grupo = CE.sel.has(claveNota(cerca)) ? elegidasCE(f) : [cerca];
+    const y0 = e.clientY, v0 = grupo.map((n) => n[2]);
+    let dv = 0;
+    const mv = (ev) => { dv = Math.round((y0 - ev.clientY) * 2.5); grupo.forEach((n, i) => { n[2] = Math.max(1, Math.min(127, v0[i] + dv)); }); dibujar(); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); grupo.forEach((n, i) => { n[2] = v0[i]; });
+      const nuevas = grupo.map(([t, n, v, d], i) => [t, n, Math.max(1, Math.min(127, v0[i] + dv)), d]);
+      guardarNotas(f, f.notas.filter((x) => !grupo.includes(x)).concat(nuevas), CE.sel.size ? nuevas : []); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  });
+  return caja;
+}
+
+// ---- Panel: modificadores, generar y mutar ----
+function editorCurva(m, alCambiar) {
+  const cv = el("canvas", {className: "ce-curva", width: 240, height: 56, title: "Arrastra para dibujar la curva"});
+  const pintarC = () => {
+    const g = cv.getContext("2d"), w = cv.width, h = cv.height;
+    g.fillStyle = "#0d0b17"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#b9a6ff"; g.lineWidth = 2; g.beginPath();
+    for (let x = 0; x <= w; x += 2) { const y = h - 3 - valorCurva(m.curva, x / w) * (h - 6); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  };
+  requestAnimationFrame(pintarC);
+  cv.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    const r = cv.getBoundingClientRect(), puntos = new Map();
+    const marca = (ev) => {
+      const x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+      puntos.set(Math.round(x * 16) / 16, y);
+      const viejos = m.curva.filter(([px]) => !puntos.has(Math.round(px * 16) / 16) && !(px > Math.min(...puntos.keys()) && px < Math.max(...puntos.keys())));
+      m.curva = viejos.concat([...puntos.entries()]).sort((a, b) => a[0] - b[0]);
+      pintarC();
+    };
+    marca(e);
+    const up = () => { cv.removeEventListener("pointermove", marca); cv.removeEventListener("pointerup", up); alCambiar(m.curva); };
+    cv.addEventListener("pointermove", marca); cv.addEventListener("pointerup", up);
+  });
+  return cv;
+}
+
+function panelMods(f) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const mods = (f.clip || {}).mods || [];
+  const caja = el("div", {className: "ce-mods"});
+  const nombres = {densidad: "Densidad", velocidad: "Velocidad", largo: "Largo de nota", transponer: "Transponer"};
+  mods.forEach((m, i) => {
+    const set = (fn) => cambiarMods(f, (ms) => fn(ms[i]));
+    const fila = el("div", {className: "ce-mod" + (m.on === false ? " off" : "")}, [
+      el("div", {className: "ce-mod-cab"}, [
+        el("button", {type: "button", className: "ce-on", "aria-pressed": m.on !== false ? "true" : "false", title: "Prender o apagar (no borra nada)",
+          onclick: () => set((x) => { x.on = x.on === false; })}),
+        el("b", {textContent: nombres[m.tipo]}),
+        boton("×", () => cambiarMods(f, (ms) => ms.splice(i, 1)), {title: "Quitar el modificador (las notas quedan como eran)"})])]);
+    if (m.tipo === "densidad" || m.tipo === "velocidad") {
+      const plano = m.curva.length === 2 && m.curva[0][1] === m.curva[1][1];
+      fila.append(el("div", {className: "ce-chips"}, [["plana", "Plana"], ["sube", "Sube ↗"], ["baja", "Baja ↘"], ["v", "V"], ["lambda", "Λ"]].map(([k, t]) =>
+        boton(t, () => set((x) => { x.curva = k === "plana" ? CURVAS.plana(valorCurva(x.curva, 0.5)) : CURVAS[k](); })))),
+      plano ? el("label", {className: "ce-fila"}, [`${Math.round(m.curva[0][1] * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(m.curva[0][1] * 100),
+        onchange: (ev) => set((x) => { x.curva = CURVAS.plana(ev.target.value / 100); })})])
+        : editorCurva(m, (curva) => set((x) => { x.curva = curva; })),
+      el("small", {className: "es-ayuda", textContent: m.tipo === "densidad" ? "Se van primero las notas débiles; el 1 de cada tiempo queda hasta el final." : "La fuerza de las notas a lo largo del clip (80 % = como están)."}));
+    } else if (m.tipo === "largo") {
+      fila.append(el("label", {className: "ce-fila"}, [m.ligado ? "ligadas" : `×${m.factor.toFixed(2)}`,
+        el("input", {type: "range", min: 10, max: 300, value: Math.round(m.factor * 100), disabled: !!m.ligado, onchange: (ev) => set((x) => { x.factor = ev.target.value / 100; })}),
+        el("label", {className: "ce-fila"}, [el("input", {type: "checkbox", checked: !!m.ligado, onchange: (ev) => set((x) => { x.ligado = ev.target.checked; })}), "ligadas"])]));
+    } else {
+      fila.append(el("div", {className: "ce-chips"}, [
+        boton("−8va", () => set((x) => { x.semitonos -= 12; })), boton("−st", () => set((x) => { x.semitonos -= 1; })),
+        el("span", {textContent: `${m.semitonos > 0 ? "+" : ""}${m.semitonos} st · ${m.grados > 0 ? "+" : ""}${m.grados} gr`}),
+        boton("+st", () => set((x) => { x.semitonos += 1; })), boton("+8va", () => set((x) => { x.semitonos += 12; }))]),
+      el("div", {className: "ce-chips"}, [boton("−grado", () => set((x) => { x.grados -= 1; })), boton("+grado", () => set((x) => { x.grados += 1; }))]));
+    }
+    caja.append(fila);
+  });
+  const nuevo = {densidad: () => ({tipo: "densidad", on: true, curva: CURVAS.sube()}), velocidad: () => ({tipo: "velocidad", on: true, curva: CURVAS.plana(0.8)}),
+    largo: () => ({tipo: "largo", on: true, factor: 1, ligado: false}), transponer: () => ({tipo: "transponer", on: true, semitonos: 0, grados: 0})};
+  caja.append(el("div", {className: "ce-chips"}, Object.keys(nuevo).filter((k) => !mods.some((m) => m.tipo === k)).map((k) =>
+    boton(`+ ${nombres[k]}`, () => cambiarMods(f, (ms) => ms.push(nuevo[k]())))) ));
+  if (mods.length) caja.append(boton("Fijar en las notas", () => {
+    const ef = efectivas(f);
+    const c = clipPropio(f);
+    cambio(() => { c.notas = ef.filter((n) => n[0] < c.compases * TPC); delete c.mods; });
+    CE.sel.clear(); pintarEditor(); aviso("Modificadores fijados: ahora son notas");
+  }, {title: "Aplica los modificadores a las notas y los quita (Ctrl+Z lo deshace)"}));
+  return caja;
+}
+
+// Mutar: lo elegido (o todo) → 8 opciones que se escuchan en su lugar; Enter deja una.
+async function mutarSeleccion() {
+  const f = fraseActual();
+  if (!f || f.propuesta) return;
+  const sel = elegidasCE(f);
+  let a = 0, b = f.nb * TPC;
+  if (CE.rango) [a, b] = CE.rango;
+  else if (sel.length) { a = Math.floor(Math.min(...sel.map((n) => n[0])) / TPC) * TPC; b = Math.ceil(Math.max(...sel.map((n) => n[0] + 1)) / TPC) * TPC; }
+  const base = f.notas.filter((n) => n[0] >= a && n[0] < b).map(([t, n, v, d]) => [t - a, n, v, Math.min(d, b - t)]);
+  if (!base.length) return aviso("Ahí no hay notas para mutar", true);
+  const bq = bloqueEn(f.o.a + a / 6) || {};
+  try {
+    const r = await api("/api/estudio/mutar", {notas: base, compases: (b - a) / TPC, opciones: VAR, cuantas: 8, tonica: bq.tonica, escala: bq.escala});
+    const fuera = f.notas.filter((n) => n[0] < a || n[0] >= b);
+    const mods = (f.clip || {}).mods;
+    const ops = r.candidatas.map((k, i) => ({nombre: `Mutación ${i + 1}`, seed: k.seed, distancia: k.distancia,
+      notas: fuera.concat(k.notas.map(([t, n, v, d]) => [t + a, n, v, d]).filter((x) => x[0] < b)).sort((x, y) => x[0] - y[0])}));
+    empezarPropuesta("variar", f.o, ops);
+    P.b = f.o.a + f.nb * 16; P.enLugar = f; P.mods = mods; P.zona = [a, b];
+    sonarPropuesta();
+  } catch (e) { aviso(e.message, true); }
+}
+
+function pintarClip(cuerpo) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const f = fraseActual();
+  const gen = el("div", {className: "ex-gen"});
+  pintarGenerar(gen, objetivo());
+  const lado = el("aside", {className: "ex-lado"});
+  if (!f) {
+    cuerpo.append(el("div", {className: "ex"}, [
+      el("div", {className: "ex-main"}, [el("p", {className: "es-ayuda", textContent: "Haz clic en una pista y aprieta G: llena la escena con una secuencia (← → para oír opciones, Enter para dejarla). O Ctrl+Shift+M para un clip vacío y dibujar. Doble clic en una región abre su clip."})]),
+      el("aside", {className: "ex-lado"}, [el("div", {className: "ex-tit", textContent: "Generar (G)"}), gen])]));
+    return;
+  }
+  const main = el("div", {className: "ex-main"});
+  if (f.propuesta) main.append(el("div", {className: "ex-prop"}, [
+    el("b", {textContent: `${P.tipo === "variar" ? "Mutando" : "Generando"}: opción ${P.i + 1} de ${P.opciones.length}`}),
+    boton("←", () => moverPropuesta(-1)), boton("→", () => moverPropuesta(1)),
+    el("button", {type: "button", className: "es-primario", textContent: "Dejar esta (Enter)", onclick: aceptarPropuesta}),
+    boton("Otras 8", () => (P.tipo === "generar" ? generarAqui() : (terminarPropuesta(), mutarSeleccion()))), boton("Cancelar (Esc)", terminarPropuesta)]));
+  const sel = elegidasCE(f);
+  main.append(el("div", {className: "ex-cab"}, [
+    el("b", {textContent: `${f.p.nombre}`}), el("span", {className: "es-ayuda", textContent: `${f.nb} compases · ${f.notas.length} notas${sel.length ? ` · ${sel.length} elegidas` : ""}`}),
+    el("span", {className: "ex-largo"}, ["Rejilla", ...[[12, "1/8"], [6, "1/16"], [3, "1/32"]].map(([v, t]) => boton(t, () => { CE.grid = v; guardarCE(); pintarEditor(); }, {"aria-pressed": CE.grid === v ? "true" : "false"}))]),
+    boton("Solo la escala", () => { CE.fold = !CE.fold; CE.top = null; guardarCE(); pintarEditor(); }, {"aria-pressed": CE.fold ? "true" : "false", title: "Fold: solo las notas de la escala"}),
+    boton(CE.modo === "lapiz" ? "✎ Lápiz (B)" : "↖ Selección (B)", () => { CE.modo = CE.modo === "lapiz" ? "sel" : "lapiz"; pintarEditor(); }, {"aria-pressed": CE.modo === "lapiz" ? "true" : "false"}),
+    el("span", {className: "ex-largo"}, ["Largo", ...[1, 2, 4, 8, 16].map((n) => boton(String(n), () => largoFrase(n), {"aria-pressed": f.nb === n ? "true" : "false"}))]),
+    el("button", {type: "button", className: EX.tocando ? "es-primario" : "", textContent: EX.tocando ? "■ Parar" : "▶ Escuchar", onclick: () => tocarFrase(!EX.tocando)})]));
+  main.append(rollClip(f));
+  main.append(el("p", {className: "es-ayuda", textContent: CE.modo === "lapiz"
+    ? "Lápiz: clic pone una nota (arrastra para alargarla); clic en una nota la borra. B vuelve a selección."
+    : "Doble clic pone o borra · arrastrar mueve (Alt copia) · desde el borde alarga · recuadro elige · regla: elegir compases · ↑↓ semitono (Shift 8va) · ←→ rejilla (Shift alarga) · Ctrl+D duplica · Q cuantiza · Supr borra · rueda: subir/bajar"}));
+  // Panel derecho
+  const tit = (t, sub) => el("div", {className: "ex-tit"}, [t, sub ? el("small", {textContent: ` · ${sub}`}) : null]);
+  lado.append(tit("Modificadores", "no destructivos"), panelMods(f));
+  const sobre = CE.rango ? `compases ${CE.rango[0] / TPC + 1}-${CE.rango[1] / TPC}` : sel.length ? `${sel.length} notas elegidas` : "todo el clip";
+  lado.append(tit("Mutar (V)", sobre));
+  lado.append(el("div", {className: "ce-chips"}, QUE_EX.map(([v, t]) => boton(t, () => { VAR.que = VAR.que.includes(v) ? VAR.que.filter((x) => x !== v) : VAR.que.concat(v); guardarVar(); pintarEditor(); },
+    {"aria-pressed": VAR.que.includes(v) ? "true" : "false"}))));
+  lado.append(el("label", {className: "ce-fila"}, [`Cuánto ${Math.round(VAR.intensidad * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(VAR.intensidad * 100),
+    onchange: (ev) => { VAR.intensidad = ev.target.value / 100; guardarVar(); pintarEditor(); }})]));
+  lado.append(el("button", {type: "button", className: "es-primario", textContent: `Mutar ${sobre} · 8 opciones`, onclick: mutarSeleccion}));
+  lado.append(tit("Generar (G)", "reemplaza todo el clip"), gen);
+  cuerpo.append(el("div", {className: "ex"}, [main, lado]));
+}
+
+
 // --- Baterías (etapa 2 de la beta): la Circuit por MIDI, 4 Drums con su papel y su sample ---
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
@@ -1672,7 +2133,9 @@ function fraseActual() {
 // Deja las notas (pulsos desde o.a) como la frase, con sus células (en el clip si es solo de esa región).
 function ponerFrase(f, notas, celulas) {
   const o = {pista: f.o.pista, a: f.o.a, b: f.o.a + f.nb * 16, region: f.o.region};
-  reemplazarTramo(o, notas, (f.clip || {}).nombre || "Frase", {contexto: contextoDe(o.a, o.b), celulas});
+  const extra = {contexto: contextoDe(o.a, o.b), celulas};
+  if (f.clip && f.clip.mods) extra.mods = JSON.parse(JSON.stringify(f.clip.mods));
+  reemplazarTramo(o, notas, (f.clip || {}).nombre || "Frase", extra);
   if (E.rango && E.rango.p0 === E.rango.p1) E.rango.b = o.b;
   if (EX.tocando) tocarFrase(true);
 }
@@ -1686,7 +2149,7 @@ async function tocarFrase(si) {
   EX.tocando = !!si && !!f;
   try {
     if (EX.tocando) {
-      const r = await api("/api/estudio/escuchar", {pista: f.o.pista, desde: f.o.a, pasos: f.nb * 16, notas: f.notas, compases: f.nb, loop: true});
+      const r = await api("/api/estudio/escuchar", {pista: f.o.pista, desde: f.o.a, pasos: f.nb * 16, notas: efectivas(f), compases: f.nb, loop: true});
       if (!r.activo) aviso("Prende «Modo Estudio» para oír la frase en las máquinas", true);
     } else await api("/api/estudio/escuchar", {});
   } catch (e) { aviso(e.message, true); }
@@ -2366,7 +2829,8 @@ async function sonarPropuesta() {
   if (!P) return;
   const o = P.opciones[P.i], compases = Math.ceil((P.b - P.a) / 16);
   try {
-    const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas: o.notas, compases, loop: true});
+    const notas = P.mods ? aplicarMods(o.notas, compases, P.mods, (P.enLugar.clip || {}).contexto || bloqueEn(P.a)) : o.notas;
+    const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas, compases, loop: true});
     if (!r.activo && !P.avisado) { P.avisado = true; aviso("Prende «Modo Estudio» para oír las opciones en las máquinas", true); }
   } catch (e) { aviso(e.message, true); }
 }
@@ -2396,6 +2860,12 @@ function terminarPropuesta() {
 // Acepta: la opción queda como clip (en el banco, con su seed) y reemplaza ese tramo de la pista.
 function aceptarPropuesta() {
   if (!P) return;
+  if (P.enLugar) {   // mutar en el clip: queda en el mismo clip (con sus modificadores)
+    const f = P.enLugar, notas = P.opciones[P.i].notas, n = P.opciones[P.i].nombre;
+    P = null; api("/api/estudio/escuchar", {}).catch(() => {});
+    ponerFrase(f, notas, f.celulas); CE.sel.clear(); pintar(); aviso(`Listo: ${n}`);
+    return;
+  }
   if (P.tipo === "armonia") {
     E.historia.push(P.original); const n = P.opciones[P.i].nombre; P = null; pintar(); guardar(); aviso(`Progresión ${n}`); return;
   }
@@ -2729,7 +3199,7 @@ function pintarTabSecuencia(cuerpo, obj) {
     cuerpo.append(el("p", {className: "es-ayuda", textContent: "El Looper toca los loops de la MC-101: arrástralos del banco a la pista."}));
     return;
   }
-  pintarTabExplorar(cuerpo);
+  pintarClip(cuerpo);
 }
 
 function pintarTabGenerar(cuerpo, obj) {
@@ -2944,6 +3414,7 @@ async function iniciar() {
       if (ev.key === "Enter") { ev.preventDefault(); aceptarPropuesta(); return; }
       if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
     }
+    if (!P && teclaClip(ev)) { ev.preventDefault(); return; }
     if (ev.key === "Tab" && ev.shiftKey) { ev.preventDefault(); verDetalle(); return; }
     if (ev.key === "Tab" && !ctrl) { ev.preventDefault(); window.open("/vivo", "yantra-vivo"); return; }
     if (ctrl && ev.altKey && k === "b") { ev.preventDefault(); $("es-banco-ver").click(); return; }
@@ -2956,7 +3427,7 @@ async function iniciar() {
     if (!ctrl && k === "b" && E.tab === "secuencia") { ev.preventDefault(); EX.pincel = EX.pincel === "lapiz" ? "contorno" : "lapiz"; EX.candado = false; pintarEditor(); aviso(EX.pincel === "lapiz" ? "Lápiz (B)" : "Pinceles"); return; }
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); irASecuencia(); generarAqui(); return; }
-    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); variarAqui(); return; }
+    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); if (fraseActual()) mutarSeleccion(); else variarAqui(); return; }
     if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); altoEditor(); return; }
     if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
     if (!ctrl && k === "e") { ev.preventDefault(); irASecuencia(); pintarEditor(); return; }

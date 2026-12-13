@@ -520,4 +520,22 @@ if __name__ == "__main__":
     todo &= ok(pc[0][2] == 0 and pc[1][2] == 2 and estudio.armonia_por_compas(a0, pura=True)[2][2] == 0,
                "una secuencia pura no sigue los acordes de la progresión pero sí el viaje del bajo")
 
+    # Modificadores no destructivos: el clip guarda sus notas; lo que suena sale de los modificadores.
+    llenas = [[t * 6, 60 + (t % 5), 100, 6] for t in range(64)]
+    mods = estudio.validar_mods([{"tipo": "densidad", "curva": [[0, 0.2], [1, 1]]}, {"tipo": "transponer", "semitonos": 12}, {"tipo": "raro"}])
+    ef = estudio.aplicar_mods(llenas, 4, mods)
+    por_compas = [sum(1 for n in ef if n[0] // 96 == c) for c in range(4)]
+    mitad = {(n[0], n[1]) for n in estudio.aplicar_mods(llenas, 4, [{"tipo": "densidad", "on": True, "curva": [[0, 0.5], [1, 0.5]]}])}
+    tres = {(n[0], n[1]) for n in estudio.aplicar_mods(llenas, 4, [{"tipo": "densidad", "on": True, "curva": [[0, 0.75], [1, 0.75]]}])}
+    todo &= ok(len(mods) == 2 and por_compas[0] < por_compas[3] and all(n[1] >= 72 for n in ef) and mitad <= tres
+               and estudio.aplicar_mods(llenas, 4, [dict(mods[0], on=False)]) == llenas,
+               f"densidad en curva saca notas de a poco (por compás {por_compas}), es acumulativa y apagada no toca nada")
+    arr = estudio.validar(dict(a0, clips={"c": {"nombre": "x", "compases": 4, "notas": llenas, "mods": mods}},
+                               regiones=[{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+    e = estudio.Estudio(dict(arr, activo=True)); sono = []; e.start()
+    for _ in range(4 * 96):
+        e.tick(lambda *x: sono.append(x[3]) if x[1] == "note_on" else None)
+    todo &= ok(arr["clips"]["c"]["notas"] == llenas and len(sono) == len(ef) and min(sono) >= 72,
+               "el clip guarda las notas intactas y suena con los modificadores")
+
     print("TODO OK" if todo else "HAY FALLAS")
