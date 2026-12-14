@@ -37,6 +37,7 @@ FILLS = {
     "corte": "Corte: calla todo y quedan solo los hats",
     "bombo_caja": "Bombo y caja alternados que crecen hasta el uno",
     "redoble": "Rise: redoble de caja y bombo que se acelera (corcheas, semis, fusas) y crece",
+    "baterista": "Baterista: un ritmo en conjunto (bombo, caja, toms) que crece y vuelve con un crash en el uno",
     "mezcla": "Mezcla: tú eliges quién redobla (bombo, caja, toms); el bombo sigue en negras si no está en el redoble",
 }
 
@@ -405,7 +406,22 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("
             g(pasos - 1, papel, 127)
 
     vivo = (lambda i: not (respira and i == pasos - 2)) if remate != "corte" else (lambda i: i < pasos - 1)
-    if tipo == "mezcla":
+    if tipo == "baterista":
+        # Frases de 4 pasos como las tocaría un baterista; la seed las elige y crecen hacia el uno.
+        celdas = ["K.S.", "KSKS", "S.SS", "SSTT", "TTKK", "K.TT", "S.T.", "STST", "KK.S", "sSsS", "K.SK", "TsTs"]
+        puede = {"K": "bombo" in voces, "S": "caja" in voces, "s": "caja" in voces, "T": "tom" in voces and "tom" in D}
+        frase = [rng.choice(celdas) for _ in range(-(-pasos // 4))]
+        for i in range(pasos):
+            x = frase[i // 4][i % 4]
+            if not puede.get(x, False):
+                x = "S" if x == "T" and puede["S"] else "T" if x in "Ss" and puede["T"] else "."
+            if i % 4 == 0 and "bombo" not in voces:
+                g(i, "bombo", 104)                       # sin bombo en el fill, sigue en negras
+            if not vivo(i) or x == ".":
+                continue
+            g(i, {"K": "bombo", "S": "caja", "s": "caja", "T": "tom"}[x], crece(i) - (40 if x == "s" else 0))
+        rematar("caja" if puede["S"] else "bombo")
+    elif tipo == "mezcla":
         # El redoble lo hacen las voces elegidas (sin toms en la Circuit: van en una fila «tom» del kit).
         quienes = [v for v in ("caja", "tom", "bombo") if v in voces and v in D] or ["bombo"]
         empieza = rng.choice((pasos // 2, pasos // 4, 0))

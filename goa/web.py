@@ -2169,6 +2169,7 @@ def crear_servidor(ctx, puerto):
                     j_notas, j_capas = None, False
             for k in range(cuantas):
                 seed = f"{base}-{k}"
+                crash = False
                 if mismas:
                     sd = {v: str(mismas[k].get(v) or seed) for v in beats.VOCES}
                 elif base_sd:
@@ -2181,6 +2182,8 @@ def crear_servidor(ctx, puerto):
                     pasos = max(2, min(32, int(datos.get("pasos", 8))))
                     notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
                                                          voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")]), f"Fill {tipo}", max(1, -(-pasos // 16))
+                    if datos.get("crash", True) and tipo in ("baterista", "mezcla"):
+                        crash = True
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
                     comp = max(1, min(16, int(datos.get("compases", 4))))
@@ -2196,7 +2199,7 @@ def crear_servidor(ctx, puerto):
                                            variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
                                            humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=j_capas, seeds=sd)
                 clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
-                        "compases": comp, "notas": notas, "contexto": None, "seeds": sd}
+                        "compases": comp, "notas": notas, "contexto": None, "seeds": sd, "crash": crash}
                 if junto is not None and datos.get("modo") != "fill":
                     clip["junto"] = {"notas": otras}
                 res.append({"seed": seed, "clip": clip})

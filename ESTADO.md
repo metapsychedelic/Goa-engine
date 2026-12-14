@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.204.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.205.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.205.0 — Fill «Baterista» y crash al volver.** Un ritmo en conjunto de frases de 4 pasos (bombo, caja, ghosts, toms) elegidas por la seed que crece hacia el uno, con las voces que elijas («Quién toca»; sin bombo, este sigue en negras). En Baterista y Mezcla, «Vuelve con crash en el uno»: al aceptar queda un golpe en el carril FX de la pista en el uno siguiente (con el sonido del carril FX).
 
 - **0.204.0 — Fill «Mezcla» para probar** (el usuario quiso probar fills de caja con toms o bombos mezclados): eliges quién redobla (bombo, caja, toms en una fila «Tom» del kit; papel nuevo); dibujo alternado, bajando hacia el uno o al azar según la seed; si el bombo no redobla, sigue en negras. Los fills de bombo simples quedan igual.
 
