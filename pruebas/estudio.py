@@ -410,7 +410,7 @@ if __name__ == "__main__":
     bombos = [d[0] for d in fs.disparos if d[1] == "bombo.wav"]
     todo &= ok(bombos[0] == 0 and len(bombos) == 4 and all(b > 90 for b in bombos[1:]), f"en loop: el sample del comienzo se pide antes de volver (una vez por vuelta: {bombos})")
     rd = beats.fill("redoble", 16, "R", papeles=["bombo", "caja", "fx"], notas=[36, 37, 38])
-    todo &= ok({n for _t, n, *_r in rd} == {36, 37} and len([1 for t, n, *_r in rd if n == 37 and t >= 72]) == 8,
+    todo &= ok({n for _t, n, *_r in rd} <= {36, 37} and 37 in {n for _t, n, *_r in rd} and any(n == 37 and t >= 72 and t % 6 for t, n, *_r in rd),
                "rise de redoble: caja y bombo de los slots, en fusas al final")
 
     print("Librería de beats y nombres del pack")

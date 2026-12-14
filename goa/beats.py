@@ -187,57 +187,114 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None):
             t = (inicio + paso) * PASO + (PASO // 2 if medio else 0) + sub
             notas.append([t, D[papel], max(1, min(127, int(vel))), dur])
 
-    crece = lambda i: 70 + int(57 * i / max(1, pasos - 1))  # noqa: E731
+    # Lo que decide la seed (antes casi todos los fills salían iguales con cualquier seed): cómo crece la
+    # fuerza, dónde van los acentos, si respira antes del uno, cómo remata y el «dibujo» de cada tipo.
+    curva = rng.choice(("lineal", "explota", "escalones", "plano_fuerte"))
+    piso = rng.choice((45, 60, 72))
+    acentos = rng.choice(("ninguno", "negras", "332", "azar"))
+    respira = rng.random() < 0.3 and pasos >= 8          # un hueco justo antes del último golpe
+    remate = rng.choice(("fuerte", "flam", "triple", "corte"))
+
+    def crece(i):
+        x = i / max(1, pasos - 1)
+        if curva == "explota":
+            x = x ** 2.2
+        elif curva == "escalones":
+            x = int(x * 4) / 3
+        elif curva == "plano_fuerte":
+            x = 0.7 + 0.3 * x
+        v = piso + int((127 - piso) * min(1.0, x))
+        if acentos == "negras" and i % 4 == 0 or acentos == "332" and i % 8 in (0, 3, 6) or acentos == "azar" and rng.random() < 0.25:
+            v += 14
+        return min(127, v)
+
+    def rematar(papel):
+        if remate == "flam":
+            g(pasos - 1, papel, 124, medio=True)
+        elif remate == "triple":
+            g(pasos - 1, papel, 118, sub=PASO // 3)
+            g(pasos - 1, papel, 124, sub=2 * PASO // 3)
+        elif remate == "fuerte":
+            g(pasos - 1, papel, 127)
+
+    vivo = (lambda i: not (respira and i == pasos - 2)) if remate != "corte" else (lambda i: i < pasos - 1)
     if tipo == "bombo":
         calla = rng.choice((pasos // 2, pasos // 4 * 3, pasos // 4))
+        dibujo = rng.choice(("semis", "corcheas_semis", "tresillo", "galope"))
         for i in range(pasos):
             if i < calla:
                 if i % 4 == 0:
                     g(i, "bombo", 100)
-                if i % 4 == 2:
+                if i % 4 == 2 and dibujo != "galope":
                     g(i, "hat", 76, dur=2)
-            else:
-                g(i, "bombo", crece(i))
-                if i >= pasos - 2 and rng.random() < 0.6:
-                    g(i, "bombo", crece(i) - 10, medio=True)
+            elif vivo(i):
+                k = i - calla
+                if dibujo == "semis" or (dibujo == "corcheas_semis" and (i >= (calla + pasos) // 2 or k % 2 == 0)) \
+                        or (dibujo == "tresillo" and (k % 3 != 2 or i >= pasos - 3)) or (dibujo == "galope" and k % 4 != 1):
+                    g(i, "bombo", crece(i))
+        rematar("bombo")
     elif tipo == "bombo_corrido":
+        corre = rng.choice((2, 3, 1))
+        largo_redoble = rng.choice((2, 4, 6))
         for i in range(pasos):
-            if i < pasos - 4:
-                if i % 4 == 2:
+            if i < pasos - largo_redoble:
+                if i % 4 == corre:
                     g(i, "bombo", 96)
-                if i % 4 == 0:
+                if i % 4 == 0 and rng.random() < 0.85:
                     g(i, "hat", 70, dur=2)
-            else:
+            elif vivo(i):
                 g(i, "bombo", crece(i))
+        rematar("bombo")
     elif tipo == "caja":
+        dibujo = rng.choice(("semis", "corcheas_semis", "332", "ghost_crece"))
+        bombo = rng.choice(("negras", "final", "nada"))
         for i in range(pasos):
-            g(i, "caja", crece(i) - (20 if i % 2 else 0))
-            if i % 4 == 0:
+            if not vivo(i):
+                continue
+            if dibujo == "semis" or (dibujo == "corcheas_semis" and (i >= pasos // 2 or i % 2 == 0)) or (dibujo == "332" and i % 8 in (0, 3, 6, 7)) \
+                    or dibujo == "ghost_crece":
+                g(i, "caja", (crece(i) - (20 if i % 2 else 0)) if dibujo != "ghost_crece" else (35 + int(80 * i / max(1, pasos - 1))))
+            if bombo == "negras" and i % 4 == 0 or bombo == "final" and i >= pasos - 4 and i % 2 == 0:
                 g(i, "bombo", 100)
-        if rng.random() < 0.5:
-            g(pasos - 1, "caja", 120, medio=True)
+        rematar("caja")
     elif tipo == "corte":
+        dibujo = rng.choice(("corcheas", "contras", "semis_baja", "abierto"))
         for i in range(pasos):
-            if i % 2 == 0:
+            if dibujo == "corcheas" and i % 2 == 0 or dibujo == "contras" and i % 4 == 2:
                 g(i, "hat", 70 + (i % 4 == 2) * 20, dur=2)
+            elif dibujo == "semis_baja":
+                g(i, "hat", max(30, 100 - int(70 * i / max(1, pasos - 1))), dur=2)
+            elif dibujo == "abierto" and i % 4 == 2:
+                g(i, "capa", 90, dur=6)
+        if rng.random() < 0.4:
+            g(pasos - 1, "caja", 110)
     elif tipo == "redoble":
-        # Se acelera: corcheas la primera mitad, semis el tercer cuarto, fusas el último.
+        # Se acelera: corcheas, semis y fusas; la seed elige dónde cambia cada velocidad y cómo crece.
+        u1, u2 = rng.choice(((0.5, 0.75), (0.33, 0.66), (0.25, 0.75), (0.5, 0.875), (0.0, 0.5)))
+        con_bombo = rng.choice(("negras", "segunda_mitad", "nada", "cada_golpe_final"))
         for i in range(pasos):
             frac = i / max(1, pasos)
-            vel = 50 + int(77 * frac)
-            if frac < 0.5:
+            vel = crece(i)
+            if not vivo(i):
+                continue
+            if frac < u1:
                 if i % 2 == 0:
                     g(i, "caja", vel)
-            elif frac < 0.75:
+            elif frac < u2:
                 g(i, "caja", vel)
             else:
                 g(i, "caja", vel)
                 g(i, "caja", vel - 6, sub=PASO // 2)
-            if i % 4 == 0:
+            if (con_bombo == "negras" and i % 4 == 0 or con_bombo == "segunda_mitad" and frac >= 0.5 and i % 2 == 0
+                    or con_bombo == "cada_golpe_final" and i >= pasos - 4):
                 g(i, "bombo", 70 + int(50 * frac))
+        rematar("caja")
     else:   # bombo_caja
+        orden = rng.choice((("bombo", "caja"), ("bombo", "bombo", "caja"), ("caja", "caja", "bombo"), ("bombo", "caja", "caja")))
+        desde = rng.choice((pasos // 2, pasos // 4, 0))
         for i in range(pasos):
-            papel = "bombo" if i % 2 == 0 else "caja"
-            if i >= pasos // 2 or i % 4 in (0, 3):
+            papel = orden[i % len(orden)]
+            if vivo(i) and (i >= desde or i % 4 in (0, 3)):
                 g(i, papel, crece(i))
+        rematar("caja" if rng.random() < 0.5 else "bombo")
     return sorted(notas)

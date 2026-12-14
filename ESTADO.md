@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.196.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.196.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,11 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.196.1 — Fills con seed de verdad.** Casi todos los fills salían iguales con cualquier seed (el redoble, 1 de 8
+  distinto). Ahora la seed elige la curva de fuerza (lineal, explota, escalones, plana fuerte), los acentos (negras,
+  3-3-2, al azar), si respira antes del uno, el remate (fuerte, flam, triple, corte) y el dibujo de cada tipo (dónde
+  acelera el redoble, si lleva bombo, el orden bombo/caja…): 6-8 distintos de 8 en todos los tipos.
 
 - **0.196.0 — El pad vuelve a mandar (como el conjunto de Yantra) + viajes + scroll.** Bloque de armonía con `guia`
   («pad»: el pad guía; «solo»: solo el pad cambia), `acordes` propios (grados, se editan acorde por acorde) y `forma`
