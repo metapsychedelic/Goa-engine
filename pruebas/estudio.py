@@ -568,6 +568,9 @@ if __name__ == "__main__":
     todo &= ok(len(tj) == 2 and [n for n in ef if n[0] < 192] == [n for n in llenas if n[0] < 192] and ef != llenas
                and estudio.aplicar_tarjetas(llenas, 4, tj, ctx) == ef and estudio.aplicar_tarjetas(llenas, 4, [dict(tj[0], seed=78)], ctx) != ef,
                "tarjeta: fuera de su zona no cambia nada; misma seed = mismo resultado; otra seed = otro")
+    tc = estudio.validar_tarjetas([{"desde": 0, "hasta": 384, "params": {"densidad": [[0, 0.2], [1, 1]], "velocidad": [[0, 1], [1, 0.4]]}}], 384)
+    todo &= ok(tc[0]["params"]["densidad"] == [[0.0, 0.2], [1.0, 1.0]] and len(estudio.aplicar_tarjetas(llenas, 4, tc, ctx)) < len(llenas),
+               "tarjeta con curvas tal como las guarda la app (lista de puntos)")
     arr = estudio.validar(dict(a0, clips={"c": {"nombre": "x", "compases": 4, "notas": llenas, "contexto": ctx, "tarjetas": tj[:1]}},
                                regiones=[{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
     e = estudio.Estudio(dict(arr, activo=True)); sono = []; e.start()

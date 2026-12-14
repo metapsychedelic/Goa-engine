@@ -782,10 +782,11 @@ def validar_tarjetas(datos, largo):
         for k in ("notas", "ritmo", "octava", "largos"):
             if k in pr:
                 params[k] = _num(pr[k], 0.3, 0.0, 1.0, float)
-        if "densidad" in pr:
-            params["densidad"] = _curva((pr["densidad"] or {}).get("curva") if isinstance(pr["densidad"], dict) else None, [[0, 0.3], [1, 1]])
-        if "velocidad" in pr:
-            params["velocidad"] = _curva((pr["velocidad"] or {}).get("curva") if isinstance(pr["velocidad"], dict) else None, [[0, 0.8], [1, 0.8]])
+        # La curva llega como lista de puntos (así la guarda la app) o como {"curva": [...]}.
+        for k, defecto in (("densidad", 1.0), ("velocidad", 0.8)):
+            if k in pr:
+                v = pr[k]
+                params[k] = _curva(v.get("curva") if isinstance(v, dict) else v if isinstance(v, list) else None, defecto)
         if "transponer" in pr:
             params["transponer"] = _num(pr["transponer"], 0, -14, 14)
         if "rotar" in pr:

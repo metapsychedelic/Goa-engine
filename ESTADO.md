@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.194.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.194.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,10 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.194.1 — Arreglo: «No se guardó: can only concatenate list…».** Una tarjeta con Densidad o Velocidad guardaba la
+  curva como lista de puntos y el servidor la esperaba como {"curva": …}: la validación la dejaba mal y compilar fallaba,
+  así que ningún cambio posterior se guardaba. Ahora acepta las dos formas.
 
 - **0.194.0 — Tarjetas en el clip (esculpir sin tocar las notas).** `clip.tarjetas`: cada una con zona [desde, hasta)
   (pulsos del clip), seed 0-65535, molde (`periodo` en compases: lo que cambia se decide por la posición dentro del
