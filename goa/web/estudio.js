@@ -349,6 +349,15 @@ function pintarRegla(ancho) {
   }
   const lp = E.arreglo.loop;
   r.append(el("div", {className: "es-loopzona" + (lp.activo ? "" : " apagado"), style: {left: px(lp.desde) + "px", width: px(lp.hasta - lp.desde) + "px"}}));
+  // La barra del loop (como el «loop brace» de Ableton): arrastrar la barra la mueve, sus bordes la
+  // alargan o acortan, un clic la prende o apaga; arrastrar en la franja vacía dibuja un loop nuevo.
+  const franja = el("div", {className: "es-loopfranja", title: "Franja del loop: arrastra para dibujar uno nuevo"});
+  const brace = el("div", {className: "es-brace" + (lp.activo ? "" : " apagado"), style: {left: px(lp.desde) + "px", width: px(lp.hasta - lp.desde) + "px"},
+    title: `Loop ${lp.desde + 1} → ${lp.hasta + 1} (${lp.hasta - lp.desde} c) · ${lp.activo ? "prendido" : "apagado"} · clic: ${lp.activo ? "apagar" : "prender"} · arrastra: mover · bordes: largo`},
+    [el("div", {className: "es-brace-borde izq"}), el("span", {textContent: `${lp.hasta - lp.desde} c`}), el("div", {className: "es-brace-borde der"})]);
+  franja.append(brace);
+  r.append(franja);
+  franja.addEventListener("pointerdown", (ev) => arrastrarLoop(ev, franja, brace));
   r.append(el("div", {className: "es-cue", title: "Aquí parte el Play", style: {left: px(E.arreglo.desde) + "px"}}));
 }
 
@@ -867,6 +876,45 @@ function pintarInspector(ins) {
 }
 
 // --- Regla: un clic marca dónde parte el Play; arrastrar marca el loop ---
+
+function arrastrarLoop(ev, franja, brace) {
+  ev.stopPropagation(); ev.preventDefault();
+  const b = franja.getBoundingClientRect(), lp = E.arreglo.loop, total = Math.max(1, totalCompases());
+  const comp = (x) => (x - b.left) / E.zoom;
+  const c0 = comp(ev.clientX), d0 = lp.desde, h0 = lp.hasta;
+  const t = ev.target;
+  // Con el loop apagado, arrastrar sobre la barra dibuja uno nuevo (con él prendido, lo mueve).
+  const enBrace = !!t.closest(".es-brace");
+  const modo = t.classList.contains("izq") ? "izq" : t.classList.contains("der") ? "der" : enBrace && lp.activo ? "mover" : "nuevo";
+  let movio = false;
+  const poner = (d, h) => {
+    lp.desde = Math.max(0, Math.min(total - 1, d)); lp.hasta = Math.max(lp.desde + 1, Math.min(total, h));
+    brace.style.left = px(lp.desde) + "px"; brace.style.width = px(lp.hasta - lp.desde) + "px";
+    brace.querySelector("span").textContent = `${lp.hasta - lp.desde} c`;
+    const z = $("es-regla").querySelector(".es-loopzona");
+    if (z) { z.style.left = brace.style.left; z.style.width = brace.style.width; }
+  };
+  const mover = (e) => {
+    const c = comp(e.clientX), dc = Math.round(c - c0);
+    if (!movio && Math.abs(e.clientX - ev.clientX) < 4) return;
+    movio = true;
+    if (modo === "izq") poner(Math.min(h0 - 1, d0 + dc), h0);
+    else if (modo === "der") poner(d0, Math.max(d0 + 1, h0 + dc));
+    else if (modo === "mover") { const largo = h0 - d0, d = Math.max(0, Math.min(total - largo, d0 + dc)); poner(d, d + largo); }
+    else { const a = Math.floor(Math.min(c0, c)), z = Math.ceil(Math.max(c0, c)); poner(a, Math.max(a + 1, z)); }
+  };
+  const soltar = () => {
+    window.removeEventListener("pointermove", mover);
+    window.removeEventListener("pointerup", soltar);
+    if (!movio && !enBrace) return;
+    const nuevo = {activo: movio ? true : !E.arreglo.loop.activo, desde: lp.desde, hasta: lp.hasta};
+    E.arreglo.loop.desde = d0; E.arreglo.loop.hasta = h0;   // (cambio guarda el de antes para deshacer)
+    cambio((a) => { a.loop = nuevo; });
+    aviso(nuevo.activo ? `Loop ${nuevo.desde + 1} → ${nuevo.hasta + 1} (${nuevo.hasta - nuevo.desde} compases)` : "Loop apagado");
+  };
+  window.addEventListener("pointermove", mover);
+  window.addEventListener("pointerup", soltar);
+}
 
 function prepararRegla() {
   const r = $("es-regla");
@@ -3534,7 +3582,7 @@ function pintarAyuda() {
     ["← → · Enter · Esc", "opciones · aceptar · cancelar"], ["S", "partir en el punto"], ["Ctrl+C X V D Z", "copiar cortar pegar duplicar deshacer"],
     ["Supr", "borrar"], ["A", "pista: patches y automatización"], ["R", "grabar perillas"], ["Doble clic", "abrir el clip"], ["Shift+Tab", "ver/ocultar el detalle"],
     ["Ctrl+Alt+B", "navegador"], ["Alt+H", "pistas finas"], ["Ctrl+L", "loop en la selección"], ["Ctrl+E", "partir"], ["Ctrl+Shift+M", "clip vacío"],
-    ["0", "activar/desactivar región"], ["Z", "zoom a la selección"], ["B", "lápiz"], ["Tab", "Session (Yantra Vivo)"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí · arrastrar: loop"]];
+    ["0", "activar/desactivar región"], ["Z", "zoom a la selección"], ["B", "lápiz"], ["Tab", "Session (Yantra Vivo)"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí"], ["Barra del loop (abajo de la regla)", "arrastrar: mover · bordes: largo · clic: prender/apagar · en la franja vacía: dibujar uno"]];
   a.replaceChildren(...[el("span", {textContent: txt}),
     el("button", {type: "button", className: "ed-q", textContent: "?", "aria-expanded": ayudaAbierta ? "true" : "false", title: "Todos los atajos",
       onclick: () => { ayudaAbierta = !ayudaAbierta; pintarAyuda(); }}),
