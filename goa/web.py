@@ -2187,13 +2187,13 @@ def crear_servidor(ctx, puerto):
                     notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
                                        caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
                                        variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                       humano=num("humano", 0.3, 0, 1), solo_capas=bool(datos.get("solo_capas")) and motor == "kit", seeds=sd)
+                                       humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=bool(datos.get("solo_capas")) and motor == "kit", seeds=sd)
                     nombre = f"Beat {estilo}"
                     if junto is not None:
                         otras = beats.beat(estilo, comp, seed, j_pap, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)),
                                            notas=j_notas, caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
                                            variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                           humano=num("humano", 0.3, 0, 1), solo_capas=j_capas, seeds=sd)
+                                           humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=j_capas, seeds=sd)
                 clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
                         "compases": comp, "notas": notas, "contexto": None, "seeds": sd}
                 if junto is not None and datos.get("modo") != "fill":

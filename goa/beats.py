@@ -139,7 +139,7 @@ def seeds_de(seed, seeds=None):
 
 
 def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None, caja="firme",
-         variacion=0.4, cada=4, swing=0.0, humano=0.3, solo_capas=False, seeds=None):
+         variacion=0.4, cada=4, swing=0.0, humano=0.3, solo_capas=False, seeds=None, energia=4):
     """Notas de un beat de `compases` compases.
 
     Reglas (lo que pidió el usuario): en los estilos psy el bombo está SIEMPRE en las 4 negras; la
@@ -155,6 +155,10 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     D = _mapa_roles(papeles, notas)
     if solo_capas:
         D = {k: v for k, v in D.items() if k not in ("bombo", "caja", "hat")}
+    # Capas por energía: 1 bombo · 2 + hats y shaker · 3 + caja y percusiones · 4 + capa (abierto) y ride.
+    fuera = {1: ("hat", "shaker", "caja", "perc", "perc2", "capa", "ride"), 2: ("caja", "perc", "perc2", "capa", "ride"),
+             3: ("capa", "ride")}.get(int(energia), ())
+    D = {k: v for k, v in D.items() if k not in fuera}
     solo_ghosts = caja == "ghosts"
     cada = max(1, int(cada))
     res = []
@@ -223,7 +227,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             golpes = [x + d if x == k else x for x in golpes]
         for t in golpes:
             g(base + t, "bombo", 114 if t == 0 else 106)
-        if c > 0 and RB.random() < variacion * (1.0 if fin_frase else 0.3):
+        if c > 0 and c % 2 == 1 and RB.random() < variacion * (1.0 if fin_frase else 0.3):   # solo en compases pares
             if suma == "pickup":
                 g(base + 15, "bombo", 74)
             elif suma == "doble":

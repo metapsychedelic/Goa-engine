@@ -3051,7 +3051,7 @@ const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shake
 const NOTA_DRUM = [60, 62, 64, 65];
 const ROLES_KIT = [...PAPELES_DRUM, ["shaker", "Shaker"], ["ride", "Ride"], ["perc", "Percusión"], ["perc2", "Percusión 2"]];
 const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5, caja: "firme",
-  variacion: 0.4, cada: 4, swing: 0, humano: 0.3, soloCapas: true},
+  variacion: 0.4, cada: 4, swing: 0, humano: 0.3, soloCapas: true, energia: 4},
   JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
 const guardarBat = () => localStorage.setItem("estudio:bateria", JSON.stringify(BAT));
 const esBateria = (pid) => (E.arreglo.pistas.find((p) => p.id === pid) || {}).tipo === "bateria";
@@ -3092,6 +3092,8 @@ function pintarGenerarBateria(cont, obj, p) {
     grupo(`Variación del bombo ${Math.round(BAT.variacion * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.variacion * 100),
       title: "El bombo sigue en las 4 negras: suma un pickup, un doble o un ghost, o desplaza un golpe 1-2 pasos al final de la frase",
       onchange: (ev) => { BAT.variacion = ev.target.value / 100; rep(); }})),
+    grupo("Energía (capas)", el("div", {className: "x-chips"}, [[1, "1 · bombo"], [2, "2 · + hats"], [3, "3 · + caja y percusiones"], [4, "4 · + abierto y ride"]].map(([n, t]) =>
+      boton(t, () => { BAT.energia = n; rep(); }, {"aria-pressed": BAT.energia === n ? "true" : "false"})))),
     grupo("Frase (dónde varía)", el("div", {className: "x-chips"}, [2, 4, 8].map((n) => boton(`${n} compases`, () => { BAT.cada = n; rep(); }, {"aria-pressed": BAT.cada === n ? "true" : "false"})))),
     grupo(`Swing ${Math.round(BAT.swing * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.swing * 100),
       title: "Solo hats, shaker y percusiones (las semicorcheas débiles): el bombo y la caja quedan en su lugar",
@@ -3158,7 +3160,7 @@ async function generarBateria(obj, p, seeds) {
   try {
     const r = await api("/api/estudio/bateria", Object.assign({modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
       papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples",
-      variacion: BAT.variacion, cada: BAT.cada, swing: BAT.swing, humano: BAT.humano, solo_capas: p.tipo === "kit" && BAT.soloCapas,
+      variacion: BAT.variacion, cada: BAT.cada, swing: BAT.swing, humano: BAT.humano, energia: BAT.energia || 4, solo_capas: p.tipo === "kit" && BAT.soloCapas,
       kit: p.tipo === "kit", filas: p.filas || FILAS_KIT, junto}, seeds || {}));
     const largo = (b - a) * 6;
     const ops = r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo),
