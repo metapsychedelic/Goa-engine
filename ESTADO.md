@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.194.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.194.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,12 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.194.2 — Guardar a prueba de datos raros.** `validar` envuelve los errores de Python (TypeError, KeyError…) en un
+  ValueError claro; `Estudio.poner` compila antes de aceptar y, si falla, deja sonando el arreglo anterior (antes
+  quedaba a medias). Curvas, modificadores y tarjetas toleran tipos inesperados. Revisión: la app moviendo todos los
+  controles de cada pestaña (0 errores, cliente = servidor) y pruebas/validar_raro.py (3000 arreglos con campos al azar:
+  validar nunca revienta, lo validado siempre compila y validar dos veces da lo mismo).
 
 - **0.194.1 — Arreglo: «No se guardó: can only concatenate list…».** Una tarjeta con Densidad o Velocidad guardaba la
   curva como lista de puntos y el servidor la esperaba como {"curva": …}: la validación la dejaba mal y compilar fallaba,

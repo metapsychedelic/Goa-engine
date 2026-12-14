@@ -188,7 +188,16 @@ def _num(x, defecto, minimo=None, maximo=None, tipo=int):
 
 
 def validar(datos, salidas_validas=None):
-    """Limpia un arreglo que llega de la app (nunca confiar en lo que llega)."""
+    """Limpia un arreglo que llega de la app (nunca confiar en lo que llega). Un dato con un formato
+    que no se esperaba da un ValueError claro (la app lo muestra) en vez de un error de Python."""
+    try:
+        return _validar(datos, salidas_validas)
+    except (TypeError, KeyError, AttributeError, IndexError) as e:
+        log.exception("Arreglo con un dato raro")
+        raise ValueError(f"El tema trae un dato con un formato raro ({type(e).__name__}: {e}); no se guardó. Avísale a Claude con este texto") from e
+
+
+def _validar(datos, salidas_validas=None):
     if not isinstance(datos, dict):
         raise ValueError("El arreglo tiene que ser un objeto")
     partes = []
@@ -641,10 +650,10 @@ MODS = ("densidad", "largo", "velocidad", "transponer")
 
 def _curva(puntos, defecto):
     res = []
-    for p in (puntos or [])[:64]:
+    for p in (puntos if isinstance(puntos, list) else [])[:64]:
         try:
             res.append([max(0.0, min(1.0, float(p[0]))), max(0.0, min(1.0, float(p[1])))])
-        except (TypeError, ValueError, IndexError):
+        except (TypeError, ValueError, IndexError, KeyError):
             continue
     res.sort()
     return res or [[0.0, defecto], [1.0, defecto]]
@@ -693,7 +702,7 @@ def golpes_fx(eventos, mensajes, p):
 
 def validar_mods(datos):
     res = []
-    for m in (datos or [])[:12]:
+    for m in (datos if isinstance(datos, list) else [])[:12]:
         if not isinstance(m, dict) or m.get("tipo") not in MODS:
             continue
         x = {"tipo": m["tipo"], "on": m.get("on", True) is not False}
@@ -702,7 +711,7 @@ def validar_mods(datos):
         elif m["tipo"] == "velocidad":
             x["curva"] = _curva(m.get("curva"), 0.8)
         elif m["tipo"] == "largo":
-            x["factor"] = max(0.1, min(4.0, float(m.get("factor", 1) or 1)))
+            x["factor"] = _num(m.get("factor"), 1.0, 0.1, 4.0, float)
             x["ligado"] = bool(m.get("ligado"))
         else:
             x["semitonos"] = _num(m.get("semitonos"), 0, -36, 36)
@@ -772,12 +781,12 @@ PARAMS_TARJETA = ("notas", "ritmo", "octava", "largos", "densidad", "velocidad",
 
 def validar_tarjetas(datos, largo):
     res = []
-    for t in (datos or [])[:32]:
+    for t in (datos if isinstance(datos, list) else [])[:32]:
         if not isinstance(t, dict):
             continue
         a = _num(t.get("desde"), 0, 0, largo - 1)
         b = _num(t.get("hasta"), largo, a + 1, largo)
-        pr = t.get("params") or {}
+        pr = t.get("params") if isinstance(t.get("params"), dict) else {}
         params = {}
         for k in ("notas", "ritmo", "octava", "largos"):
             if k in pr:
@@ -793,7 +802,7 @@ def validar_tarjetas(datos, largo):
             params["rotar"] = _num(pr["rotar"], 0, -32, 32)
         if "reves" in pr:
             params["reves"] = True
-        res.append({"id": str(t.get("id") or f"t{len(res)}")[:16], "nombre": str(t.get("nombre") or "Tarjeta")[:32],
+        res.append({"id": str(t.get("id") or f"t{len(res)}")[:16], "nombre": str(t.get("nombre") if isinstance(t.get("nombre"), str) else "Tarjeta")[:32] or "Tarjeta",
                     "desde": a, "hasta": b, "on": t.get("on", True) is not False, "seed": _num(t.get("seed"), 0, 0, 65535),
                     "periodo": _num(t.get("periodo"), 1, 0, 16), "tiempos": t.get("tiempos", True) is not False, "params": params})
     return res
@@ -1142,9 +1151,21 @@ class Estudio:
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
     def poner(self, arreglo):
+        # Si el arreglo nuevo no compila (un dato raro que pasó la validación), queda el anterior
+        # sonando y la app recibe un error claro en vez de quedar el motor a medias.
+        antes, activo_antes = self.arreglo, self.activo
         self.arreglo = arreglo
         self.activo = bool(arreglo.get("activo"))
-        self.compilar()
+        try:
+            self.compilar()
+        except Exception as e:  # noqa: BLE001
+            log.exception("El arreglo no compila")
+            self.arreglo, self.activo = antes, activo_antes
+            try:
+                self.compilar()
+            except Exception:  # noqa: BLE001
+                pass
+            raise ValueError(f"El tema no se pudo preparar para tocar ({type(e).__name__}: {e}). Avísale a Claude con este texto") from e
 
     def compilar(self):
         a = self.arreglo or {}
