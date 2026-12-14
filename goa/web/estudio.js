@@ -1628,7 +1628,11 @@ function cambiarMods(f, fn) {
   if (EX.tocando) tocarFrase(true);
   pintarEditor();
 }
-function efectivas(f) { return aplicarMods(f.notas, f.nb, (f.clip || {}).mods, (f.clip || {}).contexto || bloqueEn(f.o.a)); }
+function efectivas(f) {
+  const c = f.clip || {};
+  const m = aplicarMods(f.notas, f.nb, c.mods, c.contexto || bloqueEn(f.o.a));
+  return c.tarjetas ? aplicarTarjetas(m, f.nb, c.tarjetas, c.contexto) : m;
+}
 
 // ---- Edición de notas ----
 // Herramientas del roll (teclas 1-8). Los pinceles se arrastran: lo que tocas cambia al soltar,
@@ -1766,6 +1770,16 @@ function teclaClip(ev) {
     const h = HERR.find((x) => x[2] === ev.key);
     if (h) { CE.modo = h[0]; pintarEditor(); aviso(h[1]); return true; }
   }
+  const ts = tarjetaSel(f);
+  if (ts && !sel.length) {   // con una tarjeta elegida (y ninguna nota): las teclas van a la tarjeta
+    if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { seedTarjeta(f, ev.key === "ArrowRight" ? 1 : -1); return true; }
+    if (!ctrl && k === "r") { seedTarjeta(f, "dado"); return true; }
+    if (ev.key === "Delete" || ev.key === "Backspace") { cambiarTarjetas(f, (xs) => xs.splice(xs.findIndex((x) => x.id === ts.id), 1)); CE.tarj = null; pintarEditor(); return true; }
+    if (ctrl && k === "c") { copiarTarjeta(f); return true; }
+    if (ev.key === "Escape") { CE.tarj = null; pintarEditor(); return true; }
+  }
+  if (ctrl && k === "v" && CE.copiaT && !CE.copia) { pegarTarjeta(f); return true; }
+  if (!ctrl && k === "v") { nuevaTarjeta(f); return true; }
   if (ev.key === "Delete" || ev.key === "Backspace") { if (sel.length) guardarNotas(f, resto, []); return true; }
   if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
     const s = ev.key === "ArrowUp" ? 1 : -1;
@@ -1855,7 +1869,7 @@ function rollClip(f) {
   const cv = el("canvas", {className: "ce-lienzo ce-h-" + CE.modo, tabIndex: 0});
   const cabezal = el("div", {className: "ce-cabezal", hidden: true});
   const vel = el("canvas", {className: "ce-vel", height: 54, title: "Velocidad: arrastra dibujando (si hay notas elegidas, solo a esas)"});
-  caja.append(el("div", {className: "ce-lienzo-caja"}, [cv, cabezal]), vel);
+  caja.append(franjaTarjetas(f, 46), el("div", {className: "ce-lienzo-caja"}, [cv, cabezal]), vel);
   caja.addEventListener("pointerenter", () => { CE.activo = true; });
   const esc = escalaClip(f);
   const ef = efectivas(f), quedan = new Set(ef.map(claveNota));
@@ -1901,18 +1915,23 @@ function rollClip(f) {
       g.fillStyle = CE.modo === "borrar" ? "#e58fb833" : "#f0a46b2a";
       for (const c of extra.cols.keys()) g.fillRect(X(c * CE.grid), REG, X(CE.grid) - TECL, h - REG);
     }
+    // Lleno = lo que suena (con modificadores y tarjetas); contorno = tu nota cuando algo la cambió o sacó.
+    const efK = new Set(ef.map((n) => `${n[0]}:${n[1]}:${n[3]}`));
     for (const n of f.notas) {
+      const k = fila(n[1]);
+      if (k < 0 || efK.has(`${n[0]}:${n[1]}:${n[3]}`)) continue;
+      const x = X(n[0]), y = REG + k * FH + 1, ww = Math.max(3, X(n[0] + n[3]) - x - 1);
+      g.strokeStyle = CE.sel.has(claveNota(n)) ? "#f0a46b" : "#6a6390"; g.strokeRect(x + 0.5, y + 0.5, ww - 1, FH - 3);
+    }
+    const tsel = tarjetaSel(f);
+    for (const n of ef) {
       const k = fila(n[1]);
       if (k < 0) continue;
       const x = X(n[0]), y = REG + k * FH + 1, ww = Math.max(3, X(n[0] + n[3]) - x - 1);
-      const sel = CE.sel.has(claveNota(n)), suena = !conDens || quedan.has(claveNota(n)) || transp;
-      if (suena) {
-        g.fillStyle = sel ? "#f0a46b" : `rgba(185,166,255,${0.5 + n[2] / 260})`;
-        g.fillRect(x, y, ww, FH - 2);
-        g.fillStyle = "#0006"; g.fillRect(x + ww - 2, y, 2, FH - 2);
-      } else {
-        g.strokeStyle = sel ? "#f0a46b" : "#6a6390"; g.strokeRect(x + 0.5, y + 0.5, ww - 1, FH - 3);
-      }
+      const sel = CE.sel.has(claveNota(n)), deT = tsel && tsel.on !== false && n[0] >= tsel.desde && n[0] < tsel.hasta;
+      g.fillStyle = sel ? "#f0a46b" : deT ? `rgba(240,164,107,${0.45 + n[2] / 300})` : `rgba(185,166,255,${0.5 + n[2] / 260})`;
+      g.fillRect(x, y, ww, FH - 2);
+      g.fillStyle = "#0006"; g.fillRect(x + ww - 2, y, 2, FH - 2);
     }
     if (extra && extra.caja) { const [a, b] = extra.caja; g.strokeStyle = "#f0a46b"; g.setLineDash([4, 3]); g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); g.setLineDash([]); }
     if (extra && extra.fantasmas) for (const n of extra.fantasmas) {
@@ -2073,6 +2092,235 @@ function rollClip(f) {
   return caja;
 }
 
+// ---- Tarjetas: esculpir un pedazo del clip sin tocar sus notas (igual que estudio.aplicar_tarjetas) ----
+const cmpNota = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3];
+function azar(seed, que, k) {
+  let h = 2166136261;
+  for (const c of `${seed}|${que}|${k}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  return h / 4294967296;
+}
+const redondo = (x) => Math.floor(x + 0.5);
+const signo = (x) => (x > 0) - (x < 0);
+function aplicarTarjetas(notas, compases, tarjetas, ctx) {
+  let res = notas.map((n) => n.slice());
+  if (!tarjetas || !tarjetas.length) return res;
+  const total = compases * TPC;
+  const esc = ctx && ctx.tonica ? escalaDe(ctx) : [];
+  const grado = (n, k) => {
+    if (!esc.length) return n + 2 * k;
+    let i = 0; esc.forEach((x, j) => { if (Math.abs(x - n) < Math.abs(esc[i] - n)) i = j; });
+    return esc[Math.max(0, Math.min(esc.length - 1, i + k))] + (n - esc[i]);
+  };
+  for (const t of tarjetas) {
+    if (t.on === false) continue;
+    const a = t.desde, b = Math.min(t.hasta, total);
+    if (b <= a) continue;
+    const pr = t.params || {}, sd = t.seed, per = (t.periodo ?? 1) * TPC;
+    const fuera = res.filter((n) => !(n[0] >= a && n[0] < b));
+    let zona = res.filter((n) => n[0] >= a && n[0] < b).sort(cmpNota);
+    const orig = zona.map((n) => n.slice());
+    const clave = (n) => (per ? (n[0] - a) % per : n[0] - a);
+    const fija = (n) => t.tiempos !== false && n[0] % 24 === 0;
+    if (pr.notas) {
+      zona.forEach((n, i) => {
+        const k = clave(n);
+        if (fija(n) || azar(sd, "n", k) >= pr.notas) return;
+        const paso = (azar(sd, "nd", k) < 0.7 ? 1 : 2) * (azar(sd, "ns", k) < 0.5 ? 1 : -1);
+        let nueva = grado(n[1], paso);
+        if (i > 0) {
+          const antes = signo(orig[i][1] - orig[i - 1][1]);
+          if (antes && signo(nueva - zona[i - 1][1]) !== antes) {
+            nueva = grado(n[1], -paso);
+            if (signo(nueva - zona[i - 1][1]) !== antes) return;
+          }
+        }
+        n[1] = Math.max(0, Math.min(127, nueva));
+      });
+    }
+    if (pr.octava) {
+      const lo = orig.length ? Math.min(...orig.map((x) => x[1])) : 0, hi = orig.length ? Math.max(...orig.map((x) => x[1])) : 127;
+      for (const n of zona) {
+        const k = clave(n);
+        if (fija(n) || azar(sd, "o", k) >= pr.octava * 0.5) continue;
+        n[1] = (n[1] - lo) < (hi - n[1]) || n[1] - 12 < 0 ? n[1] + 12 : n[1] - 12;
+        n[1] = Math.max(0, Math.min(127, n[1]));
+      }
+    }
+    if (pr.ritmo) {
+      const ocupado = new Set(zona.map((n) => n[0]));
+      for (const n of zona) {
+        const k = clave(n);
+        if (fija(n) || azar(sd, "r", k) >= pr.ritmo * 0.6) continue;
+        const nuevo = n[0] + (azar(sd, "rd", k) < 0.5 ? 6 : -6);
+        if (nuevo >= a && nuevo < b && !ocupado.has(nuevo)) { ocupado.delete(n[0]); ocupado.add(nuevo); n[0] = nuevo; }
+      }
+      zona.sort(cmpNota);
+    }
+    if (pr.largos) {
+      const largos = [3, 6, 6, 12, 18, 24, 36];
+      zona.forEach((n, i) => {
+        const k = clave(n);
+        if (azar(sd, "l", k) >= pr.largos) return;
+        const sig = (zona.slice(i + 1).find((x) => x[0] > n[0]) || [b])[0];
+        n[3] = Math.max(1, Math.min(largos[Math.floor(azar(sd, "lc", k) * largos.length)], sig - n[0]));
+      });
+    }
+    if (pr.densidad && zona.length) {
+      const orden = zona.map((_, i) => i).sort((i, j) => (fuerzaNota(zona[j]) - fuerzaNota(zona[i])) || (zona[i][0] - zona[j][0]) || (zona[i][1] - zona[j][1]));
+      const rango = new Map(orden.map((i, j) => [i, (j + 0.5) / zona.length]));
+      zona = zona.filter((n, i) => rango.get(i) <= valorCurva(pr.densidad, (n[0] - a) / (b - a)) + 1e-9);
+    }
+    if (pr.velocidad) for (const n of zona) n[2] = Math.max(1, Math.min(127, redondo(n[2] * valorCurva(pr.velocidad, (n[0] - a) / (b - a)) / 0.8)));
+    if (pr.transponer) for (const n of zona) n[1] = Math.max(0, Math.min(127, grado(n[1], pr.transponer)));
+    if (pr.rotar) { const L = b - a; for (const n of zona) n[0] = a + (((n[0] - a + pr.rotar * 6) % L) + L) % L; }
+    if (pr.reves) for (const n of zona) n[0] = Math.max(a, Math.min(b - 1, a + b - n[0] - Math.min(n[3], 6)));
+    res = fuera.concat(zona).sort(cmpNota);
+  }
+  return res.sort(cmpNota);
+}
+
+const PARAMS_T = [
+  ["notas", "Notas", "vecinas en la escala, mismo contorno", 0.3], ["ritmo", "Ritmo", "corre algunas notas un paso", 0.2],
+  ["octava", "Octava", "algunas saltan de octava", 0.3], ["largos", "Largos", "mezcla cortas y largas", 0.5],
+  ["densidad", "Densidad", "saca las débiles según la curva", null], ["velocidad", "Velocidad", "fuerza según la curva", null],
+  ["transponer", "Transponer", "grados de la escala", 1], ["rotar", "Rotar", "corre el ritmo con vuelta", 1], ["reves", "Al revés", "la zona al revés", true]];
+const hexSeed = (n) => (n >>> 0).toString(16).toUpperCase().padStart(4, "0");
+const tarjetaSel = (f) => ((f.clip || {}).tarjetas || []).find((t) => t.id === CE.tarj) || null;
+
+function cambiarTarjetas(f, fn, sonar) {
+  if (P) { terminarPropuesta(); f = fraseActual(); if (!f) return; }
+  const c = clipPropio(f);
+  if (!c) return;
+  cambio(() => { c.tarjetas = c.tarjetas || []; fn(c.tarjetas); if (!c.tarjetas.length) delete c.tarjetas; });
+  if (EX.tocando || sonar) tocarFrase(true);
+  pintarEditor();
+}
+function nuevaTarjeta(f) {
+  if (!f) return;
+  const L = f.nb * TPC, sel = elegidasCE(f);
+  let a = 0, b = L;
+  if (CE.rango) [a, b] = CE.rango;
+  else if (sel.length) { a = Math.floor(Math.min(...sel.map((n) => n[0])) / 24) * 24; b = Math.min(L, Math.ceil((Math.max(...sel.map((n) => n[0])) + 1) / 24) * 24); }
+  const n = ((f.clip || {}).tarjetas || []).length + 1;
+  const t = {id: id("t"), nombre: `Tarjeta ${n}`, desde: a, hasta: b, on: true, seed: Math.floor(Math.random() * 65536), periodo: 1, tiempos: true, params: {notas: 0.3, ritmo: 0.2}};
+  CE.tarj = t.id; CE.sel.clear(); CE.rango = null;
+  cambiarTarjetas(f, (ts) => ts.push(t), true);
+  aviso("Tarjeta nueva · ← → cambia la seed y suena al tiro");
+}
+function seedTarjeta(f, k) {
+  const t = tarjetaSel(f);
+  if (!t) return;
+  const s = k === "dado" ? Math.floor(Math.random() * 65536) : (t.seed + k + 65536) % 65536;
+  cambiarTarjetas(f, (ts) => { ts.find((x) => x.id === t.id).seed = s; }, true);
+}
+function copiarTarjeta(f) { const t = tarjetaSel(f); if (t) { CE.copiaT = JSON.parse(JSON.stringify(t)); aviso(`«${t.nombre}» copiada`); } }
+function pegarTarjeta(f, otraSeed) {
+  if (!CE.copiaT) return aviso("Primero copia una tarjeta", true);
+  const L = f.nb * TPC, largo = CE.copiaT.hasta - CE.copiaT.desde;
+  let a = CE.rango ? CE.rango[0] : CE.copiaT.hasta;
+  if (a + largo > L) a = Math.max(0, L - largo);
+  const t = Object.assign(JSON.parse(JSON.stringify(CE.copiaT)), {id: id("t"), desde: a, hasta: Math.min(L, a + largo)});
+  if (otraSeed) t.seed = Math.floor(Math.random() * 65536);
+  CE.tarj = t.id;
+  cambiarTarjetas(f, (ts) => ts.push(t), true);
+}
+function fijarTarjeta(f) {
+  const t = tarjetaSel(f), c = clipPropio(f);
+  if (!t || !c) return;
+  cambio(() => { c.notas = aplicarTarjetas(c.notas, c.compases, [t], c.contexto).filter((n) => n[0] < c.compases * TPC); c.tarjetas = c.tarjetas.filter((x) => x.id !== t.id); if (!c.tarjetas.length) delete c.tarjetas; });
+  CE.tarj = null; pintarEditor(); aviso(`«${t.nombre}» quedó en las notas (Ctrl+Z vuelve)`);
+}
+
+// La franja de tarjetas sobre el roll: clic elige, arrastrar la mueve, los bordes cambian su zona.
+function franjaTarjetas(f, TECL) {
+  const ts = (f.clip || {}).tarjetas || [], L = f.nb * TPC;
+  const filas = [];
+  const fila = ts.map((t) => { let k = 0; while ((filas[k] || []).some(([a, b]) => t.desde < b && a < t.hasta)) k++; (filas[k] = filas[k] || []).push([t.desde, t.hasta]); return k; });
+  const alto = Math.max(1, filas.length) * 26 + 4;
+  const caja = el("div", {className: "ce-tarjetas", style: {height: alto + "px", marginLeft: TECL + "px"}});
+  if (!ts.length) caja.append(el("span", {className: "ce-tarjetas-vacio", textContent: "Tarjetas: elige compases o notas y aprieta V (o «+ Tarjeta»)"}));
+  ts.forEach((t, i) => {
+    const resumen = PARAMS_T.filter(([k]) => t.params[k] !== undefined).map(([, n]) => n).join(" · ") || "sin parámetros";
+    const d = el("div", {className: "ce-tarjeta" + (t.id === CE.tarj ? " sel" : "") + (t.on === false ? " off" : ""),
+      style: {left: `${t.desde / L * 100}%`, width: `calc(${(t.hasta - t.desde) / L * 100}% - 3px)`, top: `${fila[i] * 26 + 2}px`, background: COLOR_TARJ[i % COLOR_TARJ.length]},
+      title: `${t.nombre} · ${resumen} · seed ${hexSeed(t.seed)}`},
+      [el("div", {className: "ce-tb izq"}), el("b", {textContent: t.nombre}), el("span", {textContent: resumen}), el("i", {textContent: hexSeed(t.seed)}), el("div", {className: "ce-tb der"})]);
+    d.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); ev.stopPropagation(); CE.activo = true;
+      const r = caja.getBoundingClientRect(), x0 = ev.clientX, a0 = t.desde, b0 = t.hasta;
+      const modo = ev.target.classList.contains("izq") ? "izq" : ev.target.classList.contains("der") ? "der" : "mover";
+      let movio = false, na = a0, nb = b0;
+      const mv = (e) => {
+        const dt = Math.round((e.clientX - x0) / r.width * L / 24) * 24;
+        if (!movio && Math.abs(e.clientX - x0) < 4) return;
+        movio = true;
+        if (modo === "izq") na = Math.max(0, Math.min(b0 - 24, a0 + dt));
+        else if (modo === "der") nb = Math.max(a0 + 24, Math.min(L, b0 + dt));
+        else { na = Math.max(0, Math.min(L - (b0 - a0), a0 + dt)); nb = na + (b0 - a0); }
+        d.style.left = `${na / L * 100}%`; d.style.width = `calc(${(nb - na) / L * 100}% - 3px)`;
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        CE.tarj = t.id; CE.sel.clear();
+        if (!movio) return pintarEditor();
+        cambiarTarjetas(f, (xs) => { const x = xs.find((y) => y.id === t.id); x.desde = na; x.hasta = nb; });
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    caja.append(d);
+  });
+  return caja;
+}
+const COLOR_TARJ = ["#8fd3c8", "#f0a46b", "#e58fb8", "#b9a6ff", "#d8d26b", "#7fb2f0"];
+
+function panelTarjeta(f, t) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const set = (fn, sonar) => cambiarTarjetas(f, (ts) => fn(ts.find((x) => x.id === t.id)), sonar);
+  const caja = el("div", {className: "ce-tpanel"});
+  caja.append(el("div", {className: "ce-mod-cab"}, [
+    el("button", {type: "button", className: "ce-on", "aria-pressed": t.on !== false ? "true" : "false", title: "Prender o apagar", onclick: () => set((x) => { x.on = x.on === false; }, true)}),
+    el("input", {value: t.nombre, "aria-label": "Nombre de la tarjeta", className: "ce-tnombre", onchange: (ev) => set((x) => { x.nombre = ev.target.value.slice(0, 32) || "Tarjeta"; })}),
+    boton("×", () => { CE.tarj = null; pintarEditor(); }, {title: "Cerrar (Esc)"})]));
+  caja.append(el("small", {className: "es-ayuda", textContent: `Compases ${Math.round(t.desde / TPC * 100) / 100 + 1} – ${Math.round(t.hasta / TPC * 100) / 100} · arrastra la tarjeta o sus bordes arriba del roll`}));
+  caja.append(el("div", {className: "ce-seed"}, [
+    boton("←", () => seedTarjeta(f, -1), {"aria-label": "Seed anterior"}),
+    el("b", {textContent: hexSeed(t.seed)}),
+    boton("→", () => seedTarjeta(f, 1), {"aria-label": "Seed siguiente"}),
+    boton("Dado (R)", () => seedTarjeta(f, "dado"))]));
+  caja.append(el("small", {className: "es-ayuda", textContent: "← → recorre versiones y suenan al tiro; la que dejes queda en la tarjeta."}));
+  for (const [k, nombre, ayuda] of PARAMS_T) {
+    if (t.params[k] === undefined) continue;
+    const v = t.params[k];
+    const fila = el("div", {className: "ce-param"}, [el("div", {className: "ce-mod-cab"}, [el("b", {textContent: nombre}), el("small", {className: "es-ayuda", textContent: ayuda}),
+      boton("×", () => set((x) => { delete x.params[k]; }, true), {title: "Quitar"})])]);
+    if (typeof v === "number" && ["notas", "ritmo", "octava", "largos"].includes(k)) {
+      fila.append(el("label", {className: "ce-fila"}, [`${Math.round(v * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(v * 100),
+        onchange: (ev) => set((x) => { x.params[k] = ev.target.value / 100; }, true)})]));
+    } else if (k === "densidad" || k === "velocidad") {
+      const m = {curva: v};
+      fila.append(el("div", {className: "ce-chips"}, [["sube", "Sube ↗"], ["baja", "Baja ↘"], ["v", "V"], ["lambda", "Λ"]].map(([c, tt]) =>
+        boton(tt, () => set((x) => { x.params[k] = CURVAS[c](); }, true)))), editorCurva(m, (curva) => set((x) => { x.params[k] = curva; }, true)));
+    } else if (k === "transponer" || k === "rotar") {
+      fila.append(el("div", {className: "ce-chips"}, [boton("−", () => set((x) => { x.params[k] -= 1; }, true)), el("span", {textContent: `${v > 0 ? "+" : ""}${v} ${k === "rotar" ? "pasos" : "grados"}`}),
+        boton("+", () => set((x) => { x.params[k] += 1; }, true))]));
+    }
+    caja.append(fila);
+  }
+  const faltan = PARAMS_T.filter(([k]) => t.params[k] === undefined);
+  if (faltan.length) caja.append(el("div", {className: "ce-chips"}, faltan.map(([k, nombre, , def]) => boton(`+ ${nombre}`, () => set((x) => {
+    x.params[k] = k === "densidad" ? CURVAS.sube() : k === "velocidad" ? CURVAS.plana(0.8) : def;
+  }, true), {className: "ce-mas"}))));
+  caja.append(el("label", {className: "ce-fila"}, ["Molde: se repite cada", el("select", {onchange: (ev) => set((x) => { x.periodo = +ev.target.value; }, true)},
+    [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [0, "nunca (toda la zona distinta)"]].map(([v, tt]) => el("option", {value: v, textContent: tt, selected: (t.periodo ?? 1) === v})))]));
+  caja.append(el("label", {className: "ce-fila"}, [el("input", {type: "checkbox", checked: t.tiempos !== false, onchange: (ev) => set((x) => { x.tiempos = ev.target.checked; }, true)}), "no tocar el 1 de cada tiempo"]));
+  caja.append(el("div", {className: "ce-chips"}, [
+    boton("Copiar (Ctrl+C)", () => copiarTarjeta(f)), boton("Pegar", () => pegarTarjeta(f), {title: "Pega la copiada en los compases elegidos, o justo después"}),
+    boton("Pegar con otra seed", () => pegarTarjeta(f, true)),
+    boton("Fijar en las notas", () => fijarTarjeta(f)),
+    boton("Borrar (Supr)", () => { cambiarTarjetas(f, (ts) => ts.splice(ts.findIndex((x) => x.id === t.id), 1)); CE.tarj = null; pintarEditor(); }, {className: "ce-borrar"})]));
+  return caja;
+}
+
 // ---- Panel: modificadores, generar y mutar ----
 function editorCurva(m, alCambiar) {
   const cv = el("canvas", {className: "ce-curva", width: 240, height: 56, title: "Arrastra para dibujar la curva"});
@@ -2203,15 +2451,20 @@ function pintarClip(cuerpo) {
   main.append(el("p", {className: "es-ayuda", textContent: `${AYUDA_HERR[CE.modo]} · ↑↓ un grado de la escala (Shift octava, Alt semitono) · ←→ un paso (Shift alarga) · Ctrl+D duplica · Q cuantiza · Supr borra · rueda: subir/bajar · sin nada elegido, las acciones van a todo el clip`}));
   // Panel derecho
   const tit = (t, sub) => el("div", {className: "ex-tit"}, [t, sub ? el("small", {textContent: ` · ${sub}`}) : null]);
-  lado.append(tit("Modificadores", "no destructivos"), panelMods(f));
+  const ts = tarjetaSel(f);
   const sobre = CE.rango ? `compases ${CE.rango[0] / TPC + 1}-${CE.rango[1] / TPC}` : sel.length ? `${sel.length} notas elegidas` : "todo el clip";
-  lado.append(tit("Mutar (V)", sobre));
-  lado.append(el("div", {className: "ce-chips"}, QUE_EX.map(([v, t]) => boton(t, () => { VAR.que = VAR.que.includes(v) ? VAR.que.filter((x) => x !== v) : VAR.que.concat(v); guardarVar(); pintarEditor(); },
-    {"aria-pressed": VAR.que.includes(v) ? "true" : "false"}))));
-  lado.append(el("label", {className: "ce-fila"}, [`Cuánto ${Math.round(VAR.intensidad * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(VAR.intensidad * 100),
-    onchange: (ev) => { VAR.intensidad = ev.target.value / 100; guardarVar(); pintarEditor(); }})]));
-  lado.append(el("button", {type: "button", className: "es-primario", textContent: `Mutar ${sobre} · 8 opciones`, onclick: mutarSeleccion}));
-  lado.append(tit("Generar (G)", "reemplaza todo el clip"), gen);
+  if (ts) {
+    lado.append(tit("Tarjeta", "tus notas no cambian"), panelTarjeta(f, ts));
+  } else {
+    const lista = (f.clip || {}).tarjetas || [];
+    lado.append(tit("Tarjetas", "esculpir sin tocar las notas"));
+    lado.append(el("button", {type: "button", className: "es-primario", textContent: `+ Tarjeta sobre ${sobre} (V)`, onclick: () => nuevaTarjeta(f)}));
+    if (lista.length) lado.append(el("div", {className: "ce-tlista"}, lista.map((t, i) => boton(`${t.on === false ? "○" : "●"} ${t.nombre} · ${hexSeed(t.seed)}`,
+      () => { CE.tarj = t.id; CE.sel.clear(); pintarEditor(); }, {style: {borderLeft: `4px solid ${COLOR_TARJ[i % COLOR_TARJ.length]}`}}))));
+    if (CE.copiaT) lado.append(boton(`Pegar «${CE.copiaT.nombre}» aquí`, () => pegarTarjeta(f)));
+    lado.append(tit("Para todo el clip", "modificadores"), panelMods(f));
+    lado.append(tit("Generar (G)", "reemplaza todo el clip"), gen);
+  }
   cuerpo.append(el("div", {className: "ex"}, [main, lado]));
 }
 
@@ -3754,7 +4007,7 @@ async function iniciar() {
     if (!ctrl && k === "z") { ev.preventDefault(); zoomASeleccion(); return; }
     if (!ctrl && k === "g" && E.tab === "armonia" && !objetivo()) { ev.preventDefault(); proponerArmonia(Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)); return; }
     if (!ctrl && k === "g") { ev.preventDefault(); irASecuencia(); generarAqui(); return; }
-    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); if (!E.rango && fraseActual()) mutarSeleccion(); else variarAqui(); return; }
+    if (!ctrl && k === "v") { ev.preventDefault(); irASecuencia(); if (!E.rango && fraseActual()) nuevaTarjeta(fraseActual()); else variarAqui(); return; }
     if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); altoEditor(); return; }
     if (!ctrl && k === "r") { ev.preventDefault(); grabarPerillas(!(E.estado || {}).grabando); return; }
     if (!ctrl && k === "e") { ev.preventDefault(); irASecuencia(); pintarEditor(); return; }

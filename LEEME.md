@@ -862,6 +862,16 @@ tenga en la Circuit: la Circuit Tracks no acepta cambiar el sample de una Drum p
 el proyecto de Components). Si la caja firme la lleva el loop de la MC-101, genera el beat con **Caja: La lleva el
 Looper** (solo ghost notes).
 
+### Tarjetas: esculpir un pedazo del clip
+
+Elige compases en la regla del clip (o unas notas) y aprieta **V**: aparece una tarjeta sobre ese pedazo, arriba del
+roll. Tus notas no cambian: la tarjeta se aplica encima, y lo que suena se ve lleno (tus notas cambiadas, en contorno).
+Cada tarjeta tiene su **seed** (← → recorre versiones y suena al tiro; R tira el dado) y parámetros que vas sumando:
+Notas (vecinas en la escala, mismo contorno), Ritmo, Octava, Largos (mezcla cortas y largas), Densidad y Velocidad en
+curva, Transponer, Rotar, Al revés. El **molde** hace que el cambio se repita igual en cada compás (o cada 2 o 4), así
+suena a variante del riff y no a algo al azar. Arrastra la tarjeta o sus bordes para cambiar su pedazo; cópiala y
+pégala en otro (con la misma seed u otra); «Fijar» la vuelve notas; Supr la borra.
+
 ### Editor de clip y modificadores
 
 Doble clic en una región (o pestaña **Clip**, E) abre su piano roll: doble clic pone o borra una nota, arrastrar la mueve

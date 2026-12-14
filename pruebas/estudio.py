@@ -561,4 +561,19 @@ if __name__ == "__main__":
     todo &= ok(arr["clips"]["c"]["notas"] == llenas and len(sono) == len(ef) and min(sono) >= 72,
                "el clip guarda las notas intactas y suena con los modificadores")
 
+    # Tarjetas: esculpen una zona del clip sin tocar sus notas, con su seed; el motor toca lo mismo que la app.
+    ctx = {"tonica": "F", "escala": "frigio", "tono": 0, "raices": [0]}
+    tj = estudio.validar_tarjetas([{"desde": 192, "hasta": 384, "seed": 77, "periodo": 1, "params": {"notas": 0.6, "octava": 0.4, "largos": 0.5}}, {"nada": 1}, "x"], 384)
+    ef = estudio.aplicar_tarjetas(llenas, 4, tj, ctx)
+    todo &= ok(len(tj) == 2 and [n for n in ef if n[0] < 192] == [n for n in llenas if n[0] < 192] and ef != llenas
+               and estudio.aplicar_tarjetas(llenas, 4, tj, ctx) == ef and estudio.aplicar_tarjetas(llenas, 4, [dict(tj[0], seed=78)], ctx) != ef,
+               "tarjeta: fuera de su zona no cambia nada; misma seed = mismo resultado; otra seed = otro")
+    arr = estudio.validar(dict(a0, clips={"c": {"nombre": "x", "compases": 4, "notas": llenas, "contexto": ctx, "tarjetas": tj[:1]}},
+                               regiones=[{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+    e = estudio.Estudio(dict(arr, activo=True)); sono = []; e.start()
+    for _ in range(4 * 96):
+        e.tick(lambda *x: sono.append(x[3]) if x[1] == "note_on" else None)
+    todo &= ok(arr["clips"]["c"]["notas"] == llenas and len(sono) == len(estudio.aplicar_tarjetas(llenas, 4, arr["clips"]["c"]["tarjetas"], arr["clips"]["c"]["contexto"])),
+               "el clip guarda sus notas y suena con sus tarjetas")
+
     print("TODO OK" if todo else "HAY FALLAS")

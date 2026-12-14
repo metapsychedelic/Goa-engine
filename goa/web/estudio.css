@@ -345,3 +345,23 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-brace-borde.izq{left:0;border-radius:3px 0 0 3px}
 .es-brace-borde.der{right:0;border-radius:0 3px 3px 0}
 .es-brace span{pointer-events:none;white-space:nowrap}
+.ce-tarjetas{position:relative;margin-bottom:3px}
+.ce-tarjetas-vacio{font-size:11px;color:var(--mut);line-height:26px}
+.ce-tarjeta{position:absolute;height:22px;border-radius:6px;color:#16142a;display:flex;align-items:center;gap:6px;padding:0 10px;box-sizing:border-box;font-size:11px;white-space:nowrap;overflow:hidden;cursor:grab;user-select:none}
+.ce-tarjeta.sel{outline:2px solid #fff;outline-offset:1px}
+.ce-tarjeta.off{opacity:.4}
+.ce-tarjeta i{margin-left:auto;font-style:normal;font-family:"Plex Mono Local",monospace;opacity:.8}
+.ce-tarjeta span{opacity:.8;overflow:hidden;text-overflow:ellipsis}
+.ce-tb{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;background:#0002}
+.ce-tb.izq{left:0}.ce-tb.der{right:0}
+.ce-tpanel{display:flex;flex-direction:column;gap:8px}
+.ce-tnombre{flex:1;min-width:0;background:transparent;border:1px solid var(--line2);border-radius:6px;padding:4px 8px;color:inherit;font-weight:600}
+.ce-seed{display:flex;gap:6px;align-items:center}
+.ce-seed b{flex:1;text-align:center;font-family:"Plex Mono Local",monospace;font-size:18px}
+.ce-seed button{min-height:36px;min-width:44px}
+.ce-param{border:1px solid var(--line2);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px;background:#12101f}
+.ce-param .ce-mod-cab small{flex:1}
+.ce-mas{border-style:dashed !important}
+.ce-borrar{color:#f3b4c4}
+.ce-tlista{display:flex;flex-direction:column;gap:4px}
+.ce-tlista button{text-align:left;min-height:30px}

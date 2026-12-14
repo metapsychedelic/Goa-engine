@@ -19,6 +19,7 @@ el bajo o los pads de una parte del tema, nota por nota, con su seed.
 
 import copy
 import json
+import math
 import logging
 import os
 import threading
@@ -251,6 +252,9 @@ def validar(datos, salidas_validas=None):
         mods = validar_mods(c.get("mods"))
         if mods:
             clips[str(cid)[:24]]["mods"] = mods
+        tarjetas = validar_tarjetas(c.get("tarjetas"), compases * TICKS_POR_COMPAS)
+        if tarjetas:
+            clips[str(cid)[:24]]["tarjetas"] = tarjetas
         if isinstance(c.get("celulas"), list):
             # Explorador de mutaciones: de dónde salió cada compás (Madre, M3, M3.1…) y su transposición.
             clips[str(cid)[:24]]["celulas"] = [{"etq": str((x or {}).get("etq", ""))[:20], "tr": _num((x or {}).get("tr"), 0, -48, 48),
@@ -758,6 +762,148 @@ def aplicar_mods(notas, compases, mods, contexto=None):
     return sorted(res)
 
 
+# --- Tarjetas: esculpir un pedazo del clip sin tocar sus notas (cada una con su seed) ---
+# Una tarjeta va sobre una zona [desde, hasta) del clip (pulsos) y suma parámetros con su «cuánto».
+# Las mutaciones respetan el molde: lo que cambia se decide por la posición dentro del motivo
+# (cada `periodo` compases) y se repite igual en cada vuelta. La app hace exactamente lo mismo en JS
+# (aplicarTarjetas): el azar sale de un hash (FNV-1a) de la seed, no de random.
+PARAMS_TARJETA = ("notas", "ritmo", "octava", "largos", "densidad", "velocidad", "transponer", "rotar", "reves")
+
+
+def validar_tarjetas(datos, largo):
+    res = []
+    for t in (datos or [])[:32]:
+        if not isinstance(t, dict):
+            continue
+        a = _num(t.get("desde"), 0, 0, largo - 1)
+        b = _num(t.get("hasta"), largo, a + 1, largo)
+        pr = t.get("params") or {}
+        params = {}
+        for k in ("notas", "ritmo", "octava", "largos"):
+            if k in pr:
+                params[k] = _num(pr[k], 0.3, 0.0, 1.0, float)
+        if "densidad" in pr:
+            params["densidad"] = _curva((pr["densidad"] or {}).get("curva") if isinstance(pr["densidad"], dict) else None, [[0, 0.3], [1, 1]])
+        if "velocidad" in pr:
+            params["velocidad"] = _curva((pr["velocidad"] or {}).get("curva") if isinstance(pr["velocidad"], dict) else None, [[0, 0.8], [1, 0.8]])
+        if "transponer" in pr:
+            params["transponer"] = _num(pr["transponer"], 0, -14, 14)
+        if "rotar" in pr:
+            params["rotar"] = _num(pr["rotar"], 0, -32, 32)
+        if "reves" in pr:
+            params["reves"] = True
+        res.append({"id": str(t.get("id") or f"t{len(res)}")[:16], "nombre": str(t.get("nombre") or "Tarjeta")[:32],
+                    "desde": a, "hasta": b, "on": t.get("on", True) is not False, "seed": _num(t.get("seed"), 0, 0, 65535),
+                    "periodo": _num(t.get("periodo"), 1, 0, 16), "tiempos": t.get("tiempos", True) is not False, "params": params})
+    return res
+
+
+def _azar(seed, que, k):
+    """Un número 0-1 fijo para (seed, qué, posición): el mismo en Python y en la app."""
+    h = 2166136261
+    for c in f"{seed}|{que}|{k}":
+        h = ((h ^ ord(c)) * 16777619) & 0xFFFFFFFF
+    return h / 4294967296
+
+
+def _redondo(x):
+    return int(math.floor(x + 0.5))
+
+
+def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
+    res = [list(n) for n in notas]
+    if not tarjetas:
+        return res
+    total = compases * TICKS_POR_COMPAS
+    esc = _ton(contexto["tonica"], contexto["escala"]).notas if contexto and contexto.get("tonica") else []
+
+    def grado(n, k):
+        if not esc:
+            return n + 2 * k
+        i = min(range(len(esc)), key=lambda j: abs(esc[j] - n))
+        return esc[max(0, min(len(esc) - 1, i + k))] + (n - esc[i])
+
+    for t in tarjetas:
+        if not t.get("on", True):
+            continue
+        a, b = t["desde"], min(t["hasta"], total)
+        if b <= a:
+            continue
+        pr, sd = t["params"], t["seed"]
+        per = t.get("periodo", 1) * TICKS_POR_COMPAS
+        fuera = [n for n in res if not a <= n[0] < b]
+        zona = sorted([n for n in res if a <= n[0] < b])
+        orig = [list(n) for n in zona]
+
+        def clave(n):
+            return (n[0] - a) % per if per else n[0] - a
+
+        def fija(n):
+            return t.get("tiempos", True) and n[0] % 24 == 0
+        # Notas: a grados vecinos, sin dar vuelta el contorno (si subía a esta nota, sigue subiendo).
+        if pr.get("notas"):
+            for i, n in enumerate(zona):
+                k = clave(n)
+                if fija(n) or _azar(sd, "n", k) >= pr["notas"]:
+                    continue
+                paso = (1 if _azar(sd, "nd", k) < 0.7 else 2) * (1 if _azar(sd, "ns", k) < 0.5 else -1)
+                nueva = grado(n[1], paso)
+                if i > 0:
+                    antes = (orig[i][1] > orig[i - 1][1]) - (orig[i][1] < orig[i - 1][1])
+                    if antes and ((nueva > zona[i - 1][1]) - (nueva < zona[i - 1][1])) != antes:
+                        nueva = grado(n[1], -paso)
+                        if ((nueva > zona[i - 1][1]) - (nueva < zona[i - 1][1])) != antes:
+                            continue
+                n[1] = max(0, min(127, nueva))
+        if pr.get("octava"):
+            lo, hi = min(x[1] for x in orig) if orig else 0, max(x[1] for x in orig) if orig else 127
+            for n in zona:
+                k = clave(n)
+                if fija(n) or _azar(sd, "o", k) >= pr["octava"] * 0.5:
+                    continue
+                n[1] = n[1] + 12 if (n[1] - lo) < (hi - n[1]) or n[1] - 12 < 0 else n[1] - 12
+                n[1] = max(0, min(127, n[1]))
+        if pr.get("ritmo"):
+            ocupado = {n[0] for n in zona}
+            for n in zona:
+                k = clave(n)
+                if fija(n) or _azar(sd, "r", k) >= pr["ritmo"] * 0.6:
+                    continue
+                d = TICKS_PASO if _azar(sd, "rd", k) < 0.5 else -TICKS_PASO
+                nuevo = n[0] + d
+                if a <= nuevo < b and nuevo not in ocupado:
+                    ocupado.discard(n[0]); ocupado.add(nuevo); n[0] = nuevo
+            zona.sort()
+        if pr.get("largos"):
+            largos = (3, 6, 6, 12, 18, 24, 36)
+            for i, n in enumerate(zona):
+                k = clave(n)
+                if _azar(sd, "l", k) >= pr["largos"]:
+                    continue
+                sig = next((x[0] for x in zona[i + 1:] if x[0] > n[0]), b)
+                n[3] = max(1, min(largos[int(_azar(sd, "lc", k) * len(largos))], sig - n[0]))
+        if pr.get("densidad") and zona:
+            orden = sorted(range(len(zona)), key=lambda i: (-fuerza_nota(zona[i]), zona[i][0], zona[i][1]))
+            rango = {i: (j + 0.5) / len(zona) for j, i in enumerate(orden)}
+            zona = [n for i, n in enumerate(zona) if rango[i] <= valor_curva(pr["densidad"], (n[0] - a) / (b - a)) + 1e-9]
+        if pr.get("velocidad"):
+            for n in zona:
+                n[2] = max(1, min(127, _redondo(n[2] * valor_curva(pr["velocidad"], (n[0] - a) / (b - a)) / 0.8)))
+        if pr.get("transponer"):
+            for n in zona:
+                n[1] = max(0, min(127, grado(n[1], pr["transponer"])))
+        if pr.get("rotar"):
+            L = b - a
+            for n in zona:
+                n[0] = a + ((n[0] - a + pr["rotar"] * TICKS_PASO) % L)
+        if pr.get("reves"):
+            for n in zona:
+                n[0] = max(a, min(b - 1, a + b - n[0] - min(n[3], TICKS_PASO)))
+        res = fuera + zona
+        res.sort()
+    return sorted(res)
+
+
 def exacto(notas, compases, densidad=None, largo=None, seed=""):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
@@ -1079,6 +1225,8 @@ class Estudio:
             calla = silencios_de(r, p, finales)
             recorte = r.get("recorte", 0) * TICKS_PASO
             notas_clip = aplicar_mods(clip["notas"], clip["compases"], clip.get("mods"), clip.get("contexto")) if clip.get("mods") else clip["notas"]
+            if clip.get("tarjetas"):
+                notas_clip = aplicar_tarjetas(notas_clip, clip["compases"], clip["tarjetas"], clip.get("contexto"))
             for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
                 for t, nota, vel, dur in notas_clip:
                     ini = k + t

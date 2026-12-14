@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.193.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.194.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,17 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.194.0 — Tarjetas en el clip (esculpir sin tocar las notas).** `clip.tarjetas`: cada una con zona [desde, hasta)
+  (pulsos del clip), seed 0-65535, molde (`periodo` en compases: lo que cambia se decide por la posición dentro del
+  motivo y se repite en cada vuelta), «no tocar el 1 de cada tiempo» y parámetros: notas (grados vecinos sin dar vuelta
+  el contorno), ritmo (corre un paso sin pisar), octava, largos (mezcla), densidad y velocidad en curva, transponer
+  (grados), rotar, al revés. `estudio.aplicar_tarjetas` (compilar, después de los modificadores) y `aplicarTarjetas` en JS
+  son idénticos (azar por hash FNV-1a de seed|qué|posición; 40/40 casos aleatorios iguales). UI: franja de tarjetas
+  sobre el roll (clic elige, arrastrar mueve, bordes cambian la zona), V crea una sobre lo elegido, panel con seed ← →
+  / Dado (R) que suena al tiro, + parámetros, molde, copiar / pegar (misma u otra seed), fijar, borrar. El roll pinta
+  lleno lo que suena y en contorno tus notas que algo cambió. Mutar de 8 opciones sale del panel del clip (V en un tramo
+  de la pista sigue igual).
 
 - **0.193.3 — Ninguna opción queda dibujada encima.** Mientras se prueban opciones, la región que se reemplaza no se
   dibuja (la opción ocupa su lugar, fondo opaco, largo del clip); elegir otra región, hacer clic en la línea de tiempo
