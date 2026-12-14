@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.196.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.197.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,15 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.197.0 — Transiciones.** `arreglo.transiciones`: {desde, hasta (el uno), receta, seed, on, hueco [pistas], bateria
+  {pista, fill, crash, bombo}, fx {pista, nota, cuando}, sinte {pista, modo swell|stutter|nota_larga}, filtro {pista, cc,
+  forma sube|cierra_abre}}. `estudio.aplicar_transiciones` al compilar (no destructivo): calla las pistas del hueco en la
+  zona (corta lo que entra sonando; el Looper por CC7), pone el fill (seed) justo antes del uno y en el uno el crash y el
+  bombo (kit de la MC-101; la Circuit solo bombo), el FX, el sinte y la curva del filtro. Recetas: redoble y crash, corte
+  seco, rise largo, drop, respiro (cada una pone sus capas por defecto). UI: T (o «Transición») en la zona marcada, banda
+  naranja en la regla (clic la elige), sombreado en las pistas que callan o tocan, panel con receta, seed ← → / Dado,
+  capas con pista elegible, loop para oírla, copiar / pegar con otra seed, «En todos los cambios de parte».
 
 - **0.196.1 — Fills con seed de verdad.** Casi todos los fills salían iguales con cualquier seed (el redoble, 1 de 8
   distinto). Ahora la seed elige la curva de fuerza (lineal, explota, escalones, plana fuerte), los acentos (negras,

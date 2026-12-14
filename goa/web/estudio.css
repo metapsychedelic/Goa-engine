@@ -370,3 +370,14 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .pad-acorde{display:flex;align-items:center;gap:6px;background:#1b1930;border:1px solid var(--line2);border-radius:6px;padding:2px 6px;min-width:0}
 .pad-acorde small{color:var(--mut);font-size:10px}
 .acorde-sel{min-height:26px;font-weight:600}
+.es-trans{position:absolute;top:26px;height:18px;border-radius:4px;background:#f0a46bcc;color:#16142a;font-size:10px;font-weight:600;padding:0 5px;overflow:hidden;white-space:nowrap;cursor:pointer;z-index:3;display:flex;align-items:center;box-sizing:border-box}
+.es-trans.sel{outline:2px solid #fff}
+.es-trans.off{opacity:.4}
+.es-hueco{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,#0d0b1799 0 6px,#f0a46b22 6px 9px);pointer-events:none;z-index:2;border-left:1px dashed #f0a46b88}
+.es-hueco.usa{background:#f0a46b1f}
+.es-hueco.sel{border-left:2px solid #f0a46b}
+.tr-capas{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;width:100%}
+.tr-capa{border:1px solid var(--line2);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:#12101f}
+.tr-capa.off{opacity:.55}
+.tr-capa-cab{display:flex;gap:8px;align-items:center}
+.tr-capa select{max-width:100%}

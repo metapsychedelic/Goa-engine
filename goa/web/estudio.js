@@ -109,6 +109,7 @@ function silenciosRegion(r, p) {
 // Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
 const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
 function elegir(ids, principal) {
+  if (ids.length) E.trans = null;
   // Elegir otra cosa descarta la opción que se estaba probando (si no, quedaba dibujada encima).
   if (P && P.enLugar && !ids.includes(P.enLugar.rid)) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
   E.sels = new Set(ids);
@@ -366,6 +367,14 @@ function pintarRegla(ancho) {
   r.append(franja);
   franja.addEventListener("pointerdown", (ev) => arrastrarLoop(ev, franja, brace));
   r.append(el("div", {className: "es-cue", title: "Aquí parte el Play", style: {left: px(E.arreglo.desde) + "px"}}));
+  for (const t of E.arreglo.transiciones || []) {
+    const n = el("div", {className: "es-trans" + (t.id === E.trans ? " sel" : "") + (t.on === false ? " off" : ""),
+      style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px"},
+      title: `${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]} · seed ${hexSeed(t.seed)} · el uno en ${pasoTexto(t.hasta)} (clic: editarla)`},
+      [el("span", {textContent: `⤳ ${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]}`})]);
+    n.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); E.trans = t.id; P = null; pintar(); });
+    r.append(n);
+  }
 }
 
 // Arrastrar el borde de una parte: la alarga o acorta (lo que sigue se corre).
@@ -455,6 +464,12 @@ function pintarPistas(ancho) {
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id && !bajoP(r))) carril.append(nodoRegion(r, p));
     if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
+    for (const t of E.arreglo.transiciones || []) {
+      if (t.on === false) continue;
+      const usa = [t.bateria, t.fx, t.sinte, t.filtro].some((c) => c.on && c.pista === p.id);
+      if (t.hueco.includes(p.id) || usa) carril.append(el("div", {className: "es-hueco" + (usa ? " usa" : "") + (t.id === E.trans ? " sel" : ""), style: {left: xp(t.desde) + "px", width: xp(t.hasta - t.desde) + "px"},
+        title: usa ? "La transición toca aquí" : "Calla por la transición"}));
+    }
     for (const g of ["bateria", "kit"].includes(p.tipo) ? p.golpes || [] : []) {   // el carril FX: un rombo por golpe
       carril.append(el("div", {className: "es-golpe", style: {left: xp(g[0]) + "px"}, title: `${pasoTexto(g[0])} · ${p.tipo === "kit" ? nombreFilaKit(p, g[1]) : `D${g[1]}`}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""}`}));
       if (g[4]) carril.append(el("div", {className: "es-golpe-cola", style: {left: xp(g[0]) + "px", width: xp(g[4]) + "px"}}));
@@ -2599,6 +2614,118 @@ function filaAcordesPad(f) {
   return caja;
 }
 
+// --- Transiciones: marcas una zona y «Agregar transición» (T) abre el hueco, mete el fill con el crash
+// en el uno y suma FX, un sinte y el filtro. Es un bloque con su receta y su seed: se elige con clic en
+// la regla, ← → cambia la seed, se copia y pega en otro cambio, se borra entero.
+const RECETAS_T = [["redoble_crash", "Redoble y crash"], ["corte_seco", "Corte seco"], ["rise_largo", "Rise largo"], ["drop", "Drop"], ["respiro", "Respiro"]];
+const transSel = () => (E.arreglo.transiciones || []).find((t) => t.id === E.trans) || null;
+const pistaDe = (pred) => E.arreglo.pistas.find(pred);
+function defectosReceta(t, receta) {
+  const ps = E.arreglo.pistas;
+  const kit = pistaDe((p) => p.tipo === "kit"), circuit = pistaDe((p) => p.tipo === "bateria");
+  const bajo = pistaDe((p) => p.id === "bajo"), sinte = pistaDe((p) => p.tipo === "notas" && p.id !== "bajo" && p.id !== "pads"), pad = pistaDe((p) => p.id === "pads");
+  const filasK = kit ? (kit.filas || FILAS_KIT) : [];
+  const crash = (filasK.find((f) => /crash/i.test(f.nombre)) || {nota: -1}).nota;
+  const fxNota = (filasK.find((f) => /fx|riser|swell/i.test(f.nombre)) || {nota: 60}).nota;
+  const principales = [bajo, circuit].filter(Boolean).map((p) => p.id);
+  const todas = ps.filter((p) => p !== kit && (p.tipo === "notas" || p.tipo === "bateria" || p.tipo === "looper")).map((p) => p.id);
+  Object.assign(t, {receta,
+    hueco: receta === "drop" || receta === "corte_seco" ? todas : receta === "respiro" ? [circuit && circuit.id].filter(Boolean) : principales,
+    bateria: {on: receta !== "respiro", pista: (kit || circuit || {}).id || "", fill: "", crash, bombo: true},
+    fx: {on: receta === "rise_largo" || receta === "respiro", pista: kit ? kit.id : "", nota: fxNota, cuando: receta === "rise_largo" ? "empieza" : "ultimo"},
+    sinte: {on: receta === "rise_largo" || receta === "respiro", pista: ((receta === "respiro" ? pad : sinte) || sinte || {}).id || "", modo: receta === "respiro" ? "swell" : "swell"},
+    filtro: {on: receta === "rise_largo", pista: (sinte || {}).id || "", cc: 74, forma: "sube"}});
+  return t;
+}
+function agregarTransicion() {
+  const rg = E.rango;
+  let a, b;
+  if (rg) { a = rg.a; b = rg.b; }
+  else if (E.punto) { b = Math.round(E.punto.paso / 16) * 16; a = Math.max(0, b - 16); }
+  else return aviso("Marca una zona en la línea de tiempo (el tramo antes del cambio) y aprieta T", true);
+  const t = defectosReceta({id: id("x"), desde: a, hasta: b, seed: Math.floor(Math.random() * 65536), on: true}, b - a >= 64 ? "rise_largo" : "redoble_crash");
+  cambio((x) => { x.transiciones = (x.transiciones || []).concat([t]); });
+  E.trans = t.id; E.rango = null; pintar();
+  aviso("Transición agregada · ← → cambia la seed · el crash cae en el uno, justo después de la zona");
+}
+function cambiarTrans(fn) {
+  const t = transSel();
+  if (!t) return;
+  cambio(() => fn(t));
+  pintar();
+}
+function seedTrans(k) { cambiarTrans((t) => { t.seed = k === "dado" ? Math.floor(Math.random() * 65536) : (t.seed + k + 65536) % 65536; }); }
+function pegarTrans(otraSeed, en) {
+  const c = E.copiaTrans;
+  if (!c) return aviso("Primero copia una transición", true);
+  const largo = c.hasta - c.desde;
+  let b = en ?? (E.rango ? E.rango.b : E.punto ? Math.round(E.punto.paso / 16) * 16 : null);
+  if (b == null) return aviso("Haz clic donde quieres que caiga el uno (o marca la zona) y pega", true);
+  const t = Object.assign(JSON.parse(JSON.stringify(c)), {id: id("x"), desde: Math.max(0, b - largo), hasta: b});
+  if (otraSeed) t.seed = Math.floor(Math.random() * 65536);
+  cambio((x) => { x.transiciones = (x.transiciones || []).concat([t]); });
+  E.trans = t.id; pintar();
+}
+function enTodosLosCambios() {
+  const t = transSel();
+  if (!t) return;
+  const largo = t.hasta - t.desde, cortes = inicioPartes().slice(1).map((c) => Math.round(c * 16));
+  cambio((x) => {
+    const otras = (x.transiciones || []).filter((y) => y.id === t.id || !cortes.includes(y.hasta));
+    for (const c of cortes) if (c !== t.hasta) otras.push(Object.assign(JSON.parse(JSON.stringify(t)), {id: id("x"), desde: Math.max(0, c - largo), hasta: c, seed: Math.floor(Math.random() * 65536)}));
+    x.transiciones = otras;
+  });
+  pintar(); aviso(`Transiciones en los ${cortes.length} cambios de parte, cada una con otra seed`);
+}
+function pintarTransicion(cuerpo, t) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const ps = E.arreglo.pistas;
+  const opcionesPista = (filtro, actual) => [el("option", {value: "", textContent: "—"}), ...ps.filter(filtro).map((p) => el("option", {value: p.id, textContent: `${p.nombre} · ${p.salida} ch ${p.canal}`, selected: p.id === actual}))];
+  const capa = (k, titulo, hijos) => el("div", {className: "tr-capa" + (t[k].on ? "" : " off")}, [
+    el("div", {className: "tr-capa-cab"}, [el("button", {type: "button", className: "ce-on", "aria-pressed": t[k].on ? "true" : "false", onclick: () => cambiarTrans((x) => { x[k].on = !x[k].on; })}), el("b", {textContent: titulo})]),
+    ...hijos]);
+  const pista = (k, filtro) => el("select", {"aria-label": "Pista", onchange: (ev) => cambiarTrans((x) => { x[k].pista = ev.target.value; })}, opcionesPista(filtro, t[k].pista));
+  const pb = ps.find((p) => p.id === t.bateria.pista), pf = ps.find((p) => p.id === t.fx.pista);
+  const filas = (p) => p && p.tipo === "kit" ? (p.filas || FILAS_KIT) : null;
+  cuerpo.append(el("div", {className: "ed-campos ancho tr"}, [
+    grupo(`Transición · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} (el uno) · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [
+      el("button", {type: "button", className: "ce-on", "aria-pressed": t.on !== false ? "true" : "false", title: "Prender o apagar", onclick: () => cambiarTrans((x) => { x.on = x.on === false; })}),
+      boton("Cerrar (Esc)", () => { E.trans = null; pintar(); })])),
+    grupo("Receta", el("div", {className: "x-chips"}, RECETAS_T.map(([k, n]) => boton(n, () => cambiarTrans((x) => defectosReceta(x, k)), {"aria-pressed": t.receta === k ? "true" : "false"})))),
+    grupo("Seed", el("div", {className: "ce-seed"}, [boton("←", () => seedTrans(-1)), el("b", {textContent: hexSeed(t.seed)}), boton("→", () => seedTrans(1)), boton("Dado (R)", () => seedTrans("dado"))])),
+    el("div", {className: "tr-capas"}, [
+      el("div", {className: "tr-capa"}, [el("div", {className: "tr-capa-cab"}, [el("b", {textContent: "Hueco: callan en la zona"})]),
+        el("div", {className: "x-chips"}, ps.filter((p) => p.tipo !== "samples").map((p) => boton(p.nombre, () => cambiarTrans((x) => { x.hueco = x.hueco.includes(p.id) ? x.hueco.filter((y) => y !== p.id) : x.hueco.concat(p.id); }),
+          {"aria-pressed": t.hueco.includes(p.id) ? "true" : "false"}))),
+        el("small", {className: "es-ayuda", textContent: "Vuelven en el uno. No se borra nada de esas pistas."})]),
+      capa("bateria", "Batería: fill y el uno", [pista("bateria", (p) => p.tipo === "kit" || p.tipo === "bateria"),
+        el("select", {"aria-label": "Fill", onchange: (ev) => cambiarTrans((x) => { x.bateria.fill = ev.target.value; })},
+          [el("option", {value: "", textContent: "Fill: lo elige la seed"}), ...Object.entries(E.fills || {}).map(([k, d]) => el("option", {value: k, textContent: d.split(":")[0], selected: t.bateria.fill === k}))]),
+        filas(pb) ? el("select", {"aria-label": "Crash", onchange: (ev) => cambiarTrans((x) => { x.bateria.crash = +ev.target.value; })},
+          [el("option", {value: -1, textContent: "En el uno: sin crash"}), ...filas(pb).map((f) => el("option", {value: f.nota, textContent: `En el uno: ${f.nombre}`, selected: t.bateria.crash === f.nota}))])
+          : el("small", {className: "es-ayuda", textContent: "En la Circuit no hay crash por MIDI: usa el kit de la MC-101."}),
+        el("label", {className: "ce-fila"}, [el("input", {type: "checkbox", checked: t.bateria.bombo, onchange: (ev) => cambiarTrans((x) => { x.bateria.bombo = ev.target.checked; })}), "bombo en el uno"])]),
+      capa("fx", "FX", [pista("fx", (p) => p.tipo === "kit" || p.tipo === "notas"),
+        filas(pf) ? el("select", {"aria-label": "Sonido", onchange: (ev) => cambiarTrans((x) => { x.fx.nota = +ev.target.value; })}, filas(pf).map((f) => el("option", {value: f.nota, textContent: f.nombre, selected: t.fx.nota === f.nota})))
+          : el("input", {type: "number", min: 0, max: 127, value: t.fx.nota, title: "Nota", style: {width: "64px"}, onchange: (ev) => cambiarTrans((x) => { x.fx.nota = Math.max(0, Math.min(127, +ev.target.value || 60)); })}),
+        el("select", {"aria-label": "Cuándo", onchange: (ev) => cambiarTrans((x) => { x.fx.cuando = ev.target.value; })},
+          [["empieza", "al empezar la zona"], ["ultimo", "en el último compás"], ["uno", "en el uno"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.fx.cuando === v})))]),
+      capa("sinte", "Sinte", [pista("sinte", (p) => p.tipo === "notas"),
+        el("select", {"aria-label": "Qué hace", onchange: (ev) => cambiarTrans((x) => { x.sinte.modo = ev.target.value; })},
+          [["swell", "lo que toca crece hacia el uno"], ["stutter", "stutter: repite cada vez más rápido"], ["nota_larga", "nota larga en la tónica que crece"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.sinte.modo === v})))]),
+      capa("filtro", "Filtro (CC)", [pista("filtro", (p) => p.tipo === "notas"),
+        el("input", {type: "number", min: 0, max: 127, value: t.filtro.cc, title: "CC del filtro (74 en muchos sintes)", style: {width: "64px"}, onchange: (ev) => cambiarTrans((x) => { x.filtro.cc = Math.max(0, Math.min(127, +ev.target.value || 74)); })}),
+        el("select", {"aria-label": "Forma", onchange: (ev) => cambiarTrans((x) => { x.filtro.forma = ev.target.value; })},
+          [["sube", "sube durante la zona"], ["cierra_abre", "se cierra y se abre en el uno"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.filtro.forma === v})))])]),
+    grupo("Esta transición", el("div", {className: "x-chips"}, [
+      boton("Loop para oírla", () => { cambio((x) => { x.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 1), hasta: Math.ceil(t.hasta / 16) + 1}; }); }),
+      boton("Copiar (Ctrl+C)", () => { E.copiaTrans = JSON.parse(JSON.stringify(t)); aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); }),
+      boton("Pegar con otra seed", () => pegarTrans(true)),
+      boton("En todos los cambios de parte", enTodosLosCambios),
+      boton("Borrar (Supr)", () => { cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== t.id); }); E.trans = null; pintar(); })]))]));
+}
+
 // --- Baterías (etapa 2 de la beta): la Circuit por MIDI, 4 Drums con su papel y su sample ---
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
@@ -3727,6 +3854,7 @@ function pintarEditor0() {
   // Cabecera: qué está elegido y las herramientas (siempre con botón).
   let titulo = "Nada elegido";
   if (P) titulo = P.tipo === "armonia" ? `Progresiones para el bloque ${P.bloque + 1}` : `${P.tipo === "generar" ? "Generando" : "Variando"} · ${pasoTexto(P.a)} → ${pasoTexto(P.b)} · ${(E.arreglo.pistas.find((p) => p.id === P.pista) || {}).nombre || ""}`;
+  else if (transSel()) titulo = `Transición · ${(RECETAS_T.find((r) => r[0] === transSel().receta) || ["", ""])[1]}`;
   else if (E.tab === "estructura") titulo = `${E.arreglo.tema.nombre} · ${E.arreglo.tema.tonica} ${NOMBRE_ESCALA(E.arreglo.tema.escala)} · ${E.arreglo.partes.length} partes`;
   else if (E.tab === "armonia" && E.arreglo.armonia[E.armSel ?? 0]) titulo = `Armonía · ${textoBloque(E.arreglo.armonia[E.armSel ?? 0])}`;
   else if (E.rango) titulo = `Tramo ${pasoTexto(E.rango.a)} → ${pasoTexto(E.rango.b)} · ${largoTexto(E.rango.b - E.rango.a)}${E.rango.p1 > E.rango.p0 ? ` · ${E.rango.p1 - E.rango.p0 + 1} pistas` : ` · ${E.arreglo.pistas[E.rango.p0].nombre}`}`;
@@ -3750,6 +3878,7 @@ function pintarEditor0() {
       herr("Generar", "G", generarAqui, !!obj, "Opciones nuevas en el tramo o la región"),
       herr("Variar", "V", () => variarAqui(), !!obj, "Mutaciones de lo que suena ahí"),
       herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
+      herr("Transición", "T", agregarTransicion, !!E.rango || !!E.punto, "Abre el hueco en la zona marcada y mete fill, crash en el uno, FX y sinte"),
       herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
       herr("Copiar", "Ctrl+C", copiar, !!E.rango || rs.length > 0),
       herr("Pegar", "Ctrl+V", () => pegar(), !!E.portapapeles && !!E.punto),
@@ -3761,6 +3890,7 @@ function pintarEditor0() {
   const cuerpo = $("ed-cuerpo");
   cuerpo.replaceChildren();
   if (TAB_VIEJA[E.tab]) E.tab = TAB_VIEJA[E.tab];
+  if (transSel() && !P) { pintarTransicion(cuerpo, transSel()); pintarAyuda(); return; }
   if (E.tab === "secuencia") pintarTabSecuencia(cuerpo, obj);
   else if (E.tab === "auto") pintarTabAuto(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
@@ -4023,7 +4153,7 @@ function pintarAyuda() {
     ["Shift + arrastrar", "callar un tramo"], ["Ctrl + clic", "sumar a la selección"], ["G / V", "generar / variar"],
     ["← → · Enter · Esc", "opciones · aceptar · cancelar"], ["S", "partir en el punto"], ["Ctrl+C X V D Z", "copiar cortar pegar duplicar deshacer"],
     ["Supr", "borrar"], ["A", "pista: patches y automatización"], ["R", "grabar perillas"], ["Doble clic", "abrir el clip"], ["Shift+Tab", "ver/ocultar el detalle"],
-    ["Ctrl+Alt+B", "navegador"], ["Alt+H", "pistas finas"], ["Ctrl+L", "loop en la selección"], ["Ctrl+E", "partir"], ["Ctrl+Shift+M", "clip vacío"],
+    ["Ctrl+Alt+B", "navegador"], ["Alt+H", "pistas finas"], ["Ctrl+L", "loop en la selección"], ["Ctrl+E", "partir"], ["Ctrl+Shift+M", "clip vacío"], ["T", "transición en la zona marcada (← → su seed)"],
     ["0", "activar/desactivar región"], ["Z", "zoom a la selección"], ["B", "lápiz"], ["Tab", "Session (Yantra Vivo)"], ["Ctrl + rueda", "zoom"], ["Clic en la regla", "Play desde ahí"], ["Barra del loop (abajo de la regla)", "arrastrar: mover · bordes: largo · clic: prender/apagar · en la franja vacía: dibujar uno"]];
   a.replaceChildren(...[el("span", {textContent: txt}),
     el("button", {type: "button", className: "ed-q", textContent: "?", "aria-expanded": ayudaAbierta ? "true" : "false", title: "Todos los atajos",
@@ -4181,6 +4311,17 @@ async function iniciar() {
       if (ev.key === "Enter") { ev.preventDefault(); aceptarPropuesta(); return; }
       if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
     }
+    if (!P && transSel()) {   // con una transición elegida: las teclas van a ella
+      const hecho = () => { ev.preventDefault(); return true; };
+      if (ev.key === "ArrowRight" && hecho()) return seedTrans(1);
+      if (ev.key === "ArrowLeft" && hecho()) return seedTrans(-1);
+      if (!ctrl && k === "r" && hecho()) return seedTrans("dado");
+      if (ev.key === "Escape" && hecho()) { E.trans = null; pintar(); return; }
+      if ((ev.key === "Delete" || ev.key === "Backspace") && hecho()) { const id0 = E.trans; cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== id0); }); E.trans = null; pintar(); return; }
+      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
+    }
+    if (ctrl && k === "v" && E.copiaTrans && !E.portapapeles && E.punto) { ev.preventDefault(); pegarTrans(false); return; }
+    if (!P && !ctrl && k === "t") { ev.preventDefault(); agregarTransicion(); return; }
     if (!P && teclaClip(ev)) { ev.preventDefault(); return; }
     if (ev.key === "Tab" && ev.shiftKey) { ev.preventDefault(); verDetalle(); return; }
     if (ev.key === "Tab" && !ctrl) { ev.preventDefault(); window.open("/vivo", "yantra-vivo"); return; }

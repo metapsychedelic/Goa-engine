@@ -862,6 +862,16 @@ tenga en la Circuit: la Circuit Tracks no acepta cambiar el sample de una Drum p
 el proyecto de Components). Si la caja firme la lleva el loop de la MC-101, genera el beat con **Caja: La lleva el
 Looper** (solo ghost notes).
 
+### Transiciones (fill + crash + FX + sinte)
+
+Marca la zona antes de un cambio (p. ej. el último compás de una parte) y aprieta **T**: se abre el hueco (el bajo y la
+batería principal callan ahí) y entra la transición: el fill termina justo antes del uno y en el uno suenan el crash y el
+bombo (en el kit de la MC-101). Elige la receta (Redoble y crash, Corte seco, Rise largo, Drop, Respiro), recorre seeds
+con ← → y prende o apaga sus capas: hueco (qué pistas callan), batería, FX (un sonido del kit o una nota en cualquier
+sinte), sinte (lo que toca crece, stutter o nota larga) y filtro (un CC que sube o se cierra y abre en el uno), cada una
+en la pista que elijas. La transición se ve como una banda naranja en la regla; cópiala y pégala donde va el uno (o
+«En todos los cambios de parte», cada una con otra seed). Nada se borra de las pistas: al apagarla todo vuelve.
+
 ### El pad y la armonía (como en Yantra)
 
 Cada bloque de la fila Armonía dice **quién manda**: **El pad guía** (el pad toca la progresión y las secuencias y el

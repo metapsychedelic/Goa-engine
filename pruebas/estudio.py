@@ -597,4 +597,21 @@ if __name__ == "__main__":
     todo &= ok(b2["acordes"] == "0 3 6" and b2["guia"] == "pad" and b2["forma"] == "sus2" and estudio.raices_de(dict(b2, cada=1), 4) == [0, 3, 6, 0],
                "bloque con acordes propios, quién manda y la forma del pad en el viaje")
 
+    # Transiciones: el hueco calla el bajo en la zona; el fill va justo antes del uno y en el uno el crash y el bombo.
+    at = dict(a0, pistas=a0["pistas"] + [{"id": "k", "nombre": "Kit", "salida": "MC", "canal": 8, "tipo": "kit"}],
+              clips={"b": {"nombre": "bajo", "compases": 1, "notas": [[t * 6, 41, 100, 6] for t in range(16)]}},
+              regiones=[{"id": "r", "pista": "bajo", "clip": "b", "desde": 0, "pasos": 64}], loop={"activo": False},
+              transiciones=[{"desde": 16, "hasta": 32, "receta": "redoble_crash", "seed": 5, "hueco": ["bajo", "nada"],
+                             "bateria": {"on": True, "pista": "k"}, "filtro": {"on": True, "pista": "sec0", "cc": 74, "forma": "sube"}}])
+    at = estudio.validar(at)
+    e = estudio.Estudio(dict(at, activo=True)); out = []; e.start()
+    for _ in range(4 * 96):
+        e.tick(lambda *x: out.append((e.pos,) + x))
+    bajo = [o[0] for o in out if o[2] == "note_on" and o[4] == 41]
+    kit = [(o[0], o[4]) for o in out if o[1] == "MC" and o[2] == "note_on"]
+    todo &= ok(at["transiciones"][0]["hueco"] == ["bajo"] and not [t for t in bajo if 96 <= t < 192] and len(bajo) == 48
+               and kit and all(96 <= t <= 192 for t, _n in kit) and (192, 49) in kit and (192, 36) in kit
+               and len([o for o in out if o[2] == "control_change" and o[4] == 74]) == 17,
+               "transición: el bajo calla en la zona, el fill termina en el uno con el crash y el bombo, el filtro sube")
+
     print("TODO OK" if todo else "HAY FALLAS")

@@ -20,6 +20,9 @@ def base():
                         "mods": [{"tipo": "densidad", "curva": [[0, 0.2], [1, 1]]}, {"tipo": "largo", "factor": 1.5}],
                         "tarjetas": [{"desde": 0, "hasta": 192, "seed": 5, "params": {"notas": 0.4, "densidad": [[0, 1], [1, 0.3]], "rotar": 1}}]}}
     a["regiones"] = [{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}]
+    a["transiciones"] = [{"desde": 16, "hasta": 32, "receta": "rise_largo", "seed": 3, "hueco": ["bajo"], "bateria": {"on": True, "pista": "bateria"},
+                          "fx": {"on": True, "pista": "sec0", "nota": 60}, "sinte": {"on": True, "pista": "sec0", "modo": "stutter"},
+                          "filtro": {"on": True, "pista": "sec0", "cc": 74}}]
     for p in a["pistas"]:
         if p["tipo"] == "bateria":
             p["golpes"] = [[16, 2, 40, 120, 16]]

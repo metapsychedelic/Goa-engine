@@ -323,7 +323,175 @@ def _validar(datos, salidas_validas=None):
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
-            "banco": str(datos.get("banco") or "")[:60]}
+            "banco": str(datos.get("banco") or "")[:60],
+            "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas})}
+
+
+# --- Transiciones: un bloque sobre una zona del tema que abre el hueco (callan el bajo y la batería
+# principal), mete el fill con el crash en el uno y suma FX, un sinte y el filtro. Todo sale de la
+# receta y la seed al tocar (como las tarjetas, no destructivo): se mueve, se copia y se varía entero.
+RECETAS = {
+    "redoble_crash": "Redoble y crash: fill de 1 compás y en el uno el crash con el bombo",
+    "corte_seco": "Corte seco: todo calla y entra el crash con el bombo en el uno",
+    "rise_largo": "Rise largo: el redoble acelera, el filtro sube y el sinte crece",
+    "drop": "Drop: silencio total y entra todo de golpe en el uno",
+    "respiro": "Respiro: sin batería; el FX y el sinte llevan al uno",
+}
+MODOS_SINTE = ("swell", "stutter", "nota_larga")
+FORMAS_FILTRO = ("sube", "cierra_abre")
+CUANDO_FX = ("empieza", "ultimo", "uno")
+
+
+def _capa(d, ids, **defecto):
+    d = d if isinstance(d, dict) else {}
+    res = {"on": bool(d.get("on", defecto.get("on", False))), "pista": str(d.get("pista") or "")[:24]}
+    if res["pista"] not in ids:
+        res["pista"] = ""
+    for k, v in defecto.items():
+        if k in ("on",):
+            continue
+        x = d.get(k, v)
+        if isinstance(v, bool):
+            res[k] = bool(x)
+        elif isinstance(v, int):
+            res[k] = _num(x, v, -1, 127)
+        elif isinstance(v, tuple):
+            res[k] = x if x in v else v[0]
+        else:
+            res[k] = str(x)[:24] if isinstance(x, str) else v
+    return res
+
+
+def validar_transiciones(datos, ids):
+    res = []
+    for t in (datos if isinstance(datos, list) else [])[:128]:
+        if not isinstance(t, dict):
+            continue
+        a = _num(t.get("desde"), 0, 0, 65536)
+        b = _num(t.get("hasta"), a + 16, a + 1, 65536 + 256)
+        res.append({
+            "id": str(t.get("id") or f"x{len(res)}")[:16], "desde": a, "hasta": b,
+            "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
+            "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
+            "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
+            "bateria": _capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
+            "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
+            "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
+            "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO),
+        })
+    return res
+
+
+def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
+    """Las transiciones del tema sobre lo ya compilado (eventos y mensajes, en pulsos)."""
+    import random
+    from . import beats
+    from .bateria import NOTAS as NOTAS_DRUM
+
+    def suena(p):
+        return p is not None and not p.get("mute") and not (hay_solo and not p.get("solo"))
+
+    def de(p):
+        return (p["salida"], p["canal"] - 1)
+
+    for tr in a.get("transiciones") or []:
+        if not tr.get("on", True):
+            continue
+        A, B = tr["desde"] * TICKS_PASO, tr["hasta"] * TICKS_PASO
+        rng = random.Random(f"transicion:{tr['receta']}:{tr['seed']}")
+        # 1. El hueco: lo de esas pistas calla en la zona (y lo que venía sonando se corta al entrar).
+        for pid in tr["hueco"]:
+            p = pistas.get(pid)
+            if p is None:
+                continue
+            if p.get("tipo") == "looper":
+                mensajes.setdefault(A, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))
+                mensajes.setdefault(B, []).append((p["salida"], "control_change", p["canal"] - 1, 7, p.get("nivel", 100)))
+                continue
+            sc = de(p)
+            for t in list(eventos):
+                if t >= B:
+                    continue
+                quedan = []
+                for e in eventos[t]:
+                    if (e[0], e[1]) == sc:
+                        if A <= t < B:
+                            continue
+                        if t < A < t + e[4]:
+                            e = (e[0], e[1], e[2], e[3], A - t)
+                    quedan.append(e)
+                eventos[t] = quedan
+        # 2. Batería: el fill termina justo antes del uno; en el uno, el crash y el bombo.
+        cb = tr["bateria"]
+        p = pistas.get(cb["pista"])
+        if cb["on"] and suena(p) and p.get("tipo") in ("bateria", "kit"):
+            if p.get("tipo") == "kit":
+                filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES]
+                papeles, notas_k = [f["papel"] for f in filas], [f["nota"] for f in filas]
+            else:
+                papeles, notas_k = p.get("papeles") or list(beats.PAPELES), None
+            receta = tr["receta"]
+            pasos = tr["hasta"] - tr["desde"]
+            if receta not in ("corte_seco", "drop", "respiro") and papeles and any(x in ("bombo", "caja") for x in papeles):
+                tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
+                                                                       else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
+                largo = min(pasos, 64)
+                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{tr['seed']}", papeles, notas=notas_k):
+                    eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, d))
+            if p.get("tipo") == "kit":
+                if cb["crash"] >= 0:
+                    eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
+                bombo = next((f["nota"] for f in p.get("filas") or [] if f["papel"] == "bombo"), None)
+            else:
+                pap = p.get("papeles") or list(beats.PAPELES)
+                bombo = NOTAS_DRUM[pap.index("bombo") + 1] if "bombo" in pap else None
+            if cb["bombo"] and bombo is not None:
+                eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, bombo, 120, 3))
+        # 3. FX: una nota (un riser, un swell…) al empezar, en el último compás o en el uno.
+        cf = tr["fx"]
+        p = pistas.get(cf["pista"])
+        if cf["on"] and suena(p) and p.get("salida"):
+            t0 = A if cf["cuando"] == "empieza" else max(A, B - TICKS_POR_COMPAS) if cf["cuando"] == "ultimo" else B
+            dur = (B - t0) if t0 < B else TICKS_POR_COMPAS
+            eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, max(0, cf["nota"]), 110, max(TICKS_PASO, dur)))
+        # 4. Sinte: lo que toca esa pista en la zona crece (swell), se repite cada vez más rápido
+        # (stutter), o suena una nota larga en la tónica que crece hacia el uno.
+        cs = tr["sinte"]
+        p = pistas.get(cs["pista"])
+        if cs["on"] and suena(p) and p.get("salida"):
+            sc = de(p)
+            if cs["modo"] == "swell":
+                for t in [t for t in eventos if A <= t < B]:
+                    eventos[t] = [(e[0], e[1], e[2], max(1, min(127, int(e[3] * (0.35 + 0.65 * (t - A) / max(1, B - A))))), e[4])
+                                  if (e[0], e[1]) == sc else e for e in eventos[t]]
+            elif cs["modo"] == "stutter":
+                ini = max(A, B - TICKS_POR_COMPAS // 2)
+                antes = sorted((t, e) for t in eventos if t < ini for e in eventos[t] if (e[0], e[1]) == sc and t >= ini - TICKS_POR_COMPAS)
+                if antes:
+                    nota, vel = antes[-1][1][2], antes[-1][1][3]
+                    for t in [t for t in eventos if ini <= t < B]:
+                        eventos[t] = [e for e in eventos[t] if (e[0], e[1]) != sc]
+                    t, paso = ini, 12
+                    while t < B:
+                        eventos.setdefault(t, []).append((sc[0], sc[1], nota, max(1, min(127, vel - 10 + (t - ini) * 30 // max(1, B - ini))), max(2, paso - 1)))
+                        t += paso
+                        paso = 12 if t < ini + 24 else 6 if t < ini + 36 else 3
+            else:
+                bq = (bloques_por_compas(a) or [None])
+                b0 = bq[min(len(bq) - 1, tr["desde"] // PASOS)] if bq else None
+                ton = (NOTAS.index(b0["tonica"]) + b0["tono"]) % 12 if b0 else NOTAS.index(a["tema"]["tonica"])
+                for k in range(8):
+                    t = A + (B - A) * k // 8
+                    eventos.setdefault(t, []).append((sc[0], sc[1], 60 + ton, 50 + k * 10, (B - A) // 8))
+        # 5. Filtro (CC): sube durante la zona, o se cierra y se abre de golpe en el uno.
+        cl = tr["filtro"]
+        p = pistas.get(cl["pista"])
+        if cl["on"] and suena(p) and p.get("salida") and 0 <= cl["cc"] <= 127:
+            for t in range(A, B, TICKS_PASO):
+                x = (t - A) / max(1, B - A)
+                v = 10 + int(117 * x) if cl["forma"] == "sube" else 127 - int(112 * x)
+                mensajes.setdefault(t, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], v))
+            mensajes.setdefault(B, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], 127))
 
 
 MAX_PUNTOS = 20000
@@ -1393,6 +1561,8 @@ class Estudio:
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
+        if a.get("transiciones"):
+            aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
         self.autos = autos
         self.dac = dac
         self.eventos = eventos
