@@ -371,8 +371,32 @@ function pintarRegla(ancho) {
     const n = el("div", {className: "es-trans" + (t.id === E.trans ? " sel" : "") + (t.on === false ? " off" : ""),
       style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px"},
       title: `${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]} · seed ${hexSeed(t.seed)} · el uno en ${pasoTexto(t.hasta)} (clic: editarla)`},
-      [el("span", {textContent: `⤳ ${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]}`})]);
-    n.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); E.trans = t.id; P = null; pintar(); });
+      [el("div", {className: "tr-borde izq", title: "Arrastra: dónde empieza"}), el("span", {textContent: `⤳ ${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]}`}),
+        el("div", {className: "tr-borde der", title: "Arrastra: dónde cae el uno"})]);
+    // Arrastrar la banda la mueve (fill, hueco y el uno juntos); sus bordes cambian dónde empieza y dónde cae el uno.
+    n.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation(); ev.preventDefault();
+      const modo = ev.target.classList.contains("izq") ? "izq" : ev.target.classList.contains("der") ? "der" : "mover";
+      const x0 = ev.clientX, a0 = t.desde, b0 = t.hasta, porPaso = E.zoom / 16;
+      let movio = false, na = a0, nb = b0;
+      const mv = (e) => {
+        if (!movio && Math.abs(e.clientX - x0) < 4) return;
+        movio = true;
+        const d = ajustar((e.clientX - x0) / porPaso);
+        if (modo === "izq") na = Math.max(0, Math.min(b0 - 1, a0 + d));
+        else if (modo === "der") nb = Math.max(a0 + 1, b0 + d);
+        else { na = Math.max(0, a0 + d); nb = na + (b0 - a0); }
+        n.style.left = xp(na) + "px"; n.style.width = Math.max(14, xp(nb - na)) + "px";
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        E.trans = t.id; P = null;
+        if (!movio) return pintar();
+        cambio((x) => { const y = (x.transiciones || []).find((z) => z.id === t.id); if (y) { y.desde = na; y.hasta = nb; } });
+        aviso(`Transición: ${pasoTexto(na)} → el uno en ${pasoTexto(nb)}`);
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
     r.append(n);
   }
 }

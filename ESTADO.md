@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.197.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.197.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,9 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.197.1 — La banda de la transición se arrastra.** Arrastrar la banda en la regla mueve la transición entera (con el
+  imán); su borde izquierdo cambia dónde empieza y el derecho dónde cae el uno.
 
 - **0.197.0 — Transiciones.** `arreglo.transiciones`: {desde, hasta (el uno), receta, seed, on, hueco [pistas], bateria
   {pista, fill, crash, bombo}, fx {pista, nota, cuando}, sinte {pista, modo swell|stutter|nota_larga}, filtro {pista, cc,
