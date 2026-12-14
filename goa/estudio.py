@@ -1543,32 +1543,34 @@ class Estudio:
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
         esc = self.escucha
         dac_esc = {}
-        tapa = None   # (pista, desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
+        tapas = {}   # pista → (desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
         if esc and esc["pista"] in pistas:
-            p = pistas[esc["pista"]]
             if esc.get("pasos"):
                 # Una propuesta en su lugar: suena en el tramo (repitiendo sus compases), y lo que
                 # había ahí en esa pista calla mientras se prueba.
                 ini, fin = esc["desde"] * TICKS_PASO, (esc["desde"] + esc["pasos"]) * TICKS_PASO
-                tapa = (esc["pista"], ini, fin)
             else:
                 # Lo que se prueba suena en loop en toda la pista (en lugar de sus regiones).
                 lp = (a.get("loop") or {})
                 ini = (lp["desde"] if lp.get("activo") else 0) * TICKS_POR_COMPAS
                 fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
-                tapa = (esc["pista"], 0, 10 ** 9)
             vuelta = esc["compases"] * TICKS_POR_COMPAS
-            slots = p.get("slots") or []
-            for k in range(ini, fin, vuelta):
-                for t, nota, vel, dur in esc["notas"]:
-                    if k + t >= fin:
-                        continue
-                    if p.get("tipo") == "samples":
-                        j = nota - NOTA_SLOT
-                        if 0 <= j < len(slots) and slots[j]["muestra"]:
-                            dac_esc.setdefault(k + t, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
-                    else:
-                        eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
+            # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
+            juntas = [(esc["pista"], esc["notas"])] + [(j["pista"], j["notas"]) for j in esc.get("junto") or [] if j.get("pista") in pistas]
+            for pid, notas_p in juntas:
+                p = pistas[pid]
+                tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
+                slots = p.get("slots") or []
+                for k in range(ini, fin, vuelta):
+                    for t, nota, vel, dur in notas_p:
+                        if k + t >= fin:
+                            continue
+                        if p.get("tipo") == "samples":
+                            j = nota - NOTA_SLOT
+                            if 0 <= j < len(slots) and slots[j]["muestra"]:
+                                dac_esc.setdefault(k + t, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
+                        else:
+                            eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
         bloques = bloques_por_compas(a)
@@ -1640,10 +1642,11 @@ class Estudio:
                     corte = min((a for a, _b in calla if a > ini), default=None)
                     if corte is not None:
                         d = min(d, corte - ini)  # una nota larga se corta donde empieza el silencio
-                    if tapa and tapa[0] == r["pista"] and tapa[1] <= base + ini < tapa[2]:
+                    tapa = tapas.get(r["pista"])
+                    if tapa and tapa[0] <= base + ini < tapa[1]:
                         continue                 # tapado por lo que se está probando
-                    if tapa and tapa[0] == r["pista"] and base + ini < tapa[1] < base + ini + d:
-                        d = tapa[1] - base - ini
+                    if tapa and base + ini < tapa[0] < base + ini + d:
+                        d = tapa[0] - base - ini
                     if ctx is not None:
                         # Sigue la armonía: de la del clip (en su compás) a la del tema (donde suena).
                         cc = (t // TICKS_POR_COMPAS) % len(ctx["raices"])

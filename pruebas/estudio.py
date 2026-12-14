@@ -307,6 +307,23 @@ if __name__ == "__main__":
     br = beats.beat("breaks", 4, "B")
     todo &= ok([(t // 6) % 16 for t, n, *_r in br if n == 60 and t < 96][:4] == [0, 4, 8, 12], "breaks híbrido: el break va sobre el bombo psy")
 
+    # Seeds por voz (0.202.0): cambiar la de una voz no mueve las demás; la MC-101 sigue al mismo beat.
+    k = lambda x, n: [e for e in x if e[1] == n]
+    s1, s2 = beats.beat("goa", 4, "X", seeds={"hats": "H1"}), beats.beat("goa", 4, "X", seeds={"hats": "H2"})
+    todo &= ok(k(s1, 60) == k(s2, 60) and k(s1, 62) == k(s2, 62) and k(s1, 64) != k(s2, 64), "otra seed de hats: el bombo y la caja quedan")
+    filas_mc = list(beats.ROLES)
+    mc1 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H1"})
+    mc2 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H2", "perc": "P9"})
+    todo &= ok(k(mc1, 40) == k(mc2, 40) and (k(mc1, 42) + k(mc1, 43)) != (k(mc2, 42) + k(mc2, 43)), "el kit de la MC: sus voces con su propia seed")
+    # Escuchar un beat en dos pistas a la vez (Circuit + MC-101) en el tramo.
+    bj = estudio.validar(dict(ba, pistas=ba["pistas"] + [{"id": "mc", "nombre": "MC kit", "salida": "MC-101", "canal": 8, "tipo": "kit"}]))
+    e = estudio.Estudio(dict(bj, activo=True))
+    e.escucha = {"pista": "bateria", "notas": [[0, 60, 110, 3]], "compases": 1, "desde": 0, "pasos": 16, "loop": True,
+                 "junto": [{"pista": "mc", "notas": [[12, 42, 80, 3]]}]}
+    e.compilar()
+    suenan = {(x[0], x[2]) for t in e.eventos for x in e.eventos[t] if t < 96}
+    todo &= ok(("Circuit", 60) in suenan and ("MC-101", 42) in suenan, "la propuesta de beat suena en la Circuit y en la MC-101 a la vez")
+
     print("Patches, automatización y MIDI learn")
     pa = estudio.validar(dict(base, pistas=[dict(x, patches=[[16, 12, "Acid"], [0, 5, ""], [16, 13, "Otro"]],
                                                  auto={"74": [[0, 0], [96, 96], [50, 999]], "300": [[0, 1]]}) if x["id"] == "bajo" else x

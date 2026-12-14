@@ -3065,7 +3065,11 @@ function kitDe(p) {
 function pintarGenerarBateria(cont, obj, p) {
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
-  const rep = () => { guardarBat(); pintarEditor(); };
+  const rep = () => {
+    guardarBat(); pintarEditor();
+    // Con un beat sonando, mover un ajuste rehace las mismas opciones (mismas seeds por voz).
+    if (P && P.bat && BAT.modo === "beat" && P.opciones.every((o) => o.seeds)) rehacerBat({mismas: P.opciones.map((o) => o.seeds)});
+  };
   if (p.tipo === "kit" && BAT.modo === "libreria") BAT.modo = "beat";   // (la librería es de la Circuit)
   cont.append(grupo("Qué", el("div", {className: "x-chips"}, [
     p.tipo === "kit" ? null : boton("Librería", () => { BAT.modo = "libreria"; rep(); }, {"aria-pressed": BAT.modo === "libreria" ? "true" : "false"}),
@@ -3094,6 +3098,9 @@ function pintarGenerarBateria(cont, obj, p) {
       onchange: (ev) => { BAT.swing = ev.target.value / 100; rep(); }})),
     grupo(`Fuerza humana ${Math.round(BAT.humano * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.humano * 100),
       onchange: (ev) => { BAT.humano = ev.target.value / 100; rep(); }})),
+    pistaJunto(p) ? el("label", {className: "es-check", title: "Un solo beat en las dos máquinas, con las mismas seeds: la Circuit lleva bombo, caja, hats y capa; la MC-101 suma sus capas"}, [
+      el("input", {type: "checkbox", checked: BAT.juntas !== false, onchange: (ev) => { BAT.juntas = ev.target.checked; guardarBat(); pintarEditor(); }}),
+      `Circuit + MC-101 juntas (también en «${pistaJunto(p).nombre}»)`]) : null,
     p.tipo === "kit" ? el("label", {className: "es-check", title: "El bombo, la caja y los hats los toca la Circuit: el kit suma shaker, ride, percusiones y la capa"}, [
       el("input", {type: "checkbox", checked: BAT.soloCapas, onchange: (ev) => { BAT.soloCapas = ev.target.checked; rep(); }}), "Solo capas sobre la Circuit (sin bombo, caja ni hats)"]) : null);
   } else {
@@ -3103,6 +3110,7 @@ function pintarGenerarBateria(cont, obj, p) {
   }
   const desc = BAT.modo === "beat" ? (E.beats || {})[BAT.estilo] : (E.fills || {})[BAT.fill];
   if (desc) cont.append(el("p", {className: "es-ayuda", textContent: desc}));
+  if (BAT.modo === "beat") pintarVocesBeat(cont);
   if (p.tipo === "samples") {
     pintarSlots(cont, p);
     if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Marca un tramo en la pista de samples y Generar hace el fill o el rise con los slots de bombo y caja; los FX se ponen con «En el punto»."}));
@@ -3131,20 +3139,61 @@ function pintarKit(cont, p) {
   cont.append(el("p", {className: "es-ayuda", textContent: "Con ▶ oyes qué suena en cada Drum. El sample de cada Drum se elige en la Circuit (o en el proyecto que cargas con Components): la Circuit Tracks no acepta el cambio de sample por MIDI, así que aquí anota cuál tiene, para que el papel y los nombres calcen. Importante: en la Circuit usa un proyecto con los patrones de batería vacíos; si su patrón suena, se mezcla con el de Yantra y sus pasos con sample flip tapan el sample elegido."}));
 }
 
-async function generarBateria(obj, p) {
+// La otra pista de batería del beat: la Circuit ↔ el kit de la MC-101 (van juntas, con las mismas seeds).
+function pistaJunto(p) {
+  if (p.tipo === "bateria") return E.arreglo.pistas.find((x) => x.tipo === "kit") || null;
+  if (p.tipo === "kit") return E.arreglo.pistas.find((x) => x.tipo === "bateria") || null;
+  return null;
+}
+
+async function generarBateria(obj, p, seeds) {
   if (BAT.modo === "libreria" && p.tipo !== "kit") { if (E.lib === null) await cargarLib(); return probarLib(obj, p); }
   const papeles = kitDe(p).map((d) => d.papel);
   let a = obj.a, b = obj.b;
   if (BAT.modo === "fill") a = Math.max(obj.a, obj.b - BAT.pasosFill);
   const compases = Math.max(1, Math.ceil((b - a) / 16));
+  const otra = BAT.modo === "beat" && BAT.juntas !== false ? pistaJunto(p) : null;
+  const junto = !otra ? undefined : otra.tipo === "kit" ? {filas: otra.filas || FILAS_KIT, solo_capas: BAT.soloCapas}
+    : {papeles: kitDe(otra).map((d) => d.papel)};
   try {
-    const r = await api("/api/estudio/bateria", {modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
+    const r = await api("/api/estudio/bateria", Object.assign({modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
       papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples",
       variacion: BAT.variacion, cada: BAT.cada, swing: BAT.swing, humano: BAT.humano, solo_capas: p.tipo === "kit" && BAT.soloCapas,
-      kit: p.tipo === "kit", filas: p.filas || FILAS_KIT});
+      kit: p.tipo === "kit", filas: p.filas || FILAS_KIT, junto}, seeds || {}));
     const largo = (b - a) * 6;
-    empezarPropuesta("generar", {pista: obj.pista, a, b}, r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo)})));
+    const ops = r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo),
+      junto: k.clip.junto && otra ? {pista: otra.id, notas: k.clip.junto.notas.filter((n) => n[0] < largo)} : null}));
+    const i = P && P.bat && seeds && seeds.mismas ? P.i : 0;
+    empezarPropuesta("generar", {pista: obj.pista, a, b}, ops);
+    if (P) { P.bat = {obj, pista: p.id}; P.i = Math.min(i, P.opciones.length - 1); pintar(); }
   } catch (e) { aviso(e.message, true); }
+}
+
+// Seeds por voz del beat que suena en la propuesta: candado, «Variar» (8 versiones de esa voz) y 🎲 el resto.
+function rehacerBat(seeds) {
+  const q = P && P.bat;
+  if (!q) return;
+  const p = E.arreglo.pistas.find((x) => x.id === q.pista);
+  if (p) generarBateria({pista: q.pista, a: q.obj.a, b: q.obj.b}, p, seeds);
+}
+function pintarVocesBeat(cont) {
+  const o = P && P.bat ? P.opciones[P.i] : null;
+  if (!o || !o.seeds) return;
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  BAT.candados = BAT.candados || [];
+  const conKit = !!o.junto || (E.arreglo.pistas.find((x) => x.id === P.pista) || {}).tipo === "kit";
+  const voces = [["bombo", "Bombo"], ["caja", "Caja y ghosts"], ["hats", "Hats"], ["capa", "Capa"],
+    ...(conKit ? [["shaker", "Shaker"], ["ride", "Ride"], ["perc", "Percusiones"]] : [])];
+  const libres = voces.map(([v]) => v).filter((v) => !BAT.candados.includes(v));
+  cont.append(el("div", {className: "ed-grupo"}, [el("span", {textContent: `Voces del beat ${P.i + 1}/${P.opciones.length}${o.junto ? " · Circuit + MC-101" : ""}`}),
+    el("div", {className: "kit"}, voces.map(([v, t]) => el("div", {className: "kit-fila"}, [
+      el("label", {className: "es-check", title: "Candado: esta voz queda al tirar 🎲"}, [
+        el("input", {type: "checkbox", checked: BAT.candados.includes(v), onchange: (ev) => {
+          BAT.candados = ev.target.checked ? [...BAT.candados, v] : BAT.candados.filter((x) => x !== v); guardarBat(); pintarEditor(); }}), "🔒"]),
+      el("b", {textContent: t, style: {minWidth: "110px"}}),
+      el("code", {textContent: String(o.seeds[v] || "").slice(-6)}),
+      boton("Variar", () => rehacerBat({base: o.seeds, variar: [v]}), {title: `8 versiones de ${t.toLowerCase()} (las demás voces quedan); ← → para recorrerlas`})]))),
+    boton("🎲 Otras sin tocar los candados", () => rehacerBat({base: o.seeds, variar: libres}), {disabled: !libres.length})]));
 }
 
 // Notas de una batería: grilla de pasos por Drum. Clic = golpe, Alt + clic = acento, Shift + clic = ghost.
@@ -4009,7 +4058,8 @@ async function sonarPropuesta() {
   const o = P.opciones[P.i], compases = P.compases || Math.ceil((P.b - P.a) / 16);
   try {
     const notas = P.mods ? aplicarMods(o.notas, compases, P.mods, P.contexto || bloqueEn(P.a)) : o.notas;
-    const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas, compases, loop: true});
+    const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas, compases, loop: true,
+      junto: o.junto ? [{pista: o.junto.pista, notas: o.junto.notas}] : undefined});
     if (!r.activo && !P.avisado) { P.avisado = true; aviso("Prende «Modo Estudio» para oír las opciones en las máquinas", true); }
   } catch (e) { aviso(e.message, true); }
 }
@@ -4069,6 +4119,15 @@ function aceptarPropuesta() {
     vaciar(q.a, q.b, [q.pista]);
     if (o.gen && o.gen.motor === "pads") padMueveArmonia(q.a, q.b, o.gen.ajustes.progresion, null);
     a.regiones.push({id: rid, pista: q.pista, clip: cid, desde: q.a, pasos: q.b - q.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+    if (o.junto && a.pistas.some((x) => x.id === o.junto.pista)) {
+      // El mismo beat en la otra máquina (Circuit ↔ MC-101): su clip y su región en el mismo tramo.
+      const cj = id("c"), otra = a.pistas.find((x) => x.id === o.junto.pista);
+      a.clips[cj] = {nombre: `${o.nombre} · ${otra.tipo === "kit" ? "MC-101" : "Circuit"}`, origen: "", motor: otra.tipo === "kit" ? "kit" : "bateria",
+        parte: "", estilo: o.estilo || "", seed: o.seed || "", fav: false, familia: "", contexto: null, compases,
+        notas: o.junto.notas.filter((n) => n[0] < (q.b - q.a) * 6)};
+      vaciar(q.a, q.b, [otra.id]);
+      a.regiones.push({id: id("r"), pista: otra.id, clip: cj, desde: q.a, pasos: q.b - q.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+    }
   });
   elegir([rid]); E.rango = null;
   terminarPropuesta();

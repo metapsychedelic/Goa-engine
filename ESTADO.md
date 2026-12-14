@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.201.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.202.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,16 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.202.0 — Un beat = Circuit + MC-101 juntas, con seeds por voz y candados.** Al generar un beat en la pista de la Circuit
+  (o en la del kit), «Circuit + MC-101 juntas» genera las dos con las mismas seeds: la Circuit lleva bombo, caja, hats y capa, y
+  el kit suma sus capas (shaker, ride, percusiones; «Solo capas sobre la Circuit»). La propuesta suena en las dos pistas a la vez
+  (`escucha["junto"]`, `tapas` por pista en `compilar`) y al aceptar quedan dos clips y dos regiones en el mismo tramo.
+  `beats.beat(seeds=…)`: una seed por voz (bombo, caja y ghosts, hats, capa, shaker, ride, percusiones), cada una con su propio
+  azar (también la fuerza humana): cambiar una no mueve las demás. En el panel, «Voces del beat»: 🔒 por voz, «Variar» (8
+  versiones de esa voz, ← → para recorrerlas) y «🎲 Otras sin tocar los candados». Mover un ajuste con un beat sonando rehace las
+  mismas opciones (mismas seeds). API `/api/estudio/bateria`: `junto` {filas|papeles}, `mismas` [seeds], `base` + `variar`.
+  Pruebas en pruebas/estudio.py (+3) y en el navegador (beat junto, variar hats con el bombo igual, aceptar → 2 regiones).
 
 - **0.201.0 — Motor de ritmos: bombo Goa con variación, breaks, medio tiempo y capas de la MC-101.** `beats.beat` reescrito con
   las reglas del usuario: en los estilos psy el bombo está SIEMPRE en las 4 negras (nunca deja de acompañar); la «Variación del

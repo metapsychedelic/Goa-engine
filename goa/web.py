@@ -2151,8 +2151,31 @@ def crear_servidor(ctx, puerto):
             cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
             base = "%04X" % random.randrange(65536)
             res = []
+            # Seeds por voz: «mismas» (rehacer las mismas opciones con otros ajustes), o «base» + «variar»
+            # (las voces con candado quedan; las de «variar» salen nuevas en cada opción).
+            mismas = [x for x in (datos.get("mismas") or []) if isinstance(x, dict)][:12]
+            base_sd = datos.get("base") if isinstance(datos.get("base"), dict) else None
+            variar = [v for v in (datos.get("variar") or []) if v in beats.VOCES]
+            if mismas:
+                cuantas = len(mismas)
+            # El beat va junto en la Circuit y en el kit de la MC-101 (mismas seeds): {filas} o {papeles}.
+            junto = datos.get("junto") if isinstance(datos.get("junto"), dict) else None
+            if junto is not None:
+                if junto.get("filas") is not None:
+                    jf = [f for f in estudio.validar_filas_kit(junto.get("filas")) if f["papel"] in beats.ROLES]
+                    j_pap, j_notas, j_capas = [f["papel"] for f in jf], [f["nota"] for f in jf], bool(junto.get("solo_capas", True))
+                else:
+                    j_pap = [x for x in (junto.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
+                    j_notas, j_capas = None, False
             for k in range(cuantas):
                 seed = f"{base}-{k}"
+                if mismas:
+                    sd = {v: str(mismas[k].get(v) or seed) for v in beats.VOCES}
+                elif base_sd:
+                    sd = {v: (f"{base}-{k}-{v}" if v in variar or not base_sd.get(v) else str(base_sd[v])) for v in beats.VOCES}
+                else:
+                    sd = {v: seed for v in beats.VOCES}
+                seed = sd["bombo"] if len(set(sd.values())) == 1 else "/".join(sd[v] for v in beats.VOCES)
                 if datos.get("modo") == "fill":
                     tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
                     pasos = max(2, min(32, int(datos.get("pasos", 8))))
@@ -2164,10 +2187,18 @@ def crear_servidor(ctx, puerto):
                     notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
                                        caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
                                        variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                       humano=num("humano", 0.3, 0, 1), solo_capas=bool(datos.get("solo_capas")) and motor == "kit")
+                                       humano=num("humano", 0.3, 0, 1), solo_capas=bool(datos.get("solo_capas")) and motor == "kit", seeds=sd)
                     nombre = f"Beat {estilo}"
-                res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
-                                                   "compases": comp, "notas": notas, "contexto": None}})
+                    if junto is not None:
+                        otras = beats.beat(estilo, comp, seed, j_pap, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)),
+                                           notas=j_notas, caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
+                                           variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
+                                           humano=num("humano", 0.3, 0, 1), solo_capas=j_capas, seeds=sd)
+                clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
+                        "compases": comp, "notas": notas, "contexto": None, "seeds": sd}
+                if junto is not None and datos.get("modo") != "fill":
+                    clip["junto"] = {"notas": otras}
+                res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 
         def _estudio_poner(self, arreglo):
@@ -2243,9 +2274,14 @@ def crear_servidor(ctx, puerto):
                 if pista:
                     compases = max(1, min(64, int(datos.get("compases", 1))))
                     notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+                    junto = []
+                    for j in (datos.get("junto") or [])[:3]:
+                        if isinstance(j, dict) and j.get("pista"):
+                            jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
+                            junto.append({"pista": str(j["pista"]), "notas": jn})
                     e.escucha = {"pista": pista, "notas": notas, "compases": compases,
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
-                                 "loop": bool(datos.get("loop"))}
+                                 "loop": bool(datos.get("loop")), "junto": junto}
                 else:
                     e.escucha = None
                 e.compilar()
