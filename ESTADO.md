@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.193.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.193.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,10 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.193.3 — Ninguna opción queda dibujada encima.** Mientras se prueban opciones, la región que se reemplaza no se
+  dibuja (la opción ocupa su lugar, fondo opaco, largo del clip); elegir otra región, hacer clic en la línea de tiempo
+  o tocar un modificador descarta la opción a medio probar (antes quedaba dibujada sobre la región).
 
 - **0.193.2 — Barra del loop (como el loop brace de Ableton).** Franja propia abajo de la regla (que pasa a 64 px):
   arrastrar la barra la mueve, sus bordes cambian el largo, un clic la prende o apaga, arrastrar en la franja vacía

@@ -107,6 +107,8 @@ function silenciosRegion(r, p) {
 // Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
 const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
 function elegir(ids, principal) {
+  // Elegir otra cosa descarta la opción que se estaba probando (si no, quedaba dibujada encima).
+  if (P && P.enLugar && !ids.includes(P.enLugar.rid)) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
   E.sels = new Set(ids);
   E.sel = principal !== undefined ? principal : ids.length ? ids[ids.length - 1] : null;
 }
@@ -442,7 +444,10 @@ function pintarPistas(ancho) {
     for (const c of cortes) carril.append(el("div", {className: "es-grilla parte", style: {left: px(c) + "px"}}));
     const rg = E.rango;
     if (rg && fila >= rg.p0 && fila <= rg.p1) carril.append(el("div", {className: "es-rango", style: {left: xp(rg.a) + "px", width: xp(rg.b - rg.a) + "px"}}));
-    for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id)) carril.append(nodoRegion(r, p));
+    // Mientras pruebas opciones, la región que se reemplaza no se dibuja: la opción ocupa su lugar
+    // (antes quedaba la opción dibujada encima de la región y parecían dos).
+    const bajoP = (r) => P && P.pista === p.id && P.tipo !== "armonia" && r.desde >= P.a && r.desde + r.pasos <= P.b;
+    for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id && !bajoP(r))) carril.append(nodoRegion(r, p));
     if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
     for (const g of p.tipo === "bateria" ? p.golpes || [] : []) {   // el carril FX: un rombo por golpe
@@ -450,7 +455,7 @@ function pintarPistas(ancho) {
       if (g[4]) carril.append(el("div", {className: "es-golpe-cola", style: {left: xp(g[0]) + "px", width: xp(g[4]) + "px"}}));
     }
     if (P && P.pista === p.id) {
-      const o = P.opciones[P.i], comp = Math.ceil((P.b - P.a) / 16);
+      const o = P.opciones[P.i], comp = P.compases || Math.ceil((P.b - P.a) / 16);
       carril.append(el("div", {className: "es-propuesta", style: {left: xp(P.a) + "px", width: Math.max(3, xp(P.b - P.a) - 2) + "px",
         borderColor: p.color, backgroundImage: svgClip({compases: comp, notas: o.notas}, 40), backgroundSize: `${px(comp)}px 40px`}},
         [el("div", {className: "rt", textContent: `${P.i + 1}/${P.opciones.length} · ${o.nombre}`})]));
@@ -1616,6 +1621,7 @@ function clipPropio(f) {
   return g && g.clip;
 }
 function cambiarMods(f, fn) {
+  if (P) { terminarPropuesta(); f = fraseActual(); if (!f) return; }   // (no deja una opción a medio probar encima)
   const c = clipPropio(f);
   if (!c) return;
   cambio(() => { c.mods = c.mods || []; fn(c.mods); if (!c.mods.length) delete c.mods; });
@@ -3775,6 +3781,12 @@ async function iniciar() {
   $("es-finas").onclick = () => verFinas();
   $("es-detalle-ver").onclick = () => verDetalle();
   iniciarDivisor();
+  // Un clic en la línea de tiempo mientras pruebas opciones: la opción se descarta (como Esc).
+  $("es-pistas").addEventListener("pointerdown", (ev) => {
+    if (!P || P.tipo === "armonia" || ev.button !== 0) return;
+    P = null; api("/api/estudio/escuchar", {}).catch(() => {});
+    aviso("Opción descartada (Enter la deja, Esc la descarta)");
+  }, true);
   // Las teclas del clip (Supr, flechas, Ctrl+D…) solo cuando trabajas en el clip.
   document.addEventListener("pointerdown", (ev) => { CE.activo = !!ev.target.closest(".ce-roll, .ex-lado, .ex-main"); }, true); pintarEditor();
   sondear();
