@@ -383,7 +383,7 @@ def validar_transiciones(datos, ids):
             "bateria": _capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
             "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
-            "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO),
+            "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
         })
     return res
 
@@ -495,9 +495,11 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
         if cl["on"] and suena(p) and p.get("salida") and 0 <= cl["cc"] <= 127:
             for t in range(A, B, TICKS_PASO):
                 x = (t - A) / max(1, B - A)
-                v = 10 + int(117 * x) if cl["forma"] == "sube" else 127 - int(112 * x)
+                tope = max(0, cl.get("final", 127))
+                v = 10 + int((tope - 10) * x) if cl["forma"] == "sube" else tope - int((tope - 10) * x)
                 mensajes.setdefault(t, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], v))
-            mensajes.setdefault(B, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], 127))
+            # En el uno queda donde digas (127 = abierto del todo; baja si tu sonido va más cerrado).
+            mensajes.setdefault(B, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], max(0, cl.get("final", 127))))
 
 
 MAX_PUNTOS = 20000

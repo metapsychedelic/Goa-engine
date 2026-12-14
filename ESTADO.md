@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.198.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.198.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,12 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.198.1 — Qué le manda CC a cada máquina.** En la pestaña Pista, «Qué le manda CC a <salida> · canal»: lista toda
+  fuente de CC o patch hacia esa máquina y canal (automatización de esta y de otras pistas del mismo canal, capas
+  «filtro» de las transiciones) con «Ir» y «Quitar» (y «apagar el filtro en todas esas transiciones»). La capa filtro
+  de una transición tiene «queda en» (dónde queda el CC en el uno; antes siempre 127: el Rise largo, que la trae
+  prendida, dejaba el filtro de la secuencia abierto del todo).
 
 - **0.198.0 — Pad en vivo y armonía del tema (como en la app).** La pista Pads con `vivo` (por defecto si no tiene
   regiones) toca la fila Armonía sin clips: al compilar, cada bloque sin región en la pista del pad se arma con el motor

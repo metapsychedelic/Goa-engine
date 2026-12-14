@@ -1181,6 +1181,34 @@ function capaAuto(p, ancho, alto) {
   return capa;
 }
 
+// Todo lo que le manda CC (o Program Change) a la máquina y el canal de esta pista, venga de donde venga:
+// su automatización, la de otra pista que use el mismo canal, la capa «filtro» de una transición… Con
+// «Quitar» cada fuente se borra ahí mismo.
+function fuentesCC(p) {
+  const mismo = (q) => q.salida === p.salida && q.canal === p.canal;
+  const items = [];
+  for (const q of E.arreglo.pistas.filter(mismo)) {
+    for (const cc of Object.keys(q.auto || {})) items.push([`Automatización · ${nombreCC(cc)}${q.id !== p.id ? ` (en la pista ${q.nombre})` : ""}`,
+      () => cambio(() => { delete q.auto[cc]; })]);
+    if ((q.patches || []).length && q.id !== p.id) items.push([`Cambios de patch en la pista ${q.nombre}`, () => cambio(() => { q.patches = []; })]);
+  }
+  for (const t of E.arreglo.transiciones || []) {
+    const q = E.arreglo.pistas.find((x) => x.id === t.filtro.pista);
+    if (t.filtro.on && q && mismo(q)) items.push([`Transición «${(RECETAS_T.find((r) => r[0] === t.receta) || ["", ""])[1]}» en ${pasoTexto(t.desde)}: filtro CC ${t.filtro.cc} ${t.filtro.forma === "sube" ? "sube y queda abierto (127) en el uno" : "se cierra y se abre en el uno"}`,
+      () => cambio((a) => { const y = a.transiciones.find((z) => z.id === t.id); if (y) y.filtro.on = false; }), t.id]);
+  }
+  const caja = el("div", {className: "ed-grupo"}, [el("span", {textContent: `Qué le manda CC a ${p.salida} · canal ${p.canal}`})]);
+  if (!items.length) caja.append(el("span", {className: "es-ayuda", textContent: "Nada en el Estudio. Si el filtro igual se mueve, viene de la máquina (su patch o su secuencia) o de otra máquina que manda a ese canal."}));
+  else {
+    caja.append(el("div", {className: "auto-patches"}, items.map(([txt, quitar, tid]) => el("span", {className: "auto-chip"}, [txt,
+      tid ? el("button", {type: "button", textContent: "Ir", onclick: () => { E.trans = tid; pintar(); }}) : null,
+      el("button", {type: "button", textContent: "Quitar", title: "Quita esta fuente de CC", onclick: quitar})]))));
+    if (items.filter((x) => x[2]).length > 1) caja.append(el("button", {type: "button", textContent: "Apagar el filtro en todas esas transiciones",
+      onclick: () => cambio((a) => { for (const t of a.transiciones) { const q = a.pistas.find((x) => x.id === t.filtro.pista); if (q && mismo(q)) t.filtro.on = false; } })}));
+  }
+  return caja;
+}
+
 function pintarTabAuto(raiz) {
   const cuerpo = el("div", {className: "auto-tab"});
   raiz.append(cuerpo);
@@ -1192,6 +1220,7 @@ function pintarTabAuto(raiz) {
     cuerpo.append(monitorMidi());
     return;
   }
+  cuerpo.append(fuentesCC(p));
   const o = objetivo();
   const a = o && o.pista === p.id ? o.a : (E.punto ? E.punto.paso : 0);
   const b = o && o.pista === p.id ? o.b : totalCompases() * 16;
@@ -2753,7 +2782,9 @@ function pintarTransicion(cuerpo, t) {
       capa("filtro", "Filtro (CC)", [pista("filtro", (p) => p.tipo === "notas"),
         el("input", {type: "number", min: 0, max: 127, value: t.filtro.cc, title: "CC del filtro (74 en muchos sintes)", style: {width: "64px"}, onchange: (ev) => cambiarTrans((x) => { x.filtro.cc = Math.max(0, Math.min(127, +ev.target.value || 74)); })}),
         el("select", {"aria-label": "Forma", onchange: (ev) => cambiarTrans((x) => { x.filtro.forma = ev.target.value; })},
-          [["sube", "sube durante la zona"], ["cierra_abre", "se cierra y se abre en el uno"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.filtro.forma === v})))])]),
+          [["sube", "sube durante la zona"], ["cierra_abre", "se cierra y se abre en el uno"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.filtro.forma === v}))),
+        el("label", {className: "ce-fila", title: "Dónde queda el filtro en el uno y después (127 = abierto del todo)"}, ["queda en",
+          el("input", {type: "number", min: 0, max: 127, value: t.filtro.final ?? 127, style: {width: "64px"}, onchange: (ev) => cambiarTrans((x) => { x.filtro.final = Math.max(0, Math.min(127, +ev.target.value || 0)); })})])])]),
     grupo("Esta transición", el("div", {className: "x-chips"}, [
       boton("Loop para oírla", () => { cambio((x) => { x.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 1), hasta: Math.ceil(t.hasta / 16) + 1}; }); }),
       boton("Copiar (Ctrl+C)", () => { E.copiaTrans = JSON.parse(JSON.stringify(t)); aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); }),
