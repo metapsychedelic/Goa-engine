@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import forma
+from . import fin_frase, forma
 
 log = logging.getLogger("goa.estudio")
 
@@ -221,7 +221,7 @@ def _validar(datos, salidas_validas=None):
                        "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria", "samples", "kit") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
-                       "resolver": p.get("resolver") if p.get("resolver") in RESUELVE else ""})
+                       "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
         pistas[-1]["rec"] = bool(p.get("rec"))
         if pid == "pads" and pistas[-1]["tipo"] == "notas":
             pistas[-1]["vivo"] = bool(p.get("vivo"))   # el pad toca en vivo la fila Armonía (sin clips)
@@ -331,6 +331,7 @@ def _validar(datos, salidas_validas=None):
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
             "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
+            "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
             **({"armonia_tema": del_tema} if del_tema else {})}
 
 
@@ -1444,41 +1445,6 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
             "fav": False, "compases": compases, "frase": frase, "notas": res}
 
 
-FRASE_RESUELVE = 4   # compases de la frase con «resuelve cada frase» (como en Yantra 2)
-RESUELVE = ("", "parte", "frase")
-
-
-def _cerca(clase, nota):
-    """La nota más cercana a `nota` con esa clase (0-11)."""
-    abajo = nota - (nota - clase) % 12
-    return abajo if nota - abajo <= 6 or abajo + 12 > 127 else abajo + 12
-
-
-def resolver_frases(emitidas, fines, por_compas, tema):
-    """Como «resolver» de Yantra 2, al sonar (no cambia el clip): antes de cada fin de frase la
-    secuencia cierra en la tónica (la más cercana). Cambian la última nota que empieza en los 8 pasos
-    antes del fin y las que empiezan en los últimos 4. `emitidas`: [t, salida, canal, nota, vel, dur]."""
-    if not emitidas or not fines:
-        return
-    por_t = sorted(range(len(emitidas)), key=lambda i: emitidas[i][0])
-    for fin in fines:
-        zona = [i for i in por_t if fin - 8 * TICKS_PASO <= emitidas[i][0] < fin]
-        if not zona:
-            continue
-        compas = (fin - 1) // TICKS_POR_COMPAS
-        arm = por_compas[compas] if compas < len(por_compas) else None
-        if arm is not None:
-            tonica = (NOTAS.index(arm[0]) + arm[3]) % 12
-        elif tema.get("tonica") in NOTAS:
-            tonica = NOTAS.index(tema["tonica"])
-        else:
-            continue
-        ultima = max(emitidas[i][0] for i in zona)
-        for i in zona:
-            if emitidas[i][0] == ultima or emitidas[i][0] >= fin - 4 * TICKS_PASO:
-                emitidas[i][3] = _cerca(tonica, emitidas[i][3])
-
-
 def silencios_de(r, pista, finales):
     """Tramos callados de una región, en pulsos desde su inicio: los que pintaste, su final
     (`calla_fin`) y los últimos pasos antes de cada cambio de parte (`calla_antes` de la pista)."""
@@ -1556,12 +1522,6 @@ class Estudio:
         for parte in a.get("partes", []):
             x += parte["compases"] * TICKS_POR_COMPAS
             finales.append(x)
-        # Fin de cada frase de 4 compases dentro de cada parte (y el fin de la parte): «resuelve cada frase».
-        fines_frase, x = set(finales), 0
-        for parte in a.get("partes", []):
-            fines_frase.update(x + k * TICKS_POR_COMPAS for k in range(FRASE_RESUELVE, parte["compases"], FRASE_RESUELVE))
-            x += parte["compases"] * TICKS_POR_COMPAS
-        fines_frase = sorted(fines_frase)
         mensajes = {}
         loops = sorted((r for r in a.get("regiones", []) if (pistas.get(r["pista"]) or {}).get("tipo") == "looper" and not r.get("inactiva")),
                        key=lambda r: r["desde"])
@@ -1612,6 +1572,20 @@ class Estudio:
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
         bloques = bloques_por_compas(a)
+        tema = a.get("tema") or {}
+        bend_canales = set()
+
+        def armonia_en(compas):
+            """(tónica, raíz del acorde, Tonalidad) del compás, para la capa de fin de frase."""
+            arm = por_compas[compas] if compas < len(por_compas) else None
+            if arm is None:
+                if tema.get("tonica") not in NOTAS:
+                    return None
+                arm = (tema["tonica"], tema.get("escala", "frigio"), 0, 0)
+            ton_nom = NOTAS[(NOTAS.index(arm[0]) + arm[3]) % 12]
+            t = _ton(ton_nom, arm[1])
+            raiz = t.nota(48 + t.tonica, arm[2], "escala") % 12
+            return t.tonica, raiz, t
         cambios = set()          # compases donde cambia el acorde (para «anticipar», como en Yantra)
         for k in range(1, len(por_compas)):
             if por_compas[k] != por_compas[k - 1]:
@@ -1697,8 +1671,17 @@ class Estudio:
                             dac.setdefault(base + ini, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
                         continue
                     emitidas.append([base + ini, p["salida"], p["canal"] - 1, n, vel, d])
-            if p.get("resolver") and not es_pad:
-                resolver_frases(emitidas, fines_frase if p["resolver"] == "frase" else finales, por_compas, a.get("tema") or {})
+            capa = p.get("fin") or {}
+            if capa.get("activo") and not es_pad and p.get("tipo") == "notas":
+                capa = dict(capa, _fines=fin_frase.fines(a.get("partes", []), capa))
+                estilo_clip = str(((clip.get("gen") or {}).get("ajustes") or {}).get("estilo") or clip.get("estilo") or "").split(" ")[0]
+                bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, armonia_en,
+                                          estilo_clip, p["salida"], p["canal"] - 1)
+                for t_b, v in bends:
+                    mensajes.setdefault(t_b, []).append((p["salida"], "pitchwheel", p["canal"] - 1, v, 0))
+                if bends:
+                    bend_canales.add((p["salida"], p["canal"] - 1))
+                emitidas = [n for n in emitidas if base <= n[0] < base + largo]
             for t_abs, sal, ch, n, vel, d in emitidas:
                 eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}
@@ -1721,6 +1704,7 @@ class Estudio:
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
         self.autos = autos
+        self.bend_canales = bend_canales
         self.dac = dac
         self.eventos = eventos
         self.mensajes = mensajes
@@ -1750,6 +1734,8 @@ class Estudio:
         for _fin, salida, canal, nota in self.sonando:
             enviar(salida, "note_off", canal, nota, 0)
         self.sonando = []
+        for salida, canal in getattr(self, "bend_canales", ()):
+            enviar(salida, "pitchwheel", canal, 0, 0)   # el pitch bend de los adornos vuelve siempre a 0
 
     def stop(self, enviar):
         if self.sampler is not None:

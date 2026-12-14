@@ -512,6 +512,17 @@ function pintarPistas(ancho) {
       if (t.hueco.includes(p.id) || usa) carril.append(el("div", {className: "es-hueco" + (usa ? " usa" : "") + (t.id === E.trans ? " sel" : ""), style: {left: xp(t.desde) + "px", width: xp(t.hasta - t.desde) + "px"},
         title: usa ? "La transición toca aquí" : "Calla por la transición"}));
     }
+    if (p.fin && p.fin.activo && (p.tipo || "notas") === "notas" && p.id !== "pads") {
+      // La capa «Fin de frase»: una marca en cada fin de frase (clic: elegirla y cambiar solo esa).
+      for (const f of finesDe(p)) {
+        const z = zonaFin(p, f), modo = z ? z.modo : "auto";
+        const sel = E.finSel && E.finSel.pista === p.id && E.finSel.paso === f;
+        const m = el("div", {className: `es-fin ${modo}` + (sel ? " sel" : ""), style: {left: xp(f - 4) + "px", width: Math.max(4, xp(4) - 1) + "px"},
+          title: `Fin de frase · ${pasoTexto(f)} · ${NOMBRE_MODO_FIN[modo]} (clic: cambiar solo esta)`});
+        m.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.finSel = {pista: p.id, paso: f}; E.tab = "auto"; E.punto = {pista: p.id, paso: f - 1}; pintar(); });
+        carril.append(m);
+      }
+    }
     for (const g of ["bateria", "kit"].includes(p.tipo) ? p.golpes || [] : []) {   // el carril FX: un rombo por golpe
       carril.append(el("div", {className: "es-golpe", style: {left: xp(g[0]) + "px"}, title: `${pasoTexto(g[0])} · ${p.tipo === "kit" ? nombreFilaKit(p, g[1]) : `D${g[1]}`}${g[4] ? ` · deja sonar ${g[4] / 16} c` : ""}`}));
       if (g[4]) carril.append(el("div", {className: "es-golpe-cola", style: {left: xp(g[0]) + "px", width: xp(g[4]) + "px"}}));
@@ -608,9 +619,9 @@ function cabPista(p) {
           el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
             [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))]),
     p.tipo === "notas" && p.id !== "pads"
-      ? el("label", {className: "antes", title: "La frase cierra en la tónica antes del fin (como «resolver» de Yantra 2). No cambia el clip: se aplica al sonar y al exportar"}, ["Resuelve",
-          el("select", {onchange: (ev) => cambio(() => { p.resolver = ev.target.value; })},
-            [["", "no"], ["parte", "al final de la parte"], ["frase", "cada 4 compases"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: (p.resolver || "") === v})))])
+      ? el("label", {className: "antes", title: "Remates, resolución y adornos en cada fin de frase, al sonar (no cambian el clip). Ajustes: pestaña Pista"}, [
+          el("input", {type: "checkbox", checked: !!(p.fin && p.fin.activo), onchange: (ev) => cambio(() => { capaFin(p).activo = ev.target.checked; }),
+            "aria-label": "Fin de frase"}), "Fin de frase"])
       : null]);
 }
 
@@ -1245,6 +1256,107 @@ function fuentesCC(p) {
   return caja;
 }
 
+// --- Capa «Fin de frase» (goa/fin_frase.py): remates, resolución y adornos al sonar ---
+
+const FIN_DEF = {activo: false, seed: "F1", frase: 4, donde: "frase", remate: false, estilo: "", var: 0.3, pack: 0, larga: 0, marca: 1,
+  fusas: 0, resolver: "tonica", llegada: "directo", zona: 8, cierre: false, raga: "hijaz", adornos: 0, bend: false, bend_rango: 2};
+const NOMBRE_MODO_FIN = {auto: "automático", propio: "propio", sin: "sin capa", mano: "a mano (suena el clip)"};
+const NOMBRES_RAGA = {hijaz: "Hijaz (Goa israelí)", bhairav: "Bhairav", bhairavi: "Bhairavi", todi: "Todi", marwa: "Marwa"};
+function capaFin(p) {
+  if (!p.fin || typeof p.fin !== "object") p.fin = {};
+  for (const k in FIN_DEF) if (!(k in p.fin)) p.fin[k] = FIN_DEF[k];
+  if (!p.fin.usada) {
+    // Primera vez: el bajo remata; el rango de pitch bend según la máquina (Circuit 12, FM-1 y MC-101 2).
+    p.fin.remate = p.id === "bajo" || /bajo/i.test(p.nombre || "");
+    p.fin.bend_rango = /circuit/i.test(p.salida || "") ? 12 : 2;
+    p.fin.usada = true;
+  }
+  return p.fin;
+}
+function finesDe(p) {   // en pasos (16 por compás), como fin_frase.fines
+  const c = p.fin || FIN_DEF, res = new Set();
+  let x = 0;
+  for (const parte of E.arreglo.partes) {
+    if (c.donde === "frase") for (let k = c.frase; k < parte.compases; k += c.frase) res.add((x + k) * 16);
+    x += parte.compases;
+    res.add(x * 16);
+  }
+  return [...res].sort((a, b) => a - b);
+}
+const claveFin = (p, paso) => `${p.id}@${paso * 6}`;
+const zonaFin = (p, paso) => (E.arreglo.fines || {})[claveFin(p, paso)] || null;
+const seedNueva = () => Math.random().toString(16).slice(2, 6).toUpperCase();
+
+function seccionFin(p) {
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const c = capaFin(p);
+  const pct = (v) => `${Math.round(v * 100)} %`;
+  const set = (k, v) => cambio(() => { capaFin(p)[k] = v; });
+  const sel = (txt, k, lista, nombres) => grupo(txt, el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
+    lista.map((v) => el("option", {value: v, textContent: (nombres && nombres[v]) || String(v), selected: String(c[k]) === String(v)}))));
+  const rango = (txt, k, fmt) => grupo(`${txt} ${fmt(c[k])}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: c[k], onchange: (ev) => set(k, parseFloat(ev.target.value))}));
+  const check = (txt, k) => el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!c[k], onchange: (ev) => set(k, ev.target.checked)}), txt]);
+  const caja = el("div", {className: "auto-fin"});
+  caja.append(grupo(`Fin de frase · ${p.nombre}`, el("div", {className: "auto-fila"}, [
+    check("Activa (al sonar; el clip no cambia)", "activo"),
+    sel("Dónde", "donde", ["frase", "parte"], {frase: "cada frase", parte: "solo al final de la parte"}),
+    c.donde === "frase" ? sel("Frase de", "frase", [2, 4, 8, 16], {2: "2 compases", 4: "4 compases", 8: "8 compases", 16: "16 compases"}) : null,
+    grupo(`Seed ${c.seed}`, el("span", {className: "auto-fila"}, [
+      boton("🎲 Otra", () => set("seed", seedNueva()), {title: "Otra seed para todos los fines de frase de la pista"})]))])));
+  if (!c.activo) {
+    caja.append(el("p", {className: "es-ayuda", textContent: "Actívala para que remate, resuelva y adorne en cada fin de frase. Se oye al tiro y al exportar queda igual en Vivo."}));
+    return caja;
+  }
+  const esBajo = p.id === "bajo" || c.remate;
+  if (esBajo) caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Remate del bajo"}),
+    check("Remata con la figura del estilo", "remate"),
+    sel("Estilo del remate", "estilo", ["", "rolling", "fullon", "galope", "offbeat", "saltado", "chillgressive", "sincopado", "trote", "zenon", "dub"], Object.assign({"": "El del clip"}, NOMBRES_ESTILO)),
+    rango("Variación", "var", (v) => `${pct(v)} de sus notas`), rango("De los packs", "pack", (v) => `${pct(v)} de las frases`),
+    rango("Nota larga", "larga", (v) => `${pct(v)} de las frases`), rango("Marca", "marca", (v) => v >= 0.95 ? "acentuado" : v <= 0.05 ? "como el resto" : pct(v))]));
+  caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Resolución"}),
+    sel("Resuelve a", "resolver", ["", "tonica", "raiz", "quinta", "tension"], {"": "no resuelve", tonica: "la tónica", raiz: "la raíz del acorde", quinta: "la quinta", tension: "tensión (♭2)"}),
+    sel("Cómo llega", "llegada", ["directo", "arriba", "abajo", "octava"], {directo: "directo", arriba: "por grado desde arriba", abajo: "por grado desde abajo", octava: "cayendo una octava"}),
+    sel("Cuánto toca", "zona", [1, 4, 8], {1: "solo la última nota", 4: "los últimos 4 pasos", 8: "la última de 8 pasos y los últimos 4"}),
+    check("Cierra con la frase de la raga (pakad; en Hijaz la caída ♭6 5 4 3 ♭2 1)", "cierre"),
+    rango("Remate en fusas", "fusas", (v) => `${pct(v)} de las frases`)]));
+  caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Adornos"}),
+    sel("Raga", "raga", Object.keys(NOMBRES_RAGA), NOMBRES_RAGA),
+    rango("Adornos", "adornos", (v) => v ? `${pct(v)} de las notas del último compás` : "sin adornos"),
+    check("Pitch bend (meend y andolan; vuelve siempre a 0)", "bend"),
+    c.bend ? grupo("Rango de bend del sinte", el("span", {className: "auto-fila"}, [
+      el("input", {type: "number", min: 1, max: 48, value: c.bend_rango, style: {width: "60px"}, onchange: (ev) => set("bend_rango", Math.max(1, Math.min(48, parseInt(ev.target.value) || 2)))}),
+      "semitonos"])) : null,
+    c.bend ? el("p", {className: "es-ayuda", textContent: "Pon el mismo rango que tiene el sinte: FM-1 con Shrub, BEND RANGE del preset (2 de fábrica); MC-101, el del tono; Circuit, «pitchbend» de cada oscilador (12 de fábrica)."}) : null,
+    el("p", {className: "es-ayuda", textContent: "Sin pitch bend: kan (nota de gracia) y trino como notas, en cualquier sinte."})]));
+  // Este fin de frase (elegido en la pista)
+  const f = E.finSel && E.finSel.pista === p.id ? E.finSel.paso : null;
+  if (f !== null) {
+    const z = zonaFin(p, f), modo = z ? z.modo : "auto";
+    const poner = (nuevo) => cambio((a) => { a.fines = a.fines || {}; if (!nuevo || nuevo.modo === "auto") delete a.fines[claveFin(p, f)]; else a.fines[claveFin(p, f)] = nuevo; });
+    caja.append(grupo(`Este fin de frase · ${pasoTexto(f)} · ${NOMBRE_MODO_FIN[modo]}`, el("div", {className: "auto-fila"}, [
+      ...["auto", "propio", "sin", "mano"].map((m) => boton({auto: "Auto", propio: "Propio", sin: "Sin capa", mano: "A mano"}[m],
+        () => poner(m === "propio" ? Object.assign({}, z && z.modo === "propio" ? z : {}, {modo: "propio", seed: (z && z.seed) || seedNueva()}) : {modo: m}),
+        {"aria-pressed": modo === m ? "true" : "false"})),
+      boton("←", () => poner(Object.assign({}, z || {}, {modo: "propio", seed: seedNueva()})), {title: "Otra variante solo aquí"}),
+      boton("→", () => poner(Object.assign({}, z || {}, {modo: "propio", seed: seedNueva()})), {title: "Otra variante solo aquí"})])));
+    if (modo === "propio") {
+      const zp = z;
+      const setZ = (k, v) => poner(Object.assign({}, zp, {[k]: v}));
+      caja.append(el("div", {className: "auto-fila"}, [
+        grupo("Resuelve a", el("select", {onchange: (ev) => setZ("resolver", ev.target.value)},
+          [["", "no"], ["tonica", "tónica"], ["raiz", "raíz"], ["quinta", "quinta"], ["tension", "tensión"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: (zp.resolver ?? c.resolver) === v})))),
+        el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!(zp.cierre ?? c.cierre), onchange: (ev) => setZ("cierre", ev.target.checked)}), "cierre de la raga"]),
+        grupo(`Adornos ${pct(zp.adornos ?? c.adornos)}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: zp.adornos ?? c.adornos, onchange: (ev) => setZ("adornos", parseFloat(ev.target.value))})),
+        grupo(`Fusas ${pct(zp.fusas ?? c.fusas)}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: zp.fusas ?? c.fusas, onchange: (ev) => setZ("fusas", parseFloat(ev.target.value))}))]));
+    }
+    if (modo === "mano") caja.append(el("p", {className: "es-ayuda", textContent: "Aquí suena el clip tal cual: edita sus notas en la pestaña Clip."}));
+  } else {
+    caja.append(el("p", {className: "es-ayuda", textContent: "Clic en una marca de fin de frase de la pista para cambiar solo esa (otra variante, propia, sin capa o a mano)."}));
+  }
+  return caja;
+}
+
 function pintarTabAuto(raiz) {
   const cuerpo = el("div", {className: "auto-tab"});
   raiz.append(cuerpo);
@@ -1256,6 +1368,7 @@ function pintarTabAuto(raiz) {
     cuerpo.append(monitorMidi());
     return;
   }
+  if ((p.tipo || "notas") === "notas" && p.id !== "pads") cuerpo.append(seccionFin(p));
   cuerpo.append(fuentesCC(p));
   const o = objetivo();
   const a = o && o.pista === p.id ? o.a : (E.punto ? E.punto.paso : 0);

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.199.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.200.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,22 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.200.0 — Capa «Fin de frase» por pista (remates, resolución y adornos al sonar, con pitch bend).** Pedido del usuario:
+  probar remates y resoluciones de bajo y sintes sin cocinar los clips. `goa/fin_frase.py`: `pista["fin"]` (casilla «Fin de
+  frase» en la fila de la pista; ajustes en la pestaña Pista) se aplica en `compilar` sobre lo que toca cada región, en cada fin
+  de frase (cada 2/4/8/16 compases dentro de la parte, o solo al final de la parte): **remate del bajo** con las figuras de
+  `bajo.REMATES` del estilo del clip (o el elegido), los de los packs, variación, nota larga y marca, desde la raíz del acorde;
+  **resolución** a la tónica, la raíz del acorde, la quinta o tensión (♭2), cómo llega (directo, por grado desde arriba o abajo,
+  cayendo una octava) y cuánto toca (última nota / últimos 4 / 8 pasos); **cierre con la raga** (el pakad; en Hijaz la caída
+  ♭6 5 4 3 ♭2 1); **fusas**; **adornos** de `raga.py` en el último compás (kan y trino como notas; con «Pitch bend», meend y
+  andolan). Cada fin de frase tiene su seed (la de la capa + dónde cae; 🎲 cambia todas). Marcas en la pista: clic elige un fin
+  de frase y en «Este fin de frase» se pone Auto, Propio (su seed con ← → y sus ajustes), Sin capa o A mano (suena el clip tal
+  cual) — `arreglo["fines"]` {"pista@pulso": …}. El pitch bend vuelve siempre a 0: cada gesto termina en 0 y `soltar` (parar,
+  loop, fin) manda 0 a los canales que lo usaron. Rangos por defecto: Circuit 12 (CC 28/40 «pitchbend» de cada oscilador),
+  FM-1 con Shrub 2 (BEND RANGE del preset), MC-101 2 (el del tono); se cambia por pista. Lo exportado a Vivo lleva la capa
+  (misma compilación). El «Resuelve» de 0.199.0 pasa solo a una capa activa con resolución a la tónica. Pruebas en
+  pruebas/estudio.py (+8) y en el navegador (activar en el bajo, 32 marcas, zona propia guardada).
 
 - **0.199.0 — Remates del bajo y fin de frase de los sintes en el Estudio (automáticos, como en Yantra).** El usuario notó que
   en el Estudio ya no había remates. Causa: `capturar` descarta el primer compás (arranque) y el motor cuenta las frases desde su

@@ -392,3 +392,11 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .arm-tit{display:flex;gap:8px;align-items:center}
 .prog-sel{max-width:340px}
 .es-padvivo{position:absolute;top:4px;bottom:4px;border:1px dashed;border-radius:6px;background:repeating-linear-gradient(90deg,#ffffff08 0 12px,transparent 12px 24px);font-size:11px;padding:2px 6px;box-sizing:border-box;overflow:hidden;white-space:nowrap;cursor:pointer;color:var(--mut)}
+
+/* Capa «Fin de frase»: una marca al final de cada frase */
+.es-fin{position:absolute;bottom:2px;height:8px;border-radius:2px;background:#b9a6ff99;cursor:pointer;z-index:3}
+.es-fin.propio{background:#ffd27a}
+.es-fin.sin{background:transparent;border:1px dashed #b9a6ff88}
+.es-fin.mano{background:#7ad3ff}
+.es-fin.sel{outline:2px solid #fff}
+.auto-fin{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid #2a2640;margin-bottom:8px}

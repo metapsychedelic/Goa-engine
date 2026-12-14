@@ -662,4 +662,53 @@ if __name__ == "__main__":
     todo &= ok(all(n % 12 == 4 for n in fin1 + fin2) and any(n % 12 != 4 for n in medio),
                "«Resuelve cada 4 compases»: la frase cierra en la tónica antes de cada fin de frase, no en medio")
 
+    # Capa «Fin de frase» (0.200.0): al sonar, por zona, con seed; el pitch bend vuelve a 0.
+    print("Capa de fin de frase")
+
+    def compilar_con(capas, fines=None, clip_notas=None, pista="sec0"):
+        ar2 = estudio.nuevo(CFG)
+        ar2["partes"] = [{"nombre": "A", "compases": 8}]
+        ar2["clips"]["s"] = {"nombre": "s", "compases": 1, "notas": clip_notas or [[k * TP, 62 + (k % 5), 100, TP] for k in range(16)]}
+        ar2["regiones"] = [{"id": "r", "pista": pista, "clip": "s", "desde": 0, "pasos": 128}]
+        ar2["armonia"] = []
+        ar2["tema"] = dict(ar2.get("tema") or {}, tonica="E", escala="frigio")
+        for pr in ar2["pistas"]:
+            pr["fin"] = capas if pr["id"] == pista else {}
+        ar2["fines"] = fines or {}
+        ar2 = estudio.validar(ar2)
+        e2 = estudio.Estudio(dict(ar2, activo=True)); e2.cfg = CFG; e2.compilar()
+        px = next(x for x in ar2["pistas"] if x["id"] == pista)
+        ev = sorted((t, x[2]) for t in e2.eventos for x in e2.eventos[t] if (x[0], x[1]) == (px["salida"], px["canal"] - 1))
+        pb = sorted((t, x[3]) for t in e2.mensajes for x in e2.mensajes[t] if x[1] == "pitchwheel")
+        return e2, ev, pb, px
+
+    _e, ev, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "tonica"})
+    todo &= ok(all(n % 12 == 4 for t, n in ev if 3 * TPC + 12 * TP <= t < 4 * TPC) and any(n % 12 != 4 for t, n in ev if TPC + 12 * TP <= t < 2 * TPC),
+               "la capa resuelve en la tónica al final de cada frase de 4 compases")
+    _e, ev2, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "tonica"}, {"sec0@384": {"modo": "sin"}})
+    todo &= ok(any(n % 12 != 4 for t, n in ev2 if 3 * TPC + 12 * TP <= t < 4 * TPC) and all(n % 12 == 4 for t, n in ev2 if 7 * TPC + 12 * TP <= t < 8 * TPC),
+               "una zona «sin» no se toca y las demás siguen con la capa")
+    _e, ev3, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "cierre": True, "raga": "hijaz"})
+    cola = [n for t, n in ev3 if 3 * TPC + 10 * TP <= t < 4 * TPC]
+    todo &= ok([(n - cola[-1]) % 12 for n in cola] == [8, 7, 5, 4, 1, 0] and cola[-1] % 12 == 4,
+               "el cierre con Hijaz cae ♭6 5 4 3 ♭2 1 a la tónica")
+    bajo_notas = [[k * TP, 40, 100, 4] for k in range(16) if k % 4]
+    _e, evb, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "remate": True, "estilo": "rolling", "seed": "B1"}, pista="bajo", clip_notas=bajo_notas)
+    rem = [n for t, n in evb if 3 * TPC + 8 * TP <= t < 4 * TPC]
+    normal = [n for t, n in evb if 2 * TPC + 8 * TP <= t < 3 * TPC]
+    todo &= ok(rem != normal and len(set(rem)) > 1 and len(set(normal)) == 1, "el bajo remata con la figura de su estilo al final de la frase")
+    _e, evs1, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "remate": True, "estilo": "rolling", "var": 1, "seed": "S1"}, pista="bajo", clip_notas=bajo_notas)
+    _e, evs2, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "remate": True, "estilo": "rolling", "var": 1, "seed": "S2"}, pista="bajo", clip_notas=bajo_notas)
+    todo &= ok(evs1 != evs2, "otra seed, otro remate (sin tocar el clip)")
+    largas = [[k * 4 * TP, 65, 100, 4 * TP - 1] for k in range(4)]   # F (♭2 de E): la raga la adorna
+    e5, ev5, pb5, px5 = compilar_con({"activo": True, "frase": 4, "resolver": "", "adornos": 1, "raga": "hijaz", "bend": True, "bend_rango": 2}, clip_notas=largas)
+    gestos_ok = pb5 and pb5[-1][1] == 0 and all(v == 0 for t, v in pb5 if t == max(tt for tt, _ in pb5))
+    todo &= ok(bool(pb5) and gestos_ok and (px5["salida"], px5["canal"] - 1) in e5.bend_canales,
+               f"adornos con pitch bend ({len(pb5)} mensajes): cada gesto termina en 0")
+    enviados = []
+    e5.soltar(lambda *m: enviados.append(m))
+    todo &= ok(any(m[1] == "pitchwheel" and m[3] == 0 for m in enviados), "al parar, el pitch bend vuelve a 0")
+    _e, ev6, pb6, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "adornos": 1, "raga": "hijaz", "bend": False}, clip_notas=largas)
+    todo &= ok(not pb6 and len(ev6) > 8, "sin pitch bend: kan y trino como notas")
+
     print("TODO OK" if todo else "HAY FALLAS")
