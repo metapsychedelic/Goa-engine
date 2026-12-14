@@ -209,7 +209,8 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     ride = R["ride"].choice(("negras", "332", "contra", "campana"))
     perc_k, perc_g = R["perc"].choice((3, 5, 7)), R["perc"].randrange(16)
     perc_cond = R["perc"].choice(("siempre", "siempre", "1:2"))
-    perc2 = R["perc"].choice(("tres_contra_cuatro", "respuesta", "eucl"))
+    perc2 = R["perc"].choice(("tres_contra_cuatro", "respuesta", "eucl", "ciclo", "ciclo"))
+    ciclo = R["perc"].choice((5, 7))   # un loop de 5 o 7 pasos que se desfasa y vuelve a calzar
     brk = BREAKS[R["caja"].choice(list(BREAKS))]
     cortes = [R["caja"].sample(range(1, 4), 3) for _ in range(4)]   # reordenar las negras 2-4 del break
 
@@ -340,6 +341,10 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
         elif perc2 == "respuesta" and (c % 2 == 1 or fin_frase):
             for t in (10, 11, 14):
                 g(base + t, "perc2", 76, 3)
+        elif perc2 == "ciclo":
+            for t in range(16):
+                if (base + t) % ciclo == 0 and t % 4 != 0:   # nunca encima del bombo
+                    g(base + t, "perc2", 68 + (10 if (base + t) % (ciclo * 2) == 0 else 0), 3)
         elif perc2 == "eucl" and c % 2 == 0:
             for t, v in enumerate(eucl(3, (perc_g + 5) % 16)):
                 if v and t % 4 != 0:
