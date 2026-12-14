@@ -290,7 +290,13 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                 continue
             if estilo == "intro_bombo" and RH.random() > min(1.0, 0.25 + c * 0.2):
                 continue
-            g(base + t, "hat", vel_hat + (24 if v == 2 else 0) - (0 if t % 2 == 0 else 8), 2, sw(t))
+            # Curva por tiempo: suave con el bombo, media, acento en el contratiempo, empuje al siguiente.
+            curva = (42, 78, 112, 84)[t % 4]
+            g(base + t, "hat", curva * vel_hat / 94 + (6 if v == 2 else 0), 2, sw(t))
+        # Ráfaga de fusas en los hats al final de cada 4 u 8 compases (sensación de velocidad).
+        if fin_frase and (c + 1) % 4 == 0 and estilo not in ("intro_bombo", "sin_bombo") and RH.random() < 0.6:
+            for k, t in enumerate(range(12, 16)):
+                g(base + t, "hat", 60 + k * 12, 1, PASO // 2)
         # --- Capa (Drum 4 de la Circuit) ---
         if estilo not in ("intro_bombo",):
             cp = capa

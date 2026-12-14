@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.202.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.202.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,11 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.202.1 — Hats con curva de fuerza y ráfagas de fusas** (de la guía de ritmo psy que pasó el usuario): fuerza por tiempo
+  (con el bombo suave, media, acento en el contratiempo, empuje al siguiente) y, al final de cada 4/8 compases (fin de frase),
+  una ráfaga de fusas en los hats. Pendiente de esa guía: percusiones en ciclos de 5 y 7 pasos, cambios solo en compases pares y
+  capas por energía. Descartado por chocar con sus reglas: clap, callar el bombo en el tiempo 4, fill con redoble de caja.
 
 - **0.202.0 — Un beat = Circuit + MC-101 juntas, con seeds por voz y candados.** Al generar un beat en la pista de la Circuit
   (o en la del kit), «Circuit + MC-101 juntas» genera las dos con las mismas seeds: la Circuit lleva bombo, caja, hats y capa, y
