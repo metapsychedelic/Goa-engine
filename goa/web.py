@@ -105,6 +105,8 @@ class Contexto:
         libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
         banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
+        self.estudio.cfg = config          # el pad en vivo se arma con los pads de la configuración
+        self.estudio.compilar()
         motor.estudio = self.estudio
         # Lo que cambia desde el Estudio mismo (una toma de perillas, un MIDI learn) queda guardado.
         self.estudio.al_cambiar = lambda a: estudio.escribir(copy.deepcopy(a))
@@ -1871,6 +1873,7 @@ def crear_servidor(ctx, puerto):
                 nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
                 kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
                 ctx.estudio.soltar(ctx.motor._enviar_crudo)
+                ctx.estudio.cfg = ctx.config
                 ctx.estudio.poner(nuevo)
                 # Cambiaste el sample de una Drum: la Circuit lo carga al tiro (no hay que esperar al Play).
                 for p in nuevo["pistas"]:

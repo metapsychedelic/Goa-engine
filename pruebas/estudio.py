@@ -614,4 +614,15 @@ if __name__ == "__main__":
                and len([o for o in out if o[2] == "control_change" and o[4] == 74]) == 17,
                "transición: el bajo calla en la zona, el fill termina en el uno con el crash y el bombo, el filtro sube")
 
+    # Pad en vivo y armonía del tema: los bloques sin armonía propia toman la del tema; el pad toca cada bloque.
+    av = dict(a0, armonia_tema={"progresion": "i_bVI_bVII", "guia": "solo", "acorde": "quintas"},
+              armonia=[dict(a0["armonia"][0], compases=16, propia=False), dict(a0["armonia"][0], desde=16, compases=112, progresion="i_bII")],
+              pistas=[dict(p, vivo=True) if p["id"] == "pads" else p for p in a0["pistas"]], regiones=[], clips={}, loop={"activo": False})
+    av = estudio.validar(av)
+    e = estudio.Estudio(dict(av, activo=True)); e.cfg = CFG; e.compilar()
+    pp = next(p for p in av["pistas"] if p["id"] == "pads")
+    notas_pad = [ev for t in e.eventos for ev in e.eventos[t] if (ev[0], ev[1]) == (pp["salida"], pp["canal"] - 1)]
+    todo &= ok(av["armonia"][0]["progresion"] == "i_bVI_bVII" and av["armonia"][0]["guia"] == "solo" and av["armonia"][1]["progresion"] == "i_bII"
+               and pp["vivo"] and len(notas_pad) > 8, "el bloque sin armonía propia toma la del tema y el pad toca en vivo cada bloque")
+
     print("TODO OK" if todo else "HAY FALLAS")

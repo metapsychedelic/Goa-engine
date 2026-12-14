@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.197.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.198.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,15 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.198.0 — Pad en vivo y armonía del tema (como en la app).** La pista Pads con `vivo` (por defecto si no tiene
+  regiones) toca la fila Armonía sin clips: al compilar, cada bloque sin región en la pista del pad se arma con el motor
+  de pads de la app (`estudio.pad_vivo`, con caché; `Estudio.cfg` = la configuración). Bloque con `acorde`, `textura`,
+  `pulso`, `azar` (el pad de ese bloque) y `propia` (False: toma la `armonia_tema` del arreglo, como «armonía propia»
+  apagada en una escena). Pestaña Armonía en dos columnas: la armonía del tema y el bloque (usa la del tema / tiene la
+  suya), con la lista de progresiones con sus nombres de la app, tipo de acorde, textura, pulso, al azar, quién manda,
+  viajes. «Congelar el pad en un clip» lo pasa a una región editable (borrarla vuelve al pad en vivo). En la pista se ve
+  «Pad en vivo · i–♭II» por bloque (clic: su armonía).
 
 - **0.197.1 — La banda de la transición se arrastra.** Arrastrar la banda en la regla mueve la transición entera (con el
   imán); su borde izquierdo cambia dónde empieza y el derecho dónde cae el uno.

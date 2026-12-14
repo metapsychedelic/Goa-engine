@@ -48,6 +48,7 @@ function cambio(fn) {
   if (E.historia.length > 80) E.historia.shift();
   const armAntes = JSON.stringify(E.arreglo.armonia);
   fn(E.arreglo);
+  if (typeof sincronizarTema === "function") sincronizarTema(E.arreglo);
   if (JSON.stringify(E.arreglo.armonia) !== armAntes && typeof programarReajuste === "function") programarReajuste();
   pintar();
   guardar();
@@ -488,6 +489,17 @@ function pintarPistas(ancho) {
     for (const r of E.arreglo.regiones.filter((r) => r.pista === p.id && !bajoP(r))) carril.append(nodoRegion(r, p));
     if (p.tipo !== "looper" && (Object.keys(p.auto || {}).length || (p.patches || []).length)) carril.append(capaAuto(p, ancho, document.body.classList.contains("finas") ? 30 : 98));
     if (E.punto && E.punto.pista === p.id) carril.append(el("div", {className: "es-punto", style: {left: xp(E.punto.paso) + "px"}}));
+    if (p.id === "pads" && p.vivo) {
+      const propias = E.arreglo.regiones.filter((r) => r.pista === "pads");
+      E.arreglo.armonia.forEach((b, bi) => {
+        const a0 = b.desde * 16, b0 = (b.desde + b.compases) * 16;
+        if (propias.some((r) => r.desde < b0 && a0 < r.desde + r.pasos)) return;
+        const d = el("div", {className: "es-padvivo", style: {left: xp(a0) + "px", width: Math.max(4, xp(b0 - a0) - 2) + "px", borderColor: p.color},
+          title: "Pad en vivo (clic: su armonía)"}, [el("span", {textContent: b.modo === "viaje" ? `Pad en vivo · viaje ${b.viaje}` : `Pad en vivo · ${caminoBloque(b).map(romano).join("–")}${b.propia === false ? " · del tema" : ""}`})]);
+        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = null; elegir([]); E.rango = null; pintar(); });
+        carril.append(d);
+      });
+    }
     for (const t of E.arreglo.transiciones || []) {
       if (t.on === false) continue;
       const usa = [t.bateria, t.fx, t.sinte, t.filtro].some((c) => c.on && c.pista === p.id);
@@ -2750,6 +2762,109 @@ function pintarTransicion(cuerpo, t) {
       boton("Borrar (Supr)", () => { cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== t.id); }); E.trans = null; pintar(); })]))]));
 }
 
+
+// --- La armonía del tema y el pad en vivo (como en la app) ---
+// Nombres de las progresiones (los mismos de la app).
+const NOMBRES_PROG = [
+  ["i_bII","i – ♭II · oscura, el gesto del Goa · frigio"],
+  ["i_bII_bIII_bII","i – ♭II – ♭III – ♭II · la subida clásica del Goa · frigio"],
+  ["i_bIII_bII_i","i – ♭III – ♭II – i · baja al ♭II y cierra · frigio"],
+  ["i_bVI_bII","i – ♭VI – ♭II · oscura y amplia · frigio"],
+  ["i_iv_bVI_bIII","i – iv – ♭VI – ♭III · el del drop psy · menor"],
+  ["i_v_bVI_iv","i – v – ♭VI – iv · con menor armónica, V mayor"],
+  ["i_v_bVI_bVII","i – v – ♭VI – ♭VII · la de los breakdowns · menor"],
+  ["i_bIII_iv_bVII","i – ♭III – iv – ♭VII · el bajo sube y cae · menor, frigio"],
+  ["i_bIII_bVII_iv","i – ♭III – ♭VII – iv · en quintas suena muy psy · menor, frigio"],
+  ["i_ii_bIII_iv","i – ii – ♭III – iv · sube por grados (en frigio, ♭II) · menor, frigio"],
+  ["iv_bIII_iv_i","iv – ♭III – iv – i · parte lejos y llega a la i · menor"],
+  ["iv_bVII_i_bVII","iv – ♭VII – i – ♭VII · la i queda al medio · menor"],
+  ["i_bII_bVII_i","i – ♭II – ♭VII – i · sube al ♭II y baja por el ♭VII · frigio"],
+  ["i_iv_bII_i","i – iv – ♭II – i · ciclo largo para breaks · frigio"],
+  ["i_bVII_bVI_bVII","i – ♭VII – ♭VI – ♭VII · va y vuelve, hipnótica · frigio, menor"],
+  ["i_bVI_bVII","i – ♭VI – ♭VII · épica, para clímax · frigio, menor"],
+  ["drone_modal","Drone modal · la raíz fija, acordes encima · frigio, todas"],
+  ["i_v","i – v · oriental (con menor armónica suena V) · menor armónica, húngara"],
+  ["andaluza","i – ♭VII – ♭VI – V · bajada andaluza · menor armónica"],
+  ["i_bVI_bVII_v","i – ♭VI – ♭VII – v · chillgressive · menor"],
+  ["i_bVI_iv_v","i – ♭VI – iv – v · chillout · menor"],
+  ["i_IV","i – IV · abierta, psy chill · dórica"],
+  ["i_IV_i_bVII","i – IV – i – ♭VII · psy chill · dórica"],
+  ["pedal_I_II","I – II sobre la raíz · galáctica, ambient · lidia"]];
+const nombreProg = (k) => (NOMBRES_PROG.find((x) => x[0] === k) || [k, k.replace(/_/g, "–")])[1];
+const ACORDES_PAD = [["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
+const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar"];
+function armoniaTema(a) {
+  if (!a.armonia_tema) {
+    const b = a.armonia[0] || {};
+    a.armonia_tema = Object.fromEntries(CAMPOS_TEMA.map((k) => [k, b[k]]));
+  }
+  return a.armonia_tema;
+}
+// Los bloques sin armonía propia toman la del tema (lo mismo hace el servidor al guardar).
+function sincronizarTema(a) {
+  if (!a.armonia_tema) return;
+  for (const b of a.armonia || []) if (b.propia === false) for (const k of CAMPOS_TEMA) b[k] = a.armonia_tema[k];
+}
+// Los controles de una armonía (la del tema o la de un bloque).
+function controlesArmonia(b, set, bi) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const sel = (k, lista, nombre) => el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
+    lista.map((v) => el("option", {value: v, textContent: nombre ? nombre(v) : String(v), selected: String(b[k]) === String(v)})));
+  return [
+    grupo("Tónica y escala", el("div", {className: "x-chips"}, [sel("tonica", E.notasNombres), sel("escala", Object.keys(E.escalas), NOMBRE_ESCALA)])),
+    grupo("Quién manda (como en Yantra)", el("div", {className: "x-chips"}, [
+      boton("El pad guía", () => set({modo: "progresion", guia: "pad"}), {"aria-pressed": b.modo === "progresion" && b.guia !== "solo" ? "true" : "false",
+        title: "El pad toca la progresión y el bajo y los sintes se generan siguiendo cada acorde (si cambia, se rehacen solos)"}),
+      boton("Solo el pad", () => set({modo: "progresion", guia: "solo"}), {"aria-pressed": b.modo === "progresion" && b.guia === "solo" ? "true" : "false",
+        title: "Solo el pad cambia de acorde; el bajo y los sintes quedan en la tónica"}),
+      boton("Viaje (el bajo conduce)", () => set({modo: "viaje"}), {"aria-pressed": b.modo === "viaje" ? "true" : "false"})])),
+    b.modo === "viaje"
+      ? grupo("Viaje", el("div", {className: "x-chips"}, [
+        el("select", {"aria-label": "Viajes de Yantra", onchange: (ev) => { const v = (E.viajes || [])[+ev.target.value]; if (!v) return;
+          set({viaje: v.viaje, cada: v.cada || b.cada, ...(E.formasPad.includes(v.pads) ? {forma: v.pads} : {}), ...(E.escalas[v.escala] ? {escala: v.escala} : {})}); }},
+          [el("option", {value: "", textContent: "Elegir un viaje de Yantra…"}),
+            ...(E.viajes || []).map((v, k) => el("option", {value: k, textContent: `${v.nombre} · ${v.camino || v.viaje} (${NOMBRE_ESCALA(v.escala)})`, selected: v.viaje === b.viaje && v.escala === b.escala}))]),
+        el("input", {value: b.viaje, size: 10, title: "Camino del bajo en grados (0 = i, 1 = ♭II…)", onchange: (ev) => set("viaje", ev.target.value.trim() || "0")})]))
+      : grupo("Progresión del pad", el("div", {className: "x-chips"}, [
+        el("select", {"aria-label": "Progresión", className: "prog-sel", onchange: (ev) => set({progresion: ev.target.value, acordes: ""})},
+          Object.keys(E.progresiones).map((k) => el("option", {value: k, textContent: nombreProg(k), selected: b.progresion === k}))),
+        b.acordes ? boton("Volver a la progresión", () => set("acordes", ""), {title: "Quita los acordes cambiados a mano"}) : null])),
+    grupo("Acordes" + (bi != null ? " (clic para cambiar uno)" : ""), el("div", {className: "x-chips"}, caminoBloque(b).map((g, k) => bi != null ? selectorAcorde(bi, k, g)
+      : el("select", {className: "acorde-sel", onchange: (ev) => { const cam = caminoBloque(b); cam[k] = +ev.target.value; set(b.modo === "viaje" ? {viaje: cam.join(" ")} : {acordes: cam.join(" ")}); }},
+        [0, 1, 2, 3, 4, 5, 6].map((x) => el("option", {value: x, textContent: romano(x), selected: ((g % 7) + 7) % 7 === x})))))),
+    grupo("Cambia cada", sel("cada", [1, 2, 4, 8, 16], (n) => `${n} compás${n > 1 ? "es" : ""}`)),
+    b.modo === "viaje" ? grupo("El pad en el viaje", sel("forma", E.formasPad || ["quintas"], (n) => ({quintas: "Quintas", sus2: "sus2", sus4: "sus4", triada: "Tríada", septima: "Séptima", menor_add9: "Menor add9", drone: "Drone (queda en la tónica)", mudos: "Mudo (no suena)"}[n] || n)))
+      : grupo("Pad", el("div", {className: "x-chips"}, [
+        el("select", {"aria-label": "Tipo de acorde", title: "Tipo de acorde", onchange: (ev) => set("acorde", ev.target.value)}, ACORDES_PAD.map(([v, n]) => el("option", {value: v, textContent: n, selected: b.acorde === v}))),
+        el("select", {"aria-label": "Textura", title: "Textura", onchange: (ev) => set("textura", ev.target.value)},
+          [["acordes", "Acordes"], ["nota", "Nota sola"], ["raiz_acorde", "Raíz + acorde"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: b.textura === v}))),
+        el("select", {"aria-label": "Pulso", title: "Sostenido o pulsado (golpes por compás)", onchange: (ev) => set("pulso", +ev.target.value)},
+          [[0, "Sostenido"], [2, "Pulso 2"], [3, "Pulso 3"], [4, "Pulso 4"], [5, "Pulso 5"], [6, "Pulso 6"], [8, "Pulso 8"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: (b.pulso || 0) === v}))),
+        el("label", {className: "ce-fila", title: "Parte de la progresión y la va variando (como «Al azar» en la app)"}, [el("input", {type: "checkbox", checked: !!b.azar, onchange: (ev) => set("azar", ev.target.checked)}), "al azar"])])),
+    grupo(`Tono ${b.tono > 0 ? "+" : ""}${b.tono || 0} semitonos`, el("div", {className: "x-chips"}, [
+      boton("−1", () => set("tono", Math.max(-12, (b.tono || 0) - 1))), boton("0", () => set("tono", 0)), boton("+1", () => set("tono", Math.min(12, (b.tono || 0) + 1)))]))];
+}
+// «Congelar»: el pad en vivo de un bloque pasa a ser un clip en la pista del pad (para editarlo a mano).
+async function congelarPad(bi) {
+  const b = E.arreglo.armonia[bi], pista = E.arreglo.pistas.find((p) => p.id === "pads");
+  if (!b || !pista) return;
+  try {
+    const comp = Math.min(64, b.compases);
+    const r = await api("/api/estudio/generar", {motor: "pads", compases: comp, ajustes: {acorde: b.acorde, textura: b.textura, pulso: b.pulso, azar: b.azar},
+      seeds: [`P-${String(b.desde).padStart(4, "0")}`], armonia: b, desde_bloque: 0});
+    const k = r.candidatas[0];
+    if (!k) return;
+    const cid = id("c"), rid = id("r");
+    cambio((a) => {
+      a.clips[cid] = Object.assign({}, k.clip, {nombre: `Pad · ${nombreProg(b.progresion).split(" · ")[0]}`, fav: false, familia: "", motor: "pads"});
+      vaciar(b.desde * 16, (b.desde + b.compases) * 16, ["pads"]);
+      a.regiones.push({id: rid, pista: "pads", clip: cid, desde: b.desde * 16, pasos: b.compases * 16, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
+    });
+    aviso("Pad congelado en un clip (bórralo para volver al pad en vivo)");
+  } catch (e) { aviso(e.message, true); }
+}
+
 // --- Baterías (etapa 2 de la beta): la Circuit por MIDI, 4 Drums con su papel y su sample ---
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
@@ -3929,42 +4044,33 @@ function pintarTabArmonia(cuerpo) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   if (!b) return;
-  const set = (k, v) => cambio(() => { b[k] = v; });
-  const sel = (k, lista, nombre) => el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
-    lista.map((v) => el("option", {value: v, textContent: nombre ? nombre(v) : String(v), selected: String(b[k]) === String(v)})));
-  const camino = caminoBloque(b);
-  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
-    grupo(`Bloque ${i + 1} de ${bs.length} · compases ${b.desde + 1}–${b.desde + b.compases}`, el("div", {className: "x-chips"}, [
-      boton("◀", () => { E.armSel = Math.max(0, i - 1); pintar(); }, {disabled: i === 0}),
-      boton("▶", () => { E.armSel = Math.min(bs.length - 1, i + 1); pintar(); }, {disabled: i === bs.length - 1})])),
-    grupo("Tónica", sel("tonica", E.notasNombres)),
-    grupo("Escala", sel("escala", Object.keys(E.escalas), NOMBRE_ESCALA)),
-    grupo("Quién manda (como en Yantra)", el("div", {className: "x-chips"}, [
-      boton("El pad guía", () => cambio(() => { b.modo = "progresion"; b.guia = "pad"; }), {"aria-pressed": b.modo === "progresion" && b.guia !== "solo" ? "true" : "false",
-        title: "El pad toca la progresión y las secuencias y el bajo se generan siguiendo cada acorde (si cambia, se rehacen solos)"}),
-      boton("Solo el pad", () => cambio(() => { b.modo = "progresion"; b.guia = "solo"; }), {"aria-pressed": b.modo === "progresion" && b.guia === "solo" ? "true" : "false",
-        title: "Solo el pad cambia de acorde; lo demás queda en la tónica"}),
-      boton("Viaje (el bajo conduce)", () => set("modo", "viaje"), {"aria-pressed": b.modo === "viaje" ? "true" : "false", title: "El bajo recorre un camino de grados; el pad lo acompaña con la forma elegida y las secuencias lo siguen"})])),
-    b.modo === "viaje"
-      ? grupo("Viaje", el("div", {className: "x-chips"}, [
-        el("select", {"aria-label": "Viajes de Yantra", onchange: (ev) => { const v = (E.viajes || [])[+ev.target.value]; if (!v) return;
-          cambio(() => { b.viaje = v.viaje; b.cada = v.cada || b.cada; if (E.formasPad.includes(v.pads)) b.forma = v.pads; if (E.escalas[v.escala]) b.escala = v.escala; }); }},
-          [el("option", {value: "", textContent: "Elegir un viaje de Yantra…"}),
-            ...(E.viajes || []).map((v, k) => el("option", {value: k, textContent: `${v.nombre} · ${v.camino || v.viaje} (${NOMBRE_ESCALA(v.escala)})`, selected: v.viaje === b.viaje && v.escala === b.escala}))]),
-        el("input", {value: b.viaje, size: 10, title: "Camino del bajo en grados (0 = i, 1 = ♭II…)", onchange: (ev) => set("viaje", ev.target.value.trim() || "0")})]))
-      : grupo("Progresión", el("div", {className: "x-chips"}, [sel("progresion", Object.keys(E.progresiones), (n) => n.replace(/_/g, "–")),
-        b.acordes ? boton("Volver a la progresión", () => set("acordes", ""), {title: "Quita los acordes cambiados a mano"}) : null])),
-    b.modo === "viaje" ? grupo("El pad en el viaje", sel("forma", E.formasPad || ["quintas"], (n) => ({quintas: "Quintas", sus2: "sus2", sus4: "sus4", triada: "Tríada", septima: "Séptima", menor_add9: "Menor add9", drone: "Drone (queda en la tónica)", mudos: "Mudo (no suena)"}[n] || n))) : null,
-    grupo("Cambia cada", sel("cada", [1, 2, 4, 8, 16], (n) => `${n} compás${n > 1 ? "es" : ""}`)),
-    grupo(`Tono ${b.tono > 0 ? "+" : ""}${b.tono} semitonos`, el("div", {className: "x-chips"}, [
-      boton("−1", () => set("tono", Math.max(-12, b.tono - 1))), boton("0", () => set("tono", 0)), boton("+1", () => set("tono", Math.min(12, b.tono + 1)))])),
-    grupo("Acordes (clic para cambiar uno)", el("div", {className: "x-chips"}, caminoBloque(b).map((g, k) => selectorAcorde(i, k, g)))),
-    grupo("Bloques", el("div", {className: "x-chips"}, [
-      boton("Partir en el punto", () => partirBloque(i, E.punto ? Math.round(E.punto.paso / 16) : b.desde + Math.floor(b.compases / 2))),
-      boton("Unir con el siguiente", () => unirBloque(i), {disabled: i === bs.length - 1}),
-      boton("Uno por parte", armoniaPorPartes),
-      boton("Proponer progresiones  G", () => proponerArmonia(i))])),
-    el("p", {className: "es-ayuda", textContent: "Si cambias la armonía, el pad y lo que se generó siguiendo los acordes se rehacen solos con su misma seed (como los tocaría Yantra); lo demás se reacomoda por grados. Una región que no deba seguirla se apaga en Región."})]));
+  const tema = armoniaTema(E.arreglo);
+  const setTema = (k, v) => cambio((a) => { Object.assign(armoniaTema(a), typeof k === "object" ? k : {[k]: v}); });
+  const setBloque = (k, v) => cambio(() => { Object.assign(b, typeof k === "object" ? k : {[k]: v}); });
+  const pad = E.arreglo.pistas.find((p) => p.id === "pads");
+  cuerpo.append(el("div", {className: "arm-cols"}, [
+    el("div", {className: "arm-col"}, [
+      el("div", {className: "arm-tit"}, [el("b", {textContent: "Armonía del tema"}),
+        el("small", {className: "es-ayuda", textContent: `la usan ${bs.filter((x) => x.propia === false).length} de ${bs.length} bloques`})]),
+      el("div", {className: "ed-campos ancho"}, controlesArmonia(tema, setTema, null))]),
+    el("div", {className: "arm-col"}, [
+      el("div", {className: "arm-tit"}, [boton("◀", () => { E.armSel = Math.max(0, i - 1); pintar(); }, {disabled: i === 0}),
+        el("b", {textContent: `Bloque ${i + 1} de ${bs.length} · compases ${b.desde + 1}–${b.desde + b.compases}`}),
+        boton("▶", () => { E.armSel = Math.min(bs.length - 1, i + 1); pintar(); }, {disabled: i === bs.length - 1})]),
+      el("div", {className: "x-chips"}, [
+        boton("Usa la armonía del tema", () => cambio(() => { b.propia = false; }), {"aria-pressed": b.propia === false ? "true" : "false", title: "Como una parte sin armonía propia en la app: si cambias la del tema, este bloque cambia"}),
+        boton("Tiene la suya", () => cambio(() => { b.propia = true; }), {"aria-pressed": b.propia !== false ? "true" : "false"})]),
+      b.propia === false ? el("p", {className: "es-ayuda", textContent: `Suena la del tema: ${textoBloque(b)}.`})
+        : el("div", {className: "ed-campos ancho"}, controlesArmonia(b, setBloque, i)),
+      el("div", {className: "x-chips"}, [
+        boton("Partir en el punto", () => partirBloque(i, E.punto ? Math.round(E.punto.paso / 16) : b.desde + Math.floor(b.compases / 2))),
+        boton("Unir con el siguiente", () => unirBloque(i), {disabled: i === bs.length - 1}),
+        boton("Uno por parte", armoniaPorPartes),
+        boton("Proponer progresiones  G", () => proponerArmonia(i)),
+        pad ? boton("Congelar el pad en un clip", () => congelarPad(i), {title: "El pad en vivo de este bloque pasa a ser un clip en la pista del pad (para editarlo a mano)"}) : null]),
+      pad ? el("label", {className: "ce-fila"}, [el("input", {type: "checkbox", checked: !!pad.vivo, onchange: (ev) => cambio(() => { pad.vivo = ev.target.checked; })}),
+        "El pad toca en vivo esta armonía (sin clips: cambia al tiro)"]) : null,
+      el("p", {className: "es-ayuda", textContent: "Con el pad en vivo, cambiar la progresión se oye al tiro. Lo que se generó siguiendo los acordes se rehace solo con su misma seed; en «Solo el pad» el bajo y los sintes no cambian."})])]));
 }
 
 function pintarTabEstructura(cuerpo) {
@@ -4267,7 +4373,10 @@ function clipVacio() {
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo; E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.viajes = d.viajes || []; E.formasPad = d.formas_pad || ["quintas"]; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.arreglo = d.arreglo;
+  { const pad = d.arreglo.pistas.find((p) => p.id === "pads");
+    if (pad && pad.vivo === undefined) pad.vivo = !d.arreglo.regiones.some((r) => r.pista === "pads"); }
+  E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.viajes = d.viajes || []; E.formasPad = d.formas_pad || ["quintas"]; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   E.tab = localStorage.getItem("estudio:tab") || "estructura";
   if (sinPisadas()) { guardar(); setTimeout(() => aviso("Había regiones una encima de otra en la misma pista: quedó la última"), 800); }
   await cargarMuestrasRasp();

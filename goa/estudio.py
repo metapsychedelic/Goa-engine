@@ -101,6 +101,8 @@ def nuevo(cfg):
         if mid.startswith("sec") or mid in principales:
             pistas.append({"id": mid, "nombre": nombre, "salida": salida, "canal": canal, "tipo": tipo,
                            "color": COLORES[k % len(COLORES)], "mute": False, "solo": False, "calla_antes": 0})
+            if mid == "pads":
+                pistas[-1]["vivo"] = True   # el pad toca en vivo la armonía (como en la app)
             if tipo == "bateria":
                 bt = cfg.get("bateria") or {}
                 pistas[-1]["samples"] = [int(bt.get(f"sample_d{d}", -1)) for d in (1, 2, 3, 4)]
@@ -220,6 +222,8 @@ def _validar(datos, salidas_validas=None):
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
         pistas[-1]["rec"] = bool(p.get("rec"))
+        if pid == "pads" and pistas[-1]["tipo"] == "notas":
+            pistas[-1]["vivo"] = bool(p.get("vivo"))   # el pad toca en vivo la fila Armonía (sin clips)
         pistas[-1]["patches"] = validar_patches(p.get("patches"))
         pistas[-1]["auto"] = validar_auto(p.get("auto"))
         if pistas[-1]["tipo"] == "samples":
@@ -316,7 +320,8 @@ def _validar(datos, salidas_validas=None):
                          "transponer": _num(r.get("transponer"), 0, -24, 24), "sigue": r.get("sigue", True) is not False, "inactiva": bool(r.get("inactiva")),
                          "calla_fin": _num(r.get("calla_fin"), 0, 0, 64), "silencios": sorted(silencios)})
     tema = validar_tema(datos.get("tema") or {})
-    armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128)
+    del_tema = validar_armonia_tema(datos.get("armonia_tema"), tema) if isinstance(datos.get("armonia_tema"), dict) else None
+    armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128, del_tema)
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
@@ -324,7 +329,8 @@ def _validar(datos, salidas_validas=None):
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
-            "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas})}
+            "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
+            **({"armonia_tema": del_tema} if del_tema else {})}
 
 
 # --- Transiciones: un bloque sobre una zona del tema que abre el hueco (callan el bajo y la batería
@@ -694,7 +700,27 @@ def validar_bloque(b, tema):
             # Acordes propios (grados) en vez de los de la progresión: se editan acorde por acorde.
             "acordes": " ".join(map(str, _grados(b["acordes"]))) if isinstance(b.get("acordes"), str) and b["acordes"].strip() else "",
             # En un viaje: qué acorde toca el pad (quintas, sus2…, drone o mudos).
-            "forma": b.get("forma") if b.get("forma") in _formas_pad() else "quintas"}
+            "forma": b.get("forma") if b.get("forma") in _formas_pad() else "quintas",
+            # El pad en vivo de este bloque (como los pads de la app): tipo de acorde, textura, pulso y al azar.
+            "acorde": b.get("acorde") if b.get("acorde") in _pads_mod().ACORDES else "menor_add9",
+            "textura": b.get("textura") if b.get("textura") in _pads_mod().TEXTURAS else "acordes",
+            "pulso": _num(b.get("pulso"), 0, 0, 8), "azar": bool(b.get("azar")),
+            # False: usa la armonía del tema (como «armonía propia» apagada en una escena de la app).
+            "propia": b.get("propia", True) is not False}
+
+
+def _pads_mod():
+    from . import pads
+    return pads
+
+
+CAMPOS_TEMA_ARMONIA = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma",
+                       "acorde", "textura", "pulso", "azar")
+
+
+def validar_armonia_tema(d, tema):
+    b = validar_bloque(d if isinstance(d, dict) else {}, tema)
+    return {k: b[k] for k in CAMPOS_TEMA_ARMONIA}
 
 
 def _formas_pad():
@@ -702,9 +728,14 @@ def _formas_pad():
     return conjunto.PADS
 
 
-def validar_armonia(lista, tema, total):
-    """Bloques seguidos que cubren el tema (sin huecos ni encimas)."""
-    bloques = sorted((validar_bloque(b, tema) for b in (lista or [])[:128] if isinstance(b, dict)), key=lambda b: b["desde"])
+def validar_armonia(lista, tema, total, del_tema=None):
+    """Bloques seguidos que cubren el tema (sin huecos ni encimas). Los que no tienen armonía propia
+    toman la del tema (`del_tema`)."""
+    bloques = sorted((validar_bloque(b, tema) for b in (lista if isinstance(lista, list) else [])[:128] if isinstance(b, dict)), key=lambda b: b["desde"])
+    if del_tema:
+        for b in bloques:
+            if not b["propia"]:
+                b.update(del_tema)
     res, x = [], 0
     for b in bloques:
         if b["desde"] + b["compases"] <= x:
@@ -745,6 +776,28 @@ def camino_de(bloque):
     if bloque.get("acordes"):
         return _grados(bloque["acordes"])
     return pads.PROGRESIONES[bloque["progresion"]]
+
+
+_pad_cache = {}
+
+
+def pad_vivo(cfg, bloque):
+    """El pad que toca un bloque de armonía en vivo (como los pads de la app), como clip. Se guarda en
+    caché: solo se vuelve a armar si cambia el bloque o el pad de la configuración."""
+    compases = min(MAX_COMPASES_CLIP, bloque["compases"])
+    clave = json.dumps([bloque, compases, (cfg or {}).get("pads")], sort_keys=True, default=str)
+    if clave not in _pad_cache:
+        ajustes = {"acorde": bloque["acorde"], "textura": bloque["textura"], "pulso": bloque["pulso"], "azar": bloque["azar"],
+                   "seed": f"P-{bloque['desde']:04d}"}
+        try:
+            clip = capturar(cfg, "pads", compases, None, ajustes, bloque, 0, pura=False)
+        except Exception:  # noqa: BLE001 - sin config de pads válida: el pad no suena
+            log.exception("No pude armar el pad en vivo")
+            clip = None
+        if len(_pad_cache) > 64:
+            _pad_cache.clear()
+        _pad_cache[clave] = clip
+    return _pad_cache[clave]
 
 
 def bloques_por_compas(arreglo):
@@ -1478,10 +1531,23 @@ class Estudio:
             if por_compas[k] != por_compas[k - 1]:
                 cambios.add(k)
         dac = dac_esc
-        for r in a.get("regiones", []):
+        regiones_c, clips_c = list(a.get("regiones", [])), dict(a.get("clips") or {})
+        pp = pistas.get("pads")
+        if pp is not None and pp.get("vivo") and getattr(self, "cfg", None):
+            # El pad en vivo: en cada bloque de armonía sin una región congelada en la pista del pad.
+            propias = [r for r in regiones_c if r["pista"] == "pads" and not r.get("inactiva")]
+            for i, b in enumerate(a.get("armonia") or []):
+                a0, b0 = b["desde"] * PASOS, (b["desde"] + b["compases"]) * PASOS
+                if any(r["desde"] < b0 and a0 < r["desde"] + r["pasos"] for r in propias):
+                    continue
+                clip = pad_vivo(self.cfg, b)
+                if clip and clip.get("notas"):
+                    clips_c[f"_pad{i}"] = dict(clip, motor="pads")
+                    regiones_c.append({"id": f"_pad{i}", "pista": "pads", "clip": f"_pad{i}", "desde": a0, "pasos": b0 - a0, "sigue": True})
+        for r in regiones_c:
             if r.get("inactiva"):
                 continue          # desactivada (tecla 0, como en Ableton): queda en la pista pero no suena
-            p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
+            p, clip = pistas.get(r["pista"]), clips_c.get(r["clip"])
             if p is None or clip is None:
                 continue
             sin_tono = p.get("tipo") in ("bateria", "samples", "kit")

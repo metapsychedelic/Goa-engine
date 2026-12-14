@@ -384,3 +384,8 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .tr-borde{position:absolute;top:0;bottom:0;width:6px;cursor:ew-resize;background:#0003}
 .tr-borde.izq{left:0}.tr-borde.der{right:0}
 .es-trans span{padding:0 4px;pointer-events:none}
+.arm-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;width:100%}
+.arm-col{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line2);border-radius:10px;padding:10px;background:#12101f}
+.arm-tit{display:flex;gap:8px;align-items:center}
+.prog-sel{max-width:340px}
+.es-padvivo{position:absolute;top:4px;bottom:4px;border:1px dashed;border-radius:6px;background:repeating-linear-gradient(90deg,#ffffff08 0 12px,transparent 12px 24px);font-size:11px;padding:2px 6px;box-sizing:border-box;overflow:hidden;white-space:nowrap;cursor:pointer;color:var(--mut)}

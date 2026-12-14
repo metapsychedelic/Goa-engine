@@ -874,6 +874,11 @@ en la pista que elijas. La transición se ve como una banda naranja en la regla;
 
 ### El pad y la armonía (como en Yantra)
 
+**El pad toca en vivo** la fila Armonía, como en la app: no hay que generarlo. En la pestaña Armonía eliges la
+progresión de la lista (con sus nombres), el tipo de acorde, la textura, el pulso y «al azar», y se oye al tiro. Arriba
+a la izquierda está la **armonía del tema**; cada bloque (p. ej. uno por parte) **usa la del tema** o **tiene la suya**,
+como «armonía propia» en las escenas de la app. «Congelar el pad en un clip» lo pasa a un clip para editarlo a mano.
+
 Cada bloque de la fila Armonía dice **quién manda**: **El pad guía** (el pad toca la progresión y las secuencias y el
 bajo se generan siguiendo cada acorde, como en la app), **Solo el pad** (solo el pad cambia; lo demás queda en la
 tónica) o **Viaje** (el bajo conduce un camino —elige uno de los viajes de Yantra o escribe los grados— y el pad lo
