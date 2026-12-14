@@ -2114,7 +2114,14 @@ def crear_servidor(ctx, puerto):
             """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""
             papeles = [x for x in (datos.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
             notas_slot, motor = None, "bateria"
-            if datos.get("samples"):
+            if datos.get("kit"):
+                # Kit (MC-101 u otra): cada papel va a la nota de su fila.
+                filas = estudio.validar_filas_kit(datos.get("filas"))
+                con = [f for f in filas if f["papel"] in beats.PAPELES]
+                if not any(f["papel"] in ("bombo", "caja") for f in con):
+                    raise ValueError("Para generar, dale a alguna fila del kit el papel bombo o caja")
+                papeles, notas_slot, motor = [f["papel"] for f in con], [f["nota"] for f in con], "kit"
+            elif datos.get("samples"):
                 # Pista de samples: cada slot con su papel; la nota es 36 + slot.
                 papeles = [str(x) for x in (datos.get("papeles") or [])][:estudio.MAX_SLOTS]
                 notas_slot, motor = [estudio.NOTA_SLOT + k for k in range(len(papeles))], "samples"

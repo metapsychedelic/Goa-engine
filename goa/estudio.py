@@ -216,7 +216,7 @@ def _validar(datos, salidas_validas=None):
         pistas.append({"id": pid, "nombre": str(p.get("nombre", pid))[:40], "salida": salida,
                        "canal": _num(p.get("canal"), 1, 1, 16), "color": str(p.get("color", "#b9a6ff"))[:16],
                        "mute": bool(p.get("mute")), "solo": bool(p.get("solo")),
-                       "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria", "samples") else "notas",
+                       "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria", "samples", "kit") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
         pistas[-1]["rec"] = bool(p.get("rec"))
@@ -231,6 +231,11 @@ def _validar(datos, salidas_validas=None):
                               "papel": x.get("papel") if x.get("papel") in PAPELES_SAMPLE else "fx",
                               "lado": x.get("lado") if x.get("lado") in ("ambos", "izq", "der") else "ambos"})
             pistas[-1]["slots"] = slots
+        if pistas[-1]["tipo"] == "kit":
+            pistas[-1]["filas"] = validar_filas_kit(p.get("filas"))
+            golpes = validar_golpes(p.get("golpes"), kit=True)
+            if golpes:
+                pistas[-1]["golpes"] = golpes
         if pistas[-1]["tipo"] == "bateria":
             smp = (list(p.get("samples") or []) + [-1] * 4)[:4]
             pap = (list(p.get("papeles") or []) + [""] * 4)[:4]
@@ -659,13 +664,33 @@ def _curva(puntos, defecto):
     return res or [[0.0, defecto], [1.0, defecto]]
 
 
-def validar_golpes(datos):
+# Kit de batería de una máquina con un sonido por nota (la pista Drum de la MC-101): cada fila es un
+# sonido con su nota y, si se quiere, un papel (para generar beats sobre ese kit).
+FILAS_KIT = [{"nombre": "Bombo", "nota": 36, "papel": "bombo"}, {"nombre": "Caja", "nota": 38, "papel": "caja"},
+             {"nombre": "Hat cerrado", "nota": 42, "papel": "hat"}, {"nombre": "Hat abierto", "nota": 46, "papel": "capa"},
+             {"nombre": "Crash", "nota": 49, "papel": ""}, {"nombre": "Ride", "nota": 51, "papel": ""},
+             {"nombre": "FX 1", "nota": 60, "papel": ""}, {"nombre": "FX 2", "nota": 62, "papel": ""}]
+
+
+def validar_filas_kit(datos):
+    res = []
+    for f in (datos if isinstance(datos, list) else [])[:16]:
+        if not isinstance(f, dict):
+            continue
+        res.append({"nombre": str(f.get("nombre") if isinstance(f.get("nombre"), str) else "Sonido")[:24] or "Sonido",
+                    "nota": _num(f.get("nota"), 36, 0, 127),
+                    "papel": f.get("papel") if f.get("papel") in PAPELES_DRUM + ("fx",) else ""})
+    return res or [dict(x) for x in FILAS_KIT]
+
+
+def validar_golpes(datos, kit=False):
     """El carril FX de una batería: golpes sueltos en la línea de tiempo, cada uno con su sample.
     [[paso, drum 1-4, sample 0-63, fuerza, deja_sonar (pasos: calla esa Drum después)]]."""
     res = {}
-    for g in (datos or [])[:512]:
+    for g in (datos if isinstance(datos, list) else [])[:512]:
         try:
-            paso, drum, smp = _num(g[0], 0, 0, 100000), _num(g[1], 2, 1, 4), _num(g[2], 0, 0, 63)
+            # (en un kit, el segundo valor es la nota del sonido, 0-127)
+            paso, drum, smp = _num(g[0], 0, 0, 100000), _num(g[1], 2, 0, 127) if kit else _num(g[1], 2, 1, 4), _num(g[2], 0, 0, 63)
             vel = _num(g[3], 110, 1, 127) if len(g) > 3 else 110
             deja = _num(g[4], 0, 0, 256) if len(g) > 4 else 0
         except (TypeError, IndexError):
@@ -1234,7 +1259,7 @@ class Estudio:
             p, clip = pistas.get(r["pista"]), (a.get("clips") or {}).get(r["clip"])
             if p is None or clip is None:
                 continue
-            sin_tono = p.get("tipo") in ("bateria", "samples")
+            sin_tono = p.get("tipo") in ("bateria", "samples", "kit")
             ctx = clip.get("contexto") if r.get("sigue", True) and por_compas and not sin_tono else None
             transp = 0 if sin_tono else r.get("transponer", 0)
             fin_regiones = max(fin_regiones, -(-(r["desde"] + r["pasos"]) // PASOS))
@@ -1294,6 +1319,10 @@ class Estudio:
         for p in pistas.values():
             if p.get("tipo") == "bateria" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
                 golpes_fx(eventos, mensajes, p)
+            if p.get("tipo") == "kit" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+                # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
+                for paso, nota, _s, vel, _d in p["golpes"]:
+                    eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
         self.autos = autos
         self.dac = dac
         self.eventos = eventos

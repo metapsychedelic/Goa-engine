@@ -862,6 +862,14 @@ tenga en la Circuit: la Circuit Tracks no acepta cambiar el sample de una Drum p
 el proyecto de Components). Si la caja firme la lleva el loop de la MC-101, genera el beat con **Caja: La lleva el
 Looper** (solo ghost notes).
 
+### Kit de batería de la MC-101 (crash y efectos)
+
+«+ Pista» → **Kit de batería · MC-101**: una pista para la pista Drum de la MC-101 (canal 8 por defecto; la máquina y el
+canal se cambian en la cabecera). Cada fila es un sonido de tu kit con su nota (Crash 49, Ride 51, FX…; cámbialas con
+▶ para comprobar). Genera beats o fills sobre las filas que tengan papel, o pon golpes en la grilla. El **carril FX**
+pone crashes y efectos sueltos en la línea de tiempo («En el 1 de cada parte» los reparte solos); en la MC-101 no se
+corta nada, así que el crash suena con su reverb y su cola.
+
 ### Tarjetas: esculpir un pedazo del clip
 
 Elige compases en la regla del clip (o unas notas) y aprieta **V**: aparece una tarjeta sobre ese pedazo, arriba del

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.194.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.195.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,13 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.195.0 — Pista «Kit de batería · MC-101».** Tipo de pista `kit` (máquina y canal elegibles en la cabecera; por
+  defecto la salida del Looper y canal 8) con `filas` [{nombre, nota, papel}] (por defecto GM: bombo 36, caja 38, hats
+  42/46, crash 49, ride 51, FX 60/62): grilla con una fila por sonido, ▶ por fila (`/api/estudio/nota`), Generar beat o
+  fill sobre las filas con papel (`/api/estudio/bateria` con `kit`), y carril FX con golpes sueltos [paso, nota, 0,
+  fuerza, 0] que suenan como notas (varios sonidos a la vez, nada se corta) + «En el 1 de cada parte». Sin tono ni
+  armonía, como la batería. La librería de beats queda solo para la Circuit.
 
 - **0.194.2 — Guardar a prueba de datos raros.** `validar` envuelve los errores de Python (TypeError, KeyError…) en un
   ValueError claro; `Estudio.poner` compila antes de aceptar y, si falla, deja sonando el arreglo anterior (antes
