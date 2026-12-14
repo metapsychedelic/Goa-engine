@@ -2136,9 +2136,11 @@ def crear_servidor(ctx, puerto):
             if datos.get("kit"):
                 # Kit (MC-101 u otra): cada papel va a la nota de su fila.
                 filas = estudio.validar_filas_kit(datos.get("filas"))
-                con = [f for f in filas if f["papel"] in beats.PAPELES]
-                if not any(f["papel"] in ("bombo", "caja") for f in con):
-                    raise ValueError("Para generar, dale a alguna fila del kit el papel bombo o caja")
+                con = [f for f in filas if f["papel"] in beats.ROLES]
+                if datos.get("modo") == "fill" and not any(f["papel"] in ("bombo", "caja") for f in con):
+                    raise ValueError("Para un fill, dale a alguna fila del kit el papel bombo o caja")
+                if not con:
+                    raise ValueError("Para generar, dale un papel a las filas del kit (bombo, caja, shaker, ride…)")
                 papeles, notas_slot, motor = [f["papel"] for f in con], [f["nota"] for f in con], "kit"
             elif datos.get("samples"):
                 # Pista de samples: cada slot con su papel; la nota es 36 + slot.
@@ -2158,8 +2160,11 @@ def crear_servidor(ctx, puerto):
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
                     comp = max(1, min(16, int(datos.get("compases", 4))))
+                    num = lambda k, d, a, b: max(a, min(b, float(datos.get(k, d) if datos.get(k) is not None else d)))
                     notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
-                                       caja="ghosts" if datos.get("caja") == "ghosts" else "firme")
+                                       caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
+                                       variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
+                                       humano=num("humano", 0.3, 0, 1), solo_capas=bool(datos.get("solo_capas")) and motor == "kit")
                     nombre = f"Beat {estilo}"
                 res.append({"seed": seed, "clip": {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
                                                    "compases": comp, "notas": notas, "contexto": None}})

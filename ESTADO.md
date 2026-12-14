@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.200.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.201.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,19 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.201.0 — Motor de ritmos: bombo Goa con variación, breaks, medio tiempo y capas de la MC-101.** `beats.beat` reescrito con
+  las reglas del usuario: en los estilos psy el bombo está SIEMPRE en las 4 negras (nunca deja de acompañar); la «Variación del
+  bombo» suma un pickup, un doble, un ghost o un galope, o desplaza un golpe 1-2 pasos, y lo desplazado va solo al final de la
+  frase («Frase» 2/4/8 compases). Caja firme en 2 y 4 con ghost notes en lugares típicos y con condiciones por compás (siempre,
+  1:2, 2:2, 1:4, la última vuelta) para que no suene a loop; remate de caja (doble, ghost final, drag). Swing solo en las
+  semicorcheas débiles de hats, shaker y percusiones (nunca el bombo ni la caja) y «Fuerza humana» (solo velocidad). Estilos
+  nuevos: **Breaks híbrido** (un break escrito como ritmo —amen, funky, think, apache, two-step— cortado y reordenado por la seed
+  en caja y hats, sobre el bombo psy), **Medio tiempo** y **Break puro** (estos dos sin bombo parejo, para intros y breakdowns).
+  Kit de la MC-101: roles nuevos para las filas (shaker, ride, percusión, percusión 2; la fila Ride viene como ride) y «Solo
+  capas sobre la Circuit» (sin bombo, caja ni hats): shaker con acentos, ride, percusión euclidiana con rotación (nunca encima
+  del bombo) y percusión 2 (3 contra 4, respuesta o euclidiana). Nada sale de la librería MIDI ni del detector de loops (el
+  usuario no confía en sus resultados). Pruebas en pruebas/estudio.py (+6).
 
 - **0.200.0 — Capa «Fin de frase» por pista (remates, resolución y adornos al sonar, con pitch bend).** Pedido del usuario:
   probar remates y resoluciones de bajo y sintes sin cocinar los clips. `goa/fin_frase.py`: `pista["fin"]` (casilla «Fin de

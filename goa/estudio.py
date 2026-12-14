@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import fin_frase, forma
+from . import beats, fin_frase, forma
 
 log = logging.getLogger("goa.estudio")
 
@@ -945,7 +945,7 @@ def _curva(puntos, defecto):
 # sonido con su nota y, si se quiere, un papel (para generar beats sobre ese kit).
 FILAS_KIT = [{"nombre": "Bombo", "nota": 36, "papel": "bombo"}, {"nombre": "Caja", "nota": 38, "papel": "caja"},
              {"nombre": "Hat cerrado", "nota": 42, "papel": "hat"}, {"nombre": "Hat abierto", "nota": 46, "papel": "capa"},
-             {"nombre": "Crash", "nota": 49, "papel": ""}, {"nombre": "Ride", "nota": 51, "papel": ""},
+             {"nombre": "Crash", "nota": 49, "papel": ""}, {"nombre": "Ride", "nota": 51, "papel": "ride"},
              {"nombre": "FX 1", "nota": 60, "papel": ""}, {"nombre": "FX 2", "nota": 62, "papel": ""}]
 
 
@@ -956,7 +956,7 @@ def validar_filas_kit(datos):
             continue
         res.append({"nombre": str(f.get("nombre") if isinstance(f.get("nombre"), str) else "Sonido")[:24] or "Sonido",
                     "nota": _num(f.get("nota"), 36, 0, 127),
-                    "papel": f.get("papel") if f.get("papel") in PAPELES_DRUM + ("fx",) else ""})
+                    "papel": f.get("papel") if f.get("papel") in beats.ROLES + ("fx",) else ""})
     return res or [dict(x) for x in FILAS_KIT]
 
 

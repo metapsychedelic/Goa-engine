@@ -2706,7 +2706,7 @@ function pintarClip(cuerpo) {
 
 // Kit de batería de la MC-101 (u otra máquina con un sonido por nota): filas con nombre, nota y papel.
 const FILAS_KIT = [["Bombo", 36, "bombo"], ["Caja", 38, "caja"], ["Hat cerrado", 42, "hat"], ["Hat abierto", 46, "capa"],
-  ["Crash", 49, ""], ["Ride", 51, ""], ["FX 1", 60, ""], ["FX 2", 62, ""]].map(([nombre, nota, papel]) => ({nombre, nota, papel}));
+  ["Crash", 49, ""], ["Ride", 51, "ride"], ["FX 1", 60, ""], ["FX 2", 62, ""]].map(([nombre, nota, papel]) => ({nombre, nota, papel}));
 function pintarFilasKit(cont, p) {
   const filas = p.filas || FILAS_KIT;
   const cambiar = (fn) => cambio(() => { p.filas = JSON.parse(JSON.stringify(p.filas || FILAS_KIT)); fn(p.filas); });
@@ -2716,7 +2716,7 @@ function pintarFilasKit(cont, p) {
       el("input", {type: "number", min: 0, max: 127, value: f.nota, "aria-label": "Nota", style: {width: "64px"}, title: "La nota MIDI de ese sonido en el kit (C1 = 36)",
         onchange: (ev) => cambiar((fs) => { fs[k].nota = Math.max(0, Math.min(127, parseInt(ev.target.value) || 0)); })}),
       el("select", {"aria-label": "Papel", title: "Para generar beats: qué hace este sonido", onchange: (ev) => cambiar((fs) => { fs[k].papel = ev.target.value; })},
-        [["", "—"], ...PAPELES_DRUM, ["fx", "FX"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: f.papel === v}))),
+        [["", "—"], ...ROLES_KIT, ["fx", "FX"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: f.papel === v}))),
       el("button", {type: "button", textContent: "▶", title: "Oírlo ahora", onclick: () => api("/api/estudio/nota", {pista: p.id, nota: f.nota, vel: 110, ms: 400}).catch((e) => aviso(e.message, true))}),
       el("button", {type: "button", textContent: "×", title: "Quitar fila", onclick: () => cambiar((fs) => fs.splice(k, 1))})])),
       el("button", {type: "button", textContent: "+ Sonido", onclick: () => cambiar((fs) => fs.push({nombre: "Sonido", nota: 60, papel: ""}))})])]));
@@ -3049,7 +3049,9 @@ async function congelarPad(bi) {
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
 const NOTA_DRUM = [60, 62, 64, 65];
-const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5, caja: "firme"},
+const ROLES_KIT = [...PAPELES_DRUM, ["shaker", "Shaker"], ["ride", "Ride"], ["perc", "Percusión"], ["perc2", "Percusión 2"]];
+const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5, caja: "firme",
+  variacion: 0.4, cada: 4, swing: 0, humano: 0.3, soloCapas: true},
   JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
 const guardarBat = () => localStorage.setItem("estudio:bateria", JSON.stringify(BAT));
 const esBateria = (pid) => (E.arreglo.pistas.find((p) => p.id === pid) || {}).tipo === "bateria";
@@ -3082,7 +3084,18 @@ function pintarGenerarBateria(cont, obj, p) {
     grupo("Caja", el("div", {className: "x-chips"}, [
       boton("Firme (2 y 4)", () => { BAT.caja = "firme"; rep(); }, {"aria-pressed": BAT.caja !== "ghosts" ? "true" : "false"}),
       boton("La lleva el Looper: solo ghosts", () => { BAT.caja = "ghosts"; rep(); }, {"aria-pressed": BAT.caja === "ghosts" ? "true" : "false",
-        title: "La caja firme ya suena en el loop de la MC-101: acá van solo ghost notes (los fills y el carril FX usan la misma Drum)"})])));
+        title: "La caja firme ya suena en el loop de la MC-101: acá van solo ghost notes (los fills y el carril FX usan la misma Drum)"})])),
+    grupo(`Variación del bombo ${Math.round(BAT.variacion * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.variacion * 100),
+      title: "El bombo sigue en las 4 negras: suma un pickup, un doble o un ghost, o desplaza un golpe 1-2 pasos al final de la frase",
+      onchange: (ev) => { BAT.variacion = ev.target.value / 100; rep(); }})),
+    grupo("Frase (dónde varía)", el("div", {className: "x-chips"}, [2, 4, 8].map((n) => boton(`${n} compases`, () => { BAT.cada = n; rep(); }, {"aria-pressed": BAT.cada === n ? "true" : "false"})))),
+    grupo(`Swing ${Math.round(BAT.swing * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.swing * 100),
+      title: "Solo hats, shaker y percusiones (las semicorcheas débiles): el bombo y la caja quedan en su lugar",
+      onchange: (ev) => { BAT.swing = ev.target.value / 100; rep(); }})),
+    grupo(`Fuerza humana ${Math.round(BAT.humano * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round(BAT.humano * 100),
+      onchange: (ev) => { BAT.humano = ev.target.value / 100; rep(); }})),
+    p.tipo === "kit" ? el("label", {className: "es-check", title: "El bombo, la caja y los hats los toca la Circuit: el kit suma shaker, ride, percusiones y la capa"}, [
+      el("input", {type: "checkbox", checked: BAT.soloCapas, onchange: (ev) => { BAT.soloCapas = ev.target.checked; rep(); }}), "Solo capas sobre la Circuit (sin bombo, caja ni hats)"]) : null);
   } else {
     cont.append(grupo("Fill", el("select", {onchange: (ev) => { BAT.fill = ev.target.value; rep(); }},
       Object.entries(E.fills || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.fill === k})))),
@@ -3127,6 +3140,7 @@ async function generarBateria(obj, p) {
   try {
     const r = await api("/api/estudio/bateria", {modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
       papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples",
+      variacion: BAT.variacion, cada: BAT.cada, swing: BAT.swing, humano: BAT.humano, solo_capas: p.tipo === "kit" && BAT.soloCapas,
       kit: p.tipo === "kit", filas: p.filas || FILAS_KIT});
     const largo = (b - a) * 6;
     empezarPropuesta("generar", {pista: obj.pista, a, b}, r.candidatas.map((k) => Object.assign(k.clip, {notas: k.clip.notas.filter((n) => n[0] < largo)})));
