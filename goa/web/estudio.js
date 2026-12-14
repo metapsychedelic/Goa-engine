@@ -3049,7 +3049,7 @@ async function congelarPad(bi) {
 
 const PAPELES_DRUM = [["bombo", "Bombo"], ["caja", "Caja"], ["hat", "Hat / shaker"], ["capa", "Capa (abierto, ride, perc)"]];
 const NOTA_DRUM = [60, 62, 64, 65];
-const ROLES_KIT = [...PAPELES_DRUM, ["shaker", "Shaker"], ["ride", "Ride"], ["perc", "Percusión"], ["perc2", "Percusión 2"]];
+const ROLES_KIT = [...PAPELES_DRUM, ["shaker", "Shaker"], ["ride", "Ride"], ["perc", "Percusión"], ["perc2", "Percusión 2"], ["tom", "Tom"]];
 const BAT = Object.assign({modo: "libreria", estilo: "psy", fill: "bombo", pasosFill: 8, densidad: 0.6, ghost: 0.5, caja: "firme",
   variacion: 0.4, cada: 4, swing: 0, humano: 0.3, soloCapas: true, energia: 4},
   JSON.parse(localStorage.getItem("estudio:bateria") || "{}"));
@@ -3108,7 +3108,11 @@ function pintarGenerarBateria(cont, obj, p) {
   } else {
     cont.append(grupo("Fill", el("select", {onchange: (ev) => { BAT.fill = ev.target.value; rep(); }},
       Object.entries(E.fills || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.fill === k})))),
-    grupo("Largo", el("div", {className: "x-chips"}, [4, 6, 8, 12, 16].map((n) => boton(`${n} pasos`, () => { BAT.pasosFill = n; rep(); }, {"aria-pressed": BAT.pasosFill === n ? "true" : "false"})))));
+    grupo("Largo", el("div", {className: "x-chips"}, [4, 6, 8, 12, 16].map((n) => boton(`${n} pasos`, () => { BAT.pasosFill = n; rep(); }, {"aria-pressed": BAT.pasosFill === n ? "true" : "false"})))),
+    BAT.fill === "mezcla" ? grupo("Quién redobla", el("div", {className: "x-chips"}, [["bombo", "Bombo"], ["caja", "Caja"], ["tom", "Toms (fila «Tom» del kit)"]].map(([v, t]) => {
+      const vs = BAT.voces || ["bombo", "caja"];
+      return boton(t, () => { BAT.voces = vs.includes(v) ? vs.filter((x) => x !== v) : [...vs, v]; rep(); }, {"aria-pressed": vs.includes(v) ? "true" : "false"});
+    }))) : null);
   }
   const desc = BAT.modo === "beat" ? (E.beats || {})[BAT.estilo] : (E.fills || {})[BAT.fill];
   if (desc) cont.append(el("p", {className: "es-ayuda", textContent: desc}));
@@ -3159,7 +3163,7 @@ async function generarBateria(obj, p, seeds) {
     : {papeles: kitDe(otra).map((d) => d.papel)};
   try {
     const r = await api("/api/estudio/bateria", Object.assign({modo: BAT.modo, estilo: BAT.modo === "fill" ? BAT.fill : BAT.estilo, compases, pasos: b - a,
-      papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples",
+      papeles, densidad: BAT.densidad, ghost: BAT.ghost, caja: BAT.caja, cuantas: 8, samples: p.tipo === "samples", voces: BAT.voces || ["bombo", "caja"],
       variacion: BAT.variacion, cada: BAT.cada, swing: BAT.swing, humano: BAT.humano, energia: BAT.energia || 4, solo_capas: p.tipo === "kit" && BAT.soloCapas,
       kit: p.tipo === "kit", filas: p.filas || FILAS_KIT, junto}, seeds || {}));
     const largo = (b - a) * 6;

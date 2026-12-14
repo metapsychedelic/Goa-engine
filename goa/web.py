@@ -2179,7 +2179,8 @@ def crear_servidor(ctx, puerto):
                 if datos.get("modo") == "fill":
                     tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
                     pasos = max(2, min(32, int(datos.get("pasos", 8))))
-                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot), f"Fill {tipo}", max(1, -(-pasos // 16))
+                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
+                                                         voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")]), f"Fill {tipo}", max(1, -(-pasos // 16))
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
                     comp = max(1, min(16, int(datos.get("compases", 4))))

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.203.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.204.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.204.0 — Fill «Mezcla» para probar** (el usuario quiso probar fills de caja con toms o bombos mezclados): eliges quién redobla (bombo, caja, toms en una fila «Tom» del kit; papel nuevo); dibujo alternado, bajando hacia el uno o al azar según la seed; si el bombo no redobla, sigue en negras. Los fills de bombo simples quedan igual.
 
 - **0.203.0 — Energía por capas y cambios en compases pares.** «Energía» en el panel de baterías: 1 bombo · 2 + hats y shaker · 3 + caja y percusiones · 4 + abierto y ride (la MC-101 igual). Los golpes que suma el bombo caen solo en compases pares.
 

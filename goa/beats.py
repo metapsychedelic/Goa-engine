@@ -37,6 +37,7 @@ FILLS = {
     "corte": "Corte: calla todo y quedan solo los hats",
     "bombo_caja": "Bombo y caja alternados que crecen hasta el uno",
     "redoble": "Rise: redoble de caja y bombo que se acelera (corcheas, semis, fusas) y crece",
+    "mezcla": "Mezcla: tú eliges quién redobla (bombo, caja, toms); el bombo sigue en negras si no está en el redoble",
 }
 
 
@@ -57,7 +58,7 @@ def _drum(papeles, papel):
 def _mapa(papeles, notas):
     """Papel → nota. Con `notas` (los slots de samples) solo valen los papeles que estén."""
     if notas:
-        return {p: notas[list(papeles).index(p)] for p in PAPELES if p in papeles}
+        return {p: notas[list(papeles).index(p)] for p in PAPELES + ("tom",) if p in papeles}
     return {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
 
 
@@ -91,7 +92,7 @@ def _patron(texto):
 
 
 # Roles de más para un kit con un sonido por nota (la MC-101): suman capas sobre las 4 Drums de la Circuit.
-ROLES = PAPELES + ("shaker", "ride", "perc", "perc2")
+ROLES = PAPELES + ("shaker", "ride", "perc", "perc2", "tom")
 NOMBRES_ROL = {"bombo": "Bombo", "caja": "Caja", "hat": "Hat", "capa": "Capa (abierto, perc)", "shaker": "Shaker",
                "ride": "Ride", "perc": "Percusión", "perc2": "Percusión 2"}
 
@@ -127,7 +128,7 @@ def _mapa_roles(papeles, notas):
 # en el mismo beat: así sus capas acompañan ese beat.
 VOCES = ("bombo", "caja", "hats", "capa", "shaker", "ride", "perc")
 VOZ_DE = {"bombo": "bombo", "caja": "caja", "hat": "hats", "capa": "capa", "shaker": "shaker", "ride": "ride",
-          "perc": "perc", "perc2": "perc"}
+          "perc": "perc", "perc2": "perc", "tom": "perc"}
 NOMBRES_VOZ = {"bombo": "Bombo", "caja": "Caja y ghosts", "hats": "Hats", "capa": "Capa", "shaker": "Shaker",
                "ride": "Ride", "perc": "Percusiones"}
 
@@ -356,7 +357,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     return sorted(res)
 
 
-def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None):
+def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("bombo", "caja")):
     """Un fill de `pasos` semicorcheas (4-32) que termina justo antes del uno siguiente.
     Si `compases` es mayor, el fill va al final y antes suena un beat psy."""
     rng = random.Random(f"fill:{tipo}:{seed}")
@@ -404,7 +405,30 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None):
             g(pasos - 1, papel, 127)
 
     vivo = (lambda i: not (respira and i == pasos - 2)) if remate != "corte" else (lambda i: i < pasos - 1)
-    if tipo == "bombo":
+    if tipo == "mezcla":
+        # El redoble lo hacen las voces elegidas (sin toms en la Circuit: van en una fila «tom» del kit).
+        quienes = [v for v in ("caja", "tom", "bombo") if v in voces and v in D] or ["bombo"]
+        empieza = rng.choice((pasos // 2, pasos // 4, 0))
+        dibujo = rng.choice(("alterna", "baja", "azar"))
+        for i in range(pasos):
+            if "bombo" not in quienes and i % 4 == 0:
+                g(i, "bombo", 104)                       # el bombo sigue acompañando
+            if i < empieza:
+                if "bombo" in quienes and i % 4 == 0:
+                    g(i, "bombo", 100)
+                continue
+            if not vivo(i):
+                continue
+            k = i - empieza
+            if dibujo == "alterna":
+                v = quienes[k % len(quienes)]
+            elif dibujo == "baja":   # de la caja a los toms y al bombo, hacia el uno
+                v = quienes[min(len(quienes) - 1, k * len(quienes) // max(1, pasos - empieza))]
+            else:
+                v = rng.choice(quienes)
+            g(i, v, crece(i))
+        rematar(quienes[-1])
+    elif tipo == "bombo":
         calla = rng.choice((pasos // 2, pasos // 4 * 3, pasos // 4))
         dibujo = rng.choice(("semis", "corcheas_semis", "tresillo", "galope"))
         for i in range(pasos):
