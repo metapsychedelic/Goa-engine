@@ -521,6 +521,7 @@ if __name__ == "__main__":
     print("Generar en el Estudio suena como la app (chequeo de notas)")
     fab = estudio.de_fabrica(CFG, "sec0")
     a0 = estudio.nuevo(CFG)
+    a0["armonia"] = [dict(b, guia="solo") for b in a0["armonia"]]   # «solo el pad»: la secuencia pura queda en la tónica
     bq = a0["armonia"][0]
     iguales = 0
     casos = [("psytrance", "riff"), ("psytrance", "mantra"), ("clasico", "ciclo"), ("clasico", "pedal"), ("acido", "auto"), ("rolling", "auto")]
@@ -578,5 +579,22 @@ if __name__ == "__main__":
         e.tick(lambda *x: sono.append(x[3]) if x[1] == "note_on" else None)
     todo &= ok(arr["clips"]["c"]["notas"] == llenas and len(sono) == len(estudio.aplicar_tarjetas(llenas, 4, arr["clips"]["c"]["tarjetas"], arr["clips"]["c"]["contexto"])),
                "el clip guarda sus notas y suena con sus tarjetas")
+
+    # El pad y la armonía: «solo el pad» deja lo demás en la tónica; «el pad guía» lleva lo generado con acordes.
+    ctx_g = {"tonica": "F", "escala": "frigio", "tono": 0, "raices": [0, 0, 0, 0]}
+    riff = [[t * 24, 65, 100, 12] for t in range(16)]
+    def suena(guia, pura):
+        arm = [dict(a0["armonia"][0], progresion="i_bII", cada=1, guia=guia, acordes="")]
+        arr = estudio.validar(dict(a0, armonia=arm, clips={"c": {"nombre": "x", "compases": 4, "notas": riff, "contexto": dict(ctx_g, pura=pura)}},
+                                   regiones=[{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+        e = estudio.Estudio(dict(arr, activo=True)); out = []; e.start()
+        for _ in range(4 * 96):
+            e.tick(lambda *x: out.append(x[3]) if x[1] == "note_on" else None)
+        return out
+    todo &= ok(set(suena("solo", False)) == {65} and set(suena("pad", False)) != {65} and set(suena("pad", True)) == {65},
+               "solo el pad: lo demás queda en la tónica; el pad guía: lo generado con acordes los sigue (lo puro no se mueve)")
+    b2 = estudio.validar_bloque({"modo": "progresion", "progresion": "i_bII", "acordes": "0 3 6", "guia": "x", "forma": "sus2"}, a0["tema"])
+    todo &= ok(b2["acordes"] == "0 3 6" and b2["guia"] == "pad" and b2["forma"] == "sus2" and estudio.raices_de(dict(b2, cada=1), 4) == [0, 3, 6, 0],
+               "bloque con acordes propios, quién manda y la forma del pad en el viaje")
 
     print("TODO OK" if todo else "HAY FALLAS")

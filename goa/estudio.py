@@ -266,6 +266,12 @@ def _validar(datos, salidas_validas=None):
         mods = validar_mods(c.get("mods"))
         if mods:
             clips[str(cid)[:24]]["mods"] = mods
+        gen = c.get("gen")
+        if isinstance(gen, dict) and isinstance(gen.get("ajustes"), dict):
+            # Con qué se generó (motor y ajustes, con su seed): para rehacerlo igual si cambia la armonía.
+            aj = {str(k)[:24]: v for k, v in list(gen["ajustes"].items())[:40]
+                  if isinstance(v, (str, int, float, bool)) and not (isinstance(v, str) and len(v) > 60)}
+            clips[str(cid)[:24]]["gen"] = {"motor": str(gen.get("motor") or "")[:24], "ajustes": aj}
         tarjetas = validar_tarjetas(c.get("tarjetas"), compases * TICKS_POR_COMPAS)
         if tarjetas:
             clips[str(cid)[:24]]["tarjetas"] = tarjetas
@@ -513,7 +519,19 @@ def validar_bloque(b, tema):
             "modo": b.get("modo") if b.get("modo") in MODOS_ARMONIA else "progresion",
             "progresion": b.get("progresion") if b.get("progresion") in pads.PROGRESIONES and b.get("progresion") != "aleatoria" else "i_bII",
             "cada": _num(b.get("cada"), 2, 1, 16), "viaje": " ".join(map(str, _grados(b.get("viaje", "0 2 3 4")))),
-            "tono": _num(b.get("tono"), 0, -12, 12)}
+            "tono": _num(b.get("tono"), 0, -12, 12),
+            # Quién manda (como el «conjunto» de Yantra): con «pad» el pad guía y las secuencias y el bajo
+            # se ajustan a cada acorde; con «solo», solo el pad cambia de acorde y lo demás queda en la tónica.
+            "guia": "solo" if b.get("guia") == "solo" else "pad",
+            # Acordes propios (grados) en vez de los de la progresión: se editan acorde por acorde.
+            "acordes": " ".join(map(str, _grados(b["acordes"]))) if isinstance(b.get("acordes"), str) and b["acordes"].strip() else "",
+            # En un viaje: qué acorde toca el pad (quintas, sus2…, drone o mudos).
+            "forma": b.get("forma") if b.get("forma") in _formas_pad() else "quintas"}
+
+
+def _formas_pad():
+    from . import conjunto
+    return conjunto.PADS
 
 
 def validar_armonia(lista, tema, total):
@@ -548,8 +566,41 @@ def validar_contexto(c):
 def raices_de(bloque, compases):
     """El grado (de la escala) del acorde en cada compás del bloque."""
     from . import pads
-    camino = pads.PROGRESIONES[bloque["progresion"]] if bloque["modo"] == "progresion" else _grados(bloque["viaje"])
-    return [camino[(k // bloque["cada"]) % len(camino)] for k in range(compases)]
+    return [camino_de(bloque)[(k // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
+
+
+def camino_de(bloque):
+    """Los grados de los acordes del bloque, en orden (la progresión, sus acordes propios o el viaje)."""
+    from . import pads
+    if bloque["modo"] == "viaje":
+        return _grados(bloque["viaje"])
+    if bloque.get("acordes"):
+        return _grados(bloque["acordes"])
+    return pads.PROGRESIONES[bloque["progresion"]]
+
+
+def bloques_por_compas(arreglo):
+    """Por compás del tema: el bloque de armonía que lo cubre (o None)."""
+    res = []
+    for b in arreglo.get("armonia") or []:
+        while len(res) < b["desde"]:
+            res.append(None)
+        res.extend([b] * b["compases"])
+    return res
+
+
+def _momento(bloque, grado, grado_sig, falta):
+    """El acorde que suena (como en Yantra: raíz y notas del acorde), el que viene y cuántos pasos faltan."""
+    from .armonia import Momento
+    t = _ton(NOTAS[(NOTAS.index(bloque["tonica"]) + bloque["tono"]) % 12], bloque["escala"])
+    base = 48 + t.tonica
+
+    def acorde(g):
+        r = t.nota(base, g, "escala")
+        return r, frozenset(t.nota(r, k, "escala") % 12 for k in (0, 2, 4))
+    r, cl = acorde(grado)
+    rs, cls = acorde(grado_sig)
+    return Momento(r, cl, rs, cls, falta), t
 
 
 def armonia_por_compas(arreglo, pura=False):
@@ -607,6 +658,7 @@ def con_armonia(cfg, bloque, motor_id):
     if bloque["modo"] == "viaje":
         c["musica"]["conjunto"] = "viaje"
         c["musica"]["viaje"], c["musica"]["viaje_cada"] = bloque["viaje"], bloque["cada"]
+        c["musica"]["viaje_pads"] = bloque.get("forma", "quintas")
     else:
         c["musica"]["conjunto"] = "motores"
         c["pads"]["progresion"], c["pads"]["cambia_cada"] = bloque["progresion"], bloque["cada"]
@@ -1038,7 +1090,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         # Los compases de arranque que se descartan se eligen para que el clip quede con los
         # mismos acordes que el tramo donde va (empieza en el compás `desde_bloque` del bloque).
         from . import pads
-        camino = pads.PROGRESIONES[bloque["progresion"]] if bloque["modo"] == "progresion" else _grados(bloque["viaje"])
+        camino = camino_de(bloque)
         vuelta = bloque["cada"] * len(camino)
         previos = max(0, int(desde_bloque or 0)) % vuelta or vuelta
     if pura:
@@ -1252,6 +1304,11 @@ class Estudio:
                         eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
+        bloques = bloques_por_compas(a)
+        cambios = set()          # compases donde cambia el acorde (para «anticipar», como en Yantra)
+        for k in range(1, len(por_compas)):
+            if por_compas[k] != por_compas[k - 1]:
+                cambios.add(k)
         dac = dac_esc
         for r in a.get("regiones", []):
             if r.get("inactiva"):
@@ -1271,11 +1328,12 @@ class Estudio:
                 continue
             calla = silencios_de(r, p, finales)
             recorte = r.get("recorte", 0) * TICKS_PASO
+            es_pad = clip.get("motor") == "pads" or r["pista"] == "pads"
             notas_clip = aplicar_mods(clip["notas"], clip["compases"], clip.get("mods"), clip.get("contexto")) if clip.get("mods") else clip["notas"]
             if clip.get("tarjetas"):
                 notas_clip = aplicar_tarjetas(notas_clip, clip["compases"], clip["tarjetas"], clip.get("contexto"))
             for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
-                for t, nota, vel, dur in notas_clip:
+                for i_n, (t, nota, vel, dur) in enumerate(notas_clip):
                     ini = k + t
                     if ini < 0:
                         continue
@@ -1295,7 +1353,19 @@ class Estudio:
                         # Sigue la armonía: de la del clip (en su compás) a la del tema (donde suena).
                         cc = (t // TICKS_POR_COMPAS) % len(ctx["raices"])
                         dest = (base + ini) // TICKS_POR_COMPAS
-                        destinos = por_compas_pura if ctx.get("pura") else por_compas
+                        bq = bloques[dest] if dest < len(bloques) else None
+                        guiada = bq is not None and bq["modo"] == "progresion" and bq.get("guia", "pad") == "pad"
+                        solo_pad = bq is not None and bq["modo"] == "progresion" and bq.get("guia") == "solo"
+                        if es_pad:
+                            destinos = por_compas          # el pad siempre toca los acordes
+                        elif solo_pad:
+                            destinos = por_compas_pura     # solo el pad cambia: lo demás queda en la tónica
+                        elif guiada:
+                            # El pad guía: lo generado siguiendo los acordes va con ellos; una secuencia pura
+                            # queda en su lugar y se ajusta al acorde (abajo), como hace Yantra.
+                            destinos = por_compas_pura if ctx.get("pura") else por_compas
+                        else:
+                            destinos = por_compas_pura if ctx.get("pura") else por_compas
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       destinos[dest] if dest < len(destinos) else None)
                     n = max(0, min(127, nota + transp))

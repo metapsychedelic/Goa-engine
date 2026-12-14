@@ -365,3 +365,8 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .ce-borrar{color:#f3b4c4}
 .ce-tlista{display:flex;flex-direction:column;gap:4px}
 .ce-tlista button{text-align:left;min-height:30px}
+.pad-cab{display:flex;gap:10px;align-items:baseline;margin-top:4px}
+.pad-acordes{display:flex;gap:3px;margin-left:46px;margin-bottom:3px}
+.pad-acorde{display:flex;align-items:center;gap:6px;background:#1b1930;border:1px solid var(--line2);border-radius:6px;padding:2px 6px;min-width:0}
+.pad-acorde small{color:var(--mut);font-size:10px}
+.acorde-sel{min-height:26px;font-weight:600}

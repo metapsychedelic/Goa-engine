@@ -443,6 +443,8 @@ def crear_servidor(ctx, puerto):
                                 "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones(),
                                 "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
+                                "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala")} for x in conjunto.PRESETS],
+                                "formas_pad": list(conjunto.PADS),
                                 "beats": beats.ESTILOS, "fills": beats.FILLS,
                                 "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
@@ -1916,7 +1918,18 @@ def crear_servidor(ctx, puerto):
             parte = datos.get("parte")
             parte = None if parte in (None, "", -1) else int(parte)
             ajustes = datos.get("ajustes") if isinstance(datos.get("ajustes"), dict) else {}
+            ajustes_pedidos = dict(ajustes)
             cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
+            # Pura o siguiendo los acordes: lo decide el bloque de armonía (como el conjunto de Yantra).
+            # «El pad guía» → generada con los pads guiando; «solo el pad» o viaje → pura. El pad, siempre con acordes.
+            arm = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None
+            motor_id = str(datos.get("motor", ""))
+            if motor_id == "pads":
+                pura = False
+            elif arm is not None and "guia" in arm:
+                pura = not (arm.get("modo", "progresion") == "progresion" and arm.get("guia") == "pad")
+            else:
+                pura = datos.get("armonia_modo", "pura") != "acordes"
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
             # Parte de fábrica (como suena una secuencia nueva en la app): lo que quedó movido en Yantra
@@ -1938,9 +1951,10 @@ def crear_servidor(ctx, puerto):
                 seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
                 clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
                                         datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
-                                        int(datos.get("desde_bloque") or 0), pura=datos.get("armonia_modo", "pura") != "acordes" and datos.get("motor") != "pads")
+                                        int(datos.get("desde_bloque") or 0), pura=pura)
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed)
+                clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.195.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.196.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,18 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.196.0 — El pad vuelve a mandar (como el conjunto de Yantra) + viajes + scroll.** Bloque de armonía con `guia`
+  («pad»: el pad guía; «solo»: solo el pad cambia), `acordes` propios (grados, se editan acorde por acorde) y `forma`
+  del pad en un viaje (quintas…drone, mudos; va a `viaje_pads` al generar). Generar decide pura/con acordes según el
+  bloque (el pad guía → la secuencia se captura con los pads guiando, como en la app; solo el pad o viaje → pura; el pad
+  siempre con acordes). Los clips guardan `gen` (motor + ajustes + seed): si la armonía cambia, la app rehace sola el pad
+  y lo generado con acordes con su misma seed (`reajustar`). Al dejar un pad, su progresión se escribe en la armonía de
+  ese tramo (parte los bloques en los bordes). Compilar: el pad siempre sigue los acordes; en «solo el pad» lo demás va
+  en la tónica. Editor del pad: poly y una fila de acordes arriba del roll. Pestaña Armonía: «Quién manda», viajes de
+  Yantra (conjunto.PRESETS, también fija escala, cada y forma), forma del pad, acordes con selector. Arreglos: el scroll
+  del editor (la grilla de la batería) ya no vuelve al comienzo al hacer clic; el aviso «había regiones una encima de
+  otra» salía al cargar aunque no hubiera ninguna (solo cambiaba el orden).
 
 - **0.195.0 — Pista «Kit de batería · MC-101».** Tipo de pista `kit` (máquina y canal elegibles en la cabecera; por
   defecto la salida del Looper y canal 8) con `filas` [{nombre, nota, papel}] (por defecto GM: bombo 36, caja 38, hats

@@ -862,6 +862,16 @@ tenga en la Circuit: la Circuit Tracks no acepta cambiar el sample de una Drum p
 el proyecto de Components). Si la caja firme la lleva el loop de la MC-101, genera el beat con **Caja: La lleva el
 Looper** (solo ghost notes).
 
+### El pad y la armonía (como en Yantra)
+
+Cada bloque de la fila Armonía dice **quién manda**: **El pad guía** (el pad toca la progresión y las secuencias y el
+bajo se generan siguiendo cada acorde, como en la app), **Solo el pad** (solo el pad cambia; lo demás queda en la
+tónica) o **Viaje** (el bajo conduce un camino —elige uno de los viajes de Yantra o escribe los grados— y el pad lo
+acompaña con la forma que elijas: quintas, sus2, sus4, tríada, séptima, drone o mudo). Al generar un pad con una
+progresión, esa progresión pasa a la armonía de ese tramo. En el editor del pad hay una fila de acordes: cambia uno y
+cambia el pad. Cuando la armonía cambia, el pad y lo que se generó siguiendo los acordes se rehacen solos con su misma
+seed.
+
 ### Kit de batería de la MC-101 (crash y efectos)
 
 «+ Pista» → **Kit de batería · MC-101**: una pista para la pista Drum de la MC-101 (canal 8 por defecto; la máquina y el
