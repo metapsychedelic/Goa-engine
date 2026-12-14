@@ -220,7 +220,8 @@ def _validar(datos, salidas_validas=None):
                        "mute": bool(p.get("mute")), "solo": bool(p.get("solo")),
                        "tipo": p.get("tipo") if p.get("tipo") in ("looper", "bateria", "samples", "kit") else "notas",
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
-                       "calla_antes": _num(p.get("calla_antes"), 0, 0, 16)})
+                       "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
+                       "resolver": p.get("resolver") if p.get("resolver") in RESUELVE else ""})
         pistas[-1]["rec"] = bool(p.get("rec"))
         if pid == "pads" and pistas[-1]["tipo"] == "notas":
             pistas[-1]["vivo"] = bool(p.get("vivo"))   # el pad toca en vivo la fila Armonía (sin clips)
@@ -1214,7 +1215,7 @@ def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
     return sorted(res)
 
 
-def exacto(notas, compases, densidad=None, largo=None, seed=""):
+def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
     luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: 0,55 deja los largos del estilo
@@ -1228,7 +1229,13 @@ def exacto(notas, compases, densidad=None, largo=None, seed=""):
 
         def fuerza(n):
             paso = (n[0] // TICKS_PASO) % 16
-            return (3 if paso % 4 == 0 else 2 if paso % 4 == 2 else 1) + n[2] / 254 + rng.random() * 0.5
+            f = (3 if paso % 4 == 0 else 2 if paso % 4 == 2 else 1) + n[2] / 254 + rng.random() * 0.5
+            # El remate (2.ª mitad del último compás de cada frase) queda antes que el relleno: con menos
+            # densidad la frase se adelgaza, pero sigue rematando.
+            compas = n[0] // TICKS_POR_COMPAS
+            if frase and compas % frase == frase - 1 and paso >= 8:
+                f += 1.5
+            return f
         elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
         res = sorted(elegidas, key=lambda n: n[0])
     if largo is not None and res:
@@ -1283,7 +1290,33 @@ def _con_ajustes(c, motor_id, ajustes):
         raise ValueError(str(e)) from e
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False):
+def frase_de(c, motor_id):
+    """Compases de la frase del motor (donde remata): el bajo por su `frase`; una secuencia por las de
+    sus figuras, remate en fusas y variación del final (la menor que las contiene). Al menos 1, a lo más 16."""
+    from math import lcm
+    largos = []
+    if motor_id == "bajo":
+        b = c.get("bajo", {})
+        if b.get("remates", True) or b.get("fusas"):
+            largos.append(int(b.get("frase", 4)))
+    elif motor_id.startswith("sec"):
+        try:
+            s = c["secuencia"][int(motor_id[3:])]
+        except (ValueError, IndexError):
+            s = {}
+        if s.get("estilo") in ("clasico", "psytrance"):
+            largos.append(int(s.get("frase", 2)))
+        if s.get("fusas"):
+            largos.append(int(s.get("fusas_frase", 4)))
+        if s.get("operadores"):
+            largos.append(int(s.get("operador_frase", 4)))
+    res = 1
+    for x in largos:
+        res = lcm(res, max(1, x))
+    return res if res <= 16 else 4
+
+
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
@@ -1319,6 +1352,16 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     if pura:
         previos = 1
     c = _con_ajustes(c, motor_id, ajustes)
+    # Frases alineadas con la parte: el motor remata en el último compás de cada frase contando desde
+    # su arranque, y aquí se descartan los compases de arranque. Sin esto el remate del bajo caía un
+    # compás antes (en el 3.º de cada 4). Se eligen los compases descartados para que la frase del clip
+    # empiece donde va en la parte (`en_parte`) sin perder los acordes del tramo (si se puede).
+    frase = frase_de(c, motor_id)
+    en = int(desde_bloque or 0) if en_parte is None else int(en_parte)
+    vuelta_arm = None if (pura or not armonia) else bloque["cada"] * len(camino_de(bloque))
+    opciones_p = [p for p in range(1, 4 * 16 + 1) if p % frase == en % frase]
+    con_arm = [p for p in opciones_p if vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm]
+    previos = (con_arm or opciones_p or [previos])[0]
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
     for i, s in enumerate(c.get("secuencia", [])):
@@ -1398,7 +1441,42 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
-            "fav": False, "compases": compases, "notas": res}
+            "fav": False, "compases": compases, "frase": frase, "notas": res}
+
+
+FRASE_RESUELVE = 4   # compases de la frase con «resuelve cada frase» (como en Yantra 2)
+RESUELVE = ("", "parte", "frase")
+
+
+def _cerca(clase, nota):
+    """La nota más cercana a `nota` con esa clase (0-11)."""
+    abajo = nota - (nota - clase) % 12
+    return abajo if nota - abajo <= 6 or abajo + 12 > 127 else abajo + 12
+
+
+def resolver_frases(emitidas, fines, por_compas, tema):
+    """Como «resolver» de Yantra 2, al sonar (no cambia el clip): antes de cada fin de frase la
+    secuencia cierra en la tónica (la más cercana). Cambian la última nota que empieza en los 8 pasos
+    antes del fin y las que empiezan en los últimos 4. `emitidas`: [t, salida, canal, nota, vel, dur]."""
+    if not emitidas or not fines:
+        return
+    por_t = sorted(range(len(emitidas)), key=lambda i: emitidas[i][0])
+    for fin in fines:
+        zona = [i for i in por_t if fin - 8 * TICKS_PASO <= emitidas[i][0] < fin]
+        if not zona:
+            continue
+        compas = (fin - 1) // TICKS_POR_COMPAS
+        arm = por_compas[compas] if compas < len(por_compas) else None
+        if arm is not None:
+            tonica = (NOTAS.index(arm[0]) + arm[3]) % 12
+        elif tema.get("tonica") in NOTAS:
+            tonica = NOTAS.index(tema["tonica"])
+        else:
+            continue
+        ultima = max(emitidas[i][0] for i in zona)
+        for i in zona:
+            if emitidas[i][0] == ultima or emitidas[i][0] >= fin - 4 * TICKS_PASO:
+                emitidas[i][3] = _cerca(tonica, emitidas[i][3])
 
 
 def silencios_de(r, pista, finales):
@@ -1478,6 +1556,12 @@ class Estudio:
         for parte in a.get("partes", []):
             x += parte["compases"] * TICKS_POR_COMPAS
             finales.append(x)
+        # Fin de cada frase de 4 compases dentro de cada parte (y el fin de la parte): «resuelve cada frase».
+        fines_frase, x = set(finales), 0
+        for parte in a.get("partes", []):
+            fines_frase.update(x + k * TICKS_POR_COMPAS for k in range(FRASE_RESUELVE, parte["compases"], FRASE_RESUELVE))
+            x += parte["compases"] * TICKS_POR_COMPAS
+        fines_frase = sorted(fines_frase)
         mensajes = {}
         loops = sorted((r for r in a.get("regiones", []) if (pistas.get(r["pista"]) or {}).get("tipo") == "looper" and not r.get("inactiva")),
                        key=lambda r: r["desde"])
@@ -1568,6 +1652,7 @@ class Estudio:
             notas_clip = aplicar_mods(clip["notas"], clip["compases"], clip.get("mods"), clip.get("contexto")) if clip.get("mods") else clip["notas"]
             if clip.get("tarjetas"):
                 notas_clip = aplicar_tarjetas(notas_clip, clip["compases"], clip["tarjetas"], clip.get("contexto"))
+            emitidas = []
             for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
                 for i_n, (t, nota, vel, dur) in enumerate(notas_clip):
                     ini = k + t
@@ -1611,7 +1696,11 @@ class Estudio:
                         if 0 <= j < len(slots) and slots[j]["muestra"]:
                             dac.setdefault(base + ini, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
                         continue
-                    eventos.setdefault(base + ini, []).append((p["salida"], p["canal"] - 1, n, vel, d))
+                    emitidas.append([base + ini, p["salida"], p["canal"] - 1, n, vel, d])
+            if p.get("resolver") and not es_pad:
+                resolver_frases(emitidas, fines_frase if p["resolver"] == "frase" else finales, por_compas, a.get("tema") or {})
+            for t_abs, sal, ch, n, vel, d in emitidas:
+                eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}
         for p in pistas.values():
             if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):

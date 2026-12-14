@@ -625,4 +625,41 @@ if __name__ == "__main__":
     todo &= ok(av["armonia"][0]["progresion"] == "i_bVI_bVII" and av["armonia"][0]["guia"] == "solo" and av["armonia"][1]["progresion"] == "i_bII"
                and pp["vivo"] and len(notas_pad) > 8, "el bloque sin armonía propia toma la del tema y el pad toca en vivo cada bloque")
 
+    # Remates (0.199.0): el remate del bajo cae en el último compás de cada frase de la parte (antes, uno antes).
+    print("Remates y resolver")
+    TPC, TP = estudio.TICKS_POR_COMPAS, estudio.TICKS_PASO
+    fb = estudio.de_fabrica(CFG, "bajo")
+
+    def remata(clip, compas):
+        base = [n[1] for n in clip["notas"] if 0 <= n[0] < TPC and n[0] // TP >= 8]
+        ahi = [n[1] for n in clip["notas"] if compas * TPC <= n[0] < (compas + 1) * TPC and (n[0] - compas * TPC) // TP >= 8]
+        return ahi != base
+    cb = estudio.capturar(fb, "bajo", 8, None, {"seed": "AB12"}, pura=True)
+    todo &= ok(cb["frase"] == 4 and remata(cb, 3) and remata(cb, 7) and not remata(cb, 2) and not remata(cb, 6),
+               "el remate del bajo cae en el 4.º compás de cada frase (no en el 3.º)")
+    cb2 = estudio.capturar(fb, "bajo", 8, None, {"seed": "AB12"}, pura=True, en_parte=2)
+    todo &= ok(remata(cb2, 1) and remata(cb2, 5) and not remata(cb2, 3), "un clip que empieza en el compás 3 de la parte remata donde termina la frase")
+    menos = estudio.exacto(cb["notas"], 8, 0.5, None, "AB12", cb["frase"])
+    en_remate = [n for n in menos if n[0] // TPC in (3, 7) and (n[0] % TPC) // TP >= 8]
+    todo &= ok(len(menos) == round(len(cb["notas"]) * 0.5) and len(en_remate) >= 6, "con menos densidad la frase sigue rematando")
+    cs = estudio.capturar(CFG, "sec0", 4, None, {"seed": "R1", "fusas": 1.0, "fusas_frase": 4})
+    todo &= ok(cs["frase"] == 4, "la frase de una secuencia sale de su remate en fusas")
+    ar = estudio.nuevo(CFG)
+    ar["partes"] = [{"nombre": "A", "compases": 8}]
+    ar["clips"]["s"] = {"nombre": "s", "compases": 1, "notas": [[k * TP, 62 + (k % 5), 100, TP] for k in range(16)]}
+    ar["regiones"] = [{"id": "r", "pista": "sec0", "clip": "s", "desde": 0, "pasos": 128}]
+    ar["armonia"] = []
+    ar["tema"] = dict(ar.get("tema") or {}, tonica="E", escala="frigio")
+    for pr in ar["pistas"]:
+        pr["resolver"] = "frase" if pr["id"] == "sec0" else ""
+    ar = estudio.validar(ar)
+    e = estudio.Estudio(dict(ar, activo=True)); e.cfg = CFG; e.compilar()
+    ps = next(x for x in ar["pistas"] if x["id"] == "sec0")
+    def notas_en(c0, p0, p1):
+        return [ev[2] for t in sorted(e.eventos) for ev in e.eventos[t] if (ev[0], ev[1]) == (ps["salida"], ps["canal"] - 1)
+                and c0 * TPC + p0 * TP <= t < c0 * TPC + p1 * TP]
+    fin1, fin2, medio = notas_en(3, 12, 16), notas_en(7, 12, 16), notas_en(1, 12, 16)
+    todo &= ok(all(n % 12 == 4 for n in fin1 + fin2) and any(n % 12 != 4 for n in medio),
+               "«Resuelve cada 4 compases»: la frase cierra en la tónica antes de cada fin de frase, no en medio")
+
     print("TODO OK" if todo else "HAY FALLAS")

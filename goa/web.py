@@ -1954,9 +1954,11 @@ def crear_servidor(ctx, puerto):
                 seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
                 clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
                                         datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
-                                        int(datos.get("desde_bloque") or 0), pura=pura)
+                                        int(datos.get("desde_bloque") or 0), pura=pura,
+                                        en_parte=None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte")))
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
-                                               None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed)
+                                               None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
+                                               clip.get("frase", 0))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})

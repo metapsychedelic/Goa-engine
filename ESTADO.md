@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.198.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.199.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,21 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.199.0 — Remates del bajo y fin de frase de los sintes en el Estudio (automáticos, como en Yantra).** El usuario notó que
+  en el Estudio ya no había remates. Causa: `capturar` descarta el primer compás (arranque) y el motor cuenta las frases desde su
+  arranque, así que el remate del bajo caía en el 3.º compás de cada 4 (sonaba como una variación al azar y el 4.º, antes del
+  cambio, quedaba sin remate); lo mismo con el remate en fusas, la variación del final y las figuras A-B de las secuencias.
+  Ahora `estudio.frase_de` da el largo de frase del motor y `capturar(…, en_parte)` elige los compases de arranque para que la
+  frase del clip termine donde termina en la parte (la app manda `en_parte`, el compás de la parte donde empieza el clip),
+  conservando los acordes del tramo si se puede. `exacto` (densidad) deja antes la 2.ª mitad del último compás de cada frase: con
+  menos densidad la frase sigue rematando. En Generar, plegable «Remates» del bajo (sí/no, frase 2/4/8, variación, remates de los
+  packs, nota larga, marca, fusas) y «Fin de frase y remates» de las secuencias (frase, remate en fusas, variación al final y, en
+  las figuras, frase y respuesta), con los valores de fábrica de la app; mover uno rehace las opciones con las mismas seeds. Los
+  remates quedan escritos en el clip: se editan a mano como cualquier nota. Nuevo por pista de notas (no el pad): **Resuelve**
+  (no / al final de la parte / cada 4 compases), el «resolver» de Yantra 2 al sonar y al exportar (no cambia el clip): la última
+  nota de los 8 pasos antes del fin y las de los últimos 4 van a la tónica más cercana (la del bloque de armonía).
+  Pruebas en pruebas/estudio.py (+5).
 
 - **0.198.1 — Qué le manda CC a cada máquina.** En la pestaña Pista, «Qué le manda CC a <salida> · canal»: lista toda
   fuente de CC o patch hacia esa máquina y canal (automatización de esta y de otras pistas del mismo canal, capas

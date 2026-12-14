@@ -455,6 +455,12 @@ function moverLimite(ev, i) {
   window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
 }
 
+// En qué compás de su parte cae el compás `c` del tema (para que los remates caigan al final de la frase).
+function compasEnParte(c) {
+  const ini = inicioPartes().filter((x) => x <= c);
+  return ini.length ? c - ini[ini.length - 1] : c;
+}
+
 function inicioPartes() {
   const res = []; let x = 0;
   for (const p of E.arreglo.partes) { res.push(x); x += p.compases; }
@@ -600,7 +606,12 @@ function cabPista(p) {
             onchange: (ev) => cambio(() => { p.nivel = Math.max(0, Math.min(127, parseInt(ev.target.value) || 0)); })})])
       : el("label", {className: "antes", title: "Calla los últimos pasos antes de cada cambio de parte (deja sonar el fill)"}, ["Calla antes del cambio",
           el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
-            [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))])]);
+            [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))]),
+    p.tipo === "notas" && p.id !== "pads"
+      ? el("label", {className: "antes", title: "La frase cierra en la tónica antes del fin (como «resolver» de Yantra 2). No cambia el clip: se aplica al sonar y al exportar"}, ["Resuelve",
+          el("select", {onchange: (ev) => cambio(() => { p.resolver = ev.target.value; })},
+            [["", "no"], ["parte", "al final de la parte"], ["frase", "cada 4 compases"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: (p.resolver || "") === v})))])
+      : null]);
 }
 
 function nodoRegion(r, p) {
@@ -1032,8 +1043,11 @@ const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "To
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
   // del tiempo a los riffs y figuras y sonaban a notas al azar.
-  secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: ""},
-  bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55},
+  // Remates y fin de frase: los mismos de fábrica que en la app (mover uno rehace las opciones con las mismas seeds).
+  secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
+    frase: 2, remate: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
+  bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
@@ -1089,10 +1103,31 @@ function pintarGenerar(cont, obj) {
     cont.append(sel("Posición", "posicion", s.posicion || [], NOMBRES_POS), sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"}),
       sel("Octava", "octava", octavas, nombresOct), sel("Raga", "raga", s.raga || [""], {"": "Sin raga"}),
       rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
+    // Fin de frase (automático, como en la app): cae en el último compás de cada frase de la parte.
+    const pct = (v) => `${Math.round(v * 100)} %`;
+    const fin = [sel("Frase de", "fusas_frase", [2, 4, 8, 16], {2: "2 compases", 4: "4 compases", 8: "8 compases", 16: "16 compases"}),
+      rango("Remate en fusas", "fusas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`),
+      rango("Variación al final", "operadores", 0, 1, 0.05, (v) => `${pct(v)} de las frases`)];
+    if (["clasico", "psytrance"].includes(aj.estilo) || G.todo) fin.push(sel("Figura: frase de", "frase", [2, 4], {2: "2 compases", 4: "4 compases"}),
+      rango("Figura: cuánto cambia la respuesta", "remate", 0, 1, 0.05, pct));
+    cont.append(el("details", {className: "ed-plegable", open: !!G.abreFin, ontoggle: (ev) => { G.abreFin = ev.target.open; }}, [
+      el("summary", {textContent: "Fin de frase y remates"}), ...fin,
+      el("p", {className: "es-ayuda", textContent: "Para que resuelva en la tónica antes de cada cambio: «Resuelve» en la pista."})]));
   } else if (tipo === "bajo") {
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
     cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
       rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
+    // Remates del bajo (automáticos, como en la app): en el último compás de cada frase de la parte.
+    const pct = (v) => `${Math.round(v * 100)} %`;
+    cont.append(el("details", {className: "ed-plegable", open: !!G.abreFin, ontoggle: (ev) => { G.abreFin = ev.target.open; }}, [
+      el("summary", {textContent: "Remates"}),
+      grupo("Remates", el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: aj.remates !== false, onchange: (ev) => set("remates", ev.target.checked)}), "al final de cada frase"])),
+      sel("Frase de", "frase", [2, 4, 8], {2: "2 compases", 4: "4 compases", 8: "8 compases"}),
+      rango("Variación del remate", "remate_var", 0, 1, 0.05, (v) => `${pct(v)} de sus notas`),
+      rango("Remates de los packs", "remates_pack", 0, 1, 0.05, (v) => `${pct(v)} de las frases (rolling, full-on, chillgressive)`),
+      rango("Nota larga en el remate", "remate_largas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`),
+      rango("Marca", "remate_marca", 0, 1, 0.05, (v) => v >= 0.95 ? "acentuado y sin slide" : v <= 0.05 ? "como el resto" : pct(v)),
+      rango("Remate en fusas", "fusas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`)]));
   } else if (tipo === "pads") {
     cont.append(sel("Progresión", "progresion", (op.pads || {}).progresion || [], {}));
   } else {
@@ -1104,6 +1139,7 @@ function pintarGenerar(cont, obj) {
 function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }
+  if (tipo === "secuencia") aj.operador_frase = aj.fusas_frase;   // un solo largo de frase para el remate y la variación
   return tipo === "otro" ? {} : aj;
 }
 
@@ -3941,7 +3977,8 @@ async function generarAqui(mismas, donde) {
       opciones = [clip];
     } else {
       const r = await api("/api/estudio/generar", {motor, parte, compases, ajustes: ajustesGenerar(motor), cuantas: 8, armonia: bloqueEn(obj.a),
-        desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), seeds: mismas || undefined, armonia_modo: G.armonia || "pura"});
+        desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), en_parte: compasEnParte(Math.floor(obj.a / 16)),
+        seeds: mismas || undefined, armonia_modo: G.armonia || "pura"});
       opciones = r.candidatas.map((k) => Object.assign(k.clip, {seed: k.seed}));
     }
     const largo = fc ? fc.nb * TPC : (obj.b - obj.a) * 6;

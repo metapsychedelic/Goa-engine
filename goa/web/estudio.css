@@ -148,6 +148,9 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .ed-campos{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end}
 .ed-grupo{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
 .ed-grupo select{min-width:120px}
+.ed-plegable{border-top:1px solid #2a2640;padding-top:4px;display:flex;flex-direction:column;gap:6px}
+.ed-plegable>summary{cursor:pointer;font-size:12px;color:var(--mut)}
+.ed-plegable:not([open])>:not(summary){display:none}
 .ed-ayuda{display:flex;align-items:center;gap:8px;padding:3px 12px;font-size:11px;color:var(--mut);border-top:1px solid var(--line);position:relative;min-height:24px}
 .ed-q{min-height:18px;width:18px;padding:0;border-radius:9px;font-size:11px;margin-left:auto}
 .ed-lista{position:absolute;right:10px;bottom:26px;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;z-index:10;box-shadow:0 8px 30px #000a}
