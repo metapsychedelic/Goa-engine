@@ -1102,7 +1102,7 @@ function pintarGenerar(cont, obj) {
     el("input", {type: "range", min, max, step: paso, value: aj[k], onchange: (ev) => set(k, parseFloat(ev.target.value))}));
   const todo = grupo("Seed", el("label", {className: "es-check", title: "La seed decide también estilo, figura, ritmo y articulación"}, [
     el("input", {type: "checkbox", checked: G.todo, onchange: (ev) => { G.todo = ev.target.checked; repintar(); }}), "decide todo"]));
-  const octavas = [-2, -1, 0, 1, 2], nombresOct = {"-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2"};
+  const octavas = [-4, -3, -2, -1, 0, 1, 2, 3, 4], nombresOct = {"-4": "−4", "-3": "−3", "-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2", 3: "+3", 4: "+4"};
   if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
@@ -1378,13 +1378,15 @@ function pintarTabAuto(raiz) {
     `${pasoTexto(x[0])} · ${x[1]}${x[2] ? " " + x[2] : ""}`,
     el("button", {type: "button", textContent: "×", title: "Quitar este cambio", onclick: () => cambio(() => { p.patches.splice(k, 1); })})]))
     : [el("span", {className: "es-ayuda", textContent: "Sin cambios: suena el patch que tenga la máquina."})]);
-  const num = el("input", {type: "number", min: 1, max: 128, value: (p.patches || []).slice(-1)[0]?.[1] || 1, style: {width: "64px"}, "aria-label": "Número de patch"});
+  const num = el("input", {type: "number", min: 0, max: 128, value: (p.patches || []).slice(-1)[0]?.[1] || 1, style: {width: "64px"}, "aria-label": "Número de patch",
+    title: "0 = sin cambio de patch aquí (suena el que tenga la máquina)"});
   const nom = el("input", {type: "text", placeholder: "nombre (opcional)", maxLength: 32, style: {width: "140px"}, "aria-label": "Nombre del patch"});
   cuerpo.append(grupo(`Patches · ${p.nombre}`, el("div", {className: "auto-fila"}, [lista,
     el("span", {className: "auto-fila"}, [`En ${pasoTexto(a)}:`, num, nom, boton("Poner patch", () => {
-      const prog = Math.max(1, Math.min(128, parseInt(num.value) || 1));
+      const prog = Math.max(0, Math.min(128, parseInt(num.value) || 0));
       cambio(() => {
         p.patches = (p.patches || []).filter((x) => x[0] !== a);
+        if (prog === 0) return;   // 0: aquí no se manda patch
         p.patches.push([a, prog, nom.value.slice(0, 32)]);
         p.patches.sort((x, y) => x[0] - y[0]);
       });

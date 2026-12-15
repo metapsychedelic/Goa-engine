@@ -85,7 +85,7 @@ ESQUEMA_SECCIONES = {
         "acorde": (str, "menor_add9", None, tuple(pads.ACORDES)),
         "cambia_cada": (int, 16, 1, 64),
         "voces": (int, 4, 2, 6),
-        "octava": (int, 0, -2, 2),
+        "octava": (int, 0, -4, 4),
         "apertura": (str, "abierta", None, pads.APERTURAS),
         "variacion": (float, 0.15, 0.0, 1.0),
         "ataque": (str, "ligado", None, pads.ATAQUES),
@@ -130,7 +130,7 @@ def _esquema_voz(salida, canal, golpes, gate, velocidad):
         "canal": (int, canal, 1, 16),
         "programa": (int, 0, 0, 128),
         "golpes": (int, golpes, 1, 16),
-        "octava": (int, 1, -3, 3),
+        "octava": (int, 1, -4, 4),
         "oscuridad": (float, 0.7, 0.0, 1.0),
         "gate": (float, gate, 0.05, 1.0),
         "velocidad": (int, velocidad, 1, 127),
@@ -193,7 +193,7 @@ ESQUEMA_SECCIONES["bajo"] = {
     "arco_alto": (int, 12, 1, 24),            # cuánto sube el arco (semitonos)
     "ciclo": (int, 0, 0, 7),                  # ciclo de alturas: 0 = sin ciclo, 5 o 7 notas (otro valor = sin ciclo)
     "frase": (int, 4, 1, 8),
-    "octava": (int, 0, -2, 2),
+    "octava": (int, 0, -4, 4),
     "gate": (float, 0.6, 0.05, 1.0),
     "velocidad": (int, 100, 1, 127),
     "vel_random": (float, 0.1, 0.0, 1.0),
@@ -237,7 +237,7 @@ ESQUEMA_SECCIONES["fx"] = {
     **{g: (bool, True, None, None) for g in fx.GESTOS},  # qué gestos puede tocar
     "riser": (bool, True, None, None),       # en las subidas toca el riser
     "caida": (bool, True, None, None),       # en el drop, la caída
-    "octava": (int, 1, -2, 3),
+    "octava": (int, 1, -4, 4),
     "velocidad": (int, 100, 1, 127),
     # Baterías de la Circuit: cada nota va a uno de sus 4 golpes (60, 62, 64, 65; canal 10)
     # según su altura, y no manda filtro ni pitch (la batería no los usa).
@@ -311,7 +311,7 @@ ESQUEMA_SECCIONES["texturas"] = {
     "densidad": (float, 0.5, 0.0, 1.0),      # cuántas notas (la energía la sube y la baja)
     "largas": (float, 0.6, 0.0, 1.0),        # 0 = solo cortas, 1 = solo largas
     "largo": (int, 2, 1, 4),                 # largo típico de las largas, en compases (1, 2 o 4)
-    "octava": (int, 0, -2, 3),
+    "octava": (int, 0, -4, 4),
     "registro": (int, 2, 1, 3),              # en cuántas octavas se reparten las notas
     "velocidad": (int, 90, 1, 127),
     "cc": (int, 74, 0, 127),                 # qué respira: 74 corte, 71 resonancia (MC-101)
@@ -490,7 +490,7 @@ ESQUEMA_SECCIONES["tocado"] = {
     "modo": (str, "una_tecla", None, ("una_tecla", "contorno")),
     "estilo": (str, "rolling", None, ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano",
                                       "largas", "ambient", "clasico", "psytrance", "marbles")),   # los de las secuencias
-    "octava": (int, 0, -2, 2),
+    "octava": (int, 0, -4, 4),
     "pasos": (int, 16, 1, 128),              # largo de la grabación que queda en loop (semicorcheas, hasta 8 compases)
     "cuantizar": (str, "estricta", None, ("estricta", "suave", "swing", "libre")),
     "grilla": (int, 16, 8, 16),              # cuantizar a semicorcheas (16) o a corcheas (8)
@@ -739,7 +739,7 @@ ESQUEMA_SECUENCIA = {
     "estilo": (str, "rolling", None, generador.ESTILOS),
     "posicion": (str, "offbeat", None, generador.POSICIONES),
     "relacion": (str, "unisono", None, tuple(generador.RELACIONES)),
-    "octava": (int, 0, -3, 3),
+    "octava": (int, 0, -4, 4),
     "octava_mano": (int, 0, -3, 3),   # tu ajuste de octava: se suma y ninguna seed lo toca
     "techo": (int, 127, 36, 127),           # nota más alta: lo que pasa baja de octava (127 = sin techo)
     "doble": (str, "", None, ("", "tercera", "cuarta", "quinta", "sexta", "octava")),  # voz paralela
