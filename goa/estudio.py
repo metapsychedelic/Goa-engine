@@ -710,7 +710,22 @@ def validar_bloque(b, tema):
             "textura": b.get("textura") if b.get("textura") in _pads_mod().TEXTURAS else "acordes",
             "pulso": _num(b.get("pulso"), 0, 0, 8), "azar": bool(b.get("azar")),
             # False: usa la armonía del tema (como «armonía propia» apagada en una escena de la app).
-            "propia": b.get("propia", True) is not False}
+            "propia": b.get("propia", True) is not False,
+            # Giro al cerrar la frase (como en el psy): todo se desplaza en paralelo en los últimos compases
+            # de cada frase de `giro_cada` y vuelve a la i (♭II, ♭VI→♭II, ♭VII→♭II o tritono sin resolver).
+            "giro": b.get("giro") if b.get("giro") in GIROS else "",
+            "giro_cada": 16 if b.get("giro_cada") == 16 else 8}
+
+
+# Giros de cierre: (compases antes del fin de la frase, semitonos que se desplaza todo).
+GIROS = {"": (), "bII": ((1, 1),), "bVI_bII": ((2, 8), (1, 1)), "bVII_bII": ((2, 10), (1, 1)), "tritono": ((1, 6),)}
+
+
+def giro_en(b, k):
+    """Semitonos de más en el compás `k` del bloque por su giro de cierre (0 si no hay)."""
+    cada = b.get("giro_cada", 8)
+    falta = cada - k % cada
+    return next((st for antes, st in GIROS.get(b.get("giro", ""), ()) if antes == falta), 0)
 
 
 def _pads_mod():
@@ -719,7 +734,7 @@ def _pads_mod():
 
 
 CAMPOS_TEMA_ARMONIA = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma",
-                       "acorde", "textura", "pulso", "azar")
+                       "acorde", "textura", "pulso", "azar", "giro", "giro_cada")
 
 
 def validar_armonia_tema(d, tema):
@@ -835,8 +850,8 @@ def armonia_por_compas(arreglo, pura=False):
     for b in arreglo.get("armonia") or []:
         while len(res) < b["desde"]:
             res.append(None)
-        for g in raices_de(b, b["compases"]):
-            res.append((b["tonica"], b["escala"], 0 if pura and b["modo"] != "viaje" else g, b["tono"]))
+        for k, g in enumerate(raices_de(b, b["compases"])):
+            res.append((b["tonica"], b["escala"], 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)))
     return res
 
 

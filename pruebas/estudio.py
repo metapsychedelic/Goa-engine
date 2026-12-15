@@ -324,6 +324,22 @@ if __name__ == "__main__":
     suenan = {(x[0], x[2]) for t in e.eventos for x in e.eventos[t] if t < 96}
     todo &= ok(("Circuit", 60) in suenan and ("MC-101", 42) in suenan, "la propuesta de beat suena en la Circuit y en la MC-101 a la vez")
 
+    # Giro al cerrar la frase (0.206.0): todo se desplaza en paralelo en el último compás y vuelve a la i.
+    TPC, TP = estudio.TICKS_POR_COMPAS, estudio.TICKS_PASO
+    ag = estudio.nuevo(CFG)
+    ag["partes"] = [{"nombre": "A", "compases": 16}]
+    ag["clips"]["g"] = {"nombre": "g", "compases": 1, "notas": [[k * TP * 4, 40, 100, TP] for k in range(4)],
+                        "contexto": {"tonica": "E", "escala": "frigio", "tono": 0, "raices": [0]}}
+    ag["regiones"] = [{"id": "r", "pista": "bajo", "clip": "g", "desde": 0, "pasos": 256}]
+    ag["armonia"] = [{"desde": 0, "compases": 16, "tonica": "E", "escala": "frigio", "modo": "progresion", "progresion": "i_bII",
+                      "cada": 16, "giro": "bVI_bII", "giro_cada": 8}]
+    ag = estudio.validar(ag)
+    eg = estudio.Estudio(dict(ag, activo=True)); eg.cfg = CFG; eg.compilar()
+    pb = next(x for x in ag["pistas"] if x["id"] == "bajo")
+    nota_en = lambda c: next(x[2] for x in eg.eventos.get(c * TPC, []) if (x[0], x[1]) == (pb["salida"], pb["canal"] - 1))
+    todo &= ok([nota_en(c) for c in range(9)] == [40, 40, 40, 40, 40, 40, 48, 41, 40],
+               f"giro ♭VI → ♭II → i en los dos últimos compases de cada 8 ({[nota_en(c) for c in range(9)]})")
+
     print("Patches, automatización y MIDI learn")
     ep = estudio.Estudio({"activo": True})
     salen = []

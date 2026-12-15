@@ -2974,7 +2974,7 @@ const NOMBRES_PROG = [
   ["pedal_I_II","I – II sobre la raíz · galáctica, ambient · lidia"]];
 const nombreProg = (k) => (NOMBRES_PROG.find((x) => x[0] === k) || [k, k.replace(/_/g, "–")])[1];
 const ACORDES_PAD = [["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
-const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar"];
+const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "giro", "giro_cada"];
 function armoniaTema(a) {
   if (!a.armonia_tema) {
     const b = a.armonia[0] || {};
@@ -2995,6 +2995,11 @@ function controlesArmonia(b, set, bi) {
     lista.map((v) => el("option", {value: v, textContent: nombre ? nombre(v) : String(v), selected: String(b[k]) === String(v)})));
   return [
     grupo("Tónica y escala", el("div", {className: "x-chips"}, [sel("tonica", E.notasNombres), sel("escala", Object.keys(E.escalas), NOMBRE_ESCALA)])),
+    grupo("Giro al cerrar la frase", el("div", {className: "x-chips"}, [
+      sel("giro", ["", "bII", "bVI_bII", "bVII_bII", "tritono"], (v) => ({"": "Sin giro", bII: "♭II → i (cae un semitono)", bVI_bII: "♭VI → ♭II → i",
+        bVII_bII: "♭VII → ♭II → i", tritono: "Tritono sin resolver"}[v])),
+      ...[8, 16].map((n) => boton(`cada ${n}`, () => set("giro_cada", n), {"aria-pressed": (b.giro_cada || 8) === n ? "true" : "false",
+        title: "El giro cae en el último compás (o los dos últimos) de cada frase de este largo"}))])),
     grupo("Quién manda (como en Yantra)", el("div", {className: "x-chips"}, [
       boton("El pad guía", () => set({modo: "progresion", guia: "pad"}), {"aria-pressed": b.modo === "progresion" && b.guia !== "solo" ? "true" : "false",
         title: "El pad toca la progresión y el bajo y los sintes se generan siguiendo cada acorde (si cambia, se rehacen solos)"}),
