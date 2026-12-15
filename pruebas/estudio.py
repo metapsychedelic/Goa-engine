@@ -325,6 +325,12 @@ if __name__ == "__main__":
     todo &= ok(("Circuit", 60) in suenan and ("MC-101", 42) in suenan, "la propuesta de beat suena en la Circuit y en la MC-101 a la vez")
 
     print("Patches, automatización y MIDI learn")
+    ep = estudio.Estudio({"activo": True})
+    salen = []
+    for _ in range(3):   # tres vueltas del loop con el mismo patch
+        ep._patch(lambda *m: salen.append(m), "FM-1", 3, 7)
+    ep._patch(lambda *m: salen.append(m), "FM-1", 3, 9)
+    todo &= ok(len(salen) == 2, "el patch se manda solo cuando cambia (la vuelta del loop no lo pisa)")
     pa = estudio.validar(dict(base, pistas=[dict(x, patches=[[16, 12, "Acid"], [0, 5, ""], [16, 13, "Otro"]],
                                                  auto={"74": [[0, 0], [96, 96], [50, 999]], "300": [[0, 1]]}) if x["id"] == "bajo" else x
                                           for x in base["pistas"]]))
@@ -342,7 +348,7 @@ if __name__ == "__main__":
     ccs = [x[4] for x in out if x[:4] == (sal, "control_change", 3, 74)]
     pcs = [x[3] for x in out if x[:3] == (sal, "program_change", 3)]
     todo &= ok(ccs[:3] == [0, 0, 3] and ccs[-1] == 96 and ccs == sorted(ccs), f"la automatización sube el filtro de a poco ({len(ccs)} CC)")
-    todo &= ok(pcs[:2] == [4, 4] and 12 in pcs, "el patch se manda al empezar y cambia en su paso")
+    todo &= ok(pcs[:2] == [4, 12], "el patch se manda al empezar y cambia en su paso")
     # Grabar perillas
     e2 = estudio.Estudio(dict(pa, activo=True))
     guardado = []

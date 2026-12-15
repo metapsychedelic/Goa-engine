@@ -1793,6 +1793,9 @@ class Estudio:
                     quedan.append(s)
             self.sonando = quedan
         for salida, tipo, canal, a, b in self.mensajes.get(self.pos, ()):
+            if tipo == "program_change":
+                self._patch(enviar, salida, canal, a)
+                continue
             enviar(salida, tipo, canal, a, b)
         for salida, canal, nota, vel, dur in self.eventos.get(self.pos, ()):
             # La misma nota que ya suena en esa máquina: se corta antes de volver a tocarla.
@@ -1821,6 +1824,15 @@ class Estudio:
             v += 1
         self.dac_ult = hasta
 
+    def _patch(self, enviar, salida, canal, prog):
+        """Manda el patch solo si cambia: al dar la vuelta el loop no se vuelve a mandar el mismo, así
+        no pisa lo que se está probando o editando en la máquina."""
+        if not hasattr(self, "patch_enviado"):
+            self.patch_enviado = {}
+        if self.patch_enviado.get((salida, canal)) != prog:
+            self.patch_enviado[(salida, canal)] = prog
+            enviar(salida, "program_change", canal, prog, 0)
+
     def _preparar(self, enviar):
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
         baterías, el patch y el valor de cada automatización que valen en este punto."""
@@ -1837,7 +1849,7 @@ class Estudio:
                         enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
             vale = [x for x in (p.get("patches") or []) if x[0] * TICKS_PASO - 2 < self.pos]
             if vale:
-                enviar(p["salida"], "program_change", p["canal"] - 1, vale[-1][1] - 1, 0)
+                self._patch(enviar, p["salida"], p["canal"] - 1, vale[-1][1] - 1)
             for cc, pts in (p.get("auto") or {}).items():
                 v = valor_en(pts, self.pos)
                 if v is not None:
