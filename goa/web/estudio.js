@@ -2973,7 +2973,8 @@ const NOMBRES_PROG = [
   ["i_IV_i_bVII","i – IV – i – ♭VII · psy chill · dórica"],
   ["pedal_I_II","I – II sobre la raíz · galáctica, ambient · lidia"]];
 const nombreProg = (k) => (NOMBRES_PROG.find((x) => x[0] === k) || [k, k.replace(/_/g, "–")])[1];
-const ACORDES_PAD = [["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
+const ACORDES_PAD = [["pedal", "1 nota (pedal)"], ["quinta", "2 notas: quinta"], ["octava", "2 notas: octava"], ["segunda_b", "2 notas: ♭2"],
+  ["quintal", "3 abiertas: quintal"], ["cuartal", "3 abiertas: cuartal"], ["menor_abierta", "3 abiertas: menor"], ["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
 const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "giro", "giro_cada"];
 function armoniaTema(a) {
   if (!a.armonia_tema) {

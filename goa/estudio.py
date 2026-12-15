@@ -891,10 +891,16 @@ def mapear(n, origen, destino):
 
 def con_armonia(cfg, bloque, motor_id):
     """La configuración para generar dentro de un bloque de la armonía del tema."""
+    from . import escalas
     c = copy.deepcopy(cfg)
-    c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], bloque["escala"]
+    esc = bloque["escala"]
+    if esc not in escalas.ESCALAS:
+        # Escalas de color y ragas (persa, enigmática, locrio, octatónica, raga:…): los motores generan en
+        # la escala base más parecida y al sonar las notas se llevan a la del bloque (`mapear`).
+        esc = "frigio_dominante" if 4 in _escalas()[esc] else "frigio"
+    c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], esc
     if c.get("armonia_tema"):
-        c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=bloque["escala"])
+        c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=esc)
     if bloque["modo"] == "viaje":
         c["musica"]["conjunto"] = "viaje"
         c["musica"]["viaje"], c["musica"]["viaje_cada"] = bloque["viaje"], bloque["cada"]
@@ -1447,11 +1453,13 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     if estilo in ("clasico", "psytrance") and sec.get("figura") not in (None, "", "auto"):
         estilo += f" {sec['figura']}"
     contexto = None
+    # La escala en que de verdad se generó (con una de color o una raga, la base; al sonar se lleva a la del bloque).
+    base_esc = c["musica"]["escala"] if bloque else None
     if bloque is not None and pura:
-        contexto = {"tonica": bloque["tonica"], "escala": bloque["escala"], "tono": bloque["tono"], "raices": [0] * compases, "pura": True}
+        contexto = {"tonica": bloque["tonica"], "escala": base_esc, "tono": bloque["tono"], "raices": [0] * compases, "pura": True}
     elif bloque is not None:
         raices = raices_de(bloque, compases + previos)[previos:]   # los compases de arranque se descartan
-        contexto = {"tonica": bloque["tonica"], "escala": bloque["escala"], "tono": bloque["tono"], "raices": raices}
+        contexto = {"tonica": bloque["tonica"], "escala": base_esc, "tono": bloque["tono"], "raices": raices}
         if bloque["tono"]:
             res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
     return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.206.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.207.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.207.0 — Densidad de los pads y escalas oscuras.** Tipos de acorde nuevos para el pad (en la armonía del tema o de cada bloque, así se separa groove de break): 1 nota (pedal), 2 notas (quinta, octava, ♭2) y 3 abiertas (quintal, cuartal, menor abierta). Escalas nuevas: locrio y octatónica (semitono-tono). Arreglo: con una escala de color o una raga en un bloque (persa, enigmática, locrio, octatónica, raga:…) generar fallaba; ahora los motores generan en la escala base más parecida (frigio o frigio dominante, guardada en el contexto del clip) y al sonar se llevan a la del bloque.
 
 - **0.206.0 — Giro al cerrar la frase (armonía).** En la armonía del tema o de un bloque: «Giro al cerrar la frase» (♭II → i, ♭VI → ♭II → i, ♭VII → ♭II → i o tritono sin resolver) cada 8 o 16 compases. En el último compás (o los dos últimos) de cada frase todo se desplaza en paralelo (bajo, sintes, pads: `tono` de `armonia_por_compas`, `giro_en`) y vuelve a la i. De la guía de teoría que pasó el usuario (módulo 4).
 

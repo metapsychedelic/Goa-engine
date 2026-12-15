@@ -200,6 +200,15 @@ def progresion_aleatoria(intervalos, seed):
 
 # Pasos de escala apilados desde la raíz del acorde.
 ACORDES = {
+    # Densidad baja (dark, groove): una nota, díadas.
+    "pedal": [0],                    # 1 nota: la raíz sola
+    "quinta": [0, 4],                # 2 notas: raíz y quinta (power chord)
+    "octava": [0, 7],                # 2 notas: raíz y octava
+    "segunda_b": [0, 1],             # 2 notas: raíz y ♭2 (frigio, tensión)
+    # Abiertos de 3 notas (acompañamiento limpio).
+    "quintal": [0, 4, 8],            # quintas apiladas: raíz, quinta, novena
+    "cuartal": [0, 3, 6],            # cuartas apiladas: raíz, cuarta, séptima
+    "menor_abierta": [0, 4, 9],      # raíz, quinta y la tercera arriba
     "quintas": [0, 4, 7],            # raíz, quinta, octava: oscuro y abierto
     "sus2": [0, 1, 4],
     "sus4": [0, 3, 4],               # cuarta en vez de tercera: abierto, sin mayor ni menor

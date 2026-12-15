@@ -19,6 +19,8 @@ ESCALAS_COLOR = {
     "doble_armonica": ESCALAS["doble_armonica"],
     "persa": [0, 1, 4, 5, 6, 8, 11],
     "enigmatica": [0, 1, 4, 6, 8, 10, 11],
+    "locrio": [0, 1, 3, 5, 6, 8, 10],          # ♭5: el más oscuro (dark, forest)
+    "octatonica": [0, 1, 3, 4, 6, 7, 9, 10],   # semitono-tono, simétrica (dark, hi-tech)
 }
 
 _NOMBRES = {
