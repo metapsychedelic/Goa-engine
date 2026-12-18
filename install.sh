@@ -13,7 +13,7 @@ echo "==> Instalando dependencias"
 sudo apt-get update -qq
 sudo apt-get install -y -qq python3 python3-mido python3-rtmidi python3-numpy alsa-utils git nodejs >/dev/null || {
   echo "    Sin paquetes del sistema; uso pip."
-  sudo apt-get install -y -qq python3-pip alsa-utils git >/dev/null
+  sudo apt-get install -y -qq python3-pip alsa-utils git nodejs >/dev/null
   pip3 install --user --break-system-packages mido python-rtmidi numpy
 }
 # Opcional: para que el Estudio exporte el .ncs de la Circuit (si no se puede, todo lo demás anda igual).
