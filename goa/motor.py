@@ -1145,6 +1145,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 # Piano roll: la curva de filtro dibujada, paso a paso por el CC del filtro.
                 s.roll_cc = p["cc"]
                 self.enviar(s.salida, "control_change", s.canal, s.cc_filtro, p["cc"])
+            if "psygoa_cc" in p and s.activa:
+                # PsyGoaEngine: los demás CC de su automatización (resonancia…), con el número del original.
+                previos = s.__dict__.setdefault("psygoa_cc_previo", {})
+                for numero, valor in p["psygoa_cc"].items():
+                    if previos.get(numero) != valor:
+                        previos[numero] = valor
+                        self.enviar(s.salida, "control_change", s.canal, numero, valor)
             if s.respuesta_par and (paso // 16) % 2 == 1 and paso % 16 >= 12 and p["suena"]:
                 # Respuesta en el compás par: el último tiempo del 2.º compás de cada par toma
                 # otras notas (♭7, 5.ª, ♭3, octava, ♭2), distintas cada par y repetibles.
@@ -1220,6 +1227,12 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             elif not guiada and self.seguir_pads and self.pads.activo and self.pads.raiz_acorde is not None:
                 # Toma como base la raíz del acorde que suena, cerca de su nota larga.
                 raiz = _cerca(self.pads.raiz_acorde % 12, raiz)
+            if "psygoa" in p:
+                # PsyGoaEngine: las notas del original tal cual (altura, ataque, largo, velocidad, slide);
+                # solo se transponen a la raíz que manda la armonía, conservando octava e intervalos.
+                self._tocar_psygoa(s, p, paso, raiz - REGISTRO_MELODICO)
+                s.slide_previo = False
+                continue
             # El canon no se adorna con las notas vecinas de su propio patrón (no son las que toca).
             ornado = None if de_canon is not None else self._en_rejilla(s, paso, p)
             if ornado is not None:
@@ -1454,6 +1467,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if cond or "prob" in p:
             s.roll_anterior = suena
         return suena
+
+    def _tocar_psygoa(self, s, p, paso, raiz):
+        """Las notas de un paso del PsyGoaEngine, como las escribió el original. `raiz`: la nota larga
+        (con la armonía) sin el registro melódico; el original se pidió sobre `psygoa_raiz`."""
+        desv = ((raiz % 12) - (p["psygoa_raiz"] % 12) + 6) % 12 - 6   # transposición mínima, sin saltar de octava
+        primera = True
+        for n in p["psygoa"]:
+            nota = n["nota"] + desv + 12 * s.octava
+            self._programar(s, self.tick + n["ini"], nota, max(1, min(127, n["vel"])), n["dur"])
+            if primera:
+                s.toco = (paso, nota, n["acento"] or paso % 4 == 0, n["ini"])
+                primera = False
 
     def _tocar_roll(self, s, p, inicio, nota, velocidad, duracion, tonalidad):
         """Repeticiones dentro del paso (ratchet) u ornamento de una nota del piano roll."""

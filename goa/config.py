@@ -792,6 +792,13 @@ ESQUEMA_SECUENCIA = {
     "bib_tal_cual": (bool, False, None, None),  # «como viene»: sin mutación ni variaciones (la armonía sí lo mueve)
     "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
+    # PsyGoaEngine (estilo «psygoa», goa/psygoa/): los 14 especialistas de Gemini, tal como suenan en el original.
+    "psygoa_modo": (str, "narrative_talking_lead", None, None),   # id del especialista (goa.psygoa.modos())
+    "psygoa_compases": (int, 8, 1, 32),
+    "psygoa_variacion": (str, "A", None, ("A", "B", "C", "D")),
+    "psygoa_escala": (str, "", None, None),            # "" = la que elige el modo con la seed
+    "psygoa_macros": (str, "", None, None),            # JSON {"m1": 0.5, ...}; "" = los de la seed
+    "psygoa_vincular": (bool, True, None, None),       # la seed también decide escala y macros, como en el original
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
     "turno": (str, "", None, ("", "impares", "pares", "frase", "remate", "dos", "dos_b")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)

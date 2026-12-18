@@ -161,7 +161,7 @@ ESTILOS_BAJO_POR_GENERO = {
 
 # Estilos de secuencia que necesitan sonar también en el tiempo.
 POSICION_NECESARIA = {"largas": "todos", "ambient": "todos", "clasico": "todos", "psytrance": "todos", "roll": "todos",
-                      "biblioteca": "todos"}
+                      "biblioteca": "todos", "psygoa": "todos"}
 
 ORDEN = tuple(GENEROS)
 PARTES = ("pads", "dialogo", "secuencia", "bajo", "fx")

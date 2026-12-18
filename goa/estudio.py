@@ -933,7 +933,7 @@ def config_de_parte(cfg, parte=None):
 def opciones():
     """Lo que se puede elegir al generar en el Estudio (lo valida igual `config.normalizar`)."""
     from . import anclas, bajo, generador, pads, raga
-    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca")],
+    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca", "psygoa")],
                           "figura_clasico": list(generador.FIGURAS), "figura_psy": list(generador.FIGURAS_PSY),
                           "posicion": list(generador.POSICIONES), "raga": list(raga.NOMBRES),
                           "ancla": list(anclas.MOTORES["secuencia"])},

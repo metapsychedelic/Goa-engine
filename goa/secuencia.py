@@ -3,10 +3,12 @@
 Separada de motor.py; el motor la toca paso a paso en Motor._tocar_paso.
 """
 
+import json
 import math
 import random
 
 from . import biblioteca, generador
+from .psygoa import opciones as psygoa_opciones
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
 
@@ -51,10 +53,12 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
-        if cfg.get("estilo") in ("roll", "biblioteca"):
+        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa"):
             self.posicion = "todos"   # el piano roll y los loops de la biblioteca ya dicen en qué paso va cada nota
         # Biblioteca: qué loop de tus MIDIs toca y cómo (goa/biblioteca.py).
         self.bib = biblioteca.opciones(cfg)
+        self.psygoa = psygoa_opciones(cfg) if self.estilo == "psygoa" else None   # modo, compases, variación y macros del PsyGoaEngine
+        self.psygoa_clip = None   # lo que dio el original (etiqueta, escala, macros), lo pone reiniciar
         self.bib_clip = None      # el clip que suena (lo pone reiniciar)
         self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
@@ -219,6 +223,14 @@ class Secuencia:
             # (que puede quedar de otro estilo o ponerlo la seed con «Groove») no lo mueve.
             # Para correrlo está «Rotar» en el editor.
             self.corrimiento = 0
+        elif self.estilo == "psygoa":
+            from . import psygoa   # los 14 especialistas del PsyGoaEngine v3.9 (goa/psygoa/)
+            try:
+                self.patron, self.psygoa_clip = psygoa.patron(self.seed, self.psygoa)
+            except (RuntimeError, OSError, ValueError, KeyError) as e:   # sin Node o el original falló: un compás en silencio
+                print(f"psygoa: {e}")
+                self.patron, self.psygoa_clip = [psygoa._silencio() for _ in range(16)], {"error": str(e)}
+            self.largo = len(self.patron)
         elif self.estilo == "biblioteca":
             self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
             self.largo = len(self.patron)
@@ -239,6 +251,8 @@ class Secuencia:
                              for k, v in self.clasico.items())) if self.estilo in generador.FRASEADOS else ()
         if self.estilo == "roll":
             return (self.seed, self.estilo, self.roll)
+        if self.estilo == "psygoa":
+            return (self.seed, self.estilo, json.dumps(self.psygoa, sort_keys=True))
         if self.estilo == "biblioteca":
             return (self.seed, self.estilo, tuple(sorted(self.bib.items())), biblioteca.version())
         if self.estilo == "marbles":

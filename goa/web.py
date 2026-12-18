@@ -392,6 +392,13 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] == "/api/conjuntos":
                 self._json({"presets": conjunto.PRESETS, "papeles": list(conjunto.PAPELES), "sigue": list(conjunto.SIGUE),
                             "pads": list(conjunto.PADS)})
+            elif self.path.split("?")[0] == "/api/psygoa":
+                # PsyGoaEngine (goa/psygoa/): los especialistas del original con sus macros y escalas.
+                try:
+                    from . import psygoa
+                    self._json(psygoa.info())
+                except Exception as e:   # sin Node: la app avisa en vez de romper
+                    self._json({"error": f"PsyGoaEngine no está disponible: {e}"})
             elif self.path.split("?")[0] == "/api/biblioteca":
                 # Biblioteca de MIDIs: resumen y clips (filtrados por tipo y pack) y, con ?sec=i, cuál suena en esa secuencia.
                 q = parse_qs(urlparse(self.path).query)

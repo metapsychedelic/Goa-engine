@@ -516,10 +516,10 @@ function panelBajo() {
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
 const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
-  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita (step sequencer y piano roll)", ["roll"]], ["De tus MIDIs", ["biblioteca"]]];
-const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca"));   // el Tocado arma su melodía con tu ritmo
+  ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita (step sequencer y piano roll)", ["roll"]], ["De tus MIDIs", ["biblioteca"]], ["PsyGoaEngine v3.9 (14 especialistas)", ["psygoa"]]];
+const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca") && !f[1].includes("psygoa"));   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
-const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos"};  // = generos.POSICION_NECESARIA
+const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos", psygoa: "todos"};  // = generos.POSICION_NECESARIA
 const nombreEstilo = (v) => (ESTILOS.find((x) => x[0] === v) || [, v])[1];
 const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
@@ -566,7 +566,7 @@ function estiloDeSecuencia(s, clave) {
   const fig = figuraTexto(s);
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: anclada(s, "estilo") ? (fig ? fig + " · la seed" : "la seed") : fig, elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
-      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : []});
+      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : s.estilo === "psygoa" ? panelPsygoa(s) : []});
 }
 // Canon (idea de Fugue Machine): la secuencia lee a otra con retraso, velocidad, dirección,
 // transporte e inversión.
@@ -658,6 +658,40 @@ function panelRoll(s) {
     ayuda("Dos editores para las mismas notas: el step sequencer (pasos de 1/16 con velocity, gate, filtro, probabilidad, condiciones, ratchet, nota al azar, dirección y velocidad) y el piano roll (notas largas, arquetipos y generación). Lo que escribes en uno se abre en el otro."),
     ayuda("Escribe notas a mano o genéralas con el motor aprendido de tus MIDIs: arquetipos, pinceles con seed, macros, dibujo de contorno y desarrollo. Cada nota tiene largo, gate, fuerza, probabilidad, condición, repeticiones y adorno; también hay notas aleatorias dentro de la escala, curva de filtro por paso y orden de reproducción. Las notas son grados sobre la nota larga: siguen la armonía, la progresión y la tónica de Yantra. Densidad, octava, techo, swing, mutación y lo demás de abajo se aplican encima, como en cualquier secuencia."),
   ];
+}
+
+// PsyGoaEngine v3.9 de Gemini (goa/psygoa/): sus 14 especialistas, con las notas del original.
+let PSYGOA = null, psygoaPedida = false;
+function cargarPsygoa() {
+  if (PSYGOA || psygoaPedida) return;
+  psygoaPedida = true;
+  fetch("/api/psygoa").then((r) => r.json()).then((d) => { PSYGOA = d; psygoaPedida = false; renderMotores(); }).catch(() => { psygoaPedida = false; });
+}
+function panelPsygoa(s) {
+  cargarPsygoa();
+  if (!PSYGOA) return [ayuda("Cargando los especialistas…")];
+  if (PSYGOA.error) return [ayuda(PSYGOA.error)];
+  const cambiar = (k, v) => { s[k] = v; renderMotores(); guardar(); };
+  const m = PSYGOA.modos.find((x) => x.id === s.psygoa_modo) || PSYGOA.modos[0];
+  const modo = el("select", {"aria-label": "Especialista", onchange: () => { s.psygoa_macros = ""; cambiar("psygoa_modo", modo.value); }},
+    PSYGOA.modos.map((x) => el("option", {value: x.id, textContent: x.nombre + (x.polifonico ? " (acordes)" : ""), selected: x.id === m.id})));
+  const out = [campo("Especialista", modo), ayuda(m.descripcion),
+    campo("Compases del loop", segmentado([[2, "2"], [4, "4"], [8, "8"], [16, "16"]], s.psygoa_compases, (v) => cambiar("psygoa_compases", v), 4)),
+    campo("Variación (A·B·C·D del original)", segmentado([["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], s.psygoa_variacion, (v) => cambiar("psygoa_variacion", v), 4)),
+    casilla(s, "psygoa_vincular", "La seed decide la escala y los macros", "Como en el original: cada seed trae su escala y sus macros. Apágalo para elegirlos tú.", () => renderMotores())];
+  if (!s.psygoa_vincular) {
+    out.push(campo("Escala", el("select", {"aria-label": "Escala", onchange: (e) => cambiar("psygoa_escala", e.target.value)},
+      m.escalas.map((k) => el("option", {value: k, textContent: k.replace(/_/g, " "), selected: k === (s.psygoa_escala || m.escala)})))));
+    let mac = {}; try { mac = JSON.parse(s.psygoa_macros || "{}"); } catch (e) {}
+    for (const d of m.macros) {
+      const v = mac[d.key] != null ? mac[d.key] : d.def;
+      const t = el("span", {textContent: Math.round(v * 100) + " %", style: "color:var(--mut)"});
+      const r = el("input", {type: "range", min: d.min, max: d.max, step: 0.01, value: v, "aria-label": d.label,
+        oninput: () => { mac[d.key] = parseFloat(r.value); t.textContent = Math.round(mac[d.key] * 100) + " %"; s.psygoa_macros = JSON.stringify(mac); guardar(); }});
+      out.push(el("label", {className: "campo"}, [el("span", {className: "fila", style: "gap:8px"}, [el("b", {textContent: d.label, style: "font-weight:600"}), t]), r]));
+    }
+  }
+  return out;
 }
 
 // Biblioteca de MIDIs (goa/biblioteca.py): un loop de tus packs como secuencia. Sus notas son
@@ -1004,6 +1038,7 @@ function pintarFila(caja, f) {
 function campoLargo(s) {
   if (s.estilo === "roll") return [ayuda("Con Piano roll el largo es el «Largo del loop» del editor.")];
   if (s.estilo === "biblioteca") return [ayuda("Con Biblioteca el largo lo da el clip (o el tramo que elijas en Estilo).")];
+  if (s.estilo === "psygoa") return [ayuda("Con PsyGoaEngine el largo son los compases que elijas en Estilo.")];
   if (FRASEADOS.includes(s.estilo)) return [ayuda(`Con ${nombreEstilo(s.estilo)} el largo lo da la frase (en Estilo).`)];
   return [
     campo("Largo del patrón · de 2 a 64 pasos", segmentado([["16","16"],["13","13"],["11","11"],["7","7"]], String(s.largo), (v) => { s.largo = parseInt(v); renderMotores(); guardar(); }, 4)),
@@ -1032,8 +1067,8 @@ function panelSecuencia(i) {
     el("div", {className: "grupos"}, [
       grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : s.estilo === "biblioteca" ? "largo del clip" : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "densidad", "Densidad", 0, 1, 0.05, (v) => v === 1 ? "todas las notas" : porcentaje(v)),
-        s.estilo === "roll" || s.estilo === "biblioteca" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
-        s.estilo === "roll" || s.estilo === "biblioteca" ? null : ayuda(POS_TEXTO[s.posicion]),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" ? null : ayuda(POS_TEXTO[s.posicion]),
         ...campoLargo(s),
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),
