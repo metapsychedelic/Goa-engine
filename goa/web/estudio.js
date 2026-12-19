@@ -1049,7 +1049,7 @@ function zoomEn(factor, clientX) {
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", psygoa: "PsyGoaEngine (Gemini)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
@@ -1103,7 +1103,13 @@ function pintarGenerar(cont, obj) {
   const todo = grupo("Seed", el("label", {className: "es-check", title: "La seed decide también estilo, figura, ritmo y articulación"}, [
     el("input", {type: "checkbox", checked: G.todo, onchange: (ev) => { G.todo = ev.target.checked; repintar(); }}), "decide todo"]));
   const octavas = [-4, -3, -2, -1, 0, 1, 2, 3, 4], nombresOct = {"-4": "−4", "-3": "−3", "-2": "−2", "-1": "−1", 0: "0", 1: "+1", 2: "+2", 3: "+3", 4: "+4"};
-  if (tipo === "secuencia") {
+  if (tipo === "secuencia" && aj.estilo === "psygoa" && !G.todo) {
+    // PsyGoaEngine v3.9 (goa/psygoa/): los 14 especialistas de Gemini, con las notas del original. Densidad, largo de
+    // nota, posición, velocidad y remates no actúan: el original ya trae su ritmo, sus largos y sus slides.
+    cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO), ...controlesPsygoa(aj, set, sel, grupo, repintar),
+      sel("Octava", "octava", octavas, nombresOct),
+      el("p", {className: "es-ayuda", textContent: "Las notas son las del original (altura, ataque, largo y slide), transpuestas a la tónica del tramo. El clip empieza donde empieza el loop; si el loop es más corto que el clip, se repite. Hace falta Node en la Raspberry. La curva de filtro (CC74/71) del original no va en los clips."}));
+  } else if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
     if (figuras && !figuras.includes(aj.figura)) aj.figura = "auto";
@@ -1147,8 +1153,42 @@ function pintarGenerar(cont, obj) {
   if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Haz clic en una pista: G llena toda esa escena (después la recortas). También puedes marcar un tramo o elegir una región."}));
 }
 
+// PsyGoaEngine en Generar: especialista, compases del loop, variación y, si la seed no decide, escala y macros.
+let PSYGOA_E = null;
+function controlesPsygoa(aj, set, sel, grupo, repintar) {
+  if (!PSYGOA_E) {
+    PSYGOA_E = {};
+    fetch("/api/psygoa").then((r) => r.json()).then((d) => { PSYGOA_E = d; repintar(); }).catch(() => { PSYGOA_E = null; });
+  }
+  if (!PSYGOA_E.modos) return [el("p", {className: "es-ayuda", textContent: PSYGOA_E.error || "Cargando los especialistas…"})];
+  const m = PSYGOA_E.modos.find((x) => x.id === aj.psygoa_modo) || PSYGOA_E.modos[0];
+  const out = [sel("Especialista", "psygoa_modo", PSYGOA_E.modos.map((x) => x.id), Object.fromEntries(PSYGOA_E.modos.map((x) => [x.id, x.nombre + (x.polifonico ? " (acordes)" : "")]))),
+    el("p", {className: "es-ayuda", textContent: m.descripcion}),
+    sel("Compases del loop", "psygoa_compases", [2, 4, 8, 16], {2: "2", 4: "4", 8: "8", 16: "16"}),
+    sel("Variación", "psygoa_variacion", ["A", "B", "C", "D"]),
+    grupo("Seed", el("label", {className: "es-check", title: "Como en el original: cada seed trae su escala y sus macros"}, [
+      el("input", {type: "checkbox", checked: aj.psygoa_vincular !== false, onchange: (ev) => { aj.psygoa_vincular = ev.target.checked; repintar(); }}), "la seed decide escala y macros"]))];
+  if (aj.psygoa_vincular === false) {
+    out.push(sel("Escala", "psygoa_escala", m.escalas, Object.fromEntries(m.escalas.map((k) => [k, k.replace(/_/g, " ")]))));
+    let mac = {}; try { mac = JSON.parse(aj.psygoa_macros || "{}"); } catch (e) {}
+    for (const d of m.macros) {
+      const v = mac[d.key] != null ? mac[d.key] : d.def;
+      out.push(grupo(`${d.label} ${Math.round(v * 100)} %`, el("input", {type: "range", min: d.min, max: d.max, step: 0.01, value: v,
+        onchange: (ev) => { mac[d.key] = parseFloat(ev.target.value); set("psygoa_macros", JSON.stringify(mac)); }})));
+    }
+  }
+  return out;
+}
+
 function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
+  if (tipo === "secuencia" && aj.estilo === "psygoa" && !G.todo) {
+    // El original trae su ritmo, sus largos y sus slides: nada de densidad, largo de nota, posición, velocidad ni remates.
+    for (const k of ["densidad", "gate", "posicion", "pulso", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    aj.psygoa_compases = aj.psygoa_compases || 4;
+    if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
+    return aj;
+  }
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }
   if (tipo === "secuencia") aj.operador_frase = aj.fusas_frase;   // un solo largo de frase para el remate y la variación
   return tipo === "otro" ? {} : aj;

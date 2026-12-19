@@ -933,7 +933,7 @@ def config_de_parte(cfg, parte=None):
 def opciones():
     """Lo que se puede elegir al generar en el Estudio (lo valida igual `config.normalizar`)."""
     from . import anclas, bajo, generador, pads, raga
-    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca", "psygoa")],
+    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca")],
                           "figura_clasico": list(generador.FIGURAS), "figura_psy": list(generador.FIGURAS_PSY),
                           "posicion": list(generador.POSICIONES), "raga": list(raga.NOMBRES),
                           "ancla": list(anclas.MOTORES["secuencia"])},
@@ -1328,6 +1328,8 @@ def frase_de(c, motor_id):
             s = {}
         if s.get("estilo") in ("clasico", "psytrance"):
             largos.append(int(s.get("frase", 2)))
+        if s.get("estilo") == "psygoa":   # el clip empieza donde empieza el loop del original
+            largos.append(int(s.get("psygoa_compases", 8)))
         if s.get("fusas"):
             largos.append(int(s.get("fusas_frase", 4)))
         if s.get("operadores"):

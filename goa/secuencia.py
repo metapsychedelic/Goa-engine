@@ -62,7 +62,7 @@ class Secuencia:
         self.bib_clip = None      # el clip que suena (lo pone reiniciar)
         self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
-        self.tal_cual = self.estilo == "biblioteca" and self.bib["tal_cual"]
+        self.tal_cual = self.estilo == "psygoa" or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0)) + int(cfg.get("octava_mano", 0))   # la de la seed + la tuya
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
