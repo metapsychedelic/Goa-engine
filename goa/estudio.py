@@ -348,6 +348,7 @@ RECETAS = {
 MODOS_SINTE = ("swell", "stutter", "nota_larga")
 FORMAS_FILTRO = ("sube", "cierra_abre")
 CUANDO_FX = ("empieza", "ultimo", "uno")
+CAPAS_T = ("bateria", "fx", "sinte", "filtro", "voces", "densidad", "pivote")   # las que llevan candado (su seed queda fija)
 
 
 def _capa(d, ids, **defecto):
@@ -377,6 +378,10 @@ def validar_transiciones(datos, ids):
             continue
         a = _num(t.get("desde"), 0, 0, 65536)
         b = _num(t.get("hasta"), a + 16, a + 1, 65536 + 256)
+        voces = t.get("voces") if isinstance(t.get("voces"), dict) else {}
+        lista = lambda k: [x for x in (voces.get(k) if isinstance(voces.get(k), list) else []) if x in ids][:16]   # noqa: E731
+        dens = t.get("densidad") if isinstance(t.get("densidad"), dict) else {}
+        piv = t.get("pivote") if isinstance(t.get("pivote"), dict) else {}
         res.append({
             "id": str(t.get("id") or f"x{len(res)}")[:16], "desde": a, "hasta": b,
             "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
@@ -386,6 +391,18 @@ def validar_transiciones(datos, ids):
             "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
             "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
+            # Puente entre escenas muy distintas: quién sale, quién entra de a poco, quién sigue por encima del corte.
+            "voces": {"on": bool(voces.get("on", False)), "sale": lista("sale"), "entra": lista("entra"),
+                      "puente": voces.get("puente") if voces.get("puente") in ids else "",
+                      "entra_compases": _num(voces.get("entra_compases"), 2, 1, 16)},
+            # La densidad de una pista baja o sube hacia el objetivo (% de notas) a lo largo de la zona.
+            "densidad": {"on": bool(dens.get("on", False)), "pista": dens.get("pista") if dens.get("pista") in ids else "",
+                         "objetivo": _num(dens.get("objetivo"), 40, 0, 200)},
+            # Nota larga en el último compás sobre la tónica de la escena que viene (b) o la que se va (a).
+            "pivote": {"on": bool(piv.get("on", False)), "pista": piv.get("pista") if piv.get("pista") in ids else "",
+                       "de": piv.get("de") if piv.get("de") in ("a", "b") else "b"},
+            "candados": [k for k in (t.get("candados") if isinstance(t.get("candados"), list) else []) if k in CAPAS_T][:8],
+            "semillas": {k: _num(v, 0, 0, 65535) for k, v in (t.get("semillas") if isinstance(t.get("semillas"), dict) else {}).items() if k in CAPAS_T},
         })
     return res
 
@@ -407,8 +424,13 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             continue
         A, B = tr["desde"] * TICKS_PASO, tr["hasta"] * TICKS_PASO
         rng = random.Random(f"transicion:{tr['receta']}:{tr['seed']}")
+        # Una capa con candado conserva su seed aunque cambies la de la transición.
+        semilla = lambda k: tr["semillas"].get(k, tr["seed"]) if k in tr.get("candados", ()) else tr["seed"]   # noqa: E731
+        puente = tr["voces"]["puente"] if tr["voces"]["on"] else ""
         # 1. El hueco: lo de esas pistas calla en la zona (y lo que venía sonando se corta al entrar).
         for pid in tr["hueco"]:
+            if pid == puente:
+                continue                 # la voz puente sigue sonando por encima del corte
             p = pistas.get(pid)
             if p is None:
                 continue
@@ -444,7 +466,7 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)
-                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{tr['seed']}", papeles, notas=notas_k):
+                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k):
                     eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, d))
             if p.get("tipo") == "kit":
                 if cb["crash"] >= 0:
@@ -502,6 +524,54 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 mensajes.setdefault(t, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], v))
             # En el uno queda donde digas (127 = abierto del todo; baja si tu sonido va más cerrado).
             mensajes.setdefault(B, []).append((p["salida"], "control_change", p["canal"] - 1, cl["cc"], max(0, cl.get("final", 127))))
+        _puente_extra(a, tr, eventos, pistas, suena, de, semilla, A, B)
+
+
+def _tonica_en(a, compas):
+    """La tónica (0-11) del bloque de armonía que cubre ese compás; la del tema si no hay."""
+    bq = bloques_por_compas(a)
+    b0 = bq[max(0, min(len(bq) - 1, compas))] if bq else None
+    return (NOTAS.index(b0["tonica"]) + b0["tono"]) % 12 if b0 else NOTAS.index(a["tema"]["tonica"])
+
+
+def _puente_extra(a, tr, eventos, pistas, suena, de, semilla, A, B):
+    """Las capas del puente entre escenas: voces que salen y entran, densidad hacia un objetivo y nota pivote."""
+    import random
+    vz = tr["voces"]
+    if vz["on"]:
+        for pid in vz["sale"]:               # la voz se apaga hacia el uno
+            p = pistas.get(pid)
+            if suena(p) and pid != vz["puente"]:
+                sc = de(p)
+                for t in [t for t in eventos if A <= t < B]:
+                    k = 1 - 0.85 * (t - A) / max(1, B - A)
+                    eventos[t] = [(e[0], e[1], e[2], max(1, int(e[3] * k)), e[4]) if (e[0], e[1]) == sc else e for e in eventos[t]]
+        fin = B + vz["entra_compases"] * TICKS_POR_COMPAS
+        for pid in vz["entra"]:              # la voz entra de a poco después del uno
+            p = pistas.get(pid)
+            if suena(p):
+                sc = de(p)
+                for t in [t for t in eventos if B <= t < fin]:
+                    k = 0.35 + 0.65 * (t - B) / max(1, fin - B)
+                    eventos[t] = [(e[0], e[1], e[2], max(1, int(e[3] * k)), e[4]) if (e[0], e[1]) == sc else e for e in eventos[t]]
+    dn = tr["densidad"]
+    p = pistas.get(dn["pista"])
+    if dn["on"] and suena(p):
+        rng = random.Random(f"densidad:{semilla('densidad')}")
+        sc = de(p)
+        meta = dn["objetivo"] / 100.0
+        for t in sorted(t for t in eventos if A <= t < B):
+            x = (t - A) / max(1, B - A)
+            if meta >= 1 or t % TICKS_POR_COMPAS == 0:
+                continue                      # el primer tiempo de cada compás queda: la identidad se conserva
+            pasa = 1 - (1 - meta) * x          # de 100 % al objetivo
+            eventos[t] = [e for e in eventos[t] if (e[0], e[1]) != sc or rng.random() < pasa]
+    pv = tr["pivote"]
+    p = pistas.get(pv["pista"])
+    if pv["on"] and suena(p) and p.get("salida"):
+        ton = _tonica_en(a, (B // TICKS_POR_COMPAS) if pv["de"] == "b" else max(0, A // TICKS_POR_COMPAS - 1))
+        t0 = max(A, B - TICKS_POR_COMPAS)
+        eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, 48 + ton, 82, max(TICKS_PASO, B - t0)))
 
 
 MAX_PUNTOS = 20000

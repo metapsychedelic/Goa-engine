@@ -400,3 +400,10 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-fin.mano{background:#7ad3ff}
 .es-fin.sel{outline:2px solid #fff}
 .auto-fin{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid #2a2640;margin-bottom:8px}
+
+.tr-capa-cab .tr-candado{margin-left:auto;background:none;border:0;cursor:pointer;font-size:14px;opacity:.8}
+.tr-capa-cab .tr-candado[aria-pressed="true"]{opacity:1}
+.tr-medidor{height:8px;border-radius:4px;background:#1c1830;overflow:hidden}
+.tr-medidor i{display:block;height:100%;background:#7bd88f}
+.tr-medidor i.medio{background:#e8c25a}
+.tr-medidor i.duro{background:#e0627a}

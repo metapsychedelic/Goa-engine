@@ -3045,14 +3045,75 @@ function enTodosLosCambios() {
   });
   pintar(); aviso(`Transiciones en los ${cortes.length} cambios de parte, cada una con otra seed`);
 }
+// Lo del puente que el servidor completa al validar: aquí, valores por defecto mientras el dato viene de antes.
+function asegurarPuente(t) {
+  t.voces = Object.assign({on: false, sale: [], entra: [], puente: "", entra_compases: 2}, t.voces || {});
+  t.densidad = Object.assign({on: false, pista: "", objetivo: 40}, t.densidad || {});
+  t.pivote = Object.assign({on: false, pista: "", de: "b"}, t.pivote || {});
+  t.candados = t.candados || [];
+  t.semillas = t.semillas || {};
+}
+// El medidor de salto: qué tan distintas son la escena que se va y la que viene, y qué herramientas conviene usar.
+const MEDIDA = {};
+async function medirPuente(t) {
+  try {
+    const r = await api("/api/estudio/puente", {desde: t.desde, hasta: t.hasta});
+    if (r.error) return aviso(r.error, true);
+    MEDIDA[t.id] = r.puente;
+  } catch (e) { aviso("No se pudo medir el salto", true); }
+  pintar();
+}
+function proponerPuente(t, m) {
+  cambiarTrans((x) => {
+    defectosReceta(x, m.receta);
+    const tonal = E.arreglo.pistas.filter((p) => p.tipo === "notas");
+    const primera = (pid) => pid || (tonal[0] || {}).id || "";
+    for (const s of m.sugerencias) {
+      if (s.capa === "pivote") Object.assign(x.pivote, {on: true, pista: primera((E.arreglo.pistas.find((p) => p.id === "pads") || {}).id)});
+      if (s.capa === "densidad") Object.assign(x.densidad, {on: true, pista: primera(m.sale[0]), objetivo: m.objetivo_densidad});
+      if (s.capa === "voces") Object.assign(x.voces, {on: true, sale: m.sale.slice(), entra: m.entra.slice(), puente: (E.arreglo.pistas.find((p) => p.id === "pads") || {}).id || ""});
+      if (s.capa === "filtro") x.filtro.on = true;
+    }
+  });
+  aviso(`Puente propuesto (${m.nivel}): afina cada capa, y 🔒 las que quieras conservar`);
+}
+function pintarMedidorPuente(t) {
+  const m = MEDIDA[t.id];
+  const boton = (txt, fn) => el("button", {type: "button", textContent: txt, onclick: fn});
+  const cab = el("div", {className: "x-chips"}, [boton("Medir el salto", () => medirPuente(t)), ...(m ? [boton("Proponer puente", () => proponerPuente(t, m))] : []),
+    boton("Probar el puente", () => { cambio((x) => { x.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 2), hasta: Math.ceil(t.hasta / 16) + 2}; }); aviso("Suena en bucle: 2 compases antes y 2 después"); })]);
+  if (!m) return el("div", {className: "tr-capa"}, [el("div", {className: "tr-capa-cab"}, [el("b", {textContent: "Salto entre las dos escenas"})]), cab,
+    el("small", {className: "es-ayuda", textContent: "Mide tónica, densidad, registro y energía de los 4 compases antes y después, y sugiere qué usar."})]);
+  const filas = [
+    ["Salto", `${Math.round(m.salto * 100)} % · ${m.nivel}`],
+    ["Tónica", m.tonica.semitonos ? `cambia ${m.tonica.semitonos} semitono(s)` : "la misma"],
+    ["Densidad", `${m.densidad.antes} → ${m.densidad.despues} notas por compás`],
+    ["Registro", `${m.registro.antes} → ${m.registro.despues}`],
+    ["Energía", `${m.energia.antes} → ${m.energia.despues}`]];
+  return el("div", {className: "tr-capa"}, [el("div", {className: "tr-capa-cab"}, [el("b", {textContent: "Salto entre las dos escenas"})]), cab,
+    el("div", {className: "tr-medidor"}, [el("i", {style: {width: Math.round(m.salto * 100) + "%"}, className: m.nivel})]),
+    ...filas.map(([k, v]) => el("small", {className: "es-ayuda", textContent: `${k}: ${v}`})),
+    ...(m.sugerencias.length ? m.sugerencias.map((s) => el("small", {className: "es-ayuda", textContent: "→ " + s.motivo})) : [el("small", {className: "es-ayuda", textContent: "Las dos escenas se parecen: casi no hace falta puente."})])]);
+}
 function pintarTransicion(cuerpo, t) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   const ps = E.arreglo.pistas;
   const opcionesPista = (filtro, actual) => [el("option", {value: "", textContent: "—"}), ...ps.filter(filtro).map((p) => el("option", {value: p.id, textContent: `${p.nombre} · ${p.salida} ch ${p.canal}`, selected: p.id === actual}))];
+  asegurarPuente(t);
   const capa = (k, titulo, hijos) => el("div", {className: "tr-capa" + (t[k].on ? "" : " off")}, [
-    el("div", {className: "tr-capa-cab"}, [el("button", {type: "button", className: "ce-on", "aria-pressed": t[k].on ? "true" : "false", onclick: () => cambiarTrans((x) => { x[k].on = !x[k].on; })}), el("b", {textContent: titulo})]),
+    el("div", {className: "tr-capa-cab"}, [el("button", {type: "button", className: "ce-on", "aria-pressed": t[k].on ? "true" : "false", onclick: () => cambiarTrans((x) => { x[k].on = !x[k].on; })}), el("b", {textContent: titulo}),
+      el("button", {type: "button", className: "tr-candado", "aria-pressed": t.candados.includes(k) ? "true" : "false", title: "Candado: esta capa conserva su seed aunque cambies la de la transición",
+        textContent: t.candados.includes(k) ? "🔒" : "🔓", onclick: () => cambiarTrans((x) => {
+          if (x.candados.includes(k)) x.candados = x.candados.filter((y) => y !== k);
+          else { x.candados = x.candados.concat(k); x.semillas[k] = x.seed; }
+        })})]),
     ...hijos]);
+  const nombreP = (pid) => (ps.find((p) => p.id === pid) || {nombre: pid}).nombre;
+  const chipsPistas = (lista, filtro, aplicar) => el("div", {className: "x-chips"}, ps.filter(filtro).map((p) => boton(p.nombre, () => cambiarTrans((x) => aplicar(x, p.id)),
+    {"aria-pressed": lista.includes(p.id) ? "true" : "false"})));
+  const alternar = (arr, id0) => arr.includes(id0) ? arr.filter((y) => y !== id0) : arr.concat(id0);
+  const tonales = (p) => p.tipo === "notas";
   const pista = (k, filtro) => el("select", {"aria-label": "Pista", onchange: (ev) => cambiarTrans((x) => { x[k].pista = ev.target.value; })}, opcionesPista(filtro, t[k].pista));
   const pb = ps.find((p) => p.id === t.bateria.pista), pf = ps.find((p) => p.id === t.fx.pista);
   const filas = (p) => p && p.tipo === "kit" ? (p.filas || FILAS_KIT) : null;
@@ -3062,7 +3123,23 @@ function pintarTransicion(cuerpo, t) {
       boton("Cerrar (Esc)", () => { E.trans = null; pintar(); })])),
     grupo("Receta", el("div", {className: "x-chips"}, RECETAS_T.map(([k, n]) => boton(n, () => cambiarTrans((x) => defectosReceta(x, k)), {"aria-pressed": t.receta === k ? "true" : "false"})))),
     grupo("Seed", el("div", {className: "ce-seed"}, [boton("←", () => seedTrans(-1)), el("b", {textContent: hexSeed(t.seed)}), boton("→", () => seedTrans(1)), boton("Dado (R)", () => seedTrans("dado"))])),
+    pintarMedidorPuente(t),
     el("div", {className: "tr-capas"}, [
+      capa("voces", "Voces: quién sale, quién entra, quién sigue", [
+        el("small", {className: "es-ayuda", textContent: "Sale: baja su fuerza hacia el uno."}),
+        chipsPistas(t.voces.sale, tonales, (x, pid) => { x.voces.sale = alternar(x.voces.sale, pid); }),
+        el("small", {className: "es-ayuda", textContent: "Entra: sube de a poco después del uno."}),
+        chipsPistas(t.voces.entra, tonales, (x, pid) => { x.voces.entra = alternar(x.voces.entra, pid); }),
+        el("small", {className: "es-ayuda", textContent: "Puente: sigue sonando por encima del corte (no calla en el hueco)."}),
+        el("select", {"aria-label": "Voz puente", onchange: (ev) => cambiarTrans((x) => { x.voces.puente = ev.target.value; })}, opcionesPista(tonales, t.voces.puente)),
+        el("label", {className: "ce-fila"}, ["entra en", el("input", {type: "number", min: 1, max: 16, value: t.voces.entra_compases, style: {width: "56px"},
+          onchange: (ev) => cambiarTrans((x) => { x.voces.entra_compases = Math.max(1, Math.min(16, +ev.target.value || 2)); })}), "compases"])]),
+      capa("densidad", "Densidad: acercar una escena a la otra", [pista("densidad", tonales),
+        el("label", {className: "ce-fila", title: "Cuántas notas quedan hacia el uno (el primer tiempo de cada compás siempre queda)"}, [`hacia el ${t.densidad.objetivo} % de las notas`,
+          el("input", {type: "range", min: 0, max: 200, step: 5, value: t.densidad.objetivo, onchange: (ev) => cambiarTrans((x) => { x.densidad.objetivo = +ev.target.value; })})])]),
+      capa("pivote", "Pivote: nota larga en la tónica", [pista("pivote", tonales),
+        el("select", {"aria-label": "Tónica de", onchange: (ev) => cambiarTrans((x) => { x.pivote.de = ev.target.value; })},
+          [["b", "de la escena que viene"], ["a", "de la escena que se va"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: t.pivote.de === v})))]),
       el("div", {className: "tr-capa"}, [el("div", {className: "tr-capa-cab"}, [el("b", {textContent: "Hueco: callan en la zona"})]),
         el("div", {className: "x-chips"}, ps.filter((p) => p.tipo !== "samples").map((p) => boton(p.nombre, () => cambiarTrans((x) => { x.hueco = x.hueco.includes(p.id) ? x.hueco.filter((y) => y !== p.id) : x.hueco.concat(p.id); }),
           {"aria-pressed": t.hueco.includes(p.id) ? "true" : "false"}))),

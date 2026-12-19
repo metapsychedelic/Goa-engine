@@ -723,6 +723,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estructura": self._estructura,
                 "/api/estudio": self._estudio_guardar,
                 "/api/estudio/capturar": self._estudio_capturar,
+                "/api/estudio/puente": self._estudio_puente,
                 "/api/estudio/modo": self._estudio_modo,
                 "/api/estudio/partes": self._estudio_partes,
                 "/api/estudio/mutar": self._estudio_mutar,
@@ -1901,6 +1902,21 @@ def crear_servidor(ctx, puerto):
             clip = estudio.capturar(cfg, str(datos.get("motor", "")), int(datos.get("compases", 4)), parte, ajustes,
                                     datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
             self._json({"clip": clip})
+
+        def _estudio_puente(self, datos):
+            """Medidor de salto entre dos escenas: la zona [desde, hasta) en pasos; el uno cae en `hasta`."""
+            from . import puente
+            desde, hasta = int(datos.get("desde", 0)), int(datos.get("hasta", 16))
+            if not 0 <= desde < hasta:
+                return self._json({"error": "La zona del puente no es válida"})
+            with ctx.candado:
+                arreglo = copy.deepcopy(ctx.estudio.arreglo)
+            if not arreglo:
+                return self._json({"error": "No hay un tema abierto en el Estudio"})
+            try:
+                self._json({"puente": puente.medir(arreglo, desde, hasta)})
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"No se pudo medir el salto ({type(e).__name__}: {e})"})
 
         def _estudio_modo(self, datos):
             activo = bool(datos.get("activo"))
