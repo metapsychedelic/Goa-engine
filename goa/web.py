@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -728,6 +728,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/partes": self._estudio_partes,
                 "/api/estudio/mutar": self._estudio_mutar,
                 "/api/estudio/pincel": self._estudio_pincel,
+                "/api/estudio/variaciones": self._estudio_variaciones,
+                "/api/estudio/armonizar": self._estudio_armonizar,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/bateria": self._estudio_bateria,
@@ -2278,6 +2280,35 @@ def crear_servidor(ctx, puerto):
                                datos.get("params") if isinstance(datos.get("params"), dict) else {},
                                datos.get("opciones") if isinstance(datos.get("opciones"), dict) else None)
             self._json({"notas": res})
+
+        def _tramo_composicion(self, datos):
+            """Lo común de variaciones y armonizador: (notas, largo, tonalidad, tónica, escala)."""
+            compases = max(1, min(16, int(datos.get("compases", 1))))
+            largo = compases * estudio.TICKS_POR_COMPAS
+            notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+            with ctx.candado:
+                ton = mutar.tonalidad_de(ctx.config)
+                cfg = ctx.config.get("musica", {})
+            tonica, escala = cfg.get("tonica", "F"), cfg.get("escala", "frigio")
+            if datos.get("tonica") in estudio.NOTAS and datos.get("escala") in estudio._escalas():
+                tonica, escala = datos["tonica"], datos["escala"]
+                ton = estudio._ton(tonica, escala)
+            return notas, largo, ton, tonica, escala
+
+        def _estudio_variaciones(self, datos):
+            """Variaciones de un motivo (inversión, retrógrado, rotar, otro modo…): {notas, compases, tonica, escala}."""
+            notas, largo, ton, tonica, escala = self._tramo_composicion(datos)
+            otras = []
+            for nombre, clave in (("frigio dominante", "frigio_dominante"), ("doble armónica", "doble_armonica"), ("menor armónica", "menor_armonica")):
+                if clave != escala and clave in estudio._escalas():
+                    otras.append((nombre, estudio._ton(tonica, clave)))
+            self._json({"candidatas": composicion.variaciones(notas, largo, ton, otras[:2])})
+
+        def _estudio_armonizar(self, datos):
+            """Voces que acompañan una melodía (octavas, terceras, contrapunto, bajos): {notas, compases, tonica, escala, seed}."""
+            notas, largo, ton, _t, _e = self._tramo_composicion(datos)
+            seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
+            self._json({"seed": seed, "candidatas": composicion.armonizar(notas, largo, ton, seed)})
 
         def _estudio_mutar(self, datos):
             """Explorador: `cuantas` variantes de un trozo (notas de `compases` compases)."""

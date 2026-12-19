@@ -4514,7 +4514,7 @@ async function sonarPropuesta() {
   try {
     const notas = P.mods ? aplicarMods(o.notas, compases, P.mods, P.contexto || bloqueEn(P.a)) : o.notas;
     const r = await api("/api/estudio/escuchar", {pista: P.pista, desde: P.a, pasos: P.b - P.a, notas, compases, loop: true,
-      junto: o.junto ? [{pista: o.junto.pista, notas: o.junto.notas}] : undefined});
+      junto: o.junto ? [{pista: o.junto.pista, notas: o.junto.notas}] : o.suena ? [{pista: o.suena.pista, notas: o.suena.notas}] : undefined});
     if (!r.activo && !P.avisado) { P.avisado = true; aviso("Prende «Modo Estudio» para oír las opciones en las máquinas", true); }
   } catch (e) { aviso(e.message, true); }
 }
@@ -4658,6 +4658,48 @@ async function variarAqui(nuevaSeed) {
   } catch (e) { aviso(e.message, true); }
 }
 
+// Composición: variaciones de un motivo (inversión, al revés, rotar, otro modo…) y armonizador (voces que acompañan).
+const ARM = {destino: localStorage.getItem("estudio:armDestino") || ""};
+const pistasDeNotas = (menos) => E.arreglo.pistas.filter((p) => p.tipo === "notas" && p.id !== menos);
+
+async function variacionesAqui() {
+  const obj = objetivo();
+  if (!obj) return aviso("Marca un tramo en una pista o elige una región", true);
+  if (esPercusion(obj.pista)) return aviso("Las variaciones del motivo son para pistas de notas", true);
+  const base = notasEn(obj.pista, obj.a, obj.b);
+  if (!base.length) return aviso("Ahí no suena nada: genera primero (G)", true);
+  const compases = Math.max(1, Math.ceil((obj.b - obj.a) / 16)), largo = (obj.b - obj.a) * 6;
+  const rb = regionBajo(obj), madre = (rb && E.arreglo.clips[rb.clip]) || {};
+  try {
+    const bq = bloqueEn(obj.a) || {};
+    const r = await api("/api/estudio/variaciones", {notas: base, compases, tonica: bq.tonica, escala: bq.escala});
+    const nombre = (madre.nombre || "Motivo").split(" · ")[0];
+    empezarPropuesta("motivo", obj, r.candidatas.map((k) => ({nombre: `${nombre} · ${k.nombre.toLowerCase()}`, notas: k.notas.filter((n) => n[0] < largo),
+      motor: madre.motor || obj.pista, estilo: madre.estilo || "", familia: madre.familia || (rb ? rb.clip : ""), contexto: contextoDe(obj.a, obj.b)})));
+  } catch (e) { aviso(e.message, true); }
+}
+
+async function armonizarAqui(nuevaSeed) {
+  const src = P && P.tipo === "armonizar" ? {pista: P.origen, a: P.a, b: P.b} : objetivo();
+  if (!src) return aviso("Marca un tramo en una pista o elige una región", true);
+  if (esPercusion(src.pista)) return aviso("Armonizar parte de una melodía: elige una pista de notas", true);
+  const destinos = pistasDeNotas(src.pista);
+  if (!destinos.length) return aviso("Hace falta otra pista de notas para poner la voz nueva", true);
+  const destino = (destinos.find((p) => p.id === ARM.destino) || destinos[0]).id;
+  const base = notasEn(src.pista, src.a, src.b);
+  if (!base.length) return aviso("Ahí no suena nada para armonizar", true);
+  const compases = Math.max(1, Math.ceil((src.b - src.a) / 16)), largo = (src.b - src.a) * 6;
+  try {
+    const bq = bloqueEn(src.a) || {};
+    if (P) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
+    const r = await api("/api/estudio/armonizar", {notas: base, compases, tonica: bq.tonica, escala: bq.escala, seed: nuevaSeed ? undefined : (P && P.seedArm)});
+    const nombre = ((E.arreglo.pistas.find((p) => p.id === src.pista) || {}).nombre || "Melodía");
+    empezarPropuesta("armonizar", {pista: destino, a: src.a, b: src.b}, r.candidatas.map((k) => ({nombre: `${nombre} · ${k.nombre.toLowerCase()}`, notas: k.notas.filter((n) => n[0] < largo),
+      seed: r.seed, motor: destino, estilo: "", familia: "", contexto: contextoDe(src.a, src.b), suena: {pista: src.pista, notas: base}})));
+    if (P) P.origen = src.pista;
+  } catch (e) { aviso(e.message, true); }
+}
+
 // Notas: sube o baja un compás del tramo por grados (sin mutar). Queda como un clip nuevo en su lugar.
 function transponerCompas(obj, compas, k) {
   const largo = (obj.b - obj.a) * 6, notas = notasEn(obj.pista, obj.a, obj.b);
@@ -4710,7 +4752,7 @@ function pintarEditor0() {
   const herr = (txt, k, fn, ok, titulo) => el("button", {type: "button", onclick: fn, disabled: !ok, title: titulo || txt}, [txt, tecla(k)]);
   // Cabecera: qué está elegido y las herramientas (siempre con botón).
   let titulo = "Nada elegido";
-  if (P) titulo = P.tipo === "armonia" ? `Progresiones para el bloque ${P.bloque + 1}` : `${P.tipo === "generar" ? "Generando" : "Variando"} · ${pasoTexto(P.a)} → ${pasoTexto(P.b)} · ${(E.arreglo.pistas.find((p) => p.id === P.pista) || {}).nombre || ""}`;
+  if (P) titulo = P.tipo === "armonia" ? `Progresiones para el bloque ${P.bloque + 1}` : `${P.tipo === "generar" ? "Generando" : P.tipo === "motivo" ? "Variaciones del motivo" : P.tipo === "armonizar" ? "Armonizando" : "Variando"} · ${pasoTexto(P.a)} → ${pasoTexto(P.b)} · ${(E.arreglo.pistas.find((p) => p.id === P.pista) || {}).nombre || ""}`;
   else if (transSel()) titulo = `Transición · ${(RECETAS_T.find((r) => r[0] === transSel().receta) || ["", ""])[1]}`;
   else if (E.tab === "estructura") titulo = `${E.arreglo.tema.nombre} · ${E.arreglo.tema.tonica} ${NOMBRE_ESCALA(E.arreglo.tema.escala)} · ${E.arreglo.partes.length} partes`;
   else if (E.tab === "armonia" && E.arreglo.armonia[E.armSel ?? 0]) titulo = `Armonía · ${textoBloque(E.arreglo.armonia[E.armSel ?? 0])}`;
@@ -4727,13 +4769,18 @@ function pintarEditor0() {
       el("span", {className: "ed-op", textContent: `Opción ${P.i + 1} de ${P.opciones.length}${o.seed ? ` · seed ${o.seed}` : ""}`}),
       herr("◀", "←", () => moverPropuesta(-1), P.opciones.length > 1, "Opción anterior"),
       herr("▶", "→", () => moverPropuesta(1), P.opciones.length > 1, "Opción siguiente"),
-      herr("Otras 8", "", () => (P.tipo === "generar" ? generarAqui() : P.enLugar ? (terminarPropuesta(), mutarSeleccion()) : P.tipo === "armonia" ? (() => { const b = P.bloque; terminarPropuesta(); proponerArmonia(b); })() : variarAqui(true)), true),
+      herr("Otras 8", "", () => (P.tipo === "generar" ? generarAqui() : P.enLugar ? (terminarPropuesta(), mutarSeleccion()) : P.tipo === "armonia" ? (() => { const b = P.bloque; terminarPropuesta(); proponerArmonia(b); })() : P.tipo === "armonizar" ? armonizarAqui(true) : variarAqui(true)), P.tipo !== "motivo", P.tipo === "motivo" ? "Las variaciones del motivo son siempre las mismas" : "Otras 8"),
       el("button", {type: "button", className: "es-primario", onclick: aceptarPropuesta}, ["Aceptar", tecla("Enter")]),
       herr("Cancelar", "Esc", terminarPropuesta, true));
   } else {
     $("ed-herr").replaceChildren(
       herr("Generar", "G", generarAqui, !!obj, "Opciones nuevas en el tramo o la región"),
       herr("Variar", "V", () => variarAqui(), !!obj, "Mutaciones de lo que suena ahí"),
+      herr("Variaciones", "", variacionesAqui, !!obj, "Inversión, al revés, rotar, otro modo… del motivo que suena ahí"),
+      herr("Armonizar", "", () => armonizarAqui(true), !!obj, "Una voz que acompaña la melodía: octavas, terceras, contrapunto, bajos"),
+      el("select", {"aria-label": "Pista de la voz nueva", title: "Dónde queda la voz que arma «Armonizar»",
+        onchange: (ev) => { ARM.destino = ev.target.value; localStorage.setItem("estudio:armDestino", ARM.destino); }},
+        pistasDeNotas(obj && obj.pista).map((p) => el("option", {value: p.id, textContent: `→ ${p.nombre}`, selected: p.id === ARM.destino}))),
       herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
       herr("Transición", "T", agregarTransicion, !!E.rango || !!E.punto, "Abre el hueco en la zona marcada y mete fill, crash en el uno, FX y sinte"),
       herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
