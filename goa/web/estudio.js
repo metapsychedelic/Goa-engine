@@ -619,6 +619,7 @@ function cabPista(p) {
           el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
             [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))]),
     p.tipo === "notas" && p.id !== "pads" ? sidechainPista(p) : null,
+    p.tipo === "notas" && p.id !== "pads" ? modulacionPista(p) : null,
     p.tipo === "notas" && p.id !== "pads"
       ? el("label", {className: "antes", title: "Remates, resolución y adornos en cada fin de frase, al sonar (no cambian el clip). Ajustes: pestaña Pista"}, [
           el("input", {type: "checkbox", checked: !!(p.fin && p.fin.activo), onchange: (ev) => cambio(() => { capaFin(p).activo = ev.target.checked; }),
@@ -3586,6 +3587,48 @@ function sidechainPista(p) {
       onchange: (ev) => cambio(() => { sc.profundidad = +ev.target.value; })})]),
     el("select", {"aria-label": "Recuperación", title: "En cuántos pasos vuelve a su fuerza", onchange: (ev) => cambio(() => { sc.recuperacion = +ev.target.value; })},
       [1, 2, 3, 4, 6, 8].map((n) => el("option", {value: n, textContent: `vuelve en ${n} pasos`, selected: sc.recuperacion === n})))]);
+}
+
+// --- Matriz de modulación de la pista: una fuente (LFO, golpe por nota, velocidad, azar) mueve un CC de la máquina.
+// Se calcula en el Estudio y sale como CC. El filtro por nota en el ataque va con la fuente «Golpe por nota». ---
+const FUENTES_MOD = {lfo: "LFO", nota: "Golpe por nota", velocidad: "Velocidad", azar: "Azar por nota"};
+const FORMAS_MOD = {seno: "Seno", triangulo: "Triángulo", diente: "Diente", cuadrada: "Cuadrada", azar: "Azar"};
+function modulacionPista(p) {
+  const m = p.mod || (p.mod = {maquina: "libre", filas: []});
+  const op = (E.opciones && E.opciones.modulacion) || {maquinas: {libre: {nombre: "Libre", destinos: []}}, compases: [1, 2, 4, 8]};
+  const maq = op.maquinas[m.maquina] || op.maquinas.libre;
+  const cab = el("div", {className: "antes", title: "Matriz de modulación: una fuente mueve un CC de la máquina (por ejemplo, el filtro en cada nota). Se suma a la automatización de ese CC"}, [
+    el("span", {textContent: "Modulación"}),
+    el("select", {"aria-label": "Máquina", onchange: (ev) => cambio(() => { m.maquina = ev.target.value; })},
+      Object.entries(op.maquinas).map(([k, v]) => el("option", {value: k, textContent: v.nombre, selected: k === m.maquina}))),
+    el("button", {type: "button", textContent: "+", title: "Agregar una modulación", disabled: m.filas.length >= 8, onclick: () => cambio(() => {
+      const d = maq.destinos[0];
+      m.filas.push({on: true, fuente: "nota", forma: "seno", compases: 4, fase: 0, caida: 4, cc: d ? d[1] : 74, centro: 40, cantidad: 60, semilla: 1 + m.filas.length});
+    })})]);
+  if (!m.filas.length) return cab;
+  return el("div", {className: "es-mod"}, [cab, ...m.filas.map((f, i) => {
+    const dest = maq.destinos.find((d) => d[1] === f.cc);
+    return el("div", {className: "antes mod-fila"}, [
+      el("input", {type: "checkbox", checked: !!f.on, "aria-label": "Activa", onchange: (ev) => cambio(() => { f.on = ev.target.checked; })}),
+      el("select", {"aria-label": "Fuente", onchange: (ev) => cambio(() => { f.fuente = ev.target.value; })},
+        Object.entries(FUENTES_MOD).map(([k, v]) => el("option", {value: k, textContent: v, selected: k === f.fuente}))),
+      f.fuente === "lfo" ? el("select", {"aria-label": "Forma", onchange: (ev) => cambio(() => { f.forma = ev.target.value; })},
+        Object.entries(FORMAS_MOD).map(([k, v]) => el("option", {value: k, textContent: v, selected: k === f.forma}))) : null,
+      f.fuente === "lfo" ? el("select", {"aria-label": "Compases por vuelta", title: "Cuántos compases dura una vuelta (en el azar, cuánto dura cada valor)", onchange: (ev) => cambio(() => { f.compases = +ev.target.value; })},
+        op.compases.map((n) => el("option", {value: n, textContent: `${n} comp`, selected: n === f.compases}))) : null,
+      f.fuente === "nota" ? el("select", {"aria-label": "Caída", title: "En cuántos pasos cierra el golpe", onchange: (ev) => cambio(() => { f.caida = +ev.target.value; })},
+        [1, 2, 3, 4, 6, 8, 12, 16, 32].map((n) => el("option", {value: n, textContent: `cae en ${n}`, selected: n === f.caida}))) : null,
+      maq.destinos.length
+        ? el("select", {"aria-label": "Destino", onchange: (ev) => cambio(() => { f.cc = +ev.target.value; })},
+            [...maq.destinos.map(([n, cc]) => el("option", {value: cc, textContent: n, selected: cc === f.cc})),
+             dest ? null : el("option", {value: f.cc, textContent: `CC ${f.cc}`, selected: true})])
+        : el("input", {type: "number", min: 0, max: 127, value: f.cc, title: "Número de CC", style: {width: "48px"}, onchange: (ev) => cambio(() => { f.cc = Math.max(0, Math.min(127, parseInt(ev.target.value) || 0)); })}),
+      el("label", {title: "Valor del CC en reposo (si ese CC tiene automatización, se usa su curva)"}, [`base ${f.centro}`, el("input", {type: "range", min: 0, max: 127, value: f.centro,
+        onchange: (ev) => cambio(() => { f.centro = +ev.target.value; })})]),
+      el("label", {title: "Cuánto mueve; negativo lo invierte"}, [`${f.cantidad} %`, el("input", {type: "range", min: -100, max: 100, step: 5, value: f.cantidad,
+        onchange: (ev) => cambio(() => { f.cantidad = +ev.target.value; })})]),
+      el("button", {type: "button", textContent: "×", title: "Quitar", onclick: () => cambio(() => { m.filas.splice(i, 1); })})]);
+  })]);
 }
 
 // --- Giro del clip: el mismo motivo transformado para la parte siguiente. Es un clip nuevo, de la familia

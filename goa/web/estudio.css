@@ -407,3 +407,7 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .tr-medidor i{display:block;height:100%;background:#7bd88f}
 .tr-medidor i.medio{background:#e8c25a}
 .tr-medidor i.duro{background:#e0627a}
+
+.es-mod{display:flex;flex-direction:column;gap:3px}
+.es-mod .mod-fila{flex-wrap:wrap}
+.es-mod .mod-fila select{flex:0 1 auto;max-width:130px}

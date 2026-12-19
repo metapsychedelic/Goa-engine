@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import beats, fin_frase, forma
+from . import beats, fin_frase, forma, modulacion
 
 log = logging.getLogger("goa.estudio")
 
@@ -230,6 +230,7 @@ def _validar(datos, salidas_validas=None):
             pistas[-1]["vivo"] = bool(p.get("vivo"))   # el pad toca en vivo la fila Armonía (sin clips)
         pistas[-1]["patches"] = validar_patches(p.get("patches"))
         pistas[-1]["auto"] = validar_auto(p.get("auto"))
+        pistas[-1]["mod"] = modulacion.validar(p.get("mod"))
         if pistas[-1]["tipo"] == "samples":
             slots = []
             for x in (p.get("slots") or [])[:MAX_SLOTS]:
@@ -1058,7 +1059,10 @@ def opciones():
                           "posicion": list(generador.POSICIONES), "raga": list(raga.NOMBRES),
                           "ancla": list(anclas.MOTORES["secuencia"])},
             "bajo": {"estilo": [e for e in bajo.ESTILOS if e != "tresillo"], "ancla": list(anclas.MOTORES["bajo"])},
-            "pads": {"progresion": [p for p in pads.PROGRESIONES if p != "aleatoria"], "ancla": list(anclas.MOTORES["pads"])}}
+            "pads": {"progresion": [p for p in pads.PROGRESIONES if p != "aleatoria"], "ancla": list(anclas.MOTORES["pads"])},
+            "modulacion": {"maquinas": {k: {"nombre": m["nombre"], "destinos": m["destinos"]} for k, m in modulacion.MAQUINAS.items()},
+                           "fuentes": list(modulacion.FUENTES), "formas": list(modulacion.FORMAS),
+                           "compases": list(modulacion.COMPASES_LFO)}}
 
 
 # Al generar con «la seed decide todo» la velocidad y la densidad no las decide la seed: van con lo
@@ -1623,6 +1627,7 @@ class Estudio:
         self.largo = 0            # pulsos del arreglo (las partes o la última región)
         self._lock = threading.Lock()
         self.autos = {}           # pulso -> [(pista, cc, salida, canal, valor)]: la automatización
+        self.curvas_mod = {}      # (pista, cc) -> [[pulso, valor]]: lo que sale de la matriz de modulación
         self.grabando = False
         self.modo_toma = "touch"
         self.toma = {}            # (pista, cc) -> {pulso: valor}
@@ -1852,12 +1857,36 @@ class Estudio:
         aplicar_sidechain(eventos, pistas, hay_solo)
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
+        self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
         self.eventos = eventos
         self.mensajes = mensajes
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
+
+    def _modulacion(self, pistas, hay_solo, eventos, autos, finales, fin_regiones):
+        """La matriz de modulación de cada pista: sus CC salen como la automatización (y reemplazan a la
+        curva de ese CC, que pasa a ser su centro)."""
+        largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
+        curvas = {}
+        for p in pistas.values():
+            mod = p.get("mod") or {}
+            filas = [f for f in mod.get("filas", []) if f.get("on")]
+            if not filas or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples") or largo <= 0:
+                continue
+            notas = sorted((t, v) for t, xs in eventos.items() for (s, c, n, v, d) in xs
+                           if s == p["salida"] and c == p["canal"] - 1)
+            for cc, pts in modulacion.generar(filas, notas, largo, p.get("auto")).items():
+                curvas[(p["id"], cc)] = pts
+        if curvas:
+            for t in list(autos):
+                autos[t] = [x for x in autos[t] if (x[0], x[1]) not in curvas]
+            for (pid, cc), pts in curvas.items():
+                p = pistas[pid]
+                for t, v in pts:
+                    autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
+        return curvas
 
     def _loop(self):
         esc = self.escucha
@@ -2000,6 +2029,11 @@ class Estudio:
                 v = valor_en(pts, self.pos)
                 if v is not None:
                     enviar(p["salida"], "control_change", p["canal"] - 1, int(cc), v)
+            for (pid_m, cc_m), pts in self.curvas_mod.items():
+                if pid_m == p["id"]:
+                    v = valor_en(pts, self.pos)
+                    if v is not None:
+                        enviar(p["salida"], "control_change", p["canal"] - 1, int(cc_m), v)
 
     # --- Grabar perillas (automatización) y MIDI learn ---
 
