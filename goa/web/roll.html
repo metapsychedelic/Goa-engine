@@ -750,7 +750,7 @@ buildMacros();
    repeticiones, adorno y nota aleatoria), la curva de filtro, el orden de reproducción y,
    con «Mutar cada», tres variantes que el motor va alternando. Con la Circuit en Play,
    la línea vertical muestra el paso que toca Yantra. */
-const Y={sec:Math.max(0,parseInt(new URLSearchParams(location.search).get('sec')||'0',10)||0),listo:false,enviado:null,enviando:false,modo:null,ahora:-1,error:false};
+const Y={est:new URLSearchParams(location.search).get('estudio')==='1',sec:Math.max(0,parseInt(new URLSearchParams(location.search).get('sec')||'0',10)||0),listo:false,enviado:null,enviando:false,modo:null,ahora:-1,error:false};
 SCALES['Húngara menor']=[0,2,3,6,7,8,11];SCALES['Lidio']=[0,2,4,6,7,9,11];SCALES['Doble armónica']=[0,1,4,5,7,8,11];
 const ESC_Y={frigio:'Frigio',frigio_dominante:'Frigio dominante',menor_armonica:'Menor armónica',menor:'Eólico',dorico:'Dórico',hungara_menor:'Húngara menor',lidio:'Lidio',doble_armonica:'Doble armónica'};
 const REC_Y={'Adelante':'adelante','Atrás':'atras','Ping-pong':'pendulo','Ping-pong ext.':'pendulo_ext','Random':'azar_paso','Caminata':'caminata','Barajado':'azar'};
@@ -774,6 +774,9 @@ function yAviso(t,mal){const e=$('yestado');e.textContent=t;e.style.color=mal?'#
 async function yGuardar(){if(!Y.listo||Y.enviando||DRAG)return;
  if(Y.modo&&S.mode!==Y.modo){S.mode=Y.modo;$('mode').value=Y.modo;update();}   // la escala es la de Música
  const est=yEstado();if(est===Y.enviado)return;
+ if(Y.est){   // dentro del Estudio: el clip se rehace allá (parent), no se guarda en una secuencia de la app
+  Y.enviado=est;parent.postMessage({tipo:'yantra-roll-cambio',roll:JSON.stringify(yExportar()),roll_estado:est,recorrido:REC_Y[S.cur.clip.mode]||'adelante'},location.origin);
+  yAviso('Cambios enviados al clip del Estudio…');return;}
  Y.enviando=true;
  try{const r=await fetch('/api/roll',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({sec:Y.sec,roll:JSON.stringify(yExportar()),roll_estado:est,recorrido:REC_Y[S.cur.clip.mode]||'adelante'})});
@@ -846,12 +849,24 @@ $('sdBibClip').onchange=bibDesde;
 $('sdBibUsar').onclick=()=>{const c=BIB.clips[+$('sdBibClip').value||0];if(c)ySeedPedir({molde:'biblioteca',clip:c.id,desde:+$('sdBibDesde').value||0});};
 $('sdMolde').onclick=()=>ySeedPedir({molde:SD.molde?'quitar':'fijar'});
 $('sdDecide').onchange=()=>ySeedPedir({decide:[...$('sdDecide').querySelectorAll('input:checked')].map(x=>x.dataset.a)});
-async function yCargar(){let cfg;
+async function yCargar(){if(Y.est)return yCargarEstudio();let cfg;
  try{cfg=await (await fetch('/api/config')).json();}catch(e){yAviso('Sin conexión con Yantra',true);update();explore();return;}
  const s=(cfg.secuencia||[])[Y.sec];
  if(!s){yAviso('Esa secuencia ya no existe',true);update();explore();return;}
- Y.nombre=s.nombre;$('ytitulo').textContent=`Secuencia ${s.nombre} · Piano roll`;document.title=`Yantra · ${s.nombre} · Piano roll`;
- const mus=cfg.musica||{};const ti=NOTES.indexOf(mus.tonica);if(ti>=0){S.root=ti;$('root').value=ti;}
+ yAbrir(s,cfg.musica||{},`Secuencia ${s.nombre} · Piano roll`);}
+// Dentro del Estudio la página vive en un iframe: el Estudio le manda el clip (su roll, la tónica y la escala del tramo) y recibe los cambios.
+function yCargarEstudio(){
+ if(parent===window){yAviso('Esta vista se abre desde el Estudio',true);update();explore();return;}
+ window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data||{};
+  if(d.tipo==='yantra-roll-aviso'){yAviso(d.texto,!!d.mal);return;}
+  if(d.tipo==='yantra-roll-guardar-ya'){yGuardar();return;}
+  if(d.tipo!=='yantra-roll-datos'||Y.listo)return;
+  const sd=$('sdOn').closest('.card');if(sd)sd.style.display='none';   // la seed que escribe el patrón es de las secuencias de la app
+  yAbrir({nombre:d.nombre,estilo:'roll',roll:d.roll||'',roll_estado:d.roll_estado||'',recorrido:d.recorrido||'adelante'},{tonica:d.tonica,escala:d.escala},`Clip ${d.nombre} · Piano roll`);});
+ parent.postMessage({tipo:'yantra-roll-listo'},location.origin);}
+function yAbrir(s,mus,titulo){
+ Y.nombre=s.nombre;$('ytitulo').textContent=titulo;document.title=`Yantra · ${titulo}`;
+ const ti=NOTES.indexOf(mus.tonica);if(ti>=0){S.root=ti;$('root').value=ti;}
  Y.modo=ESC_Y[mus.escala]||'Frigio';S.mode=Y.modo;$('mode').value=Y.modo;
  ['root','mode'].forEach(id=>{$(id).disabled=true;$(id).title='Se cambia en Música, en Yantra';});
  S.prog='i · i · i · i';$('prog').value=S.prog;
@@ -870,16 +885,16 @@ async function yCargar(){let cfg;
  if(nueva&&yDesdeRoll(s))nueva=false;
  ySeedLeer(s);
  Y.enviado=nueva?null:yEstado();Y.listo=true;
- yAviso(nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);
+ yAviso(Y.est?(nueva?'Clip vacío: dibuja y se rehace solo en el Estudio':`Abierto el clip ${s.nombre}`):nueva?'Secuencia nueva: guardo la figura para que Yantra la toque':`Abierta la secuencia ${s.nombre}`);
  update();explore();yGuardar();}
 // Lo que toca Yantra ahora: el paso del patrón pasado a la grilla (velocidad y rotación).
-async function yPaso(){if(timer||document.hidden||!Y.listo)return;
+async function yPaso(){if(Y.est||timer||document.hidden||!Y.listo)return;
  try{const r=await fetch(`/api/patron?sec=${Y.sec}`);if(!r.ok)return;const d=await r.json();
   let st=-1;if(d.corriendo&&d.activa&&d.ahora!=null){const k=S.cur.clip,f={'½':2,'×1':1,'×2':.5}[k.rate]||1,L=Math.max(1,k.loop|0);st=(Math.floor(d.ahora/f)+(k.rot|0))%L;}
   if(st!==Y.ahora){Y.ahora=st;playStep=st;drawGrid();}
  }catch(e){}}
 setInterval(yGuardar,600);setInterval(yPaso,250);
-window.addEventListener('pagehide',()=>{if(Y.listo&&yEstado()!==Y.enviado&&navigator.sendBeacon){
+window.addEventListener('pagehide',()=>{if(!Y.est&&Y.listo&&yEstado()!==Y.enviado&&navigator.sendBeacon){
  navigator.sendBeacon('/api/roll',new Blob([JSON.stringify({sec:Y.sec,roll:JSON.stringify(yExportar()),roll_estado:yEstado(),recorrido:REC_Y[S.cur.clip.mode]||'adelante'})],{type:'application/json'}));}});
 yCargar();
 

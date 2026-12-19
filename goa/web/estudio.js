@@ -2652,6 +2652,115 @@ async function mutarSeleccion() {
   } catch (e) { aviso(e.message, true); }
 }
 
+// --- Piano roll y step sequencer de la app, dentro del Estudio ---
+// Son las mismas páginas de la app (/roll y /pasos) en un iframe, en modo Estudio: en vez de guardar en una secuencia,
+// mandan su roll (grados, largos, gate, probabilidad, condiciones, adornos…) y aquí se rehace el clip pasándolo por el
+// motor (estilo «roll», la seed del clip): lo que suena es lo que haría la secuencia en Yantra. El roll queda en
+// clip.gen.ajustes.roll y su estado (arquetipos, favoritas) en clip.roll_estado para volver a abrirlo igual.
+let RE = null;
+
+// Un clip que no viene de un roll (generado o dibujado): sus notas pasadas a grados de la escala del tramo, una por paso
+// (las fusas y lo que cae entre pasos se redondea; los cromatismos se van a la nota de la escala más cercana).
+function rollDeNotas(clip, bq) {
+  const notas = (clip.notas || []).slice().sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  if (!notas.length) return "";
+  const esc = bq && E.escalas[bq.escala] && E.escalas[bq.escala].length === 7 ? E.escalas[bq.escala] : (E.escalas.frigio || [0, 1, 3, 5, 7, 8, 10]);
+  const t = Math.max(0, E.notasNombres.indexOf(bq ? bq.tonica : "F"));
+  const grave = Math.min(...notas.map((n) => n[1]));
+  const raiz0 = grave - ((((grave - t) % 12) + 12) % 12);   // la tónica de la octava de la nota más grave
+  const L = Math.max(1, Math.min(64, (clip.compases || 1) * 16));
+  const ocupado = new Set(), out = [];
+  for (const [tick, nota, vel, dur] of notas) {
+    const p = Math.round(tick / 6);
+    if (p >= L || ocupado.has(p)) continue;
+    ocupado.add(p);
+    const rel = nota - raiz0, oct = Math.floor(rel / 12), r = rel - oct * 12;
+    let idx = 0;
+    esc.forEach((x, j) => { if (Math.abs(x - r) < Math.abs(esc[idx] - r)) idx = j; });
+    const n = {p, g: oct * 7 + idx, l: Math.max(1, Math.min(L - p, Math.round(dur / 6)))};
+    const v = Math.round((vel || 96) / 0.96);   // el motor toca v=100 del roll como 96
+    if (v !== 100) n.v = v;
+    out.push(n);
+  }
+  return JSON.stringify({largo: L, notas: out, rot: 0, vel: "x1"});
+}
+
+function abrirRollEstudio(f, pagina) {
+  if (!f || RE) return;
+  tocarFrase(false);
+  const marco = el("iframe", {src: `/${pagina}?estudio=1`, title: pagina === "roll" ? "Piano roll" : "Step sequencer", style: "flex:1;width:100%;border:0;background:#0B0A14"});
+  const cerrar = el("button", {type: "button", className: "es-primario", textContent: "Listo · volver al Estudio", onclick: () => cerrarRollEstudio()});
+  const ov = el("div", {id: "re-overlay", style: "position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;background:#0B0A14"}, [
+    el("div", {style: "display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid #25223A"}, [
+      el("b", {textContent: `${pagina === "roll" ? "Piano roll" : "Step sequencer"} · ${f.clip.nombre || "clip"}`}),
+      el("span", {className: "es-ayuda", textContent: "Lo que cambies se rehace en el clip con el motor de Yantra (Ctrl+Z en el Estudio lo deshace)"}), cerrar])]);
+  ov.append(marco);
+  document.body.append(ov);
+  RE = {rid: f.rid, ov, marco, pagina, pend: null, ocupado: false, timer: null};
+}
+
+async function cerrarRollEstudio() {
+  if (!RE) return;
+  const r = RE;
+  try { r.marco.contentWindow.postMessage({tipo: "yantra-roll-guardar-ya"}, location.origin); } catch (e) {}
+  await new Promise((ok) => setTimeout(ok, 250));
+  clearTimeout(r.timer);
+  for (let i = 0; i < 100 && (r.ocupado || r.pend); i++) {
+    if (r.pend && !r.ocupado) await aplicarRoll(); else await new Promise((ok) => setTimeout(ok, 100));
+  }
+  r.ov.remove();
+  RE = null;
+  pintar();
+}
+
+async function aplicarRoll() {
+  const r0 = RE;
+  if (!r0 || r0.ocupado || !r0.pend) return;
+  const d = r0.pend;
+  r0.pend = null; r0.ocupado = true;
+  const decir = (texto, mal) => { try { r0.marco.contentWindow.postMessage({tipo: "yantra-roll-aviso", texto, mal}, location.origin); } catch (e) {} };
+  try {
+    const reg = E.arreglo.regiones.find((x) => x.id === r0.rid);
+    const clip = reg && E.arreglo.clips[reg.clip];
+    if (!clip) throw new Error("Ese clip ya no existe");
+    const aj0 = (clip.gen && clip.gen.ajustes) || {};
+    const hex4 = () => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0");
+    const seed = aj0.seed || `${hex4()}-${hex4()}`;
+    const bq = bloqueEn(reg.desde);
+    const res = await api("/api/estudio/generar", {motor: (clip.gen && clip.gen.motor) || motorDe(reg.pista), compases: clip.compases,
+      ajustes: {estilo: "roll", roll: d.roll, recorrido: d.recorrido || "adelante"}, seeds: [seed], armonia: bq,
+      desde_bloque: Math.floor(reg.desde / 16) - ((bq || {}).desde || 0)});
+    const k = res.candidatas[0] && res.candidatas[0].clip;
+    if (!k) throw new Error("El motor no devolvió el clip");
+    ponerFrase({nb: clip.compases, cid: reg.clip, rid: reg.id}, k.notas, {gen: k.gen, contexto: k.contexto, roll_estado: d.roll_estado});
+    decir(`Hecho en el clip · ${k.notas.length} notas`);
+  } catch (e) {
+    decir(e.message, true);
+  }
+  r0.ocupado = false;
+  if (r0.pend && RE === r0) { clearTimeout(r0.timer); r0.timer = setTimeout(aplicarRoll, 300); }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !RE || e.source !== RE.marco.contentWindow) return;
+  const d = e.data || {};
+  if (d.tipo === "yantra-roll-listo") {
+    const reg = E.arreglo.regiones.find((x) => x.id === RE.rid);
+    const clip = reg && E.arreglo.clips[reg.clip];
+    if (!clip) return;
+    const bq = bloqueEn(reg.desde);
+    const aj = (clip.gen && clip.gen.ajustes) || {};
+    const esRoll = aj.estilo === "roll" && aj.roll;
+    RE.marco.contentWindow.postMessage({tipo: "yantra-roll-datos", nombre: clip.nombre || "clip", tonica: bq ? bq.tonica : "F", escala: bq ? bq.escala : "frigio",
+      roll: esRoll ? aj.roll : rollDeNotas(clip, bq), roll_estado: esRoll ? (clip.roll_estado || "") : "", recorrido: esRoll ? (aj.recorrido || "adelante") : "adelante"}, location.origin);
+  } else if (d.tipo === "yantra-roll-cambio" && typeof d.roll === "string") {
+    RE.pend = d;
+    clearTimeout(RE.timer);
+    RE.timer = setTimeout(aplicarRoll, 600);
+  }
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && RE) { ev.preventDefault(); cerrarRollEstudio(); } }, true);
+
 function pintarClip(cuerpo) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const f = fraseActual();
@@ -2681,7 +2790,10 @@ function pintarClip(cuerpo) {
     boton("⟳ (.)", () => rotar(fraseActual(), 1), {title: "Rotar el ritmo un paso a la derecha"}),
     boton("Llenar con esto (F)", () => llenarCon(fraseActual()), {title: "Repite lo elegido hasta el final del clip"}),
     boton("Al revés (⇧R)", () => alReves(fraseActual())),
-    boton("Invertir (I)", () => invertir(fraseActual()), {title: "Da vuelta la melodía (lo agudo queda grave), en la escala"})]));
+    boton("Invertir (I)", () => invertir(fraseActual()), {title: "Da vuelta la melodía (lo agudo queda grave), en la escala"}),
+    ...(esPadF(f) ? [] : [el("span", {className: "ce-sep"}),
+      boton("🎹 Piano roll", () => abrirRollEstudio(fraseActual(), "roll"), {title: "El piano roll de la app para este clip: arquetipos, macros, candidatas, pinceles, probabilidad, condiciones y adornos. Rehace el clip con el motor"}),
+      boton("▦ Step sequencer", () => abrirRollEstudio(fraseActual(), "pasos"), {title: "El step sequencer de la app para este clip: pasos, grados, largos, slides, probabilidad, filtro por paso"})])]));
   if (esPadF(f)) main.append(el("div", {className: "pad-cab"}, [el("b", {textContent: "Acordes"}),
     el("span", {className: "es-ayuda", textContent: "cambia un acorde y cambia el pad; si el bloque es «El pad guía», el tema entero lo sigue"})]), filaAcordesPad(f));
   main.append(rollClip(f));
