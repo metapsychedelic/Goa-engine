@@ -618,6 +618,7 @@ function cabPista(p) {
       : el("label", {className: "antes", title: "Calla los últimos pasos antes de cada cambio de parte (deja sonar el fill)"}, ["Calla antes del cambio",
           el("select", {onchange: (ev) => cambio(() => { p.calla_antes = parseInt(ev.target.value); })},
             [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))]),
+    p.tipo === "notas" && p.id !== "pads" ? sidechainPista(p) : null,
     p.tipo === "notas" && p.id !== "pads"
       ? el("label", {className: "antes", title: "Remates, resolución y adornos en cada fin de frase, al sonar (no cambian el clip). Ajustes: pestaña Pista"}, [
           el("input", {type: "checkbox", checked: !!(p.fin && p.fin.activo), onchange: (ev) => cambio(() => { capaFin(p).activo = ev.target.checked; }),
@@ -2832,6 +2833,9 @@ function pintarClip(cuerpo) {
     boton("Al revés (⇧R)", () => alReves(fraseActual())),
     boton("Invertir (I)", () => invertir(fraseActual()), {title: "Da vuelta la melodía (lo agudo queda grave), en la escala"}),
     ...(esPadF(f) ? [] : [el("span", {className: "ce-sep"}),
+      el("select", {"aria-label": "Tipo de giro", title: GIROS[GIRO.tipo][2], onchange: (ev) => { GIRO.tipo = ev.target.value; pintarEditor(); }},
+        Object.entries(GIROS).map(([k, [n]]) => el("option", {value: k, textContent: n, selected: GIRO.tipo === k}))),
+      boton("↪ Giro para la parte siguiente", () => giroClip(fraseActual()), {title: "Crea una versión transformada de este clip (de su misma familia) y la pone en la parte siguiente, si esa pista está libre ahí"}),el("span", {className: "ce-sep"}),
       boton("🎹 Piano roll", () => abrirRollEstudio(fraseActual(), "roll"), {title: "El piano roll de la app para este clip: arquetipos, macros, candidatas, pinceles, probabilidad, condiciones y adornos. Rehace el clip con el motor"}),
       boton("▦ Step sequencer", () => abrirRollEstudio(fraseActual(), "pasos"), {title: "El step sequencer de la app para este clip: pasos, grados, largos, slides, probabilidad, filtro por paso"})])]));
   if (esPadF(f)) main.append(el("div", {className: "pad-cab"}, [el("b", {textContent: "Acordes"}),
@@ -3563,6 +3567,60 @@ function reemplazarTramo(o, notas, nombre, extra) {
     a.regiones.push({id: rid, pista: o.pista, clip: cid, desde: o.a, pasos: o.b - o.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
   });
   if (rb && E.sels.has(rb.id)) { E.sels = new Set([rid]); pintarEditor(); }
+}
+
+// Sidechain por velocidad: la pista baja su fuerza después de cada golpe de bombo de otra pista, más cuanto más fuerte el golpe.
+function sidechainPista(p) {
+  const sc = p.sidechain || (p.sidechain = {on: false, fuente: "", profundidad: 60, recuperacion: 4});
+  const fuentes = E.arreglo.pistas.filter((q) => q !== p && (q.tipo === "bateria" || q.tipo === "kit"));
+  const fila = el("label", {className: "antes", title: "Sidechain por velocidad de nota: cada golpe de bombo baja la fuerza de esta pista un momento (solo cambia la velocidad de sus notas; el sinte debe responder a la velocidad)"}, [
+    el("input", {type: "checkbox", checked: !!sc.on, "aria-label": "Sidechain", onchange: (ev) => cambio(() => {
+      sc.on = ev.target.checked;
+      if (sc.on && !sc.fuente) sc.fuente = (fuentes.find((q) => q.tipo === "bateria") || fuentes[0] || {}).id || "";
+    })}), "Sidechain del bombo"]);
+  if (!sc.on) return fila;
+  return el("div", {className: "antes"}, [fila,
+    el("select", {"aria-label": "Fuente del sidechain", onchange: (ev) => cambio(() => { sc.fuente = ev.target.value; })},
+      [el("option", {value: "", textContent: "—"}), ...fuentes.map((q) => el("option", {value: q.id, textContent: q.nombre, selected: q.id === sc.fuente}))]),
+    el("label", {title: "Cuánto baja con un golpe fuerte"}, [`baja ${sc.profundidad} %`, el("input", {type: "range", min: 0, max: 100, step: 5, value: sc.profundidad,
+      onchange: (ev) => cambio(() => { sc.profundidad = +ev.target.value; })})]),
+    el("select", {"aria-label": "Recuperación", title: "En cuántos pasos vuelve a su fuerza", onchange: (ev) => cambio(() => { sc.recuperacion = +ev.target.value; })},
+      [1, 2, 3, 4, 6, 8].map((n) => el("option", {value: n, textContent: `vuelve en ${n} pasos`, selected: sc.recuperacion === n})))]);
+}
+
+// --- Giro del clip: el mismo motivo transformado para la parte siguiente. Es un clip nuevo, de la familia
+// del clip madre (queda atado a él en el banco); la región original no se toca. ---
+const GIROS = {
+  otra: ["Otra cara", {que: ["notas", "ritmo", "octava"], intensidad: 0.55}, "cambia notas, ritmo y octava; se reconoce el motivo"],
+  aire: ["Más aire", {que: ["ritmo", "largos"], intensidad: 0.45, densidad: "menos", largo: "largas"}, "menos notas y más largas; quedan la raíz y el primer tiempo"],
+  empuje: ["Más empuje", {que: ["ritmo", "octava", "acentos"], intensidad: 0.5, densidad: "mas", largo: "cortas"}, "más notas, más cortas y con acentos; sube de octava"],
+  contra: ["Contratiempo", {que: ["ritmo"], intensidad: 0.6, ritmo: "contra"}, "el mismo dibujo corrido a contratiempo"]};
+const GIRO = {tipo: "otra"};
+async function giroClip(f) {
+  if (!f || !f.clip || !f.clip.notas.length) return aviso("Elige una región con un clip que tenga notas", true);
+  const r = E.arreglo.regiones.find((x) => x.id === f.rid), parte = inicioPartes();
+  const k = parte.findIndex((c, i) => r.desde < (parte[i + 1] ?? Infinity) * 16);
+  const sig = k >= 0 ? parte[k + 1] : undefined;
+  if (sig == null) return aviso("Esta es la última parte: no hay una siguiente para el giro", true);
+  const dest = sig * 16, largoParte = E.arreglo.partes[k + 1].compases * 16;
+  const bq = bloqueEn(dest) || bloqueEn(r.desde);
+  const seed = nuevaSeedPincel();
+  const datos = {notas: f.clip.notas, compases: f.nb, seed, cuantas: 1, opciones: GIROS[GIRO.tipo][1]};
+  if (bq) Object.assign(datos, {tonica: bq.tonica, escala: bq.escala});
+  const res = await api("/api/estudio/mutar", datos);
+  const cand = res && res.candidatas && res.candidatas[0];
+  if (!cand) return aviso("No salió un giro distinto: prueba otro tipo", true);
+  const cid = id("c"), pasos = Math.min(r.pasos, largoParte);
+  const libre = !E.arreglo.regiones.some((x) => x.pista === r.pista && x.desde < dest + pasos && x.desde + x.pasos > dest);
+  cambio((a) => {
+    const madre = a.clips[f.cid];
+    a.clips[cid] = Object.assign(JSON.parse(JSON.stringify(madre)), {nombre: `${madre.nombre} · ${GIROS[GIRO.tipo][0].toLowerCase()}`, fav: false,
+      familia: madre.familia || f.cid, notas: cand.notas, mods: [], tarjetas: [], gen: undefined, seed: `${madre.seed || ""}${madre.seed ? "·" : ""}${seed}`});
+    if (libre) a.regiones.push({id: id("r"), pista: r.pista, clip: cid, desde: dest, pasos, recorte: 0, transponer: r.transponer || 0, calla_fin: 0, silencios: []});
+  });
+  aviso(libre ? `Giro «${GIROS[GIRO.tipo][0]}» en la parte siguiente (clip de la misma familia). Ctrl+Z vuelve`
+    : `Giro «${GIROS[GIRO.tipo][0]}» guardado en el banco como variante: la parte siguiente ya tiene algo en esa pista`);
+  pintar();
 }
 
 // --- Explorador de mutaciones (etapa 7, como el mockup): frase por compases, células con su

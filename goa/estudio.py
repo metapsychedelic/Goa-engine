@@ -223,6 +223,9 @@ def _validar(datos, salidas_validas=None):
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
         pistas[-1]["rec"] = bool(p.get("rec"))
+        sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
+        pistas[-1]["sidechain"] = {"on": bool(sc.get("on", False)), "fuente": str(sc.get("fuente") or "")[:24],
+                                   "profundidad": _num(sc.get("profundidad"), 60, 0, 100), "recuperacion": _num(sc.get("recuperacion"), 4, 1, 32)}
         if pid == "pads" and pistas[-1]["tipo"] == "notas":
             pistas[-1]["vivo"] = bool(p.get("vivo"))   # el pad toca en vivo la fila Armonía (sin clips)
         pistas[-1]["patches"] = validar_patches(p.get("patches"))
@@ -405,6 +408,53 @@ def validar_transiciones(datos, ids):
             "semillas": {k: _num(v, 0, 0, 65535) for k, v in (t.get("semillas") if isinstance(t.get("semillas"), dict) else {}).items() if k in CAPAS_T},
         })
     return res
+
+
+def aplicar_sidechain(eventos, pistas, hay_solo):
+    """Sidechain por velocidad de nota (opcional por pista): cada golpe de bombo de la fuente baja la fuerza de las
+    notas de la pista que vienen justo después, tanto más cuanto más fuerte es el golpe, y la fuerza vuelve en
+    `recuperacion` pasos. Solo cambia la velocidad: no toca notas, tiempos ni duraciones."""
+    import bisect
+    for p in pistas.values():
+        sc = p.get("sidechain") or {}
+        fuente = pistas.get(sc.get("fuente"))
+        if not sc.get("on") or fuente is None or fuente is p or p.get("tipo") != "notas":
+            continue
+        if p.get("mute") or (hay_solo and not p.get("solo")):
+            continue
+        bombos = _notas_bombo(fuente)
+        origen = (fuente["salida"], fuente["canal"] - 1)
+        golpe = {}
+        for t, xs in eventos.items():
+            for e in xs:
+                if (e[0], e[1]) == origen and e[2] in bombos and e[3] > 0:
+                    golpe[t] = max(golpe.get(t, 0), e[3])
+        if not golpe:
+            continue
+        tiempos = sorted(golpe)
+        largo = sc["recuperacion"] * TICKS_PASO
+        prof = sc["profundidad"] / 100.0
+        propio = (p["salida"], p["canal"] - 1)
+        for t in list(eventos):
+            if not any((e[0], e[1]) == propio for e in eventos[t]):
+                continue
+            i = bisect.bisect_right(tiempos, t) - 1
+            if i < 0 or t - tiempos[i] >= largo:
+                continue
+            baja = prof * (golpe[tiempos[i]] / 127.0) * (1 - (t - tiempos[i]) / largo) ** 2
+            eventos[t] = [(e[0], e[1], e[2], max(1, int(e[3] * (1 - baja))), e[4]) if (e[0], e[1]) == propio else e for e in eventos[t]]
+
+
+def _notas_bombo(fuente):
+    """Las notas que son el bombo en la pista fuente: la fila «bombo» de un kit, el bombo de la Circuit, o cualquier
+    nota si la pista es de sintes (un bombo tocado desde un clip)."""
+    from .bateria import NOTAS as NOTAS_DRUM
+    if fuente.get("tipo") == "kit":
+        return {f["nota"] for f in fuente.get("filas") or [] if f.get("papel") == "bombo"}
+    if fuente.get("tipo") == "bateria":
+        pap = fuente.get("papeles") or list(beats.PAPELES)
+        return {NOTAS_DRUM[pap.index("bombo") + 1]} if "bombo" in pap else set()
+    return set(range(128))
 
 
 def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
@@ -1799,6 +1849,7 @@ class Estudio:
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
+        aplicar_sidechain(eventos, pistas, hay_solo)
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
         self.autos = autos
