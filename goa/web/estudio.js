@@ -3627,6 +3627,36 @@ const FUENTES_MOD = {lfo: "LFO", deriva: "Deriva (azar suave)", nota: "Golpe por
 const FORMAS_MOD = {seno: "Seno", triangulo: "Triángulo", diente: "Diente", cuadrada: "Cuadrada", azar: "Azar"};
 const DIV_MOD = {0.5: "1/32", 1: "1/16", 1.5: "1/16 con puntillo", 2: "1/8", 3: "3/16", 4: "1/4", 6: "3/8", 8: "1/2", 12: "3/4", 16: "1 compás"};
 
+const VISTA_MOD = {};
+function matrizMod(p, m, maq, nueva) {
+  const dest = maq.destinos;
+  if (!dest.length) return el("div", {className: "antes", textContent: "Esta máquina no tiene destinos fijos: usa la lista."});
+  const fuentes = Object.entries(FUENTES_MOD);
+  const buscar = (fu, cc) => m.filas.findIndex((f) => f.fuente === fu && f.cc === cc);
+  const celda = (fu, cc) => {
+    const i = buscar(fu, cc), v = i >= 0 ? m.filas[i].cantidad : 0;
+    const fondo = v > 0 ? `rgba(55,138,221,${0.15 + Math.abs(v) / 140})` : v < 0 ? `rgba(226,75,74,${0.15 + Math.abs(v) / 140})` : "transparent";
+    return el("td", {style: {background: fondo, padding: "0"}}, [el("input", {type: "number", min: -100, max: 100, step: 5, value: v, "aria-label": `${FUENTES_MOD[fu]} a ${cc}`,
+      title: "Cantidad (−100 a 100). 0 quita la modulación. Las demás opciones están en la lista", style: {width: "46px", background: "transparent", textAlign: "center", border: "0"},
+      onchange: (ev) => {
+        const n = Math.max(-100, Math.min(100, parseInt(ev.target.value) || 0));
+        if (i < 0 && n !== 0 && m.filas.length >= 8) { ev.target.value = 0; return aviso("No caben: máximo 8 modulaciones por pista", true); }
+        cambio(() => {
+          if (i >= 0 && n === 0) m.filas.splice(i, 1);
+          else if (i >= 0) m.filas[i].cantidad = n;
+          else if (n !== 0) m.filas.push(nueva({fuente: fu, cc, cantidad: n}));
+        });
+      }})]);
+  };
+  const fuera = m.filas.filter((f) => !dest.some((d) => d[1] === f.cc)).length;
+  return el("div", {className: "es-mod"}, [
+    el("div", {style: {overflowX: "auto"}}, [el("table", {className: "mod-matriz"}, [
+      el("thead", {}, [el("tr", {}, [el("th"), ...dest.map(([n]) => el("th", {textContent: n, style: {fontWeight: "400", fontSize: "10px", writingMode: "vertical-rl", maxHeight: "90px"}}))])]),
+      el("tbody", {}, fuentes.map(([fu, nom]) => el("tr", {}, [el("th", {textContent: nom, style: {textAlign: "left", fontWeight: "400", fontSize: "11px", whiteSpace: "nowrap"}}),
+        ...dest.map(([, cc]) => celda(fu, cc))])))])]),
+    fuera ? el("div", {className: "antes", textContent: `${fuera} modulación(es) con otro CC solo se ven en la lista`}) : null]);
+}
+
 function modulacionPista(p) {
   const m = p.mod || (p.mod = {maquina: "libre", filas: []});
   const op = (E.opciones && E.opciones.modulacion) || {maquinas: {libre: {nombre: "Libre", destinos: []}}, compases: [1, 2, 4, 8], divisiones: [1, 2, 3, 4]};
@@ -3651,6 +3681,8 @@ function modulacionPista(p) {
     el("span", {textContent: "Modulación"}),
     el("select", {"aria-label": "Máquina", onchange: (ev) => cambio(() => { m.maquina = ev.target.value; })},
       Object.entries(op.maquinas).map(([k, v]) => el("option", {value: k, textContent: v.nombre, selected: k === m.maquina}))),
+    el("button", {type: "button", textContent: VISTA_MOD[p.id] === "matriz" ? "Lista" : "Matriz", title: "Cambiar entre lista y cuadrícula (fuentes × destinos)",
+      onclick: () => cambio(() => { VISTA_MOD[p.id] = VISTA_MOD[p.id] === "matriz" ? "lista" : "matriz"; })}),
     el("button", {type: "button", textContent: "+", title: "Agregar una modulación", disabled: m.filas.length >= 8, onclick: () => cambio(() => { m.filas.push(nueva()); })}),
     el("select", {"aria-label": "Atajos", title: "Atajos psicodélicos: agregan las filas ya armadas para esta máquina", onchange: (ev) => {
       const k = ev.target.value; ev.target.value = ""; if (!k) return;
@@ -3659,6 +3691,7 @@ function modulacionPista(p) {
       if (m.filas.length + filas.length > 8) return aviso("No caben: máximo 8 modulaciones por pista", true);
       cambio(() => { m.filas.push(...filas); });
     }}, [el("option", {value: "", textContent: "Atajos…"}), ...Object.entries(ATAJOS).map(([k, v]) => el("option", {value: k, textContent: v[0]}))])]);
+  if (VISTA_MOD[p.id] === "matriz") return el("div", {className: "es-mod"}, [cab, matrizMod(p, m, maq, nueva)]);
   if (!m.filas.length) return cab;
   const destSel = (f, campo, etiqueta) => maq.destinos.length
     ? el("select", {"aria-label": etiqueta, onchange: (ev) => cambio(() => { f[campo] = +ev.target.value; })},
