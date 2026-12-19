@@ -1062,7 +1062,7 @@ def opciones():
             "pads": {"progresion": [p for p in pads.PROGRESIONES if p != "aleatoria"], "ancla": list(anclas.MOTORES["pads"])},
             "modulacion": {"maquinas": {k: {"nombre": m["nombre"], "destinos": m["destinos"]} for k, m in modulacion.MAQUINAS.items()},
                            "fuentes": list(modulacion.FUENTES), "formas": list(modulacion.FORMAS),
-                           "compases": list(modulacion.COMPASES_LFO)}}
+                           "compases": list(modulacion.COMPASES_LFO), "divisiones": list(modulacion.DIVISIONES)}}
 
 
 # Al generar con «la seed decide todo» la velocidad y la densidad no las decide la seed: van con lo
@@ -1870,6 +1870,17 @@ class Estudio:
         curva de ese CC, que pasa a ser su centro)."""
         largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
         curvas = {}
+        partes, x = [], 0
+        for parte in (self.arreglo or {}).get("partes", []):
+            partes.append((x, x + parte["compases"] * TICKS_POR_COMPAS, parte.get("tipo", "")))
+            x += parte["compases"] * TICKS_POR_COMPAS
+        bombos = {}
+        for q in pistas.values():           # los golpes de bombo de las pistas que alguna fila pide como fuente
+            if any(f.get("on") and f.get("fuente") == "bombo" and f.get("fuente_pista") == q["id"]
+                   for r in pistas.values() for f in (r.get("mod") or {}).get("filas", [])):
+                nb = _notas_bombo(q)
+                bombos[q["id"]] = sorted((t, v) for t, xs in eventos.items() for (s, c, n, v, d) in xs
+                                         if s == q["salida"] and c == q["canal"] - 1 and n in nb)
         for p in pistas.values():
             mod = p.get("mod") or {}
             filas = [f for f in mod.get("filas", []) if f.get("on")]
@@ -1877,7 +1888,7 @@ class Estudio:
                 continue
             notas = sorted((t, v) for t, xs in eventos.items() for (s, c, n, v, d) in xs
                            if s == p["salida"] and c == p["canal"] - 1)
-            for cc, pts in modulacion.generar(filas, notas, largo, p.get("auto")).items():
+            for cc, pts in modulacion.generar(filas, notas, largo, p.get("auto"), partes, bombos).items():
                 curvas[(p["id"], cc)] = pts
         if curvas:
             for t in list(autos):

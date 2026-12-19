@@ -15,8 +15,10 @@ TICKS_PASO = 6
 PASO_CC = 3                     # cada cuántos pulsos se manda un CC como mucho (un 32avo)
 MAX_FILAS = 8
 
-FUENTES = ("lfo", "nota", "velocidad", "azar")
+FUENTES = ("lfo", "nota", "velocidad", "azar", "deriva", "pasos", "parte", "bombo")
 FORMAS = ("seno", "triangulo", "diente", "cuadrada", "azar")
+DIVISIONES = (0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16)   # en pasos (un paso = 1/16): 3 = 3/16, 6 = 3/8, 16 = un compás
+RITMOS = ("compases", "paso")
 
 # Destinos por máquina: (nombre, CC). Salen de las tablas MIDI de cada una (ver docs/shrub-nrpn-matriz.md
 # para lo del Shrub). «libre» deja escribir el CC a mano.
@@ -60,6 +62,14 @@ def _num(v, defecto, lo, hi, tipo=int):
     return max(lo, min(hi, v))
 
 
+def _pasos(v):
+    """16 valores de -100 a 100: uno por paso del compás."""
+    res = []
+    for x in (v if isinstance(v, list) else [])[:16]:
+        res.append(_num(x, 0, -100, 100))
+    return res + [0] * (16 - len(res))
+
+
 def validar(datos):
     """{"maquina": str, "filas": [fila]} limpio. Una fila: {on, fuente, forma, compases, fase, caida, cc,
     centro, cantidad, semilla}."""
@@ -79,7 +89,15 @@ def validar(datos):
                       "cc": _num(f.get("cc"), 74, 0, 127),
                       "centro": _num(f.get("centro"), 64, 0, 127),
                       "cantidad": _num(f.get("cantidad"), 40, -100, 100),
-                      "semilla": _num(f.get("semilla"), 1, 0, 99999)})
+                      "semilla": _num(f.get("semilla"), 1, 0, 99999),
+                      "ritmo": f.get("ritmo") if f.get("ritmo") in RITMOS else "compases",
+                      "division": _num(f.get("division"), 3, 0.5, 64, float),
+                      "pasos": _pasos(f.get("pasos")),
+                      "curva": f.get("curva") if f.get("curva") in ("lineal", "suave") else "suave",
+                      "partes_tipo": str(f.get("partes_tipo") or "")[:60],
+                      "fuente_pista": str(f.get("fuente_pista") or "")[:24],
+                      "espejo_cc": _num(f.get("espejo_cc"), -1, -1, 127),
+                      "espejo_centro": _num(f.get("espejo_centro"), 64, 0, 127)})
     return {"maquina": maquina, "filas": filas}
 
 
@@ -97,45 +115,95 @@ def _onda(forma, fase, azar):
     return azar(int(fase // 1))
 
 
+def _deriva(semilla):
+    """Ruido suave: un valor al azar en cada entero, unidos con una curva sin saltos. x en vueltas."""
+    def f(x):
+        k = math.floor(x)
+        u = x - k
+        u = u * u * (3 - 2 * u)
+        a = random.Random(semilla * 7919 + k * 104729).uniform(-1, 1)
+        b = random.Random(semilla * 7919 + (k + 1) * 104729).uniform(-1, 1)
+        return a + (b - a) * u
+    return f
+
+
 def _azar(semilla):
     def f(k):
         return random.Random(semilla * 7919 + k * 104729).uniform(-1, 1)
     return f
 
 
-def _aporte(fila, notas, largo):
+def _periodo(fila):
+    if fila.get("ritmo") == "paso":
+        return max(1.0, fila["division"] * TICKS_PASO)
+    return max(1.0, fila["compases"] * TICKS_POR_COMPAS)
+
+
+def _ultima(ts, t):
+    lo, hi = 0, len(ts)
+    while lo < hi:
+        m = (lo + hi) // 2
+        if ts[m] <= t:
+            lo = m + 1
+        else:
+            hi = m
+    return lo - 1
+
+
+def _aporte(fila, notas, largo, partes=(), bombos=None):
     """Lo que suma una fila en cada instante: función t -> valor en pasos de CC (puede ser negativo).
     `notas`: [(pulso, velocidad)] ordenadas."""
     k = fila["cantidad"] / 100.0
-    if fila["fuente"] == "lfo":
-        periodo = max(1.0, fila["compases"] * TICKS_POR_COMPAS)
+    fuente = fila["fuente"]
+    if fuente == "lfo":
+        periodo = _periodo(fila)
         azar = _azar(fila["semilla"])
         return lambda t: k * 63.5 * _onda(fila["forma"], t / periodo + fila["fase"], azar)
-    ts = [n[0] for n in notas]
+    if fuente == "deriva":
+        periodo = _periodo(fila)
+        d = _deriva(fila["semilla"])
+        return lambda t: k * 63.5 * d(t / periodo + fila["fase"])
+    if fuente == "pasos":
+        vals = fila["pasos"]
+        return lambda t: k * 127 * vals[(t % TICKS_POR_COMPAS) // TICKS_PASO] / 100.0
+    if fuente == "parte":
+        tipos = [x.strip().lower() for x in fila["partes_tipo"].split(",") if x.strip()]
 
-    def ultima(t):
-        lo, hi = 0, len(ts)
-        while lo < hi:
-            m = (lo + hi) // 2
-            if ts[m] <= t:
-                lo = m + 1
-            else:
-                hi = m
-        return lo - 1
-    if fila["fuente"] == "nota":
+        def rampa(t):
+            for ini, fin, tipo in partes:
+                if ini <= t < fin:
+                    if tipos and not any(x in str(tipo).lower() for x in tipos):
+                        return 0.0
+                    u = (t - ini) / max(1, fin - ini)
+                    if fila["curva"] == "suave":
+                        u = u * u * (3 - 2 * u)
+                    return k * 127 * u
+            return 0.0
+        return rampa
+    if fuente == "bombo":
+        kicks = sorted((bombos or {}).get(fila["fuente_pista"]) or [])
+        kts = [x[0] for x in kicks]
+        tau = max(1.0, fila["caida"] * TICKS_PASO / 2.3)
+
+        def pump(t):
+            i = _ultima(kts, t)
+            return -k * 127 * (kicks[i][1] / 127.0) * math.exp(-(t - kts[i]) / tau) if i >= 0 else 0.0
+        return pump
+    ts = [n[0] for n in notas]
+    if fuente == "nota":
         tau = max(1.0, fila["caida"] * TICKS_PASO / 2.3)       # a los `caida` pasos queda en ~10 %
 
         def env(t):
-            i = ultima(t)
+            i = _ultima(ts, t)
             return k * 127 * math.exp(-(t - ts[i]) / tau) if i >= 0 else 0.0
         return env
-    if fila["fuente"] == "velocidad":
-        return lambda t: (k * 127 * notas[ultima(t)][1] / 127.0) if ultima(t) >= 0 else 0.0
+    if fuente == "velocidad":
+        return lambda t: (k * 127 * notas[_ultima(ts, t)][1] / 127.0) if _ultima(ts, t) >= 0 else 0.0
     azar = _azar(fila["semilla"])
-    return lambda t: (k * 63.5 * azar(ultima(t))) if ultima(t) >= 0 else 0.0
+    return lambda t: (k * 63.5 * azar(_ultima(ts, t))) if _ultima(ts, t) >= 0 else 0.0
 
 
-def generar(filas, notas, largo, base=None):
+def generar(filas, notas, largo, base=None, partes=(), bombos=None):
     """Las curvas que salen de las filas: {cc: [[pulso, valor]]} (solo donde el valor cambia).
     `notas`: [(pulso, velocidad)] de la pista; `base`: {cc: [[pulso, valor]]} la automatización que ya
     tenía la pista (la modulación se suma a esa curva en vez de pelear con ella)."""
@@ -145,9 +213,13 @@ def generar(filas, notas, largo, base=None):
     for f in filas:
         if f["on"]:
             por_cc.setdefault(f["cc"], []).append(f)
+    for f in filas:         # espejo: el mismo movimiento al revés en otro CC (cutoff abre, resonancia cierra)
+        if f["on"] and f.get("espejo_cc", -1) >= 0:
+            por_cc.setdefault(f["espejo_cc"], []).append(dict(f, cc=f["espejo_cc"], cantidad=-f["cantidad"],
+                                                              centro=f["espejo_centro"], espejo_cc=-1))
     res = {}
     for cc, fs in por_cc.items():
-        aportes = [_aporte(f, notas, largo) for f in fs]
+        aportes = [_aporte(f, notas, largo, partes, bombos) for f in fs]
         curva = (base or {}).get(str(cc)) or (base or {}).get(cc)
         puntos, ultimo = [], None
         for t in range(0, max(largo, 1), PASO_CC):

@@ -86,6 +86,58 @@ if __name__ == "__main__":
     e = estudio.Estudio(tema([fila(cc=74), fila(cc=71, cantidad=-30)]))
     todo &= ok(("bajo", 74) in e.curvas_mod and ("bajo", 71) in e.curvas_mod, "dos destinos a la vez")
 
+
+    print("Más cosas psicodélicas")
+    # 1. LFO a paso: 3/16 = 18 pulsos por vuelta
+    _, c = curva(tema([fila(ritmo="paso", division=3, forma="diente", cantidad=100, centro=64)]))
+    reinicios = [t for (t, v), (_, w) in zip(c, c[1:]) if w < v - 40]
+    sub = [b - a for a, b in zip(reinicios, reinicios[1:])]
+    todo &= ok(sub and all(abs(x - 18) <= 3 for x in sub), f"LFO a paso: vuelta de 3/16 = 18 pulsos ({sub[:4]})")
+    # 2. dos LFOs desfasados (3 y 5 compases): no se repite hasta los 15
+    arr = tema([fila(compases=3, cantidad=40), fila(compases=5, cantidad=40)])
+    arr["partes"] = [{"nombre": "x", "compases": 16, "tipo": "drop", "energia": 0.5}]
+    e = estudio.Estudio(arr)
+    cur = dict(map(tuple, e.curvas_mod[("bajo", 74)]))
+    val = lambda t: cur[max(k for k in cur if k <= t)]
+    todo &= ok(abs(val(0) - val(15 * 96)) <= 1 and abs(val(1 * 96) - val(16 * 96 - 96 * 15 + 96 * 15)) >= 0, "dos LFOs: vuelven a coincidir a los 15 compases")
+    todo &= ok(abs(val(3 * 96) - val(0)) > 3, "dos LFOs: a los 3 compases todavía no es lo mismo")
+    # 3. fila de pasos
+    pasos = [0] * 16
+    pasos[2], pasos[10] = 100, 60
+    _, c = curva(tema([fila(fuente="pasos", pasos=pasos, cantidad=100, centro=20)]))
+    d = dict(map(tuple, c))
+    val = lambda t: d[max(k for k in d if k <= t)]
+    todo &= ok(val(2 * 6) == 127 and val(10 * 6) >= 95 and val(5 * 6) == 20, "pasos: abre en el paso 3 y el 11, el resto en reposo")
+    # 4. deriva: sin saltos
+    _, c = curva(tema([fila(fuente="deriva", compases=1, cantidad=100, centro=64)]))
+    saltos = [abs(b[1] - a[1]) for a, b in zip(c, c[1:])]
+    todo &= ok(max(saltos) <= 6 and len({v for _, v in c}) > 8, f"deriva: se mueve sin saltos (máx {max(saltos)})")
+    # 5. espejo: cutoff abre, resonancia cierra
+    e = estudio.Estudio(tema([fila(fuente="nota", caida=8, cantidad=80, centro=30, espejo_cc=71, espejo_centro=100)], paso=24))
+    cu, re = dict(map(tuple, e.curvas_mod[("bajo", 74)])), dict(map(tuple, e.curvas_mod[("bajo", 71)]))
+    todo &= ok(cu[0] > 100 and re[0] < 40, f"espejo: cutoff sube ({cu[0]}) y resonancia baja ({re[0]})")
+    # 6. barrido por parte: sube durante la parte y se reinicia
+    arr = tema([fila(fuente="parte", cantidad=100, centro=0, curva="lineal")])
+    arr["partes"] = [{"nombre": "build", "compases": 4, "tipo": "build", "energia": 0.5},
+                     {"nombre": "drop", "compases": 4, "tipo": "drop", "energia": 0.9}]
+    e = estudio.Estudio(arr)
+    d = dict(map(tuple, e.curvas_mod[("bajo", 74)]))
+    val = lambda t: d[max(k for k in d if k <= t)]
+    todo &= ok(val(3 * 96 + 90) > 100 and val(4 * 96) < 10, f"parte: sube hasta el final de la parte ({val(3 * 96 + 90)}) y se reinicia ({val(4 * 96)})")
+    arr["pistas"] = [dict(p, mod={"maquina": "shrub", "filas": [fila(fuente="parte", cantidad=100, centro=0, partes_tipo="build")]}) if p["id"] == "bajo" else p for p in arr["pistas"]]
+    e = estudio.Estudio(estudio.validar(arr))
+    d = dict(map(tuple, e.curvas_mod[("bajo", 74)]))
+    val = lambda t: d[max(k for k in d if k <= t)]
+    todo &= ok(val(3 * 96 + 90) > 100 and val(7 * 96) <= 1, "parte: solo en las partes del tipo pedido")
+    # 7. filtro que bombea con el bombo
+    arr = tema([fila(fuente="bombo", fuente_pista="bateria", cantidad=70, centro=100, caida=4)])
+    arr["clips"]["k"] = {"nombre": "bombo", "compases": 1, "notas": [[t, 60, 120, 3] for t in range(0, 96, 24)]}
+    arr["regiones"].append({"id": "r2", "pista": "bateria", "clip": "k", "inicio": 0, "largo": 2})
+    e = estudio.Estudio(estudio.validar(arr))
+    d = dict(map(tuple, e.curvas_mod.get(("bajo", 74), [])))
+    val = lambda t: d[max(k for k in d if k <= t)] if d else None
+    todo &= ok(d and val(0) <= 40 and val(20) >= 85, f"bombo: el cutoff baja con el golpe ({val(0)}) y vuelve ({val(20)})")
+
     op = estudio.opciones()["modulacion"]
     todo &= ok(set(op["maquinas"]) >= {"circuit", "shrub", "mc101", "microfreak", "libre"}, "las 4 máquinas y «libre» están en las opciones")
     todo &= ok(("Filtro: cutoff", 74) in [tuple(x) for x in op["maquinas"]["shrub"]["destinos"]] and

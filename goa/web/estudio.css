@@ -411,3 +411,7 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-mod{display:flex;flex-direction:column;gap:3px}
 .es-mod .mod-fila{flex-wrap:wrap}
 .es-mod .mod-fila select{flex:0 1 auto;max-width:130px}
+
+.es-mod .mod-curva{flex:1 1 100%;color:var(--acc,#7F77DD);opacity:.9}
+.es-mod .mod-pasos{display:flex;flex:1 1 100%;gap:1px;height:46px;align-items:stretch}
+.es-mod .mod-pasos input{flex:1;min-width:0;writing-mode:vertical-lr;direction:rtl;width:auto;margin:0;padding:0}
