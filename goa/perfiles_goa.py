@@ -94,6 +94,8 @@ def componer(plan, notas, escala, tonica):
         ajuste=o["secciones"].get(sid,{})
         tema="B" if mitad2 else "A"
         for rol in ROLES:
+            # Conserva el carácter de los generadores de pulso/arp/contra/espiral.
+            if o.get("preservar_frases") and rol not in ("lead","eco"): continue
             if _protegida(plan,sec,rol): continue
             pid=ids[rol]
             result[pid]=[n for n in result.get(pid,[]) if not ini<=n[0]<fin]
