@@ -13,7 +13,9 @@ from collections import defaultdict
 from . import beats, config, conjunto, forma
 from .escalas import nombre_a_clase
 
-VERSION = 1
+VERSION = 2
+# No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
+VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
 IDS = tuple(f"sec{i}" for i in range(len(ROLES)))
 NOMBRES = ("Pulso", "Contrapunto", "Arpegio", "Lead principal", "Ácido", "Respuesta melódica", "Stabs", "Espiral")
@@ -64,7 +66,7 @@ VIAJE_VOCES = ("raiz:fijo:0:0", "quinta:contra:0:0:0.6", "tercera:bajo:0:0",
 
 def semilla(maestra, *ruta):
     """Identidad jerárquica estable, no depende del orden de llamadas ni hash de Python."""
-    return hashlib.sha256(json.dumps([VERSION, str(maestra), *ruta], ensure_ascii=False,
+    return hashlib.sha256(json.dumps([VERSION_SEED, str(maestra), *ruta], ensure_ascii=False,
                                     separators=(",", ":")).encode()).hexdigest()[:20]
 
 
@@ -116,6 +118,8 @@ def opciones(datos):
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
                 hipnosis=_entero(datos.get("hipnosis"), 85, 0, 100),
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
+                evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
+                dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
                 secciones=limpios,
                 afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
 
@@ -140,6 +144,145 @@ def _duraciones(base, total, seed):
             if d[i]+delta >= 1 and d[j]-delta >= 1:
                 d[i] += delta; d[j] -= delta
     return [q * 4 for q in d]
+
+
+def _frases(o, sid, tipo, energia, ss, ventanas, limite):
+    """Cada 4 compases hay una proposición y una respuesta de 2c.
+    El pulso no compite por el primer plano. Las demás voces son materiales
+    candidatos para orquestar, no capas que necesariamente suenan juntas.
+    """
+    frases = []
+    anterior = None
+    # No prometer parejas que el presupuesto de voces no permite.
+    for i, original in enumerate(ventanas):
+        voces = list(original)
+        r = random.Random(semilla(ss, "frase", i))
+        otras = [v for v in voces if v != "pulso"]
+        if not otras:
+            frases.append(dict(tipo="ancla", foco="pulso", respuesta="", aliento=False))
+            continue
+        # Lead solo como declaración, nunca figura de relleno.
+        foco = "lead" if "lead" in otras else next((v for v in otras if v != anterior), otras[0])
+        candidatas = [v for v in otras if v != foco and v != "lead"]
+        # Si originalmente había un solista, abrir una segunda voz candidata.
+        if not candidatas and len(voces) < limite and o["dialogo"] >= 35:
+            if foco == "lead":
+                pool = ["eco", "contra", "espiral"]
+            elif o["estilo"] == "goa":
+                pool = ["contra", "arp", "eco", "espiral"]
+            elif o["estilo"] == "classic":
+                pool = ["contra", "acido", "eco"]
+            else:
+                pool = ["stabs", "acido", "eco"]
+            pool = [v for v in pool if v not in voces]
+            if pool:
+                respuesta = r.choice(pool)
+                voces.append(respuesta)
+                candidatas.append(respuesta)
+        respuesta = r.choice(candidatas) if candidatas else ""
+        modo = "llamada" if foco == "lead" else (
+            "trenza" if o["estilo"] == "goa" else "llamada" if o["estilo"] == "classic" else "fragmentos")
+        # Reposo periódico, antes de sección siguiente, y nunca en mitad de una nota forzada.
+        aliento = o["evolucion"] >= 25 and (i % 2 == 1 or i == len(ventanas)-1)
+        frases.append(dict(tipo=modo, foco=foco, respuesta=respuesta, aliento=aliento))
+        ventanas[i] = voces
+        anterior = foco
+    return frases
+
+
+def _prob(seed, *ruta):
+    return int(semilla(seed, *ruta)[:12], 16) / float(16**12)
+
+
+def _orquestar(plan, notas):
+    """Capa editorial después del Motor: selecciona ataques existentes y modela articulación.
+    Conserva alturas, posiciones y notas de bajo/pad/batería. No crea CC ni mueve
+    eventos entre acordes. El foco nunca depende de una fuente MIDI externa.
+    """
+    o = plan["opciones"]
+    ev, dialogo = o["evolucion"]/100, o["dialogo"]/100
+    if not (ev or dialogo):
+        return notas
+    result = {pid: list(ns) for pid, ns in notas.items()}
+    secciones_por_compas = {b:s for s in plan["secciones"] for b in range(s["desde"],s["desde"]+s["compases"])}
+    for pid, rol in zip(IDS, ROLES):
+        salida = []
+        for t,n,v,d in notas.get(pid, []):
+            sec = secciones_por_compas.get(t//96)
+            if sec is None:
+                salida.append([t,n,v,d]); continue
+            local = t-sec["desde"]*96
+            ventana, paso = divmod(local,384)
+            f = sec["frases"][ventana]
+            if rol == "pulso":
+                # Mantener el ostinato literal: sin cambiar alturas ni ataques.
+                salida.append([t,n,v,d]); continue
+            primera = paso < 192
+            foco = f["foco"] if primera else f["respuesta"]
+            pareja = f["respuesta"] if primera else f["foco"]
+            # Variantes por página de frase, no azar de ejecución. El lead se retira
+            # después de su proposición; las otras voces pueden entrelazarse.
+            u = _prob(sec["seed"], "seleccion", ventana, rol, paso, n)
+            if dialogo and f["respuesta"]:
+                if rol == foco:
+                    conservar = 1.0
+                elif rol == pareja:
+                    solape = {"goa":.40,"classic":.16,"modern":.12}[o["estilo"]]
+                    if rol == "lead":
+                        if dialogo >= .5:
+                            continue
+                        solape = 0.
+                    conservar = 1-dialogo*(1-solape)
+                else:
+                    conservar = 1-dialogo*(.65-.3*sec["energia"])
+                if u >= conservar:
+                    continue
+            # Aliento de 1/2 o 1 pulso, más eficaz al cerrar cada 8c.
+            if ev and f["aliento"]:
+                pausa = 24 if ev >= .65 and rol != "lead" else 12
+                if paso >= 384-pausa and u < ev:
+                    continue
+            if ev:
+                # Microdinámica musical en MIDI: 2c crece, 2c responde.
+                arco = (paso%192)/192
+                acento = (4 if paso%48 == 0 else 1 if paso%24 == 0 else -3)
+                v = max(1,min(127,round(v+ev*(acento+6*arco+(5 if rol==foco else -5)))))
+                # Acorta solo notas de las voces secundarias, nunca alarga ni cambia su onset.
+                factor = 1-ev*(.20 if rol!=foco else .06)
+                d = max(1,round(d*factor))
+            salida.append([t,n,v,d])
+        result[pid] = salida
+    if dialogo:
+        # Hocket a nivel de semicorchea sobre ataques reales, no sobre la densidad
+        # supuesta del generador. Protege el pulso y los acordes de una misma voz.
+        slots = defaultdict(set)
+        for pid in IDS[1:]:
+            for t,*_ in result.get(pid, []):
+                slots[t//6].add(pid)
+        quitar = defaultdict(set)
+        for slot, pids in slots.items():
+            if len(pids) < 2:
+                continue
+            t = slot*6
+            sec = secciones_por_compas[t//96]
+            ventana,paso = divmod(t-sec["desde"]*96,384)
+            f = sec["frases"][ventana]
+            foco = f["foco"] if paso < 192 else f["respuesta"]
+            respuesta = f["respuesta"] if paso < 192 else f["foco"]
+            def prioridad(pid):
+                rol = ROLES[IDS.index(pid)]
+                return (0 if rol==foco else 1 if rol==respuesta else 2,
+                        _prob(sec["seed"],"turno",slot,pid))
+            ganador = min(pids,key=prioridad)
+            # Permitir un encuentro rítmico ocasional en el primer pulso de cada frase.
+            encuentro = paso == 0 and sec["energia"] >= .5
+            fuerza = dialogo * (1.0 if o["estilo"]=="goa" else 1.15)
+            for pid in sorted(pids-{ganador}):
+                if not encuentro and _prob(sec["seed"],"hocket",slot,pid) < fuerza:
+                    quitar[pid].add(slot)
+        for pid in IDS[1:]:
+            result[pid] = [n for n in result.get(pid, []) if n[0]//6 not in quitar[pid]]
+    return result
 
 
 def planificar(datos):
@@ -182,6 +325,7 @@ def planificar(datos):
                 voces.append("espiral" if i % 4 == 1 else "stabs")
             voces = list(dict.fromkeys(voces))[:max_voces]
             ventanas_res.append(voces)
+        frases = _frases(o,sid,tipo,energia,ss,ventanas_res,max_voces) if o["evolucion"] or o["dialogo"] else []
         # Pulso y lead identifican al tema. Respuestas y adornos derivan de la sección.
         seeds = {r: semilla(o["seed"], "motivo", r) if r in ("pulso","lead","contra")
                  else semilla(ss, "voz", r) for r in ROLES}
@@ -194,7 +338,7 @@ def planificar(datos):
                            energia=energia, bajo=bajo, armonia=armonia, viaje=camino,
                            beat=beat, seed=ss, seeds=seeds, seed_bateria=semilla(ss,"bateria"),
                            seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
-                           seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res))
+                           seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res, frases=frases))
         inicio += largo
     return {"version": VERSION, "opciones": o, "secciones": partes,
             "roles": dict(zip(IDS, ROLES))}
@@ -202,12 +346,16 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") != VERSION:
+    if not isinstance(datos, dict) or datos.get("version") not in (1, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
             return None
-        return planificar(datos["opciones"])
+        opciones_guardadas = dict(datos["opciones"])
+        if datos["version"] == 1:
+            opciones_guardadas.setdefault("evolucion",0)
+            opciones_guardadas.setdefault("dialogo",0)
+        return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
 
@@ -338,6 +486,7 @@ def simular(plan):
         if sec["tipo"]=="outro":
             beat=[n for n in beat if n[0]<largo-48]
         notas["bateria"].extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in beat if 0<=t<largo)
+    notas = _orquestar(plan, notas)
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
@@ -362,6 +511,31 @@ def _pistas(cfg,plan):
                          papeles=list(beats.PAPELES))
         pistas.append(pista)
     return pistas
+
+
+def medir_fraseo(arreglo):
+    """Diagnóstico MIDI, no un índice perceptual de hipnosis o calidad."""
+    clips = arreglo["clips"]
+    slots = defaultdict(set)
+    barras = defaultdict(set)
+    lead = 0
+    for r in arreglo["regiones"]:
+        pid = r["pista"]
+        if pid not in IDS:
+            continue
+        for t,n,v,d in clips[r["clip"]]["notas"]:
+            abs_t = r["desde"]*6+t
+            barras[abs_t//96].add(pid)
+            if pid != "sec0":
+                slots[abs_t//6].add(pid)
+            if pid == "sec3":
+                lead += 1
+    total = sum(p["compases"] for p in arreglo["partes"])
+    return dict(lead_notas=lead,
+                lead_compases=sum("sec3" in x for x in barras.values()),
+                ataques_compartidos=sum(len(x)>1 for x in slots.values()),
+                celdas_acompanamiento=len(slots),
+                voces_por_compas=round(sum(map(len,barras.values()))/max(1,total),3))
 
 
 def generar(cfg, datos):
@@ -397,5 +571,5 @@ def generar(cfg, datos):
     a=estudio.validar(arreglo)
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
-              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza)
+              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a))
     return a,plan,diag
