@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.216.0)
+# Yantra 2 · Compositor (beta 0.217.0)
 
 ## Fase 1 (0.210.0)
 
@@ -141,3 +141,55 @@ ni coincidencias de bajo con ataques de bombo desplazados en esa demo.
 La renderización virtual usa los eventos compilados; no envía CC a hardware.
 Las cifras no prueban musicalidad. 25 pruebas pasan, incluyendo estilos,
 protección de voces/armonía, curvas exportadas a Vivo y regeneración selectiva.
+
+## Fase A1 · dos perfiles Goa (0.217.0)
+
+Estilo Goa → Perfil Goa: **Goa clásico**, **New Goa**, **Anterior (0.216)**.
+Los planes previos migran con el último (sin cambiar el material guardado).
+Los nuevos perfiles comparten el generador de desarrollo y los motores
+nativos. Se diferencian en forma, patrones de bajo, vocabulario melódico,
+métrica de las secuencias, progresiones y tejido de voces:
+
+- Clásico: primera mitad más larga, bajo offbeat/trote/galope/sincopado,
+  pulso aditivo y arpegio desplazado, leads de pregunta/respuesta; Pad guía
+  en Memoria, pasajes modales en los clímax.
+- New Goa: rolling/fullon, galope de recuperación, clímax más largos,
+  ostinato/arpegio más densos, más ácido y espiral, Viaje en el clímax II.
+  Son propuestas compositivas iniciales, no definiciones de los géneros.
+- En centro fijo se generan motivos originales A/B en grados de la escala
+  (pregunta abierta, resolución en A2/B2). Se respeta familia manual,
+  seed de sección/voz y voz de biblioteca. En secciones guiadas se mantiene
+  el Motor; raga seleccionada mantiene su propia narrativa y armonía,
+  con la forma y los patrones de bajo del perfil.
+- La lista de bajo por sección expone los patrones nativos fullon, galope,
+  saltado, tresillo, sincopado y trote además de los anteriores. Las
+  decisiones manuales de bajo/armonía tienen prioridad.
+- No se impone CC, patch ni raga. El usuario puede activar Viaje en cualquier
+  sección y ajustar las curvas, transiciones y afinaciones como antes.
+
+Referencia conceptual: Toni Aittoniemi (2012), cap. 4.3 de *Cultural and
+Musical Dimensions of Goa Trance and Early Psychedelic Trance in Finland*;
+Suntrip Records, [Our Story](https://www.suntriprecords.com/our-story/).
+Corpus previo de Andres (Cosmosis, Jaraluca, Artifact303, etc.) con métricas
+de periodicidad y variación espectral; la separación HPSS fue aproximada,
+no stems aislados. No se transcriben melodías de esos temas.
+
+Comparación controlada con seed GOA-DOS-HORIZONTES-217, Re, 145 BPM, 240c,
+dos clímax, psicodelia 80, hipnosis 85, complejidad 72, evolución 78,
+diálogo 68, desarrollo 82, memoria 95, acompañamiento 55, FX/texturas 48,
+variación de bombo 35, redobles 65 y crash 60; armonía variada/fraseo activos,
+sin raga ni biblioteca. Las demos comparten sintetizador virtual y mezcla.
+
+| MIDI compilado | Clásico | New |
+| --- | ---: | ---: |
+| Ataques del bajo | 1485 | 2128 |
+| Ataques arp | 703 | 1169 |
+| Ataques ácido | 147 | 432 |
+| Compases con lead | 31 | 59 |
+| Voces melódicas medias por compás | 2.62 | 2.97 |
+| Duración conjunta de clímax (compases) | 40 | 60 |
+
+Ambas: cero notas melódicas fuera de escala, cero solapamientos de
+lead/arp/espiral/bajo, cero coincidencias de ataques bajo/bombo desplazado
+en esa seed. La calidad estética sigue pendiente de evaluación auditiva
+y de hardware; las estadísticas no son un criterio de aprobación musical.
