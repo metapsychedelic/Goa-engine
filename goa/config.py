@@ -65,7 +65,7 @@ ESQUEMA_SECCIONES = {
         "viaje": (str, "0 2 3 4", None, None),          # grados del camino del bajo
         "viaje_cada": (int, 1, 1, 16),                  # compases por acorde
         "viaje_pads": (str, "quintas", None, conjunto.PADS),
-        "voces": (str, "", None, None),                  # papel:sigue:desfase:contrario por secuencia
+        "voces": (str, "", None, 512),                   # hasta 8 voces completas de Viaje
         "viaje_preset": (str, "", None, None),           # nombre del preset (solo para mostrar)
         "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
