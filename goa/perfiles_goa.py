@@ -90,6 +90,29 @@ def _protegida(plan,sec,rol):
     return v.get("familia") not in (None,"","auto") or rol==plan.get("voz_biblioteca")
 
 
+def riff_melodico(pos, grados, semilla, frase, cima=False):
+    """Motivo intacto en sus ataques principales; reataques de su nota pedal.
+    32 semicorcheas, duraciones en ticks. Tres variantes de articulación
+    repetibles por frase, con al menos dos anclas melódicas sostenidas.
+    """
+    rng=_rng(semilla,"riff_melodico")
+    variante=rng.randrange(3)
+    largos=({2,6,8},{1,4,7},{2,5,8})[variante]
+    eventos=[]
+    for j,(p,g) in enumerate(zip(pos,grados)):
+        siguiente=pos[j+1] if j+1<len(pos) else 32
+        espacio=siguiente-p
+        largo=j in largos and espacio>=2
+        dur=min(espacio*6-1,15 if cima else 13) if largo else (3 if (j+frase)%3==0 else 4)
+        eventos.append((p,g,max(1,dur),10 if largo or j in (0,4) else 0))
+        if not largo and espacio>=2:
+            # Parejas y ráfagas de 16avos ancladas a la misma nota/motivo.
+            eventos.append((p+1,g,3 if cima else 4,-7))
+            if espacio>=4 and (j+frase+variante)%3==0:
+                eventos.append((p+2,grados[0],3,-12))
+    return eventos
+
+
 def componer(plan, notas, escala, tonica):
     o=plan["opciones"]; perfil=o["perfil_goa"]
     if not perfil or o["raga"]: return notas # mantener el sistema de ragas existente
@@ -142,6 +165,10 @@ def componer(plan, notas, escala, tonica):
                         # estamos en el clímax, la segunda frase deja un hueco.
                         pos=met if not intro else (0,6,12,18,24,28)
                         grados=gg if not intro else [gg[j] for j in (0,1,3,5,7,8)]
+                        if o.get("lead_hibrido") and not intro:
+                            for p,g,d,a in riff_melodico(pos,grados,f"{seed}:{h}",w+h,cima):
+                                nota(p,g,d,83+int(sec["energia"]*10)+a,0)
+                            continue
                         for j,(p,g) in enumerate(zip(pos,grados)):
                             nxt=pos[j+1] if j+1<len(pos) else 32
                             dur=max(4,(nxt-p)*6-(2 if intro else 5))
@@ -164,3 +191,32 @@ def componer(plan, notas, escala, tonica):
                             nota(p,gg[(j+h+2)%len(gg)],3,68+7*(j%5==0),0)
             result[pid].sort()
     return result
+
+
+def articular_nativo(plan, notas):
+    """Líneas automáticas guiadas/otros perfiles: articular notas sostenidas
+    sin alterar sus alturas ni las de otras voces. No toca el material manual,
+    Obertura ni el lead Goa ya escrito por riff_melodico.
+    """
+    o=plan["opciones"]
+    pid=next(k for k,r in plan["roles"].items() if r=="lead")
+    resultado={k:[list(n) for n in v] for k,v in notas.items()}
+    ns=resultado.get(pid,[])
+    for sec in plan["secciones"]:
+        if sec["tipo"] in ("intro","break") or _protegida(plan,sec,"lead"): continue
+        if o["perfil_goa"] and sec["armonia"]=="solo_pad": continue
+        manual=o["secciones"].get(sec["id"],{}).get("voces",{}).get("lead",{})
+        if manual.get("seed"): continue
+        a,b=sec["desde"]*96,(sec["desde"]+sec["compases"])*96
+        s=sorted(n for n in ns if a<=n[0]<b)
+        # Sólo monofonía real: no remodelar acordes ni unísonos superpuestos.
+        if not s or any(x[0]+x[3]>y[0] for x,y in zip(s,s[1:])): continue
+        nuevo=[]
+        for j,(t,n,v,d) in enumerate(s):
+            if t%6==0 and d>=12 and j%3!=1:
+                nuevo.append([t,n,v,4])
+                nuevo.append([t+6,n,max(1,v-9),d-6])
+            else:nuevo.append([t,n,v,d])
+        ns=sorted([n for n in ns if not a<=n[0]<b]+nuevo)
+    resultado[pid]=ns
+    return resultado
