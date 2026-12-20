@@ -358,4 +358,39 @@ class Compositor(unittest.TestCase):
                 self.assertTrue(all(x[3]<=76 for t,es in e.eventos.items() if tr["desde"]*6<=t<tr["hasta"]*6 for x in es if x[0]=="bateria"))
         self.assertEqual(estudio.validar(a),a)
 
+    def test_narrativa_raga_identidad_y_migracion(self):
+        from goa import raga_narrativa as rn
+        o=dict(OPTS,raga="bhairav",raga_narrativa=True,compases=96)
+        p=c.planificar(o)
+        m=p["motivos_raga"]
+        self.assertEqual(m,rn.motivos("bhairav",p["opciones"]["seed"]))
+        self.assertNotEqual(m["A"],m["B"])
+        self.assertNotEqual(m["metro"],m["metro_B"])
+        self.assertEqual(m["A"][:5],m["A2"][:5])
+        self.assertEqual(m["B"][:5],m["B2"][:5])
+        self.assertEqual(m["centros"],[1,5])
+        self.assertEqual(c.validar_meta(p),p)
+        anterior=c.planificar(dict(o,raga_narrativa=False))
+        anterior["version"]=5
+        anterior["opciones"].pop("raga_narrativa")
+        self.assertFalse(c.validar_meta(anterior)["opciones"]["raga_narrativa"])
+        self.assertFalse(c.planificar(dict(o,raga_narrativa=False)).get("motivos_raga"))
+
+    def test_narrativa_preserva_voces_y_modos(self):
+        from goa import raga_narrativa as rn
+        p=c.planificar(dict(OPTS,raga="bhairav",raga_narrativa=True,compases=96))
+        s=p["secciones"][0]
+        s["armonia"]="solo_pad"
+        p["opciones"]["secciones"][s["id"]]={"voces":{"lead":{"familia":"riff"}}}
+        p["voz_biblioteca"]="contra"
+        for t in p["secciones"][1:]: t["armonia"]="pad_guia"
+        ids={v:k for k,v in p["roles"].items()}
+        t=p["secciones"][1]["desde"]*96
+        notas={k:[[0,60,90,6],[t,65,90,18],[t,69,90,18]] for k in ids.values()}
+        resultado=rn.componer(p,notas,2)
+        for rol in ("lead","contra"):
+            self.assertEqual(resultado[ids[rol]],notas[ids[rol]])
+        for k in ids.values():
+            self.assertEqual([n for n in resultado[k] if n[0]>=t],notas[k][1:])
+
 if __name__=="__main__": unittest.main()
