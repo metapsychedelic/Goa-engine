@@ -1,0 +1,218 @@
+"""Desarrollo editorial multiescala sobre el MIDI del motor (sin puertos).
+No cambia ataques del bajo, batería, acordes ni mapas MIDI. Toda decisión es
+reproducible y la música sigue siendo un conjunto de clips editables.
+"""
+import hashlib
+import random
+from statistics import median
+
+ROLES = ("lead", "arp", "contra", "eco", "espiral", "acido", "stabs", "pulso")
+MELODIAS = ("lead", "arp", "contra", "eco", "espiral")
+MONO = ("lead", "arp", "espiral")
+TICKS = 96
+PAGINA = 384
+FRASE = 192
+OPERACIONES = ("respuesta", "fragmento", "desplazamiento", "ampliacion", "inversion", "registro")
+# CC de canal de voz: excluir selección de banco, data-entry, RPN/NRPN,
+# modos de canal y controles generales de transporte. El usuario elige el CC.
+CC_PERMITIDOS = tuple(x for x in range(1, 120) if x not in (6, 32, 38, 96, 97, 98, 99, 100, 101))
+
+
+def _rng(*partes):
+    return random.Random(hashlib.sha256(repr(partes).encode()).hexdigest())
+
+
+def _protegida(plan, sec, rol):
+    v = plan["opciones"]["secciones"].get(sec["id"], {}).get("voces", {}).get(rol, {})
+    return bool(v.get("seed") or v.get("familia") not in (None, "", "auto") or rol == plan.get("voz_biblioteca"))
+
+
+def paginas(plan, sec):
+    o = plan["opciones"]
+    fuerza = o["secciones"].get(sec["id"], {}).get("desarrollo", o["desarrollo"])
+    if not fuerza: return []
+    rng = _rng(sec["seed"], "desarrollo")
+    ops = list(OPERACIONES); rng.shuffle(ops)
+    prior = 0
+    resultado = []
+    for i, roles in enumerate(sec["ventanas"]):
+        candidatas = [r for r in ROLES if r in roles and r != "pulso" and not _protegida(plan, sec, r)]
+        if not candidatas: candidatas = ["pulso"] if "pulso" in roles else []
+        foco = candidatas[prior % len(candidatas)] if candidatas else ""
+        prior += 1
+        respuesta = next((r for r in candidatas if r != foco), "")
+        op = "exposicion" if i == 0 else ops[(i-1) % len(ops)]
+        # Al cierre de cada 8c y al salir de sección se deja una respuesta clara.
+        if i and (i+1 == len(sec["ventanas"]) or i%4 == 3): op = "cadencia"
+        # La segunda mitad del viaje usa más recombinaciones, no sólo más volumen.
+        if sec["id"] in ("memoria","pico2","fragmentos","disolucion") and i%4 == 1:
+            op = "recuerdo"
+        if op not in ("exposicion","cadencia") and fuerza<70 and rng.randrange(70)>=fuerza: op="respuesta"
+        if sec["armonia"] != "solo_pad" and op in ("desplazamiento", "inversion", "recuerdo"):
+            op = "respuesta"
+        # Frases de 4c, parejas de 8c y arco de 16c. El clímax mantiene
+        # entrelazado mientras las bajadas dejan huecos largos a propósito.
+        arco=("exposicion","turnos","trenza","respiro")[i%4]
+        if sec["tipo"]=="climax": arco=("trenza","turnos","trenza","trenza")[i%4]
+        elif sec["tipo"] in ("bajada","break","outro"): arco=("turnos","respiro","exposicion","respiro")[i%4]
+        if fuerza<50: arco="trenza"
+        resultado.append(dict(desde=sec["desde"]+i*4,foco=foco,respuesta=respuesta,operacion=op,arco=arco,
+                              fuerza=fuerza,recuerdo=op=="recuerdo"))
+    return resultado
+
+
+def _mono(ns):
+    salida=[]
+    for n in sorted(ns):
+        if salida and n[0]==salida[-1][0]: continue
+        if salida and salida[-1][0]+salida[-1][3]>n[0]:
+            salida[-1][3]=max(1,n[0]-salida[-1][0])
+        salida.append(n)
+    return salida
+
+
+def _normalizar(n, objetivo, original=None):
+    # Sólo cambio de octava, nunca una clase cromática inventada.
+    while n < objetivo-6: n+=12
+    while n > objetivo+6: n-=12
+    while n < 43: n+=12
+    while n > 88: n-=12
+    return n
+
+
+def _inversion(ns, escala, tonica):
+    if len(ns)<3: return ns
+    grados=sorted(n for n in range(24,109) if (n-tonica)%12 in escala)
+    eje=ns[0][1]
+    if eje not in grados: return ns
+    e=grados.index(eje)
+    for n in ns[1:-1]:
+        if n[1] in grados:
+            i=2*e-grados.index(n[1])
+            if 0<=i<len(grados):
+                n[1]=_normalizar(grados[i],eje)
+    return ns
+
+
+def _transformar(ns, op, inicio, fin, fuerza, libre, escala, tonica, foco):
+    ns=[list(n) for n in ns]
+    if not ns: return ns
+    # Primera mitad mantiene identidad; la segunda responde a la primera.
+    segunda=inicio+FRASE
+    salida=[n for n in ns if n[0]<segunda]
+    resp=[n for n in ns if n[0]>=segunda]
+    if op=="fragmento" and len(resp)>3:
+        # Quita bloques pequeños, no ataques al azar: reconoce el contorno inicial.
+        resp=[n for j,n in enumerate(resp) if j==0 or j==len(resp)-1 or j%4< (2 if fuerza>=65 else 3)]
+    elif op=="desplazamiento" and libre:
+        # Retraso de una semicorchea de la respuesta, no del pulso ni del bajo.
+        for n in resp:
+            if n[0]+6<fin: n[0]+=6
+    elif op=="inversion" and libre and foco:
+        resp=_inversion(resp,escala,tonica)
+    elif op=="registro" and foco and resp:
+        # Cambia la octava de un fragmento completo, limitado al registro musical.
+        delta=-12 if median(n[1] for n in resp)>66 else 12
+        if all(43<=n[1]+delta<=88 for n in resp):
+            for n in resp: n[1]+=delta
+    elif op=="ampliacion" and foco and libre:
+        # Alarga el gesto, deja hueco para la voz de respuesta.
+        for n in resp: n[3]=round(n[3]*(1+fuerza/150))
+    elif op=="cadencia":
+        resp=[n for n in resp if n[0]<fin-(24 if fuerza>=60 else 12)]
+    for n in salida+resp:
+        n[3]=max(1,min(n[3],fin-n[0]))
+    return salida+resp
+
+
+def componer(plan, notas, escala, tonica, reporte=None):
+    o=plan["opciones"]
+    if not any(s.get("desarrollo") for s in plan["secciones"]): return notas
+    ids={v:k for k,v in plan["roles"].items()}
+    resultado={k:[list(n) for n in v] for k,v in notas.items()}
+    # Banco de frases reales de la primera mitad. No se usa material de familia
+    # manual, biblioteca elegida o armonía guiada. Se lee del MIDI sin transformar.
+    memoria={}
+    for sec in plan["secciones"]:
+        if sec["id"] in ("vacio","retorno","memoria","pico2","fragmentos","disolucion","salida"): break
+        if sec["armonia"]!="solo_pad": continue
+        for rol in MELODIAS:
+            if rol in memoria or _protegida(plan,sec,rol): continue
+            ini=sec["desde"]*TICKS
+            for a in range(ini,ini+sec["compases"]*TICKS,FRASE):
+                frase=[n for n in notas.get(ids[rol],[]) if a<=n[0]<a+FRASE]
+                if len(frase)>=4 and len({n[1]%12 for n in frase})>=3 and len({n[0] for n in frase})==len(frase):
+                    memoria[rol]=[[t-a,n,v,min(d,a+FRASE-t)] for t,n,v,d in frase]
+                    break
+    for sec in plan["secciones"]:
+        libre=sec["armonia"]=="solo_pad"
+        for pag in sec.get("desarrollo",[]):
+            fuerza=pag["fuerza"]; ini=pag["desde"]*TICKS; fin=ini+PAGINA
+            rol_foco=pag["foco"]; rol_resp=pag["respuesta"]; op=pag["operacion"]
+            arco=pag["arco"]; cambios=[]; retornos=[]
+            disponibles=[r for r in ROLES if not _protegida(plan,sec,r) and any(ini<=n[0]<fin for n in notas.get(ids[r],[]))]
+            if rol_foco not in disponibles: rol_foco=next((r for r in disponibles if r!="pulso"),"")
+            if rol_resp not in disponibles or rol_resp==rol_foco:
+                rol_resp=next((r for r in disponibles if r not in (rol_foco,"pulso")),"")
+            for rol in disponibles:
+                if rol=="pulso": continue # identidad rítmica del ostinato.
+                pid=ids[rol]; ns=[n for n in notas[pid] if ini<=n[0]<fin]
+                foco=rol==rol_foco
+                respuesta=rol==rol_resp
+                if rol in MELODIAS:
+                    accion=op if foco else "cadencia" if op=="cadencia" else "respuesta"
+                    ns=_transformar(ns,accion,ini,fin,fuerza,libre,escala,tonica,foco)
+                    if (op=="recuerdo" and libre and foco and rol in MONO+("eco","contra")
+                            and memoria and o["memoria_motivos"]>=35 and fuerza>=35):
+                        rng=_rng(sec["seed"],pag["desde"],rol,"memoria")
+                        if rng.randrange(100)<o["memoria_motivos"]:
+                            fuentes=[r for r in memoria if r!=rol] or list(memoria)
+                            fuente=rng.choice(fuentes); origen=memoria[fuente]
+                            retornos.append(dict(origen=fuente,destino=rol))
+                            centro=round(median(n[1] for n in ns)) if ns else 65
+                            ns=[n for n in ns if n[0]<ini+FRASE]
+                            ns.extend([ini+FRASE+t,_normalizar(n,centro),v,min(d,FRASE-t)] for t,n,v,d in origen)
+                else: ns=[list(n) for n in ns]
+                # Los relevos actúan como decisiones de arreglo a escala de 8/16c:
+                # en turnos, el foco cede parte del segundo gesto a su pareja; en
+                # respiro una capa secundaria se retira sin vaciar la base.
+                if fuerza>=50 and rol_resp:
+                    if arco=="turnos" and foco and rol!="pulso" and op!="recuerdo":
+                        ns=[n for n in ns if n[0]<ini+FRASE or n[0]>=fin-48]
+                    elif arco=="turnos" and respuesta:
+                        ns=[n for n in ns if n[0]>=ini+FRASE or n[0]<ini+48]
+                    elif arco=="respiro" and not foco and not respuesta:
+                        ns=[n for n in ns if n[0]<ini+FRASE]
+                    elif arco=="exposicion" and not foco and not respuesta and sec["tipo"]!="climax":
+                        ns=[n for n in ns if n[0]>=ini+FRASE]
+                # Primer turno y respuesta: acentos complementarios, sin convertir
+                # todos los roles en un solista. Compases 3–4 abren espacio.
+                for n in ns:
+                    primera=n[0]<ini+FRASE
+                    protagonismo=(foco and primera) or (respuesta and not primera)
+                    if not protagonismo:
+                        n[2]=max(1,round(n[2]*(1-fuerza*.0025)))
+                    else:
+                        n[2]=min(127,n[2]+round(fuerza*.045))
+                if rol in MONO: ns=_mono(ns)
+                if sorted(ns)!=[n for n in notas[pid] if ini<=n[0]<fin]: cambios.append(rol)
+                resultado[pid]=sorted([n for n in resultado[pid] if not ini<=n[0]<fin]+ns)
+            if reporte is not None: reporte.append(dict(compas=pag["desde"],operacion=op,arco=arco,cambios=cambios,retornos=retornos))
+    return resultado
+
+
+def automatizacion(plan, rol):
+    """Curva de energía editable en Estudio. Sólo con CC elegido explícitamente."""
+    m=plan["opciones"]["curvas_desarrollo"].get(rol)
+    if not m: return {}
+    lo,hi=m["min"],m["max"]
+    puntos={}
+    for sec in plan["secciones"]:
+        b=sec["desde"]*TICKS; fin=b+sec["compases"]*TICKS
+        energia=sec["energia"]
+        for i in range(0,sec["compases"],4):
+            a=b+i*TICKS
+            # Arco de 4c sobre el arco mayor. El siguiente punto conecta suavemente.
+            for t,e in ((a,energia*.75),(a+2*TICKS,energia),(min(fin-1,a+PAGINA-1),energia*.82)):
+                puntos[t]=round(lo+(hi-lo)*min(1,max(0,e)))
+    return {str(m["cc"]):[[t,v] for t,v in sorted(puntos.items())]}
