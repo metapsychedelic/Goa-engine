@@ -213,6 +213,7 @@ def opciones(datos):
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
+                registro_cuidado=bool(datos.get("registro_cuidado",False)),
                 contexto=bool(datos.get("contexto",False)),
                 lead_hibrido=bool(datos.get("lead_hibrido",False)),
                 rejilla_recta=bool(datos.get("rejilla_recta",False)),
@@ -969,6 +970,8 @@ def simular(plan):
         notas=perfiles_goa.articular_nativo(plan,notas)
     if o["contexto"] and not o["raga"]:
         desarrollo.registros(plan,notas)
+    if o["registro_cuidado"] and not o["raga"]:
+        desarrollo.control_agudos(plan,notas)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
     return {k:sorted(v) for k,v in notas.items()},traza
