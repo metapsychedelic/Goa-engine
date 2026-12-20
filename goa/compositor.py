@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo
 from .escalas import nombre_a_clase
 
-VERSION = 6
+VERSION = 7
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -161,6 +161,7 @@ def opciones(datos):
             y["fill"] = x["fill"]
         if isinstance(x.get("bombo"),bool): y["bombo"]=x["bombo"]
         if "respiro_fill" in x: y["respiro_fill"]=_entero(x["respiro_fill"],0,0,4)
+        if "desarrollo" in x: y["desarrollo"]=_entero(x["desarrollo"],75,0,100)
         if "variacion_bombo" in x: y["variacion_bombo"]=_entero(x["variacion_bombo"],12,0,100)
         if "pasos" in x:
             y["pasos"] = _entero(x["pasos"],16,2,64)
@@ -190,6 +191,12 @@ def opciones(datos):
     pitch = datos.get("afinacion") or {}
     if not isinstance(pitch, dict):
         raise ValueError("Afinación debe ser un objeto por pista")
+    curvas={}
+    for rol,m in (datos.get("curvas_desarrollo") or {}).items() if isinstance(datos.get("curvas_desarrollo"),dict) else ():
+        if rol not in ROLES+("pads","fx","texturas") or not isinstance(m,dict): continue
+        cc=_entero(m.get("cc"),-1,-1,127)
+        if cc not in desarrollo.CC_PERMITIDOS: continue
+        curvas[rol]=dict(cc=cc,min=_entero(m.get("min"),25,0,127),max=_entero(m.get("max"),95,0,127))
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64],
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
@@ -199,6 +206,10 @@ def opciones(datos):
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
+                desarrollo=_entero(datos.get("desarrollo"), 0, 0, 100),
+                memoria_motivos=_entero(datos.get("memoria_motivos"),70,0,100),
+                viaje_climax=datos.get("viaje_climax") if datos.get("viaje_climax") in ("pico1","pico2") else "",
+                curvas_desarrollo=curvas,
                 acompanamiento=_entero(datos.get("acompanamiento"),65,0,100),
                 transiciones=_entero(datos.get("transiciones"),75,0,100),
                 usar_transiciones=bool(datos.get("usar_transiciones",True)),
@@ -546,6 +557,7 @@ def planificar(datos):
             if sid in ("portal","vacio"): ventanas=("a","e","pl","o")
             elif sid in ("mantra","memoria"): ventanas=("pl","pc","po","pa","pxs","pce")
             elif sid in ("entrada","retorno"): ventanas=("p","pa","pc","po")
+        if o["viaje_climax"]==sid: armonia="viaje"
         armonia = ajuste.get("armonia", armonia)
         bajo = ajuste.get("bajo", bajo)
         ventanas_res = []
@@ -611,13 +623,15 @@ def planificar(datos):
     if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
+    for sec in partes:
+        sec["desarrollo"]=desarrollo.paginas(plan,sec)
     plan["transiciones"] = _plan_transiciones(plan)
     return plan
 
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -635,6 +649,7 @@ def validar_meta(datos):
                 opciones_guardadas.setdefault(k,False)
             opciones_guardadas.setdefault("perfil_biblioteca",{})
         if datos["version"]<6: opciones_guardadas.setdefault("raga_narrativa",False)
+        if datos["version"]<7: opciones_guardadas.setdefault("desarrollo",0)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -826,6 +841,11 @@ def simular(plan):
     notas = _orquestar(plan, notas)
     if o["raga"] and o["raga_narrativa"]:
         notas=raga_narrativa.componer(plan,notas,nombre_a_clase(o["tonica"]))
+    from .escalas import Tonalidad
+    evolucion=[]
+    notas=desarrollo.componer(plan,notas,Tonalidad(o["tonica"],o["escala"]).intervalos,nombre_a_clase(o["tonica"]),evolucion)
+    for cambio in evolucion:
+        traza[cambio["compas"]]["desarrollo"]=cambio
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
@@ -873,6 +893,7 @@ def _pistas(cfg,plan):
             pista["fin"]=dict(activo=True,seed=semilla(plan["opciones"]["seed"],"adornos",pid),frase=4,
                               resolver="",cierre=False,raga=plan["opciones"]["raga"],
                               adornos=plan["opciones"]["ornamentos"]/100,bend=False,zona=4)
+        pista["auto"]=desarrollo.automatizacion(plan,plan["roles"].get(pid,pid))
         pistas.append(pista)
     if plan["opciones"]["fraseo_musical"] and not kit_activo:
         pistas.append(dict(id="impacto",nombre="Impacto · crash (asignar MIDI)",salida="",canal=16,
@@ -945,7 +966,8 @@ def generar(cfg, datos, anterior=None):
     a=estudio.validar(arreglo)
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
-              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]))
+              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]),
+              desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t])
     return a,plan,diag
 
 
