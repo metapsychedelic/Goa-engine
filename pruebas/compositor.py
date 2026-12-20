@@ -10,7 +10,8 @@ from unittest.mock import patch
 from goa import compositor as c, config, estudio, exportar, vivo
 
 OPTS = dict(estilo="goa", seed="YGOA-145-240-27", bpm=145, compases=240,
-            psicodelia=80, hipnosis=85, complejidad=60, climax=2)
+            psicodelia=80, hipnosis=85, complejidad=60, climax=2,
+            acompanamiento=0,transiciones=0,ambientacion=0,armonia_variada=False)
 
 def virtual():
     cfg = c.config_simulada(c.planificar(OPTS))
@@ -101,6 +102,7 @@ class Compositor(unittest.TestCase):
         p=c.planificar(dict(OPTS,evolucion=0,dialogo=0))
         p["version"]=1
         del p["opciones"]["evolucion"]; del p["opciones"]["dialogo"]
+        for k in ("acompanamiento","transiciones","ambientacion","armonia_variada","usar_transiciones"): p["opciones"].pop(k,None)
         recuperado=c.validar_meta(p)
         self.assertEqual(recuperado["version"],c.VERSION)
         self.assertEqual(recuperado["opciones"]["evolucion"],0)
@@ -141,6 +143,83 @@ class Compositor(unittest.TestCase):
                         if frase["respuesta"]:
                             self.assertIn(frase["respuesta"],voces)
                             self.assertNotEqual(frase["foco"],frase["respuesta"])
+
+
+    def test_transiciones_nativas(self):
+        opts=dict(OPTS,transiciones=75,ambientacion=35,acompanamiento=65,armonia_variada=True,
+                  secciones={"mantra":{"transicion":"drop","bombo":False,"pasos":8},
+                             "memoria":{"transicion":"rise_largo","fill":"caja","bombo":True}})
+        a,p,d=c.generar(self.cfg,opts)
+        self.assertTrue(a["transiciones"])
+        self.assertTrue(d["notas"]["fx"]>0 and d["notas"]["texturas"]>0)
+        tr=next(t for t in a["transiciones"] if t["hasta"]==next(s["desde"] for s in p["secciones"] if s["id"]=="pico1")*16)
+        B=tr["hasta"]*6; A=tr["desde"]*6
+        self.assertEqual(tr["receta"],"drop")
+        self.assertFalse(tr["bateria"]["bombo"])
+        e=estudio.Estudio(a)
+        self.assertFalse(any(e.eventos.get(t) for t in range(A,B)))
+        self.assertFalse(any(x[0]=="bateria" and x[2]==60 for x in e.eventos.get(B,[])))
+        self.assertFalse(any(e.mensajes.values()))
+        # Mismo tema con check activado: exactamente un bombo en el uno.
+        t=dict(tr);t["bateria"]=dict(tr["bateria"],bombo=True)
+        b=copy.deepcopy(a);b["transiciones"]=[t if x["id"]==tr["id"] else x for x in b["transiciones"]]
+        f=estudio.Estudio(b)
+        self.assertEqual(sum(x[0]=="bateria" and x[2]==60 for x in f.eventos.get(B,[])),1)
+        self.assertEqual(c.planificar(dict(opts,usar_transiciones=False))["transiciones"],[])
+        self.assertEqual(estudio.validar(a),a)
+
+    def test_tom_kit_nativo(self):
+        # En un kit real con nota tom, el motor incluye esa fila en el fill.
+        a={"tema":{"tonica":"D#"},"transiciones":[{"id":"tom","desde":0,"hasta":16,
+           "receta":"redoble_crash","seed":8,"hueco":["bateria"],
+           "bateria":{"on":True,"pista":"bateria","fill":"mezcla","voces":["tom"],"crash":-1,"bombo":False,"respiro":2}}]}
+        a["transiciones"]=estudio.validar_transiciones(a["transiciones"],{"bateria"})
+        p={"bateria":{"salida":"kit","canal":10,"tipo":"kit","filas":[{"papel":"bombo","nota":36},{"papel":"caja","nota":38},{"papel":"tom","nota":45}]}}
+        e={96:[("kit",9,36,95,3)]}
+        estudio.aplicar_transiciones(a,e,{},p,False)
+        self.assertTrue(any(x[2]==45 for t,es in e.items() if t<96 for x in es))
+        self.assertFalse(any(x[2]==36 for x in e[96]))
+        self.assertFalse(any(e.get(t) for t in range(84,96)))
+
+    def test_regenerar_conserva_ediciones(self):
+        opts=dict(OPTS,transiciones=75,ambientacion=35,acompanamiento=65,armonia_variada=True)
+        a,p,d=c.generar(self.cfg,opts)
+        a["pistas"][0]["afinacion"]=-12
+        a["clips"]["pico1_sec0"]["notas"][0][2]=22
+        a["pistas"][0]["nivel"]=82
+        a["transiciones"][0]["seed"]=1
+        antes=copy.deepcopy(a)
+        b,_,_=c.regenerar(self.cfg,a,{"seccion":"pico2","pista":"sec3","seed":"nueva","familia":"melodia"})
+        self.assertEqual(a,antes)
+        for k in ("pistas","armonia","transiciones","partes"):
+            self.assertEqual(b[k],a[k])
+        self.assertEqual({k:v for k,v in a["clips"].items() if k!="pico2_sec3"},
+                         {k:v for k,v in b["clips"].items() if k!="pico2_sec3"})
+        self.assertNotEqual(a["clips"]["pico2_sec3"]["notas"],b["clips"]["pico2_sec3"]["notas"])
+        # Cambio manual de forma: rechazo explícito, no borrar nada.
+        a["partes"][0]["compases"]+=4
+        with self.assertRaises(ValueError):
+            c.regenerar(self.cfg,a,{"seccion":"pico2","pista":"sec3"})
+
+
+    def test_vivo_nuevo_tema_y_salto(self):
+        a,p,d=c.generar(self.cfg,dict(OPTS,transiciones=75,ambientacion=35,acompanamiento=65,armonia_variada=True))
+        e=estudio.Estudio(a)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo();v.setlist=[{"archivo":nombre}];v.cargar(0)
+            self.assertEqual(e.eventos,v.eventos)
+            self.assertEqual(e.mensajes,v.mensajes)
+            tr=[]
+            v.start()
+            for _ in range(120): v.tick(lambda *ev:tr.append(ev))
+            v.ir_a_parte(10,"compas")
+            for _ in range(96): v.tick(lambda *ev:tr.append(ev))
+            self.assertEqual(v.parte_actual()[0],10)
+            v.stop(lambda *ev:tr.append(ev))
+            self.assertFalse(v.sonando)
+            self.assertEqual(collections.Counter(x[:1]+x[2:4] for x in tr if x[1]=="note_on"),
+                             collections.Counter(x[:1]+x[2:4] for x in tr if x[1]=="note_off"))
 
     def test_rutas(self):
         cfg=copy.deepcopy(self.cfg)
