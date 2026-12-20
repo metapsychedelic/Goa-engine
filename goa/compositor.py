@@ -14,7 +14,7 @@ from collections import defaultdict
 from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura
 from .escalas import nombre_a_clase
 
-VERSION = 9
+VERSION = 10
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -24,6 +24,7 @@ AUX = ("bajo", "pads", "bateria", "llamada", "respuesta", "fx", "texturas")
 AUX_NOMBRES = ("Bajo", "Pad", "Batería · Circuit", "Diálogo · llamada", "Diálogo · respuesta", "FX", "Texturas")
 ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frigio_dominante", 142),
            "modern": ("fullon", "frigio", 148)}
+COLORES_TONALES = ("anterior","auto","menor","dorico","frigio","menor_armonica","frigio_dominante","hungara_menor","doble_armonica")
 ESCALAS_RAGA = {"bhairav":"doble_armonica","bhairavi":"frigio","todi":"raga:todi","marwa":"raga:marwa","hijaz":"frigio_dominante"}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
 BAJOS = ("none", "rolling", "offbeat", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote")
@@ -131,6 +132,14 @@ def opciones(datos):
     if not isinstance(estilo, str) or estilo not in ESTILOS:
         raise ValueError("Estilo desconocido")
     _g, escala, bpm = ESTILOS[estilo]
+    seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64]
+    color=datos.get("color_tonal") if datos.get("color_tonal") in COLORES_TONALES else "anterior"
+    if color=="auto":
+        # El color oriental es una posibilidad, no un supuesto de Goa/Psy.
+        pool={"goa":("menor","dorico","frigio"),"classic":("menor","frigio","dorico"),
+              "modern":("menor","frigio","menor")}[estilo]
+        escala=random.Random(semilla(seed,"color_tonal")).choice(pool)
+    elif color!="anterior": escala=color
     modo_raga=datos.get("raga") if isinstance(datos.get("raga"),str) and datos.get("raga") in ESCALAS_RAGA else ""
     if modo_raga: escala=ESCALAS_RAGA[modo_raga]
     tono = str(datos.get("tonica", "D#"))
@@ -199,7 +208,7 @@ def opciones(datos):
         curvas[rol]=dict(cc=cc,min=_entero(m.get("min"),25,0,127),max=_entero(m.get("max"),95,0,127))
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
-                seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64],
+                seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
                 compases=compases, climax=climaxes,
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
@@ -660,7 +669,7 @@ def planificar(datos):
     plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
                            if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
     if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
-    if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg)
+    if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg,o["color_tonal"]!="anterior")
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
     intro=obertura.plan_estudio(o,partes[0])
@@ -674,7 +683,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -697,6 +706,9 @@ def validar_meta(datos):
         if datos["version"]<9:
             opciones_guardadas.setdefault("preservar_frases",False)
             opciones_guardadas.setdefault("obertura_tipo","anterior")
+        if datos["version"]<10:
+            opciones_guardadas.setdefault("color_tonal","anterior")
+            opciones_guardadas.setdefault("bajo_definido",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -725,6 +737,8 @@ def _perfil(s, plan, sec, i):
              separar=False, filtro=False, director=False, sigue_energia=False, lfo=False, lfo2=False,
              programa=0, disparo=0)
     if rol=="pulso" and o["estilo"]=="goa":
+        if o["color_tonal"]!="anterior" and not o["raga"]:
+            s.update(estilo="clasico",figura="pedal",ciclo=0,pedal=.86)
         s.update(poli=True, poli_ritmo=16, poli_notas=5, poli_avance="nota")
     if rol in ("eco","espiral") and o["psicodelia"]>=50:
         s.update(corrimiento=2 if rol=="eco" else 1)
@@ -809,7 +823,7 @@ def config_simulada(plan):
                              largo=2,octava=0,velocidad=55)
         bs=sec["bajo"]
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
-                         octava=-1,armonia="general",gate=.88 if bs=="offbeat" else .80,
+                         octava=-1,armonia="general",gate=(.75 if bs=="offbeat" else .65) if o["bajo_definido"] else (.88 if bs=="offbeat" else .80),
                          movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
         d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (((o["raga"] and o["raga_narrativa"]) or (o["perfil_goa"] and not o["raga"])) and modo=="solo_pad"),modo="motor",forma="entrelazado",
                              responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
@@ -877,7 +891,10 @@ def simular(plan):
     # Los kicks desplazados/extra no deben caer sobre un ataque del rolling/offbeat.
     if o["preservar_frases"]:
         bass_attacks={t for t,n,v,d in notas.get("bajo",[])}
-        notas["bateria"]=[n for n in notas["bateria"] if not (n[1]==60 and n[0]%24 and n[0] in bass_attacks)]
+        if o["bajo_definido"]:
+            ocupados={u for t,n,v,d in notas.get("bajo",[]) for u in range(t,t+d)}
+        else: ocupados=bass_attacks
+        notas["bateria"]=[n for n in notas["bateria"] if not (n[1]==60 and n[0]%24 and n[0] in ocupados)]
     elif o["variacion_bombo"]!=12 or any("variacion_bombo" in x for x in o["secciones"].values()):
         extras=sorted({t for t,n,v,d in notas["bateria"] if n==60 and t%24})
         import bisect
