@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads
+from . import beats, config, conjunto, forma, pads, raga
 from .escalas import nombre_a_clase
 
-VERSION = 4
+VERSION = 5
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -24,6 +24,7 @@ AUX = ("bajo", "pads", "bateria", "llamada", "respuesta", "fx", "texturas")
 AUX_NOMBRES = ("Bajo", "Pad", "Batería · Circuit", "Diálogo · llamada", "Diálogo · respuesta", "FX", "Texturas")
 ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frigio_dominante", 142),
            "modern": ("fullon", "frigio", 148)}
+ESCALAS_RAGA = {"bhairav":"doble_armonica","bhairavi":"frigio","todi":"raga:todi","marwa":"raga:marwa","hijaz":"frigio_dominante"}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
 BAJOS = ("none", "rolling", "offbeat")
 TRANSICIONES = ("auto","none","redoble_crash","corte_seco","rise_largo","drop","respiro")
@@ -130,6 +131,8 @@ def opciones(datos):
     if not isinstance(estilo, str) or estilo not in ESTILOS:
         raise ValueError("Estilo desconocido")
     _g, escala, bpm = ESTILOS[estilo]
+    modo_raga=datos.get("raga") if isinstance(datos.get("raga"),str) and datos.get("raga") in ESCALAS_RAGA else ""
+    if modo_raga: escala=ESCALAS_RAGA[modo_raga]
     tono = str(datos.get("tonica", "D#"))
     tono = TONICAS[nombre_a_clase(tono)]
     climaxes = _entero(datos.get("climax"), 2, 1, 2)
@@ -158,6 +161,7 @@ def opciones(datos):
             y["fill"] = x["fill"]
         if isinstance(x.get("bombo"),bool): y["bombo"]=x["bombo"]
         if "respiro_fill" in x: y["respiro_fill"]=_entero(x["respiro_fill"],0,0,4)
+        if "variacion_bombo" in x: y["variacion_bombo"]=_entero(x["variacion_bombo"],12,0,100)
         if "pasos" in x:
             y["pasos"] = _entero(x["pasos"],16,2,64)
         if x.get("progresion") in pads.PROGRESIONES and x["progresion"] != "aleatoria":
@@ -208,6 +212,10 @@ def opciones(datos):
                 impactos=bool(datos.get("impactos",True)),
                 usar_kit_impacto=bool(datos.get("usar_kit_impacto",True)),
                 impacto_nota=_entero(datos.get("impacto_nota"),49,0,127),
+                raga=modo_raga, ornamentos=_entero(datos.get("ornamentos"),65,0,100),
+                variacion_bombo=_entero(datos.get("variacion_bombo"),12,0,100),
+                nivel_redoble=_entero(datos.get("nivel_redoble"),100,0,100),
+                nivel_crash=_entero(datos.get("nivel_crash"),100,0,100),
                 secciones=limpios,
                 afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
 
@@ -441,8 +449,8 @@ def _transiciones_musicales(plan):
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,bombo=bombo,
-                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),voces=["caja","tom"] if fill=="baterista" else ["bombo","caja"]),
-            fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno"),
+                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill=="baterista" else ["bombo","caja"]),
+            fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
             sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
             voces=dict(on=True,sale=salen,entra=[] if golpe else entran,entra_compases=1,puente="pads"),
@@ -473,7 +481,7 @@ def _plan_transiciones(plan):
         return dict(id=f"yn{final:x}",desde=inicio,hasta=final,receta=receta,
                     seed=int(semilla(sec["seed"],"transicion",final)[:4],16),on=True,hueco=hueco,
                     bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,
-                                 bombo=bombo,respiro=0 if micro else o["secciones"].get(sec["id"],{}).get("respiro_fill",0),voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
+                                 bombo=bombo,respiro=0 if micro else o["secciones"].get(sec["id"],{}).get("respiro_fill",0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
                     fx=dict(on=False),sinte=dict(on=False),filtro=dict(on=False),
                     voces=dict(on=receta not in ("drop","corte_seco") and bool(entra),entra=entra,entra_compases=1,
                                puente="pads" if receta=="respiro" else ""),
@@ -532,6 +540,12 @@ def planificar(datos):
             if sid == "entrada": bajo = "rolling"
         if o["climax"] == 1 and sid == "pico1" and o["estilo"] == "goa":
             armonia = "viaje"
+        # Sa estable: el color modal no se transpone con cada acorde del pad.
+        if o["raga"]:
+            armonia="solo_pad"
+            if sid in ("portal","vacio"): ventanas=("a","e","pl","o")
+            elif sid in ("mantra","memoria"): ventanas=("pl","pc","po","pa","pxs","pce")
+            elif sid in ("entrada","retorno"): ventanas=("p","pa","pc","po")
         armonia = ajuste.get("armonia", armonia)
         bajo = ajuste.get("bajo", bajo)
         ventanas_res = []
@@ -564,6 +578,8 @@ def planificar(datos):
                 progresion={"portal":"drone_modal","mantra":"i_bII_bIII_bII","pico1":"i_v_bVI_iv","vacio":"andaluza","memoria":"i_bVII_bVI_bVII","fragmentos":"i_bIII_bII_i"}.get(sid,"pedal_iv")
             else:
                 progresion={"vacio":"i_v_bVI_bVII","pico1":"i_iv_bVI_bIII","pico2":"i_bVI_bVII","memoria":"i_bII_bVII_i"}.get(sid,"i_bII")
+        if o["raga"]:
+            progresion={"portal":"pedal_sa","entrada":"pedal_sa","vacio":"pedal_sa","mantra":"pedal_iv","memoria":"i_bII","pico1":"i_v","pico2":"i_iv_bII_i","salida":"pedal_sa"}.get(sid,"pedal_iv")
         perfiles={}
         for rol,pool in FIGURAS_ROL.items():
             if o["acompanamiento"] and _prob(ss,"familia",rol) < o["acompanamiento"]/100:
@@ -590,7 +606,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -663,6 +679,13 @@ def _perfil(s, plan, sec, i):
             s.update(estilo="psytrance",figura="puntillo")
         if rol in ("contra","arp","lead","eco","stabs","espiral"):
             s["gate"]=max(.25,min(.85,(1-.2*peso)*s["gate"]+.2*peso*ref[6]/100))
+    if o["raga"] and rol in ("lead","eco","contra"):
+        s.update(raga=o["raga"],ornamentos=o["ornamentos"]/100)
+        manual=o["secciones"].get(sec["id"],{}).get("voces",{}).get(rol,{}).get("familia")
+        if rol in ("lead","eco") and not manual:
+            s.update(estilo="clasico",figura="ciclo" if rol=="lead" else "pedal",ciclo=5 if rol=="lead" else 0,
+                     registro=1,octava=1,gate=.82 if rol=="lead" else .67,variar=.04,mutacion=0,
+                     operadores=0,remate=.7,frase=4 if sec["tipo"]=="climax" else 2,velocidad=91 if rol=="lead" else 79)
     if rol=="lead" and sec["id"] in ("mantra","memoria"):
         s.update(variar=0, mutacion=0, operadores=0)
 
@@ -701,7 +724,7 @@ def config_simulada(plan):
                            voces=";".join(VIAJE_VOCES),viaje_cromatico=False)
         d["pads"].update(activo=True,suenan=True,base="nota",acorde="quintas",progresion=sec["progresion"],
                          cambia_cada=sec["cada"],azar=False,variacion=0,suspensiones=0,octava=1,
-                         velocidad=72,seed=sec["seed_pad"],ancla="")
+                         velocidad=72,seed=sec["seed_pad"],ancla="",drone=bool(o["raga"]))
         atm=o["ambientacion"]/100
         d["fx"].update(activo=bool(atm and sec["tipo"] in ("build","rise","break","climax")),
                        genero=ESTILOS[o["estilo"]][0],seed=semilla(sec["seed"],"fx"),
@@ -768,7 +791,7 @@ def simular(plan):
     for i,sec in enumerate(plan["secciones"]):
         largo=sec["compases"]*96
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
-                        densidad=.22+.54*sec["energia"],ghost=.2,variacion=.12,cada=4,humano=0,
+                        densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,
                         energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
         if not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
@@ -776,6 +799,18 @@ def simular(plan):
         if sec["tipo"]=="outro":
             beat=[n for n in beat if n[0]<largo-48]
         notas["bateria"].extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in beat if 0<=t<largo)
+    o=plan["opciones"]
+    # Los kicks desplazados/extra no deben caer sobre un ataque del rolling/offbeat.
+    if o["variacion_bombo"]!=12 or any("variacion_bombo" in x for x in o["secciones"].values()):
+        extras=sorted({t for t,n,v,d in notas["bateria"] if n==60 and t%24})
+        import bisect
+        bajo=[]
+        for t,n,v,d in notas.get("bajo",[]):
+            i=bisect.bisect_left(extras,t)
+            if i<len(extras) and extras[i]==t: continue
+            if i<len(extras) and t<extras[i]<t+d: d=extras[i]-t
+            bajo.append([t,n,v,d])
+        notas["bajo"]=bajo
     notas = _orquestar(plan, notas)
     return {k:sorted(v) for k,v in notas.items()},traza
 
@@ -820,6 +855,10 @@ def _pistas(cfg,plan):
                 dict(nombre=nombre,nota=_entero(kit.get(clave),defecto,0,127),papel="")
                 for nombre,clave,defecto in (("Redoble","nota_redoble",36),("Bombo fill","nota_bombo",38),
                     ("Crash","nota_crash",42),("Impacto","nota_impacto",43),("Crash inverso","nota_reverso",46))])
+        if plan["opciones"]["raga"] and pid in ("sec3","sec5") and plan["opciones"]["ornamentos"]:
+            pista["fin"]=dict(activo=True,seed=semilla(plan["opciones"]["seed"],"adornos",pid),frase=4,
+                              resolver="",cierre=False,raga=plan["opciones"]["raga"],
+                              adornos=plan["opciones"]["ornamentos"]/100,bend=False,zona=4)
         pistas.append(pista)
     if plan["opciones"]["fraseo_musical"] and not kit_activo:
         pistas.append(dict(id="impacto",nombre="Impacto · crash (asignar MIDI)",salida="",canal=16,
