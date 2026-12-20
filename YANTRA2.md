@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.215.0)
+# Yantra 2 · Compositor (beta 0.216.0)
 
 ## Fase 1 (0.210.0)
 
@@ -97,3 +97,47 @@ Son mediciones de una seed, no una certificación de calidad musical.
 Los adornos de nota son compatibles con el MIDI; no impone pitch bend.
 La previsualización muestra los motivos en grados de escala (base cero).
 La muestra virtual no es una prueba del hardware ni de entonación indostaní.
+
+## Fases 12–16 · desarrollo multiescala y automatización (0.216.0)
+
+Capa opcional común a Goa, psy clásico y moderno. Estudio inicia temas nuevos
+con Desarrollo de motivos 75% y Retorno de motivos 70%; los planes v1–6 se
+migran con Desarrollo 0 y el API sin parámetro conserva el comportamiento
+anterior. Puede ajustarse Desarrollo por sección. La seed del tema conserva
+estructura y las seeds locales determinan el orden de las operaciones.
+
+- Cada 4 compases se decide una exposición/respuesta, fragmentación, pequeño
+  desplazamiento, ampliación, inversión diatónica, cambio de registro o cadencia.
+  Los arcos de 8/16c alternan exposición, turnos, trenza y respiro, con diferente
+  reparto en clímax y bajadas. No altera el pulso principal, batería ni bajo.
+- La memoria captura frases reales de 2c de la primera mitad del tema con
+  centro modal fijo y las recupera en voces distintas en memoria, segundo
+  clímax y disolución. Respeta las clases de nota y ajusta únicamente octavas.
+  No copia material de la voz de biblioteca ni de voces manuales. Requiere
+  material melódico suficiente y un retorno seleccionado por seed.
+- En Pad guía y Viaje no se trasladan ataques ni se invierten alturas; sólo
+  articulación, octavas, reducción de densidad y relevos en su armonía original.
+  Viaje automático elige Clímax I o II; la elección manual por sección
+  prevalece. La raga mantiene centro fijo en el resto.
+- Curvas de energía MIDI opcionales por voz o pad/FX/texturas: CC explícito,
+  valores inicial/final (admiten dirección invertida), envolventes de 4c
+  sobre el arco de energía del tema. Son curvas nativas de Estudio, editables
+  y exportables a Vivo; la matriz de modulación las puede usar como centro.
+  No hay CC predeterminado, no se envían cambios de banco ni RPN/NRPN.
+  Comprueba primero el mapa de tu sintetizador. No se imponen LFO/patches.
+- La regeneración selectiva preserva rutas, afinación, curvas y transiciones;
+  una voz con seed o familia manual no se modifica por esta capa editorial.
+  El banco de memoria se reconstruye de la simulación, no de clips editados
+  a mano, y regenerar una sección no reescribe otras.
+
+Prueba A/B controlada con SA-BHAIRAV-136-224, D, 136 BPM, 224c, dos clímax,
+Desarrollo 0 vs 85, Retorno 100, sin Viaje añadido ni biblioteca: 55 de 56
+páginas de 4c con cambios; 4 recuerdos reales entre roles; bajo, pad, batería,
+pulso e impacto intactos; lead de 70 a 67 compases activos. La demostración
+añade Viaje en Clímax I (compases 73–92) y conserva narrativa B en Clímax II;
+56 compases con lead y cinco clases de nota en el bajo de Viaje. Sin notas
+melódicas fuera de escala, sin solapamientos internos de lead/arp/espiral/bajo
+ni coincidencias de bajo con ataques de bombo desplazados en esa demo.
+La renderización virtual usa los eventos compilados; no envía CC a hardware.
+Las cifras no prueban musicalidad. 25 pruebas pasan, incluyendo estilos,
+protección de voces/armonía, curvas exportadas a Vivo y regeneración selectiva.
