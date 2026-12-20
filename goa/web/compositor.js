@@ -28,7 +28,7 @@
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -60,10 +60,12 @@
           const obj=options.secciones[s.id] ||= {};
           if (v==="") delete obj[k]; else obj[k]=v;
         };
+        const fraseo = (s.frases || []).map(f=>f.foco+(f.respuesta?" → "+f.respuesta:"")+(f.aliento?" · pausa":"")).join(" | ");
         result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
           fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
-            field("Bajo",choice(basses,s.bajo,v=>update("bajo",v))))));
+            field("Bajo",choice(basses,s.bajo,v=>update("bajo",v)))),
+            ...(fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[])));
       }
     }
     const preview=button("Previsualizar",async()=>{
@@ -84,7 +86,9 @@
         E.arreglo=r.arreglo;E.historia=[];elegir([]);E.rango=null;E.armSel=0;E.parteSel=0;E.tab="estructura";
         pintar();plan=r.plan;draw();
         const missing=r.diagnostico.sin_ruta;
-        status.textContent=r.diagnostico.clips+" clips generados. "+(missing.length?"Asigna salida MIDI a: "+missing.join(", ")+".":"Todas las pistas tienen ruta.");
+        const m=r.diagnostico.fraseo;
+        const info=m ? " Lead en "+m.lead_compases+" compases; "+(100*m.ataques_compartidos/Math.max(1,m.celdas_acompanamiento)).toFixed(1)+"% de celdas de acompañamiento con ataques compartidos. " : "";
+        status.textContent=r.diagnostico.clips+" clips generados. "+info+(missing.length?"Asigna salida MIDI a: "+missing.join(", ")+".":"Todas las pistas tienen ruta.");
         aviso("Tema generado. Revisa las rutas MIDI antes de tocar.");
       }catch(e){status.textContent=e.message;}
       finally{locked(false);}
@@ -97,6 +101,7 @@
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
+        fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces")),
         node("div",{className:"x-chips"},[preview,generate]),status),result);
   }
   function openTuning(){
