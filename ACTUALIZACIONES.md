@@ -1,11 +1,25 @@
-# Canales de actualización de Yantra (0.208.0)
+# Canales de actualización de Yantra (0.209.0)
 
 - `main`: versión estable, predeterminada en la terminal.
 - `develop/yantra-2`: desarrollo experimental, solo por elección explícita.
 - `backup/pre-yantra-2`: respaldo fijo de la versión 0.207.0 (commit
   `3f3739781bc12b65873675e8ace9f9683f0ec1e6`). No mover ni borrar.
 
-## Instalaciones existentes
+## Actualizar desde la aplicación (recomendado)
+
+Desde cualquier versión anterior con el actualizador web, abre **Ajustes →
+Actualización**, pulsa **Buscar actualización** e instala la nueva estable.
+Después de reiniciar aparece el selector **Canal de actualización**. Elige
+Estable, Beta o Respaldo original; revisa la versión disponible y confirma.
+El cambio de rama sin cambio de código no requiere reiniciar. Si recuperas
+la 0.207.0, el selector desaparece; puedes volver a main buscando una
+actualización desde la app antigua.
+
+No se necesita SSH ni instalar un comando nuevo para este flujo. El instalador
+ligero descrito a continuación es opcional y solo para quienes quieren usar los
+nuevos argumentos de `goa-update` en la terminal.
+
+## Instalaciones existentes (terminal)
 
 Primero, con el motor detenido o fuera de una sesión en vivo, ejecuta el
 `goa-update` antiguo para recibir la actualización estable. Después, desde la
@@ -52,3 +66,11 @@ compatibilidad y diseñar una migración reversible antes de publicar.
     python3 -m unittest -v pruebas.actualizador_canales
 
 Git local y clones de una sola rama. Sin reiniciar un servicio real.
+
+El selector web se comprueba además con:
+
+    python3 -m unittest -v pruebas.actualizador_web
+    node pruebas/actualizador_web.js
+
+Pruebas HTTP con el servidor de Yantra y Git local, y prueba JavaScript del
+selector con DOM/API simulados.
