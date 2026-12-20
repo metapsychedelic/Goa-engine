@@ -222,6 +222,7 @@ def opciones(datos):
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
                 compases=compases, climax=climaxes,
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
+                fractal=_entero(datos.get("fractal"),0,0,100),
                 hipnosis=_entero(datos.get("hipnosis"), 85, 0, 100),
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
@@ -972,6 +973,7 @@ def simular(plan):
         desarrollo.registros(plan,notas)
     if o["registro_cuidado"] and not o["raga"]:
         desarrollo.control_agudos(plan,notas)
+    desarrollo.acentos_fractales(plan,notas)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
     return {k:sorted(v) for k,v in notas.items()},traza
