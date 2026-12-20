@@ -33,7 +33,7 @@
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,impacto_nota:49,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -60,6 +60,9 @@
     function draw() {
       result.replaceChildren();
       result.append(node("h3",{textContent:plan.secciones.length+" secciones · "+plan.opciones.compases+" compases"}));
+      const refs=Object.values(plan.opciones.perfil_biblioteca||{}).reduce((a,x)=>a+x[0],0);
+      result.append(node("p",{textContent:plan.opciones.inspiracion_biblioteca?
+        (refs?"Inspiración rítmica: "+refs+" clips analizados · voz: "+(plan.voz_biblioteca||"ninguna")+" (perfil guardado).":"Biblioteca vacía: se usan los perfiles nativos."):"Inspiración de biblioteca desactivada."}));
       for (const s of plan.secciones) {
         const update=(k,v)=>{
           const obj=options.secciones[s.id] ||= {};
@@ -87,7 +90,7 @@
       if(busy)return;locked(true);plan=null;
       try{
         const r=await api("/api/estudio/compositor/plan",options); plan=r.plan;
-        options.seed=plan.opciones.seed;seed.value=options.seed;draw();
+        options.seed=plan.opciones.seed;options.perfil_biblioteca=plan.opciones.perfil_biblioteca;seed.value=options.seed;draw();
         status.textContent="Puedes modificar seed, armonía y bajo de cada sección antes de generar.";
       }catch(e){result.replaceChildren();status.textContent=e.message;}
       finally{locked(false);}
@@ -118,7 +121,13 @@
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
         fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
         fields(ctl("Generar transiciones",check(options.usar_transiciones,v=>put("usar_transiciones",v))),range("transiciones","Frecuencia de transiciones"),range("ambientacion","FX y texturas")),
-        fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v)))) ,
+        fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v))),
+        ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),
+        ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
+        fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
+        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Nota MIDI del crash",n("impacto_nota",0,127)),
+        button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
+        node("p",{textContent:"Asigna Impacto · crash a un canal con un sample de crash en Afinación / MIDI. No se envía al Circuit por defecto."}),
         node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
   }
   function openRegenerar(){
