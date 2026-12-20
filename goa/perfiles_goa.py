@@ -1,0 +1,155 @@
+"""Perfiles compositivos Goa: material original en grados de la escala.
+Clásico: ostinatos asimétricos, conversación y bajo sincopado.
+New Goa: desarrollo melódico en varios registros, bajo rolling/galope,
+contraste y mayor densidad de clímax. Son decisiones editoriales, no reglas
+universales del género. El modo guiado sigue perteneciendo al Motor nativo.
+"""
+from .desarrollo import _rng
+
+NOMBRES=("","clasico","new")
+ROLES=("pulso","arp","contra","lead","eco","espiral")
+# Duraciones relativas en bloques de cuatro; la seed conserva la distribución.
+PESOS={
+ "clasico":(20,20,24,28,24,16,20,12,16,20,24,16,16,8),
+ "new":(12,16,16,20,32,12,16,16,20,24,36,20,12,8),
+}
+# Rutas musicales diferenciadas; no se fuerza una raga.
+BASES={
+ "clasico": {
+  "entrada":("offbeat","solo_pad"),"trenza":("trote","solo_pad"),"mantra":("galope","solo_pad"),
+  "pico1":("rolling","solo_pad"),"descenso":("galope","solo_pad"),"retorno":("offbeat","solo_pad"),
+  "contraluz":("sincopado","solo_pad"),"memoria":("rolling","pad_guia"),"pico2":("rolling","solo_pad"),
+  "fragmentos":("galope","solo_pad"),"disolucion":("offbeat","solo_pad"),
+ },
+ "new": {
+  "entrada":("rolling","solo_pad"),"trenza":("rolling","solo_pad"),"mantra":("rolling","solo_pad"),
+  "pico1":("fullon","solo_pad"),"descenso":("galope","solo_pad"),"retorno":("galope","solo_pad"),
+  "contraluz":("rolling","solo_pad"),"memoria":("rolling","solo_pad"),"pico2":("fullon","viaje"),
+  "fragmentos":("rolling","solo_pad"),"disolucion":("offbeat","solo_pad"),
+ }
+}
+# 4-bar pages; A and B have different contours. Introductions and breaks are
+# deliberately more spacious. Lead is never a continuous sixteenth-note loop.
+CLASICO={
+ "portal":("a","e","a","c"),"entrada":("pa","pc","pa","pe"),"trenza":("pac","pae","pcx","pac"),
+ "mantra":("pal","pae","pca","pcx"),"pico1":("pal","pax","pcl","pao","pce","pax"),
+ "descenso":("pa","pc","pe","p"),"vacio":("e","a","l","e"),"retorno":("pc","pa","pce","pa"),
+ "contraluz":("pcx","pao","pac","pae"),"memoria":("pal","pce","pa","pcx"),"pico2":("pcl","pao","pal","pcx","pae","pco"),
+ "fragmentos":("pae","pca","pco","pa"),"disolucion":("pc","pe","pa","p"),"salida":("pa","p"),
+}
+NEW={
+ "portal":("e","ao","a"),"entrada":("pa","px","pac","pax"),"trenza":("pax","pco","pao","pce"),
+ "mantra":("pal","paxo","pce","palo"),"pico1":("palx","paxo","pale","pcxo","palo","pax"),
+ "descenso":("px","pae","pc","p"),"vacio":("e","l","ao","e"),"retorno":("px","pa","pax","pce"),
+ "contraluz":("paxo","pcal","pcxo","pae"),"memoria":("palo","paxo","pcl","pae"),"pico2":("palx","paco","palo","pcxe","pale","paxo"),
+ "fragmentos":("pao","pxe","pac","pa"),"disolucion":("pa","pe","pc","p"),"salida":("pa","p"),
+}
+COD=dict(zip("pcalxeso",("pulso","contra","arp","lead","acido","eco","stabs","espiral")))
+PROGRESIONES={
+ "clasico":{"portal":"pedal_sa","trenza":"pedal_sa","mantra":"pedal_iv","pico1":"i_v","vacio":"andaluza","retorno":"pedal_sa","memoria":"i_bII_bIII_bII","pico2":"i_iv_bII_i","salida":"pedal_sa"},
+ "new":{"portal":"drone_modal","trenza":"pedal_iv","mantra":"i_bVI_bVII","pico1":"i_iv_bVI_bIII","vacio":"i_bVI_bII","retorno":"pedal_sa","memoria":"i_bIII_bII_i","pico2":"i_v_bVI_iv","salida":"pedal_sa"}
+}
+
+
+def ventanas(perfil,sid,largo,complejidad,semilla):
+    paginas=(CLASICO if perfil=="clasico" else NEW)[sid]
+    rng=_rng(semilla,"ventanas",perfil)
+    # Primera proposición estable; intercambia dos respuestas en ciclos largos.
+    paginas=list(paginas)
+    if len(paginas)>=4 and rng.randrange(2): paginas[1],paginas[2]=paginas[2],paginas[1]
+    maximo=2+int(complejidad/34)+(1 if perfil=="new" and sid.startswith("pico") else 0)
+    return [[COD[c] for c in paginas[i%len(paginas)]][:maximo] for i in range(largo//4)]
+
+
+def motivos(seed,perfil):
+    r=_rng(seed,"goa",perfil)
+    # A: paso conjunto alrededor de tercera/quinta. B: arco ascendente y
+    # respuesta más alta. Contornos originales, sin transcribir referencias.
+    a=[0,r.choice((1,2)),2,4,r.choice((3,5)),4,2,3,4]
+    b=[4,r.choice((5,6)),7,6,4,r.choice((2,3)),2,3,4]
+    if perfil=="clasico":
+        ritmos=((0,3,6,10,13,16,21,24,28),(0,4,7,10,14,16,19,24,28))
+    else:
+        ritmos=((0,2,5,8,11,16,18,22,27),(0,3,6,8,12,16,20,23,26))
+    indice=r.randrange(2)
+    return dict(A=a,B=b,A2=a[:5]+[5,3,1,0],B2=b[:5]+[3,4,1,0],
+                ritmo_A=list(ritmos[indice]),ritmo_B=list(ritmos[1-indice]),perfil=perfil)
+
+
+def _protegida(plan,sec,rol):
+    v=plan["opciones"]["secciones"].get(sec["id"],{}).get("voces",{}).get(rol,{})
+    return v.get("familia") not in (None,"","auto") or rol==plan.get("voz_biblioteca")
+
+
+def componer(plan, notas, escala, tonica):
+    o=plan["opciones"]; perfil=o["perfil_goa"]
+    if not perfil or o["raga"]: return notas # mantener el sistema de ragas existente
+    esc=escala; raiz=60+tonica; ids={r:k for k,r in plan["roles"].items()}
+    result={k:[list(n) for n in v] for k,v in notas.items()}
+    for sec in plan["secciones"]:
+        if sec["armonia"]!="solo_pad": continue
+        sid=sec["id"]; intro=sec["tipo"] in ("intro","break"); cima=sec["tipo"]=="climax"
+        mitad2=sid in ("vacio","retorno","contraluz","memoria","pico2")
+        ini=sec["desde"]*96; fin=ini+sec["compases"]*96
+        ajuste=o["secciones"].get(sid,{})
+        tema="B" if mitad2 else "A"
+        for rol in ROLES:
+            if _protegida(plan,sec,rol): continue
+            pid=ids[rol]
+            result[pid]=[n for n in result.get(pid,[]) if not ini<=n[0]<fin]
+            seed=ajuste.get("voces",{}).get(rol,{}).get("seed") or ajuste.get("seed") or o["seed"]
+            m=motivos(seed,perfil)
+            for w,vs in enumerate(sec["ventanas"]):
+                if rol not in vs: continue
+                for h in (0,1):
+                    base=ini+w*384+h*192
+                    variante=tema+("2" if h else "")
+                    gg=list(m[variante]); met=m["ritmo_"+tema]
+                    # Tercera vuelta: una variación interna sin perder la cadencia.
+                    if w%3==2: gg[3],gg[4]=gg[4],gg[3]
+                    def nota(p,g,d,v,octava=0):
+                        t=base+p*6
+                        if not 0<=p<32 or t>=fin:return
+                        octv,grado=divmod(g,len(esc)); n=raiz+12*(octava+octv)+esc[grado]
+                        while n>88:n-=12
+                        while n<43:n+=12
+                        result[pid].append([t,n,max(1,min(v,127)),min(d,fin-t,base+192-t)])
+                    if rol=="pulso":
+                        metro=(2,5,8,11,14,18,21,24,27,30) if perfil=="clasico" else (1,3,5,7,10,13,15,17,19,21,23,26,29,31)
+                        for j,t in enumerate(metro):
+                            grado=(0,0,4,0,2,0,4,0)[(j+h)%8]
+                            if o["hipnosis"]>=75 and j%4<2: grado=0
+                            nota(t,grado,4 if perfil=="clasico" else 3,72+8*(j%3==0),-2)
+                    elif rol=="arp":
+                        metro=(1,4,7,10,13,16,19,22,25,28,31) if perfil=="clasico" else (0,2,4,6,8,10,12,15,16,18,20,22,24,26,28,30)
+                        celda=[0,4,2,4,gg[2],4] if not cima else [0,2,4,gg[3],4,2]
+                        if h: celda=celda[2:]+celda[:2]
+                        for j,t in enumerate(metro):
+                            nota(t,celda[j%len(celda)],4,77+8*(j%3==0),0 if cima else -1)
+                    elif rol=="lead":
+                        # Frases tienen pregunta, respuesta y desenlace; si no
+                        # estamos en el clímax, la segunda frase deja un hueco.
+                        pos=met if not intro else (0,6,12,18,24,28)
+                        grados=gg if not intro else [gg[j] for j in (0,1,3,5,7,8)]
+                        for j,(p,g) in enumerate(zip(pos,grados)):
+                            nxt=pos[j+1] if j+1<len(pos) else 32
+                            dur=max(4,(nxt-p)*6-(2 if intro else 5))
+                            if h and not cima and j==len(pos)-1:dur=min(dur,8)
+                            nota(p,g,dur,90+int(sec["energia"]*11)+4*(j%4==0),0 if cima or not intro else -1)
+                    elif rol=="contra":
+                        # Respuesta baja en huecos de frase, con dirección contraria.
+                        for j,p in enumerate((2,8,14,18,25,30) if perfil=="clasico" else (3,7,11,15,19,23,27,31)):
+                            g=(4,2,1,0,2,4,1,0)[j]
+                            if h:g=gg[(j+3)%len(gg)]
+                            nota(p,g,5,75+4*(j%3==0),-1)
+                    elif rol=="eco":
+                        for j,p in enumerate((3,9,15,22,27)):
+                            nota(p,gg[(j*2+1)%len(gg)],min(16,(32-p)*6),77,-1)
+                    else:
+                        # Espiral superior: métrica de 5 ataques que se desplaza
+                        # sobre el compás, con dirección armónica común.
+                        posiciones=(1,4,7,11,14,17,20,23,27,30) if perfil=="clasico" else (1,3,6,9,12,14,17,19,22,25,28,30)
+                        for j,p in enumerate(posiciones):
+                            nota(p,gg[(j+h+2)%len(gg)],3,68+7*(j%5==0),0)
+            result[pid].sort()
+    return result
