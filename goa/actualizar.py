@@ -33,6 +33,7 @@ BETA = "develop/yantra-2"
 RESPALDO = "backup/pre-yantra-2"
 COMMIT_RESPALDO = "3f3739781bc12b65873675e8ace9f9683f0ec1e6"
 PREVIO = "refs/goa/previous"
+CANALES = {"estable": RAMA, "beta": BETA, "respaldo": RESPALDO}
 
 
 class ErrorActualizacion(Exception):
@@ -111,21 +112,36 @@ def _previo(carpeta):
     return "HEAD^" if _existe(carpeta, "HEAD^") else None
 
 
-def estado(carpeta=None, buscar=True):
+def rama_canal(canal):
+    """Solo acepta los tres nombres públicos, nunca una ref Git arbitraria."""
+    if not isinstance(canal, str) or canal not in CANALES:
+        raise ErrorActualizacion("Canal de actualización desconocido")
+    return CANALES[canal]
+
+
+def estado(carpeta=None, buscar=True, canal=None):
     """Versión instalada y, con `buscar`, si en GitHub hay una más nueva y qué cambios trae."""
     if not es_git(carpeta):
         return {"git": False}
     actual = _git(carpeta, "rev-parse", "HEAD")
     rama = _rama(carpeta)
-    canal = _canal(carpeta)
+    rama_destino = rama_canal(canal) if canal is not None else _canal(carpeta)
+    canal_destino = next(k for k, v in CANALES.items() if v == rama_destino)
+    instalado = ("beta" if rama == BETA else "estable" if rama == RAMA
+                 else "respaldo" if actual == COMMIT_RESPALDO else "historica")
     res = {"git": True, "version": _version_en(carpeta, actual), "commit": actual[:7],
            "en_anterior": rama not in (RAMA, BETA),
-           "rama": rama, "canal": "beta" if canal == BETA else "estable",
+           "rama": rama, "canal": "beta" if rama == BETA else "estable",
+           "canal_instalado": instalado, "canal_destino": canal_destino,
            "hay_anterior": bool(_previo(carpeta))}
     if buscar:
-        remoto = _remoto(carpeta, canal)
+        remoto = _remoto(carpeta, rama_destino)
+        if rama_destino == RESPALDO and remoto != COMMIT_RESPALDO:
+            raise ErrorActualizacion("El respaldo remoto no corresponde al commit original")
+        cambio_canal = instalado != canal_destino
         cambios = _git(carpeta, "log", "--format=%s", f"{actual}..{remoto}") if remoto != actual else ""
-        res.update(hay_nueva=bool(cambios) or (res["en_anterior"] and remoto != actual),
+        res.update(hay_nueva=remoto != actual or cambio_canal, cambio_canal=cambio_canal,
+                   reinstala=remoto != actual,
                    version_nueva=_version_en(carpeta, remoto),
                    cambios=[c for c in cambios.splitlines() if c][:10])
     return res
