@@ -209,11 +209,20 @@
     </div>
     <div class="card">
       <h2>Actualización</h2>
-      <p class="ayuda" id="act_estado">Busca si hay una versión nueva del motor en GitHub.</p>
+      <p class="ayuda" id="act_canal_actual" aria-live="polite">Consultando versión instalada…</p>
+      <label class="campo">Canal de actualización
+        <select id="act_canal" disabled>
+          <option value="estable">Estable · main</option>
+          <option value="beta">Beta · Yantra 2</option>
+          <option value="respaldo">Respaldo original · 0.207.0</option>
+        </select>
+      </label>
+      <p class="ayuda" id="act_canal_aviso"></p>
+      <p class="ayuda" id="act_estado" role="status" aria-live="polite">Busca si hay una versión nueva del motor en GitHub.</p>
       <ul class="ayuda" id="act_cambios" style="margin:0;padding-left:18px" hidden></ul>
       <div class="dos"><button id="act_buscar">Buscar actualización</button><button id="act_instalar" class="prim" hidden>Actualizar y reiniciar</button></div>
       <button id="act_anterior" hidden>Volver a la versión anterior</button>
-      <p class="ayuda">Al actualizar, el motor se reinicia y el sonido se corta unos segundos. Tu configuración, escenas y proyectos se mantienen. Si la versión nueva no arranca con tu configuración, vuelve sola a la que tenías.</p>
+      <p class="ayuda">Al actualizar, el motor se reinicia y el sonido se corta unos segundos. La actualización cambia el código, no restaura tus datos. Guarda una copia de tus proyectos antes de probar la beta. Si la versión nueva no arranca con tu configuración, vuelve sola a la que tenías.</p>
     </div>
     <p class="mut" id="ver" style="text-align:center;margin:0"></p>
   </section>
