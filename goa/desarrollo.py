@@ -356,3 +356,29 @@ def control_agudos(plan, notas):
                 for x in xs:
                     x[1]+=k
         ocupadas.update((t,n) for t,n,v,d in xs)
+
+
+def acentos_fractales(plan, notas):
+    """Repite un contorno de cuatro intensidades en escalas binarias anidadas."""
+    o=plan["opciones"]
+    fuerza=o.get("fractal",0)/100
+    if not fuerza or o.get("raga") or not o.get("rejilla_recta"):
+        return
+    celula=[1.,-.85,.35,-.5]
+    _rng(o["seed"],"acentos_fractales").shuffle(celula)
+    # Dos grupos se contestan. En el arco largo coinciden.
+    fases={"pulso":0,"arp":0,"espiral":2,"contra":2,"acido":1,"eco":3}
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        a=sec["desde"]*TICKS
+        b=a+sec["compases"]*TICKS
+        for pid,rol in plan["roles"].items():
+            if rol not in fases or _protegida(plan,sec,rol): continue
+            for x in notas.get(pid,[]):
+                if not a<=x[0]<b or x[0]%6: continue
+                paso=x[0]//6
+                fase=fases[rol]
+                curva=sum(peso*celula[(paso//unidad+desfase)%4]
+                          for unidad,peso,desfase in ((1,.42,fase),(4,.28,fase),
+                                                       (16,.18,0),(64,.12,0)))
+                x[2]=max(1,min(127,round(x[2]*(1+.36*fuerza*curva))))
