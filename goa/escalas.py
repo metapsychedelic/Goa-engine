@@ -10,6 +10,8 @@ ESCALAS = {
     "hungara_menor": [0, 2, 3, 6, 7, 8, 11],
     "dorico": [0, 2, 3, 5, 7, 9, 10],      # menor con sexta mayor: abierto, psy chill
     "lidio": [0, 2, 4, 6, 7, 9, 11],       # cuarta aumentada: espacial, para ambient
+    "raga:todi": [0, 1, 3, 6, 7, 8, 11],
+    "raga:marwa": [0, 1, 4, 6, 7, 9, 11],
     "doble_armonica": [0, 1, 4, 5, 7, 8, 11],  # bizantina: frigio dominante con 7 mayor, la «misteriosa»
 }
 
