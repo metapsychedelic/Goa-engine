@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.212.0)
+# Yantra 2 · Compositor (beta 0.213.0)
 
 ## Fase 1 (0.210.0)
 
@@ -45,3 +45,14 @@ Pruebas adicionales: comparativa A/B, migración de metadatos, capa editorial si
 El tema de demostración usa YGOA-145-240-27, 145 BPM, 240 compases, 2 clímax, acompañamiento 65, transiciones 75, ambientación 35, armonía variada activa. Mantra termina en drop de 8 pasos sin bombo en el uno; el drop posterior sí tiene bombo. En la muestra se renderizaron los eventos compilados por Estudio con las transiciones aplicadas. Los sonidos son sintetizadores virtuales, no una grabación de hardware.
 
 Prueba en hardware: actualiza canal Beta, genera un tema corto (64–96 compases), revisa Afinación/MIDI y asigna rutas exclusivas, comprueba las muestras de Circuit y escucha Estudio. Guarda/exporta el tema a Vivo, detén el reloj, agrega al setlist, carga y activa Vivo; comprueba los saltos y mutes. Empieza con volumen moderado. La modulación permanece manual con la matriz/LFO existentes; el compositor no automatiza CC por defecto.
+
+
+## Fase 9 · correcciones musicales (0.213.0)
+
+- **Fraseo musical y transiciones contextuales** reemplaza el descarte aleatorio de ataques por alternancia de bloques de dos compases; los enunciados de lead en clímax pueden durar cuatro. Conserva los generadores, la estructura, las seeds y los modos armónicos. Arp, lead y espiral se llevan a semicorcheas y se hacen monofónicos, con puertas sin solapamiento y registro moderado. No se altera el bajo ni el pad con esta capa.
+- Las transiciones automáticas ahora se reservan para cambios relevantes: respiros sin fill, silencios con puente de pad, dos tipos de rise hacia los clímax y remates al retorno. Se retiraron los microfills repetitivos. Las capas nativas de swell, intercambio de voces y nota pivote en texturas aportan apoyo musical sin imponer CC. El check de bombo en el uno se conserva.
+- **Impacto · crash** es una pista MIDI auxiliar opcional, sin salida y muteada inicialmente. Asignarla y desmutearla desde Afinación/MIDI, con un sample de crash en el instrumento y la nota MIDI configurada en Compositor (49 por defecto). Se conserva su ruta si se genera otro tema y no colisiona con otra pista. Nunca se supone que Circuit tenga un crash. La capa FX de la transición es editable.
+- **Inspiración de mi biblioteca** lee el JSON local, obtiene estadísticas agregadas de ritmo, intervalos, registro, repetición y duración, y las guarda con el plan para reproducibilidad. No copia clips, no altera las alturas de la armonía ni reemplaza los generadores. Influencia regulable (25% inicial; 0% equivale a no usar la biblioteca). Se usa como referencia para una sola voz elegida por seed o manualmente (lead, arp, contrapunto, ácido, eco, stabs, espiral); el bajo y el pad mantienen sus motores. Se puede refrescar el perfil explícitamente. No se distribuye la biblioteca privada.
+- Los planes antiguos mantienen las opciones desactivadas al cargar para no reinterpretar sus clips. Activa fraseo musical, impactos e inspiración en Compositor al generar un tema nuevo a partir de un plan antiguo. Los controles manuales siguen disponibles.
+
+Pruebas sin hardware: migración, repetibilidad, integridad monofónica, cuatro impactos en la seed de referencia, check de bombo, toms de kit, perfiles locales congelados, equivalencia sin biblioteca a peso cero y compilación Estudio/Vivo. La evaluación de timbres y latencia en hardware sigue pendiente.
