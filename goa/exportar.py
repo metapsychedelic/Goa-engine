@@ -37,7 +37,16 @@ def chequeo(a, salidas=None, muestras=None):
     usadas = {r["pista"] for r in a.get("regiones", [])}
     if not a.get("regiones"):
         res.append(("error", "El tema no tiene ninguna región"))
+    rutas = {}
     for p in pistas.values():
+        if p["id"] in usadas and p.get("tipo") != "samples":
+            if not p.get("salida"):
+                res.append(("aviso",f"«{p['nombre']}»: sin ruta MIDI, no sonará"))
+            elif not p.get("mute"):
+                ruta=(p["salida"],p["canal"])
+                if ruta in rutas:
+                    res.append(("error",f"«{p['nombre']}» comparte salida/canal MIDI con «{rutas[ruta]}»"))
+                rutas[ruta]=p["nombre"]
         if p["id"] not in usadas and not p.get("auto") and not p.get("patches"):
             res.append(("aviso", f"La pista «{p['nombre']}» no tiene nada"))
         if salidas is not None and p.get("tipo") != "samples" and p.get("salida") and p["salida"] not in salidas:
