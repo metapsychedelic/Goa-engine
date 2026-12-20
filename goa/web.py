@@ -734,6 +734,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/armonizar": self._estudio_armonizar,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
+                "/api/estudio/compositor/plan": self._compositor_plan,
+                "/api/estudio/compositor/generar": self._compositor_generar,
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
@@ -2250,6 +2252,35 @@ def crear_servidor(ctx, puerto):
                 e.escucha = None
                 e.poner(arreglo)
             estudio.escribir(arreglo)
+
+        def _compositor_plan(self, datos):
+            from . import compositor
+            self._json({"ok": True, "plan": compositor.planificar(datos)})
+
+        def _compositor_generar(self, datos):
+            from . import compositor
+            def ocupado():
+                return ctx.motor.corriendo or ctx.estudio.corriendo or ctx.vivo.activo
+            with ctx.candado:
+                if ocupado():
+                    raise ValueError("Detén la reproducción y sal del modo Vivo antes de componer")
+                cfg = copy.deepcopy(ctx.config)
+                anterior = copy.deepcopy(ctx.estudio.arreglo)
+            arreglo, plan, diagnostico = compositor.generar(cfg, datos)
+            with ctx.candado:
+                if ocupado() or ctx.config != cfg or ctx.estudio.arreglo != anterior:
+                    raise ValueError("Yantra cambió durante la generación; inténtalo de nuevo")
+                arreglo["rev"] = (anterior or {}).get("rev", 0) + 1
+                arreglo["activo"] = ctx.estudio.activo
+                ctx.estudio.poner(arreglo)
+                try:
+                    estudio.escribir(arreglo)
+                except OSError:
+                    ctx.estudio.poner(anterior)
+                    raise
+                ctx.estudio.escucha = None
+            self._json({"ok": True, "arreglo": arreglo, "plan": plan,
+                        "diagnostico": diagnostico})
 
         def _estudio_nuevo(self, datos):
             """Un tema desde cero: {nombre, tonica, escala, bpm, plantilla? | partes y compases}."""
