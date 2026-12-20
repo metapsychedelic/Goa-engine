@@ -32,10 +32,11 @@
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
-    const options = {nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,preservar_frases:true,obertura_tipo:"auto",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
+    const options = {nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"auto",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
       psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     if(E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
+    if(E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.curvas_desarrollo=JSON.parse(JSON.stringify(options.curvas_desarrollo||{}));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -143,6 +144,7 @@
         fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
+        fields(ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla recta automática",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
         fields(ctl("Preservar secuencias completas",check(options.preservar_frases,v=>put("preservar_frases",v))),ctl("Obertura",choice([["anterior","Anterior"],["auto","Según seed"],["atmosferica","Atmosférica"],["ritual","Ritual"],["espacial","Espacial"],["cinematica","Cinemática"]],options.obertura_tipo,v=>put("obertura_tipo",v))),
           ctl("Forma obertura",choice([["auto","Según seed"],["crece","Creciente"],["golpe","Golpe"],["ola","Ola"],["respiro","Respiro"]],options.obertura_forma,v=>put("obertura_forma",v)))),
         fields(ctl("Seed obertura",input(options.obertura_seed,{type:"text",maxLength:64,placeholder:"Seed de sección"},v=>put("obertura_seed",v))),ctl("Percusión obertura",choice([["auto","Según paleta"],["ninguna","Ninguna"],["ritual","Ritual suave"]],options.obertura_percusion,v=>put("obertura_percusion",v)))),
@@ -155,7 +157,7 @@
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
         fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Usar kit configurado",check(options.usar_kit_impacto,v=>put("usar_kit_impacto",v))),ctl("Nota MIDI (alternativa manual)",n("impacto_nota",0,127)),
         node("details",{},[node("summary",{textContent:"Curvas de energía MIDI (opcional, verifica el mapa de tu sintetizador)"}),
-          node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable. Puedes asignar el envío de delay/reverb o release si tu sinte lo admite. Para capas Goa/Psy: delay 3/16 o 3/8 sincronizado, realimentación moderada y colas envolventes; no hace falta recortar las notas. El filtro / matriz / LFO siguen disponibles. Verifica el mapa MIDI de cada máquina."}),
+          node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable. Puedes asignar el envío de delay/reverb o release si tu sinte lo admite. Para capas Goa/Psy: delay 1/4 sincronizado, realimentación moderada y colas envolventes; no hace falta recortar las notas. El filtro / matriz / LFO siguen disponibles. Verifica el mapa MIDI de cada máquina."}),
           ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]),
         button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
         node("p",{textContent:"Si el kit está activo se reutiliza su canal y nota de crash. Si no, asigna la pista Impacto manualmente."}),
