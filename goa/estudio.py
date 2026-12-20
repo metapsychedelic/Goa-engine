@@ -389,12 +389,16 @@ def validar_transiciones(datos, ids):
         lista = lambda k: [x for x in (voces.get(k) if isinstance(voces.get(k), list) else []) if x in ids][:16]   # noqa: E731
         dens = t.get("densidad") if isinstance(t.get("densidad"), dict) else {}
         piv = t.get("pivote") if isinstance(t.get("pivote"), dict) else {}
+        bateria = t.get("bateria") if isinstance(t.get("bateria"), dict) else {}
+        redoblan = bateria.get("voces") if isinstance(bateria.get("voces"), list) else ["bombo","caja"]
         res.append({
             "id": str(t.get("id") or f"x{len(res)}")[:16], "desde": a, "hasta": b,
             "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
-            "bateria": _capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
+            "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=True),
+                            voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
+                            respiro=_num(bateria.get("respiro"),0,0,4)),
             "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
             "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
@@ -486,7 +490,7 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             if pid == puente:
                 continue                 # la voz puente sigue sonando por encima del corte
             p = pistas.get(pid)
-            if p is None:
+            if not suena(p) or not p.get("salida"):
                 continue
             if p.get("tipo") == "looper":
                 mensajes.setdefault(A, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))
@@ -510,18 +514,20 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
         p = pistas.get(cb["pista"])
         if cb["on"] and suena(p) and p.get("tipo") in ("bateria", "kit"):
             if p.get("tipo") == "kit":
-                filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES]
+                filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES + ("tom",)]
                 papeles, notas_k = [f["papel"] for f in filas], [f["nota"] for f in filas]
             else:
                 papeles, notas_k = p.get("papeles") or list(beats.PAPELES), None
             receta = tr["receta"]
             pasos = tr["hasta"] - tr["desde"]
-            if receta not in ("corte_seco", "drop", "respiro") and papeles and any(x in ("bombo", "caja") for x in papeles):
+            if receta not in ("corte_seco", "drop", "respiro") and papeles and any(x in ("bombo", "caja", "tom") for x in papeles):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)
-                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k):
-                    eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, d))
+                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"])):
+                    corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
+                    if 0 <= t < corte:
+                        eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, min(d,corte-t)))
             if p.get("tipo") == "kit":
                 if cb["crash"] >= 0:
                     eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
@@ -529,8 +535,16 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             else:
                 pap = p.get("papeles") or list(beats.PAPELES)
                 bombo = NOTAS_DRUM[pap.index("bombo") + 1] if "bombo" in pap else None
-            if cb["bombo"] and bombo is not None:
-                eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, bombo, 120, 3))
+            if bombo is not None:
+                # El check gobierna realmente el uno: también si el clip
+                # entrante ya contiene un bombo en ese mismo pulso.
+                existentes = eventos.setdefault(B, [])
+                clave=(p["salida"],p["canal"]-1,bombo)
+                if cb["bombo"]:
+                    if not any(e[:3] == clave for e in existentes):
+                        existentes.append((*clave,120,3))
+                else:
+                    eventos[B]=[e for e in existentes if e[:3]!=clave]
         # 3. FX: una nota (un riser, un swell…) al empezar, en el último compás o en el uno.
         cf = tr["fx"]
         p = pistas.get(cf["pista"])
