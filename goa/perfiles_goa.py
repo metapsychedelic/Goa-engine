@@ -61,18 +61,27 @@ def ventanas(perfil,sid,largo,complejidad,semilla):
     return [[COD[c] for c in paginas[i%len(paginas)]][:maximo] for i in range(largo//4)]
 
 
-def motivos(seed,perfil):
+def motivos(seed,perfil,variado=False):
     r=_rng(seed,"goa",perfil)
     # A: paso conjunto alrededor de tercera/quinta. B: arco ascendente y
     # respuesta más alta. Contornos originales, sin transcribir referencias.
     a=[0,r.choice((1,2)),2,4,r.choice((3,5)),4,2,3,4]
     b=[4,r.choice((5,6)),7,6,4,r.choice((2,3)),2,3,4]
+    if variado:
+        # Células de pedal, llamada sincopada o saltos de tercera/quinta;
+        # no convertir toda melodía en una subida y bajada de escala.
+        familias=(
+            ([0,0,2,0,4,2,0,4,2],[4,4,2,4,0,2,4,2,0]),
+            ([0,4,2,4,0,0,2,4,0],[2,0,2,4,2,0,4,2,0]),
+            ([0,2,4,2,0,2,0,4,4],[4,6,4,2,4,2,0,2,0]),
+        )
+        a,b=map(list,r.choice(familias))
     if perfil=="clasico":
         ritmos=((0,3,6,10,13,16,21,24,28),(0,4,7,10,14,16,19,24,28))
     else:
         ritmos=((0,2,5,8,11,16,18,22,27),(0,3,6,8,12,16,20,23,26))
     indice=r.randrange(2)
-    return dict(A=a,B=b,A2=a[:5]+[5,3,1,0],B2=b[:5]+[3,4,1,0],
+    return dict(A=a,B=b,A2=a[:5]+([2,4,2,0] if variado else [5,3,1,0]),B2=b[:5]+([4,2,2,0] if variado else [3,4,1,0]),
                 ritmo_A=list(ritmos[indice]),ritmo_B=list(ritmos[1-indice]),perfil=perfil)
 
 
@@ -100,7 +109,7 @@ def componer(plan, notas, escala, tonica):
             pid=ids[rol]
             result[pid]=[n for n in result.get(pid,[]) if not ini<=n[0]<fin]
             seed=ajuste.get("voces",{}).get(rol,{}).get("seed") or ajuste.get("seed") or o["seed"]
-            m=motivos(seed,perfil)
+            m=motivos(seed,perfil,o.get("color_tonal","anterior")!="anterior")
             for w,vs in enumerate(sec["ventanas"]):
                 if rol not in vs: continue
                 for h in (0,1):
