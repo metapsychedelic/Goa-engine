@@ -317,4 +317,45 @@ class Compositor(unittest.TestCase):
         b,_,_=c.generar(cfg,opts)
         self.assertTrue(next(x for x in b["pistas"] if x["id"]=="impacto")["mute"])
 
+    def test_ragas_nativas_y_adornos(self):
+        from goa import raga
+        from goa.escalas import Tonalidad, nombre_a_clase
+        for modo,esc in c.ESCALAS_RAGA.items():
+            p=c.planificar(dict(OPTS,raga=modo,ornamentos=75))
+            self.assertEqual(p["opciones"]["escala"],esc)
+            self.assertEqual(Tonalidad("D",esc).intervalos,raga.RAGAS[modo]["escala"])
+            self.assertEqual(c.config_simulada(p)["musica"]["escala"],esc)
+            self.assertEqual(c.validar_meta(p),p)
+        opts=dict(OPTS,compases=96,raga="bhairav",tonica="D",ornamentos=78,fraseo_musical=True,
+                  variacion_bombo=85,transiciones=0,armonia_variada=True)
+        a,p,d=c.generar(self.cfg,opts)
+        e=estudio.Estudio(a)
+        self.assertTrue(next(x for x in a["pistas"] if x["id"]=="sec3")["fin"]["activo"])
+        self.assertTrue(next(x for x in a["pistas"] if x["id"]=="sec5")["fin"]["activo"])
+        for t,es in e.eventos.items():
+            for rt,ch,n,v,d in es:
+                if rt in c.IDS+("bajo","pads","llamada","respuesta"):
+                    self.assertIn((n-nombre_a_clase("D"))%12,raga.RAGAS["bhairav"]["escala"],(rt,t,n))
+        for pid in ("sec2","sec3","sec7"):
+            ns=sorted((t,x[4]) for t,es in e.eventos.items() for x in es if x[0]==pid)
+            self.assertTrue(all(t+d<=u for (t,d),(u,_) in zip(ns,ns[1:])),pid)
+        extra={t for t,es in e.eventos.items() if t%24 and any(x[0]=="bateria" and x[2]==60 for x in es)}
+        bajo={t for t,es in e.eventos.items() if any(x[0]=="bajo" for x in es)}
+        self.assertTrue(extra)
+        self.assertFalse(extra & bajo)
+        self.assertFalse(any(x[1]=="pitchwheel" for ms in e.mensajes.values() for x in ms))
+
+    def test_niveles_transicion(self):
+        opts=dict(OPTS,fraseo_musical=True,impactos=True,transiciones=75,nivel_redoble=60,nivel_crash=50)
+        a,p,d=c.generar(self.cfg,opts)
+        imp=next(x for x in a["pistas"] if x["id"]=="impacto")
+        imp.update(salida="impacto",canal=16,mute=False)
+        e=estudio.Estudio(a)
+        self.assertTrue(any(x[0]=="impacto" for es in e.eventos.values() for x in es))
+        self.assertTrue(all(x[3]==55 for es in e.eventos.values() for x in es if x[0]=="impacto"))
+        for tr in a["transiciones"]:
+            if tr["receta"]=="rise_largo":
+                self.assertTrue(all(x[3]<=76 for t,es in e.eventos.items() if tr["desde"]*6<=t<tr["hasta"]*6 for x in es if x[0]=="bateria"))
+        self.assertEqual(estudio.validar(a),a)
+
 if __name__=="__main__": unittest.main()
