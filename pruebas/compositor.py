@@ -571,4 +571,30 @@ class Compositor(unittest.TestCase):
         self.assertFalse(old["opciones"]["preservar_frases"])
         self.assertNotIn("obertura",old)
 
+    def test_color_tonal_independiente(self):
+        op=dict(OPTS,perfil_goa="clasico",color_tonal="auto",raga="")
+        escalas={c.planificar(dict(op,seed=str(i)))["opciones"]["escala"] for i in range(16)}
+        self.assertEqual(escalas,{"menor","frigio","dorico"})
+        p=c.planificar(dict(op,color_tonal="dorico"))
+        self.assertEqual(p["opciones"]["escala"],"dorico")
+        self.assertEqual(c.validar_meta(p),p)
+        self.assertEqual(c.planificar(dict(op,color_tonal="dorico",raga="bhairav"))["opciones"]["escala"],"doble_armonica")
+        old=c.validar_meta(dict(version=9,opciones=OPTS))
+        self.assertEqual(old["opciones"]["escala"],"menor_armonica")
+        self.assertFalse(old["opciones"]["bajo_definido"])
+
+    def test_articulacion_bajo_definido(self):
+        op=dict(OPTS,compases=64,perfil_goa="clasico",preservar_frases=True,fraseo_musical=True,
+                color_tonal="menor",variacion_bombo=0,usar_transiciones=False)
+        a,p,d=c.generar(self.cfg,dict(op,bajo_definido=False))
+        b,q,e=c.generar(self.cfg,dict(op,bajo_definido=True))
+        for sec in q["secciones"]:
+            cid=sec["id"]+"_bajo"
+            if cid not in b["clips"]:continue
+            viejo=a["clips"][cid]["notas"]; nuevo=b["clips"][cid]["notas"]
+            self.assertEqual([n[:3] for n in viejo],[n[:3] for n in nuevo])
+            self.assertTrue(all(n[3]<=m[3] for n,m in zip(nuevo,viejo)))
+            if sec["bajo"]=="offbeat": self.assertEqual({n[0]%24 for n in nuevo},{12})
+            if sec["bajo"]=="rolling": self.assertEqual({n[0]%24 for n in nuevo},{6,12,18})
+
 if __name__=="__main__": unittest.main()
