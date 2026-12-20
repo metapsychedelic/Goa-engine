@@ -25,10 +25,15 @@
   };
   const harmonies = [["solo_pad","Solo cambia el pad"],["pad_guia","Pad guía secuencias"],["viaje","Viaje · bajo guía"]];
   const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"]];
+  const transChoices=[["auto","Automática"],["none","Sin transición"],["redoble_crash","Redoble"],["corte_seco","Corte seco"],["rise_largo","Rise largo"],["drop","Drop / silencio"],["respiro","Respiro"]];
+  const fills=[["","Automático"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
+  const progresiones=["i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII"];
+  const familias=["auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido"];
+  const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -61,10 +66,20 @@
           if (v==="") delete obj[k]; else obj[k]=v;
         };
         const fraseo = (s.frases || []).map(f=>f.foco+(f.respuesta?" → "+f.respuesta:"")+(f.aliento?" · pausa":"")).join(" | ");
+        const salida=plan.transiciones?.find(t=>t.hasta===(s.desde+s.compases)*16);
         result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
           fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
             field("Bajo",choice(basses,s.bajo,v=>update("bajo",v)))),
+          fields(field("Progresión pad",choice(progresiones.map(x=>[x,x]),s.progresion,v=>update("progresion",v))),
+            field("Viaje · grados",input(s.viaje,{type:"text",maxLength:60},v=>update("viaje",v))),
+            field("Compases por acorde",input(s.cada,{type:"number",min:1,max:16},v=>update("cada",Number(v))))),
+          fields(field("Transición de salida",choice(transChoices,options.secciones[s.id]?.transicion||"auto",v=>update("transicion",v))),
+            field("Redoble",choice(fills,options.secciones[s.id]?.fill||"",v=>update("fill",v))),
+            field("Duración (pasos de 1/16)",input(options.secciones[s.id]?.pasos||salida?.hasta-salida?.desde||16,{type:"number",min:2,max:64},v=>update("pasos",Number(v)))),
+            field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??true,v=>update("bombo",v))),
+            field("Silencio del redoble antes del uno (pasos)",input(options.secciones[s.id]?.respiro_fill??0,{type:"number",min:0,max:4},v=>update("respiro_fill",Number(v))))),
+          ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
             ...(fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[])));
       }
     }
@@ -101,8 +116,35 @@
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
-        fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces")),
-        node("div",{className:"x-chips"},[preview,generate]),status),result);
+        fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
+        fields(ctl("Generar transiciones",check(options.usar_transiciones,v=>put("usar_transiciones",v))),range("transiciones","Frecuencia de transiciones"),range("ambientacion","FX y texturas")),
+        fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v)))) ,
+        node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
+  }
+  function openRegenerar(){
+    const meta=E.arreglo?.compositor;
+    if(!meta){aviso("Genera un tema antes de regenerar",true);return;}
+    const data={seccion:meta.secciones[0].id,pista:"todas",seed:"",familia:"auto"};
+    const status=node("p",{textContent:"Solo se sustituye el material de la sección o voz elegida. Conserva rutas, afinación y transiciones."});
+    let busy=false;
+    const run=button("Regenerar selección",async()=>{
+      if(busy||!confirm("¿Reemplazar los clips seleccionados?"))return;
+      busy=true;run.disabled=true;
+      try{
+        clearTimeout(E.guardando);
+        const saved=await api("/api/estudio",{arreglo:E.arreglo});
+        if(!saved.ok)throw new Error(saved.error||"No se pudo guardar la edición actual");
+        const r=await api("/api/estudio/compositor/regenerar",data);
+        E.arreglo=r.arreglo;E.historia=[];elegir([]);E.rango=null;pintar();
+        modal.hidden=true;aviso("Selección regenerada");
+      }catch(e){status.textContent=e.message;}
+      finally{busy=false;run.disabled=false;}
+    },true);
+    show(heading("Regenerar material",()=>{if(!busy)openComposer();}),
+      sec(fields(field("Sección",choice(meta.secciones.map(s=>[s.id,s.nombre]),data.seccion,v=>data.seccion=v)),
+      field("Voz",choice([["todas","Toda la sección"],...Object.entries(meta.roles)],data.pista,v=>data.pista=v)),
+      field("Seed nueva (vacía = automática)",input("",{type:"text",maxLength:64},v=>data.seed=v)),
+      field("Familia (solo voz individual)",choice(familias.map(v=>[v,v]),data.familia,v=>data.familia=v))),status,run));
   }
   function openTuning(){
     if(!E.arreglo)return;
