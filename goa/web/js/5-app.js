@@ -2,54 +2,92 @@
 // Scripts clásicos en orden: comparten el ámbito global con los demás archivos de js/.
 // --- Actualización ---
 let versionActual = null;
+let canalConsultado = null, actualizacionOcupada = false;
+const nombresCanales = {estable: "Estable", beta: "Beta", respaldo: "Respaldo original", historica: "Versión anterior"};
+const controlesActualizacion = ["act_canal", "act_buscar", "act_instalar", "act_anterior"];
+function avisoCanal() {
+  const canal = $("act_canal").value;
+  $("act_canal_aviso").textContent = canal === "beta"
+    ? "Funciones en desarrollo. No usar en directo sin probarlas antes."
+    : canal === "respaldo"
+      ? "Recupera la versión 0.207.0. El selector desaparecerá; para regresar, usa Buscar actualización en la app antigua."
+      : "Canal recomendado para componer y tocar en vivo.";
+}
+function bloquearActualizacion(bloqueado) {
+  actualizacionOcupada = bloqueado;
+  for (const b of controlesActualizacion) $(b).disabled = bloqueado;
+}
 async function buscarActualizacion(buscar) {
-  const est = $("act_estado"), lista = $("act_cambios");
-  if (buscar) { est.textContent = "Buscando en GitHub…"; $("act_buscar").disabled = true; }
-  let d;
-  try { d = await (await fetch("/api/actualizacion" + (buscar ? "?buscar=1" : ""))).json(); }
-  catch (e) { est.textContent = "No pude preguntarle al motor."; $("act_buscar").disabled = false; return; }
-  $("act_buscar").disabled = false;
-  if (!d.git) { est.textContent = "Esta instalación no viene de GitHub: se actualiza a mano."; $("act_buscar").hidden = true; return; }
-  versionActual = d.version;
-  $("act_anterior").hidden = !d.hay_anterior;
+  if (actualizacionOcupada) return;
+  const est = $("act_estado"), lista = $("act_cambios"), selector = $("act_canal");
+  const destino = selector.value;
+  canalConsultado = null;
   lista.hidden = true; $("act_instalar").hidden = true;
-  if (d.error) { est.textContent = `Tienes la ${d.version}. ${d.error}`; return; }
-  if (!buscar) { est.textContent = d.en_anterior ? `Estás en una versión anterior (${d.version}). «Buscar actualización» te lleva a la última.` : `Tienes la versión ${d.version}.`; return; }
+  bloquearActualizacion(true);
+  if (buscar) est.textContent = `Consultando ${nombresCanales[destino]} en GitHub…`;
+  let d;
+  try {
+    const respuesta = await fetch("/api/actualizacion" + (buscar ? "?buscar=1&canal=" + encodeURIComponent(destino) : ""), {cache: "no-store"});
+    if (!respuesta.ok) throw Error("No pude preguntarle al motor.");
+    d = await respuesta.json();
+  } catch (e) {
+    est.textContent = "No pude preguntarle al motor.";
+    bloquearActualizacion(false);
+    return;
+  }
+  bloquearActualizacion(false);
+  if (!d.git) {
+    est.textContent = "Esta instalación no viene de GitHub: se actualiza a mano.";
+    $("act_canal_actual").textContent = "";
+    selector.disabled = true;
+    $("act_buscar").disabled = true;
+    $("act_anterior").hidden = true;
+    return;
+  }
+  versionActual = d.version;
+  const instalado = d.canal_instalado || (d.en_anterior ? "historica" : d.canal || "estable");
+  $("act_canal_actual").textContent = `Instalado: ${nombresCanales[instalado]} · ${d.version}${d.commit ? " (" + d.commit + ")" : ""}`;
+  if (!buscar) selector.value = instalado === "beta" ? "beta" : "estable";
+  avisoCanal();
+  $("act_anterior").hidden = !d.hay_anterior;
+  if (d.error) { est.textContent = d.error; return; }
+  if (!buscar) { est.textContent = "Elige el canal y busca la versión disponible."; return; }
   if (d.hay_nueva) {
-    est.textContent = d.version_nueva !== d.version ? `Hay una versión nueva: ${d.version_nueva} (tienes la ${d.version}).` : `Hay cambios nuevos en la ${d.version_nueva}.`;
-    lista.replaceChildren(...d.cambios.map((c) => el("li", {textContent: c.split("\n")[0]})));
-    lista.hidden = !d.cambios.length;
+    canalConsultado = destino;
+    est.textContent = `${nombresCanales[destino]}: ${d.version_nueva}${d.cambio_canal ? " · cambio de canal" : ""}.`;
+    const cambios = d.cambios || [];
+    lista.replaceChildren(...cambios.map((c) => el("li", {textContent: c.split("\n")[0]})));
+    lista.hidden = !cambios.length;
     $("act_instalar").hidden = false;
-    $("act_instalar").textContent = d.servicio ? "Actualizar y reiniciar" : "Actualizar";
+    const accion = destino === "respaldo" ? "Restaurar respaldo" : d.cambio_canal ? "Cambiar a " + nombresCanales[destino] : "Actualizar";
+    $("act_instalar").textContent = accion + (d.servicio && d.reinstala ? " y reiniciar" : "");
   } else {
-    est.textContent = `Tienes la última versión (${d.version}).`;
+    est.textContent = `Ya tienes la última versión del canal ${nombresCanales[destino]} (${d.version}).`;
   }
 }
-async function cambiarVersion(ruta, pregunta) {
-  if (!confirm(pregunta)) return;
+async function cambiarVersion(ruta, pregunta, datos = {}) {
+  if (actualizacionOcupada || !confirm(pregunta)) return;
   const est = $("act_estado");
-  for (const b of ["act_buscar", "act_instalar", "act_anterior"]) $(b).disabled = true;
-  est.textContent = ruta.endsWith("anterior") ? "Volviendo a la versión anterior…" : "Bajando la versión nueva y probándola con tu configuración…";
+  bloquearActualizacion(true);
+  est.textContent = ruta.endsWith("anterior") ? "Volviendo a la versión anterior…" : "Bajando la versión y probándola con tu configuración…";
+  let antes = null;
+  try { antes = (await (await fetch("/api/estado", {cache: "no-store"})).json()).inicio; } catch (e) { /* se verificará tras reiniciar */ }
   try {
-    const d = await api(ruta);
+    const d = await api(ruta, datos);
     if (!d.reinicia) {
+      bloquearActualizacion(false);
       await buscarActualizacion(false);
-      est.textContent = d.cambio === false ? `Ya tenías la última versión (${d.version}).`
+      est.textContent = d.cambio === false ? `Canal configurado. Versión ${d.version}.`
         : `Quedó la versión ${d.version}. Reinicia el motor para usarla (goa-restart).`;
     } else {
       est.textContent = `Instalada la ${d.version}. Reiniciando el motor…`;
-      if (d.instalar) aviso("Esta versión cambia la instalación: cuando puedas, corre ./install.sh en la Pi", true);
-      await esperarReinicio(d.version);
-      return;
+      if (d.instalar) aviso("Esta versión cambia la instalación: revisa las notas si usas la terminal.", true);
+      await esperarReinicio(d.version, antes);
     }
   } catch (e) { est.textContent = e.message; }
-  for (const b of ["act_buscar", "act_instalar", "act_anterior"]) $(b).disabled = false;
+  bloquearActualizacion(false);
 }
-async function esperarReinicio(version) {
-  // El motor se apaga y systemd lo levanta: espera a que conteste un proceso nuevo
-  // (otro «inicio») y recarga la página (la app también puede haber cambiado).
-  let antes = null;
-  try { antes = (await (await fetch("/api/estado", {cache: "no-store"})).json()).inicio; } catch (e) { /* ya se apagó */ }
+async function esperarReinicio(version, antes) {
   await new Promise((r) => setTimeout(r, 2500));
   for (let k = 0; k < 60; k++) {
     try {
@@ -58,11 +96,21 @@ async function esperarReinicio(version) {
     } catch (e) { /* todavía arrancando */ }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  $("act_estado").textContent = "El motor tarda en volver. Recarga la página en un rato; si no vuelve, revisa con goa-log en la Pi.";
+  $("act_estado").textContent = "El motor tarda en volver. Recarga la página en un rato; si no vuelve, abre /rescate.";
 }
+$("act_canal").onchange = () => {
+  avisoCanal();
+  buscarActualizacion(true);
+};
 $("act_buscar").onclick = () => buscarActualizacion(true);
-$("act_instalar").onclick = () => cambiarVersion("/api/actualizar",
-  "¿Actualizar ahora? El motor se reinicia y el sonido se corta unos segundos.");
+$("act_instalar").onclick = () => {
+  const canal = $("act_canal").value;
+  if (canalConsultado !== canal) return;
+  const advertencia = canal === "respaldo" ? " El selector desaparecerá en la versión antigua."
+    : canal === "beta" ? " Es un canal experimental." : "";
+  cambiarVersion("/api/actualizar",
+    `¿Instalar el canal ${nombresCanales[canal]}? Si cambia el código, el motor se reinicia y se corta el sonido.${advertencia}`, {canal});
+};
 $("act_anterior").onclick = () => cambiarVersion("/api/actualizar/anterior",
   "¿Volver a la versión anterior? El motor se reinicia y el sonido se corta unos segundos.");
 buscarActualizacion(false);
