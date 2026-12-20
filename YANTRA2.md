@@ -313,3 +313,9 @@ Lecturas sobre superposición de frases, automatización independiente y prepara
 - https://fileserver-az.core.ac.uk/download/pdf/14924953.pdf
 - https://www.eclipmusic.com/post/psytrance-leads-layers-by-e-clip
 - https://idmmag.com/tech/tutorials/create-compelling-psytrance-build-ups-breaks-drops-tutorial/
+
+### Actualización · Reparto de octavas y biblioteca
+
+En Estudio, los arreglos sin metadatos de compositor empiezan con Contexto y Moderar agudos activados. Se mantienen las opciones guardadas. El segundo recorrido considera ±12 semitonos por bloque si reduce las coincidencias de ataque y altura en al menos el 6 % del bloque y todas sus notas quedan entre 48 y el techo suave. Se conserva la afinación manual distinta de cero y la selección manual de familia o seed. La voz inspirada en biblioteca admite ahora transporte de octava y conserva la protección de fraseo.
+
+En las mismas 12 pruebas, 1914 coincidencias (643, 559, 458 y 254 respectivamente) y 3 ataques sobre 88. Goa clásico aún supera las 574 coincidencias originales. Para comparar con biblioteca, usar GOA-DOS-HORIZONTES-217 con lead al 55 %. Se usa un perfil estadístico del conjunto de melodías. Seleccionar esa voz también la protege de otras transformaciones, por lo que la diferencia no se puede atribuir exclusivamente al perfil.
