@@ -24,7 +24,7 @@
     modal.hidden=false;
   };
   const harmonies = [["solo_pad","Solo cambia el pad"],["pad_guia","Pad guía secuencias"],["viaje","Viaje · bajo guía"]];
-  const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"]];
+  const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"],["fullon","Full-on"],["galope","Galope"],["saltado","Saltado"],["tresillo","Tresillo"],["sincopado","Sincopado"],["trote","Trote 3-3-2"]];
   const transChoices=[["auto","Automática"],["none","Sin transición"],["redoble_crash","Redoble"],["corte_seco","Corte seco"],["rise_largo","Rise largo"],["drop","Drop / silencio"],["respiro","Respiro"]];
   const fills=[["","Automático"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
   const progresiones=["pedal_sa","i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII"];
@@ -32,7 +32,7 @@
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
-    const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
+    const options = {nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",seed:"",tonica:"D#",bpm:145,compases:240,
       psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
@@ -72,6 +72,7 @@
     function draw() {
       result.replaceChildren();
       result.append(node("h3",{textContent:plan.secciones.length+" secciones · "+plan.opciones.compases+" compases"}));
+      if(plan.motivos_goa)result.append(node("p",{textContent:"Perfil Goa "+(plan.opciones.perfil_goa==="new"?"New Goa":"clásico")+": motivos A/B originales y contrapunto modal."}));
       if(plan.motivos_raga)result.append(node("p",{textContent:"Narrativa modal: dos motivos relacionados, A y B; exposición, desarrollo, clímax y retorno."}));
       const refs=Object.values(plan.opciones.perfil_biblioteca||{}).reduce((a,x)=>a+x[0],0);
       result.append(node("p",{textContent:plan.opciones.inspiracion_biblioteca?
@@ -131,6 +132,7 @@
     show(heading("Compositor · Yantra 2",()=>{if(!busy)modal.hidden=true;}),
       sec(fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"]],options.estilo,v=>put("estilo",v))),
+        ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
         ctl("Seed del tema",seed),ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
