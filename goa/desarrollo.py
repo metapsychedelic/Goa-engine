@@ -22,9 +22,9 @@ def _rng(*partes):
     return random.Random(hashlib.sha256(repr(partes).encode()).hexdigest())
 
 
-def _protegida(plan, sec, rol):
+def _protegida(plan, sec, rol, proteger_biblioteca=True):
     v = plan["opciones"]["secciones"].get(sec["id"], {}).get("voces", {}).get(rol, {})
-    return bool(v.get("seed") or v.get("familia") not in (None, "", "auto") or rol == plan.get("voz_biblioteca"))
+    return bool(v.get("seed") or v.get("familia") not in (None, "", "auto") or (proteger_biblioteca and rol == plan.get("voz_biblioteca")))
 
 
 def paginas(plan, sec):
@@ -307,13 +307,14 @@ def control_agudos(plan, notas):
     ids={r:k for k,r in plan["roles"].items()}
     ocupadas=Counter((t,n) for pid in ids.values() for t,n,v,d in notas.get(pid,[]))
     anterior={}
+    bloques=[]
     for sec in plan["secciones"]:
         if sec["tipo"]=="intro": continue
         a=sec["desde"]*TICKS
         b=a+sec["compases"]*TICKS
         for rol in ("lead","arp","espiral","contra","eco","stabs","acido","pulso"):
             pid=ids[rol]
-            if _protegida(plan,sec,rol) or plan["opciones"]["afinacion"].get(pid): continue
+            if _protegida(plan,sec,rol,proteger_biblioteca=False) or plan["opciones"]["afinacion"].get(pid): continue
             ns=sorted(x for x in notas.get(pid,[]) if a<=x[0]<b)
             if not ns: continue
             # Los ataques que cruzan una frontera se mantienen con su frase.
@@ -337,3 +338,21 @@ def control_agudos(plan, notas):
                     x[1]+=delta
                     ocupadas[x[0],x[1]]+=1
                 anterior[rol]=m+delta
+                bloques.append((xs,techo))
+    # Revisar el reparto una vez conocidas las posiciones finales de las demás voces.
+    # Cada movimiento debe reducir unísonos sin aumentar la exposición aguda.
+    for xs,techo in reversed(bloques):
+        if not any(ocupadas[t,n]>1 for t,n,v,d in xs):
+            continue
+        ocupadas.subtract((t,n) for t,n,v,d in xs)
+        def choques(k):
+            return sum(ocupadas[t,n+k]>0 for t,n,v,d in xs)
+        base=choques(0)
+        opciones=[k for k in (12,-12)
+                  if all(48<=n+k<=techo for t,n,v,d in xs)]
+        if opciones:
+            k=min(opciones,key=choques)
+            if base-choques(k)>=max(1,len(xs)*.06):
+                for x in xs:
+                    x[1]+=k
+        ocupadas.update((t,n) for t,n,v,d in xs)
