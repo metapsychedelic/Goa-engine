@@ -528,4 +528,47 @@ class Compositor(unittest.TestCase):
         self.assertFalse(r.get("motivos_goa"))
         self.assertEqual(estudio.validar(a),a)
 
+    def test_integridad_capas(self):
+        from goa import desarrollo
+        o=dict(OPTS,preservar_frases=True,fraseo_musical=True,desarrollo=82,dialogo=90,compases=64)
+        p=c.planificar(o)
+        t=p["secciones"][1]["desde"]*96
+        notas={pid:[[t,60,90,9],[t,67,91,13],[t+6,62,80,8]] for pid in c.IDS}
+        res=c._orquestar(p,notas)
+        for pid in notas:
+            self.assertEqual([(n[0],n[1],n[3]) for n in notas[pid]],[(n[0],n[1],n[3]) for n in res[pid]])
+        ns=[[192+i*6,60+i%3,90,9] for i in range(12)]
+        for op in ("fragmento","cadencia"):
+            v=desarrollo._transformar(ns,op,0,384,85,True,[0,2,3,5,7,8,10],0,True,True)
+            self.assertEqual([(n[0],n[1],n[3]) for n in v],[(n[0],n[1],n[3]) for n in ns])
+        _,_,diag=c.generar(self.cfg,o)
+        self.assertTrue(all(a==b for a,b in diag["integridad_frases"].values()))
+
+    def test_obertura_estudio(self):
+        from goa import obertura
+        from goa.escalas import Tonalidad
+        tonal=Tonalidad("D","frigio")
+        firmas=set()
+        for tipo in obertura.PALETAS_ESTUDIO:
+            for largo in (4,16,32):
+                op=dict(OPTS,obertura_tipo=tipo,obertura_seed="intro-test",obertura_forma="crece")
+                spec=obertura.plan_estudio(c.opciones(op),dict(armonia="solo_pad",bajo="none",seed="z",compases=largo,desde=0))
+                clips=obertura.clips_estudio(spec,tonal)
+                self.assertEqual(clips,obertura.clips_estudio(spec,tonal))
+                self.assertTrue(clips["cuerdas"])
+                self.assertTrue(all(0<=t<t+d<=largo*96 for ns in clips.values() for t,n,v,d in ns))
+                self.assertTrue(all((n-tonal.tonica)%12 in tonal.intervalos for k,ns in clips.items() if k!="percusion" for t,n,v,d in ns))
+                self.assertTrue(all(n in (62,65) for t,n,v,d in clips["percusion"]))
+                if largo==16: firmas.add(repr(clips))
+        self.assertGreater(len(firmas),2)
+        o=dict(OPTS,obertura_tipo="espacial",preservar_frases=True,compases=64,fraseo_musical=True)
+        a,p,d=c.generar(self.cfg,o)
+        self.assertIn("obertura",p)
+        self.assertFalse(p["secciones"][0]["desarrollo"])
+        self.assertFalse(any(t["hasta"]==p["secciones"][0]["compases"]*16 for t in p["transiciones"]))
+        self.assertFalse(any(n[1] in (60,64) for n in a["clips"].get("portal_bateria",{}).get("notas",[])))
+        old=c.validar_meta(dict(version=8,opciones=OPTS))
+        self.assertFalse(old["opciones"]["preservar_frases"])
+        self.assertNotIn("obertura",old)
+
 if __name__=="__main__": unittest.main()
