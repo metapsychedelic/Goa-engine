@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.213.0)
+# Yantra 2 · Compositor (beta 0.213.1)
 
 ## Fase 1 (0.210.0)
 
@@ -56,3 +56,7 @@ Prueba en hardware: actualiza canal Beta, genera un tema corto (64–96 compases
 - Los planes antiguos mantienen las opciones desactivadas al cargar para no reinterpretar sus clips. Activa fraseo musical, impactos e inspiración en Compositor al generar un tema nuevo a partir de un plan antiguo. Los controles manuales siguen disponibles.
 
 Pruebas sin hardware: migración, repetibilidad, integridad monofónica, cuatro impactos en la seed de referencia, check de bombo, toms de kit, perfiles locales congelados, equivalencia sin biblioteca a peso cero y compilación Estudio/Vivo. La evaluación de timbres y latencia en hardware sigue pendiente.
+
+### 0.213.1 · Kit existente
+
+Si Ajustes → Kit está activo y **Usar kit configurado** está marcado, el compositor reutiliza su salida, canal y nota de crash guardados (no un mapa GM). La pista de apoyos usa el tipo kit y muestra sus cinco notas. El canal de kit se reserva antes que las voces melódicas; si coincide con bajo/pad/batería, queda sin ruta para evitar disparos accidentales. El modo manual permanece disponible si el kit está inactivo o se desmarca la opción. No modifica config.toml ni los temas ya generados.
