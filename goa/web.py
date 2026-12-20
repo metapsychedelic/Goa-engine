@@ -613,9 +613,11 @@ def crear_servidor(ctx, puerto):
                             "arcos": arcos.arcos(arcos.tipos(cfg.get("parte", [])))})
             elif self.path == "/api/plantillas":
                 self._json({"plantillas": plantillas.lista()})
-            elif self.path.startswith("/api/actualizacion"):
+            elif urlparse(self.path).path == "/api/actualizacion":
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                canal = query.get("canal", [None])[0]
                 try:
-                    datos = actualizar.estado(buscar="buscar=1" in self.path)
+                    datos = actualizar.estado(buscar=query.get("buscar") == ["1"], canal=canal)
                 except actualizar.ErrorActualizacion as e:
                     datos = dict(actualizar.estado(buscar=False), error=str(e))
                 self._json(dict(datos, servicio=actualizar.con_servicio()))
@@ -838,7 +840,17 @@ def crear_servidor(ctx, puerto):
             self._json({"ok": True})
 
         def _actualizar(self, datos):
-            self._cambiar_version(lambda: actualizar.actualizar(ctx.ruta_config))
+            if not isinstance(datos, dict):
+                raise ValueError("Solicitud de actualización inválida")
+            canal = datos.get("canal")
+            try:
+                rama = actualizar.rama_canal(canal) if canal is not None else None
+            except actualizar.ErrorActualizacion as e:
+                raise ValueError(str(e)) from None
+            if rama == actualizar.RESPALDO:
+                self._cambiar_version(lambda: actualizar.restaurar_respaldo(ctx.ruta_config))
+            else:
+                self._cambiar_version(lambda: actualizar.actualizar(ctx.ruta_config, rama=rama))
 
         def _actualizar_anterior(self, datos):
             self._cambiar_version(lambda: actualizar.anterior(ctx.ruta_config))
