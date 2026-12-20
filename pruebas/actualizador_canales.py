@@ -80,6 +80,40 @@ class Canales(unittest.TestCase):
         a.actualizar(self.config, self.pi, a.RAMA)
         self.assertEqual(a.estado(self.pi)["canal"], "estable")
 
+    def test_consulta_canal_explicito_sin_instalar(self):
+        estado = a.estado(self.pi, canal="beta")
+        self.assertEqual(estado["canal_instalado"], "estable")
+        self.assertEqual(estado["canal_destino"], "beta")
+        self.assertEqual(estado["version_nueva"], "0.209.0")
+        self.assertTrue(estado["cambio_canal"])
+        self.assertEqual(self.head(), self.base)
+
+    def test_cambio_canal_mismo_commit(self):
+        a.actualizar(self.config, self.pi)
+        # Beta apunta al mismo código; eso no impide seleccionar su rama.
+        git(self.dev, "push", "origin", f"+{self.stable}:refs/heads/{a.BETA}")
+        d = a.estado(self.pi, canal="beta")
+        self.assertTrue(d["hay_nueva"])
+        self.assertFalse(d["reinstala"])
+        self.assertFalse(a.actualizar(self.config, self.pi, a.BETA)["cambio"])
+        self.assertEqual(a.estado(self.pi, buscar=False)["canal_instalado"], "beta")
+
+    def test_canal_no_permitido(self):
+        for nombre in ("--help", "../main", "origin/main", "", [], {}):
+            with self.assertRaises(a.ErrorActualizacion):
+                a.rama_canal(nombre)
+        self.assertEqual(self.head(), self.base)
+
+    def test_consulta_respaldo_validado(self):
+        with self.assertRaises(a.ErrorActualizacion):
+            a.estado(self.pi, canal="respaldo")
+        with patch.object(a, "COMMIT_RESPALDO", self.base):
+            a.actualizar(self.config, self.pi)
+            d = a.estado(self.pi, canal="respaldo")
+            self.assertEqual(d["version_nueva"], "0.207.0")
+            self.assertTrue(d["hay_nueva"])
+            self.assertEqual(self.head(), self.stable)
+
     def test_fallo_candidato_no_toca_instalacion(self):
         with patch.object(a, "_probar", return_value="error simulado"):
             with self.assertRaises(a.ErrorActualizacion):
