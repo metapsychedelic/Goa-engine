@@ -141,7 +141,7 @@ def seeds_de(seed, seeds=None):
 
 
 def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas=None, caja="firme",
-         variacion=0.4, cada=4, swing=0.0, humano=0.3, solo_capas=False, seeds=None, energia=4):
+         variacion=0.4, cada=4, swing=0.0, humano=0.3, solo_capas=False, seeds=None, energia=4, recta=False):
     """Notas de un beat de `compases` compases.
 
     Reglas (lo que pidió el usuario): en los estilos psy el bombo está SIEMPRE en las 4 negras; la
@@ -268,7 +268,8 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             elif fin_frase and var_caja == "ghost_final":
                 g(base + 13, "caja", 50)
             elif fin_frase and var_caja == "drag" and not solo_ghosts:
-                g(base + 11, "caja", 40, sub=PASO // 2); g(base + 11, "caja", 46, sub=PASO * 3 // 4)
+                g(base + 11, "caja", 40, sub=PASO // 2)
+                if not recta: g(base + 11, "caja", 46, sub=PASO * 3 // 4)
         elif estilo == "minimal" and c % 2 == 1 and not solo_ghosts:
             g(base + 12, "caja", 96)
         elif estilo == "medio_tiempo":
@@ -358,7 +359,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     return sorted(res)
 
 
-def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("bombo", "caja")):
+def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("bombo", "caja"), recta=False):
     """Un fill de `pasos` semicorcheas (4-32) que termina justo antes del uno siguiente.
     Si `compases` es mayor, el fill va al final y antes suena un beat psy."""
     rng = random.Random(f"fill:{tipo}:{seed}")
@@ -368,7 +369,7 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("
     largo_total = (compases or 0) * 16
     inicio = max(0, largo_total - pasos)
     if largo_total > pasos:
-        notas = [n for n in beat("psy", compases, seed, papeles, notas=mapa_notas) if n[0] < inicio * PASO]
+        notas = [n for n in beat("psy", compases, seed, papeles, notas=mapa_notas, recta=recta) if n[0] < inicio * PASO]
 
     def g(paso, papel, vel, medio=False, dur=3, sub=0):
         if papel in D:
@@ -381,7 +382,7 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("
     piso = rng.choice((45, 60, 72))
     acentos = rng.choice(("ninguno", "negras", "332", "azar"))
     respira = rng.random() < 0.3 and pasos >= 8          # un hueco justo antes del último golpe
-    remate = rng.choice(("fuerte", "flam", "triple", "corte"))
+    remate = rng.choice(("fuerte", "flam", "corte") if recta else ("fuerte", "flam", "triple", "corte"))
 
     def crece(i):
         x = i / max(1, pasos - 1)
@@ -446,7 +447,7 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("
         rematar(quienes[-1])
     elif tipo == "bombo":
         calla = rng.choice((pasos // 2, pasos // 4 * 3, pasos // 4))
-        dibujo = rng.choice(("semis", "corcheas_semis", "tresillo", "galope"))
+        dibujo = rng.choice(("semis", "corcheas_semis", "galope") if recta else ("semis", "corcheas_semis", "tresillo", "galope"))
         for i in range(pasos):
             if i < calla:
                 if i % 4 == 0:
