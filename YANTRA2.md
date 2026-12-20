@@ -302,3 +302,14 @@ ataques fuera de rejilla en sec0–sec7 después de intro 81→0 / 48→0;
 intro 16→24 / 12→24; transiciones 7→18 / 7→24. No implica aprobación
 estética; no se valida reloj físico. Planes antiguos conservan opciones
 anteriores al cargar.
+
+### Astra · Moderar agudos por frase (experimental, apagado por defecto)
+
+Actúa al generar. Conserva el ritmo y el dibujo interválico dentro de cada bloque de cuatro compases. Une bloques si hay notas sostenidas sobre el límite interior. No interpreta fronteras motívicas reales. Excluye intro, raga, material protegido y voces afinadas manualmente con desplazamiento distinto de cero. Prueba bajadas de octava sin bajar de MIDI 48. Prioriza reducir picos sobre 88 y pondera duración, velocidad, continuidad y unísonos. Umbral suave 83, o 86 para lead y espiral en clímax. Son hipótesis ajustables en código, sin equivalencia directa con brillo o fatiga auditiva.
+
+Prueba A/B con Contexto activado, biblioteca desactivada, Re, 145 BPM, 240 compases, dos clímax y rejilla recta. Seeds GOA-DOS-HORIZONTES-217, GOA-NEBULA-219, PSY-CLASSIC y PSY-MODERN, cada una sin sufijo y con -1 y -2. Desde el compás 25, 59.740 ataques secuenciados. Picos sobre 88 por perfil 433→1, 545→0, 154→0 y 167→2. Duración acumulada 3329→5 ticks a 24 PPQ. Coincidencias extra de ataque y nota 2208→2754. Este compromiso exige probar la separación tímbrica antes de activar por defecto. No se midió el hardware.
+
+Lecturas sobre superposición de frases, automatización independiente y preparación de cambios
+- https://fileserver-az.core.ac.uk/download/pdf/14924953.pdf
+- https://www.eclipmusic.com/post/psytrance-leads-layers-by-e-clip
+- https://idmmag.com/tech/tutorials/create-compelling-psytrance-build-ups-breaks-drops-tutorial/
