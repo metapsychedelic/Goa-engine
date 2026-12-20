@@ -148,6 +148,7 @@ def componer(plan, notas, escala, tonica, reporte=None):
     for sec in plan["secciones"]:
         if sec["id"] in ("vacio","retorno","memoria","pico2","fragmentos","disolucion","salida"): break
         if sec["armonia"]!="solo_pad": continue
+        if o.get("contexto") and sec["tipo"]=="intro": continue
         for rol in MELODIAS:
             if rol in memoria or _protegida(plan,sec,rol): continue
             ini=sec["desde"]*TICKS
@@ -179,11 +180,22 @@ def componer(plan, notas, escala, tonica, reporte=None):
                         rng=_rng(sec["seed"],pag["desde"],rol,"memoria")
                         if rng.randrange(100)<o["memoria_motivos"]:
                             fuentes=[r for r in memoria if r!=rol] or list(memoria)
-                            fuente=rng.choice(fuentes); origen=memoria[fuente]
+                            fuente=rng.choice(fuentes)
+                            if integra and o.get("contexto"):
+                                # Afinidad con la frase real, contando alturas acentuadas.
+                                anclas={n%12 for t,n,v,d in ns if t%24==0 or d>=10}
+                                if not anclas: anclas={n%12 for t,n,v,d in ns}
+                                def afinidad(r):
+                                    frase=memoria[r]
+                                    return sum(v*d for t,n,v,d in frase if n%12 in anclas)/sum(v*d for t,n,v,d in frase)
+                                fuente=max(fuentes,key=afinidad)
+                                if afinidad(fuente)<.35: fuente=None
+                            origen=memoria.get(fuente,[])
                             if integra:
                                 # Recuerdo aditivo: no sustituir ni cortar el patrón
                                 # existente. Sólo una voz libre durante la frase completa.
                                 for dest in ("eco","contra","arp","espiral","lead"):
+                                    if not origen: break
                                     if dest in (rol,fuente) or _protegida(plan,sec,dest): continue
                                     target=ids[dest]
                                     if any(t<fin and t+d>ini for t,n,v,d in resultado.get(target,[])): continue
@@ -255,3 +267,35 @@ def automatizacion(plan, rol):
             for t,e in ((a,energia*.75),(a+2*TICKS,energia),(min(fin-1,a+PAGINA-1),energia*.82)):
                 puntos[t]=round(lo+(hi-lo)*min(1,max(0,e)))
     return {str(m["cc"]):[[t,v] for t,v in sorted(puntos.items())]}
+
+def registros(plan,notas):
+    """Escoger una octava por frase de 4c, conservando intervalos y ataques."""
+    ids={r:k for k,r in plan["roles"].items()}
+    previo={}
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        for a in range(sec["desde"]*96,(sec["desde"]+sec["compases"])*96,384):
+            from collections import Counter
+            ocupadas=Counter((t,n) for pid in ids.values() for t,n,v,d in notas.get(pid,[]) if a<=t<a+384)
+            for rol,centro in (("pulso",55),("acido",57),("lead",69),("contra",63),
+                               ("arp",75),("espiral",78),("eco",64),("stabs",67)):
+                pid=ids[rol]
+                frase=[x for x in notas.get(pid,[]) if a<=x[0]<a+384]
+                if not frase: continue
+                m=median(x[1] for x in frase)
+                ocupadas.subtract((x[0],x[1]) for x in frase)
+                def coste(delta):
+                    choques=sum(ocupadas[t,n+delta]>0 for t,n,v,d in frase)
+                    altas=sum(max(0,n+delta-88) for t,n,v,d in frase)
+                    return (abs(m+delta-centro)*.42+abs(m+delta-previo.get(rol,centro))*.32
+                            +abs(delta)*.27+(110*choques+2*altas)/len(frase))
+                delta=0
+                if rol not in ("pulso","acido") and not _protegida(plan,sec,rol) and not plan["opciones"]["afinacion"].get(pid):
+                    candidatos=[k for k in (0,-12,12,-24) if not k or all(48<=n+k<=(88 if k>0 else 100) for t,n,v,d in frase)]
+                    delta=min(candidatos,key=coste)
+                    # Evitar un nuevo unísono con una nota sostenida desde otra página.
+                    if delta and any(t<a<t+d or t<a+384<t+d for t,n,v,d in notas[pid]): delta=0
+                for x in frase:
+                    x[1]+=delta
+                    ocupadas[x[0],x[1]]+=1
+                previo[rol]=m+delta
