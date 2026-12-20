@@ -193,3 +193,40 @@ Ambas: cero notas melódicas fuera de escala, cero solapamientos de
 lead/arp/espiral/bajo, cero coincidencias de ataques bajo/bombo desplazado
 en esa seed. La calidad estética sigue pendiente de evaluación auditiva
 y de hardware; las estadísticas no son un criterio de aprobación musical.
+
+## Fase A2 · frase completa, oberturas y espacio (0.218.0)
+
+En temas nuevos de Estudio, **Preservar secuencias completas** evita la
+eliminación automática de ataques entre capas por hocket, turnos y
+entrelazado. El diálogo ajusta la dinámica, no elimina notas; desarrollo
+mantiene el fragmento y la cadencia mediante acentos, y el recuerdo se
+incorpora como frase completa en una voz disponible sin vaciar otras.
+Los cambios intencionados de registro, motivo, desarrollo, transiciones
+explícitas y límites de clip siguen siendo parte de la composición.
+Se conservan el patrón y gate nativos, y no se obliga a cada voz a turnarse
+con las demás. Se mantienen las protecciones de seed/familia manual.
+
+La obertura de Estudio usa el generador Obertura nativo sin abrir puertos,
+con paletas atmosférica, ritual, espacial y cinemática, forma y seed
+independientes, y percusión opcional. Genera clips de pad, arp y lead
+sobre las rutas existentes; no fuerza Program Change, escenas ni CC.
+La percusión ritual utiliza caja y capa, no hats marcando el pulso.
+Obertura en vivo permanece independiente. Los proyectos antiguos
+mantienen el modo anterior hasta que el músico lo active.
+
+El aire se consigue también mediante panorámica y timbre, delay de audio
+sincronizado 3/16 o 3/8 con feedback, y envolventes de ataque/release:
+no mediante notas MIDI duplicadas ni cortes de cada coincidencia.
+El hardware genera el efecto: usar la matriz de modulación, LFO y las
+curvas de energía CC (si el destino existe en el sintetizador). No se
+envía un CC de delay, release o reverb sin asignación manual; los tiempos
+de delay y feedback deben ajustarse en la máquina o su procesador FX.
+La demo de referencia usa colas sintetizadas y delay estéreo de audio, no
+simula fielmente los patches reales de hardware.
+
+Comparación controlada con seed GOA-DOS-HORIZONTES-217, 145 BPM, 240c:
+en el paso de orquestación, clásico conserva 5511/5511 ataques nativos,
+new 6530/6530. En el MIDI compilado, antes/ahora hay 501/1707 y
+1159/2089 subdivisiones de semicorchea con dos o más voces melódicas.
+Oberturas espacial/ritual: 64→0 y 48→0 ataques de hat. No es una evaluación
+estética ni una promesa de que la mezcla física soporte toda esa densidad.
