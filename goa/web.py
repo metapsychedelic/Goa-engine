@@ -2256,6 +2256,8 @@ def crear_servidor(ctx, puerto):
 
         def _compositor_plan(self, datos):
             from . import compositor
+            with ctx.candado:
+                datos=compositor.datos_kit(ctx.config,datos)
             self._json({"ok": True, "plan": compositor.planificar(datos)})
 
         def _compositor_regenerar(self, datos):
