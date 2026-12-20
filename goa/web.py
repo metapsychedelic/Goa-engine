@@ -736,6 +736,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/nuevo": self._estudio_nuevo,
                 "/api/estudio/compositor/plan": self._compositor_plan,
                 "/api/estudio/compositor/generar": self._compositor_generar,
+                "/api/estudio/compositor/regenerar": self._compositor_regenerar,
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
@@ -2048,7 +2049,7 @@ def crear_servidor(ctx, puerto):
                 elif que == "cancelar_salto":
                     v.salto = None
                 elif que == "mute":
-                    v.mute(str(datos.get("pista", "")))
+                    v.mute(str(datos.get("pista", "")), enviar=m._enviar_crudo)
                 elif que == "sample":
                     v.disparar(str(datos.get("pista", "")), int(datos.get("slot", 0)))
                 elif que == "panico":
@@ -2257,7 +2258,10 @@ def crear_servidor(ctx, puerto):
             from . import compositor
             self._json({"ok": True, "plan": compositor.planificar(datos)})
 
-        def _compositor_generar(self, datos):
+        def _compositor_regenerar(self, datos):
+            self._compositor_generar(datos, selectiva=True)
+
+        def _compositor_generar(self, datos, selectiva=False):
             from . import compositor
             def ocupado():
                 return ctx.motor.corriendo or ctx.estudio.corriendo or ctx.vivo.activo
@@ -2266,7 +2270,10 @@ def crear_servidor(ctx, puerto):
                     raise ValueError("Detén la reproducción y sal del modo Vivo antes de componer")
                 cfg = copy.deepcopy(ctx.config)
                 anterior = copy.deepcopy(ctx.estudio.arreglo)
-            arreglo, plan, diagnostico = compositor.generar(cfg, datos)
+            if selectiva and not anterior:
+                raise ValueError("No hay tema abierto")
+            arreglo, plan, diagnostico = (compositor.regenerar(cfg, anterior, datos) if selectiva
+                                           else compositor.generar(cfg, datos))
             with ctx.candado:
                 if ocupado() or ctx.config != cfg or ctx.estudio.arreglo != anterior:
                     raise ValueError("Yantra cambió durante la generación; inténtalo de nuevo")
