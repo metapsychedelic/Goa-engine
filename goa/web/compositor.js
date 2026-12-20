@@ -27,13 +27,13 @@
   const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"]];
   const transChoices=[["auto","Automática"],["none","Sin transición"],["redoble_crash","Redoble"],["corte_seco","Corte seco"],["rise_largo","Rise largo"],["drop","Drop / silencio"],["respiro","Respiro"]];
   const fills=[["","Automático"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
-  const progresiones=["i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII"];
+  const progresiones=["pedal_sa","i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII"];
   const familias=["auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido"];
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -73,7 +73,7 @@
         result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
           fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
-            field("Bajo",choice(basses,s.bajo,v=>update("bajo",v)))),
+            field("Bajo",choice(basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
           fields(field("Progresión pad",choice(progresiones.map(x=>[x,x]),s.progresion,v=>update("progresion",v))),
             field("Viaje · grados",input(s.viaje,{type:"text",maxLength:60},v=>update("viaje",v))),
             field("Compases por acorde",input(s.cada,{type:"number",min:1,max:16},v=>update("cada",Number(v))))),
@@ -118,6 +118,8 @@
         ctl("Seed del tema",seed),ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
+        fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
+        fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
         fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
         fields(ctl("Generar transiciones",check(options.usar_transiciones,v=>put("usar_transiciones",v))),range("transiciones","Frecuencia de transiciones"),range("ambientacion","FX y texturas")),
