@@ -162,6 +162,8 @@ def opciones(datos):
             y["seed"] = str(x["seed"]).strip()[:64]
         if x.get("armonia") in ARMONIAS:
             y["armonia"] = x["armonia"]
+        if datos.get("rejilla_recta") and x.get("bajo")=="tresillo":
+            raise ValueError("La rejilla 1/16 no admite bajo en tresillos. Desactiva rejilla recta para ese tema.")
         if x.get("bajo") in BAJOS:
             y["bajo"] = x["bajo"]
         if x.get("transicion") in TRANSICIONES:
@@ -192,6 +194,8 @@ def opciones(datos):
                 if r not in ROLES or not isinstance(v,dict): continue
                 w = {}
                 if isinstance(v.get("seed"),str) and v["seed"].strip(): w["seed"]=v["seed"].strip()[:64]
+                if datos.get("rejilla_recta") and v.get("familia")=="tresillo":
+                    raise ValueError("La rejilla 1/16 no admite familia tresillo. Desactiva rejilla recta para ese tema.")
                 if v.get("familia") in FAMILIAS: w["familia"]=v["familia"]
                 if w: y["voces"][r]=w
             if not y["voces"]: del y["voces"]
@@ -713,6 +717,8 @@ def planificar(datos):
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
     plan["transiciones"] = _plan_transiciones(plan)
+    if o["rejilla_recta"]:
+        for tr in plan["transiciones"]:tr["bateria"]["recta"]=True
     return plan
 
 
@@ -920,11 +926,11 @@ def simular(plan):
     for i,sec in enumerate(plan["secciones"]):
         largo=sec["compases"]*96
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
-                        densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,
+                        densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,recta=plan["opciones"]["rejilla_recta"],
                         energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
         if not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
-            beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill")) if t<42]
+            beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill"),recta=plan["opciones"]["rejilla_recta"]) if t<42]
         if sec["tipo"]=="outro":
             beat=[n for n in beat if n[0]<largo-48]
         notas["bateria"].extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in beat if 0<=t<largo)
