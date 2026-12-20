@@ -206,6 +206,7 @@ def opciones(datos):
                 voz_biblioteca=datos.get("voz_biblioteca") if datos.get("voz_biblioteca") in ("auto",*TIPO_BIB_ROL) else "auto",
                 perfil_biblioteca=_perfil_guardado(datos),
                 impactos=bool(datos.get("impactos",True)),
+                usar_kit_impacto=bool(datos.get("usar_kit_impacto",True)),
                 impacto_nota=_entero(datos.get("impacto_nota"),49,0,127),
                 secciones=limpios,
                 afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
@@ -779,14 +780,30 @@ def simular(plan):
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
+def datos_kit(cfg, datos):
+    """El mapa MIDI real del kit tiene prioridad si está activo y se solicita."""
+    datos=dict(datos)
+    kit=cfg.get("kit") or {}
+    if datos.get("usar_kit_impacto",True) and kit.get("activo") and kit.get("salida"):
+        datos["impacto_nota"]=_entero(kit.get("nota_crash"),42,0,127)
+    return datos
+
+
 def _pistas(cfg,plan):
     """Rutas existentes y exclusivas. Las voces nuevas/solapadas quedan muteadas y sin ruta."""
     from . import estudio
     existentes={m[0]:(m[2],m[3]) for m in estudio.motores_de(cfg,True)}
     pistas=[]; usados=set()
     # Prioridad para la base rítmica si la configuración original reutiliza salidas.
+    kit=cfg.get("kit") or {}
+    kit_activo=bool(plan["opciones"]["fraseo_musical"] and plan["opciones"]["impactos"] and
+                    plan["opciones"]["usar_kit_impacto"] and kit.get("activo") and kit.get("salida"))
     orden=("bajo","pads","bateria")+IDS+("llamada","respuesta","fx","texturas")
-    nombres=dict(zip(IDS+AUX,NOMBRES+AUX_NOMBRES))
+    if kit_activo:
+        # El canal de batería no puede recibir notas de una voz melódica.
+        existentes["impacto"]=(kit["salida"],_entero(kit.get("canal"),3,1,16))
+        orden=("bajo","pads","bateria","impacto")+IDS+("llamada","respuesta","fx","texturas")
+    nombres=dict(zip(IDS+AUX,NOMBRES+AUX_NOMBRES));nombres["impacto"]="Kit MC-101 · apoyos"
     for pid in orden:
         route,ch=existentes.get(pid,("",1))
         asignada=bool(route) and (route,ch) not in usados
@@ -798,8 +815,13 @@ def _pistas(cfg,plan):
         if pid=="bateria":
             pista.update(samples=[cfg.get("bateria",{}).get(f"sample_d{k}",-1) for k in range(1,5)],
                          papeles=list(beats.PAPELES))
+        if pid=="impacto":
+            pista.update(tipo="kit",afinacion=0,filas=[
+                dict(nombre=nombre,nota=_entero(kit.get(clave),defecto,0,127),papel="")
+                for nombre,clave,defecto in (("Redoble","nota_redoble",36),("Bombo fill","nota_bombo",38),
+                    ("Crash","nota_crash",42),("Impacto","nota_impacto",43),("Crash inverso","nota_reverso",46))])
         pistas.append(pista)
-    if plan["opciones"]["fraseo_musical"]:
+    if plan["opciones"]["fraseo_musical"] and not kit_activo:
         pistas.append(dict(id="impacto",nombre="Impacto · crash (asignar MIDI)",salida="",canal=16,
                            tipo="notas",mute=True,afinacion=0,vivo=False,color=estudio.COLORES[len(pistas)%len(estudio.COLORES)]))
     return pistas
@@ -833,7 +855,7 @@ def medir_fraseo(arreglo):
 def generar(cfg, datos, anterior=None):
     """Devuelve arreglo nativo editable, plan y diagnóstico; no modifica el tema abierto."""
     from . import estudio
-    plan=planificar(datos);o=plan["opciones"]
+    plan=planificar(datos_kit(cfg,datos));o=plan["opciones"]
     notas,traza=simular(plan)
     arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
                  partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan,
@@ -841,7 +863,7 @@ def generar(cfg, datos, anterior=None):
     # Conservar la ruta elegida explícitamente por el músico para el nuevo impacto.
     previa=next((p for p in (anterior or {}).get("pistas",[]) if p["id"]=="impacto"),None)
     impacto=next((p for p in arreglo["pistas"] if p["id"]=="impacto"),None)
-    if previa and impacto and previa.get("salida") and not any(
+    if previa and impacto and impacto["tipo"]=="notas" and previa.get("salida") and not any(
             (p["salida"],p["canal"])==(previa["salida"],previa["canal"]) for p in arreglo["pistas"] if p is not impacto):
         impacto.update({k:previa[k] for k in ("salida","canal","mute")})
     cortes=0
