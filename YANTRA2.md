@@ -277,8 +277,10 @@ No se copian secuencias de referencia.
   no transpone notas, no fuerza una melodía sobre Viaje ni remodela ragas.
 - Rejilla recta automática: excluye la familia tresillo de la selección
   automática y evita figuras auto de psytrance que puedan elegirla.
-  El usuario todavía puede seleccionar tresillo explícitamente; no cuantiza
-  pads orquestales, batería ni adornos de raga.
+  En un tema 1/16 no se admite bajo ni familia tresillo, ni siquiera
+  manualmente; para un tema ternario se desactiva el modo. Fills y batería
+  nativos excluyen remates ternarios y conservan fusas binarias. No
+  cuantiza pads orquestales ni adornos de raga.
 - Intro de duración configurable: 0 conserva reparto anterior, nuevos temas
   24c; mantiene duración global y mínimo 4c por sección, limitado por largo.
 - Entradas preparadas: Obertura conecta con swell/pivote, fill nativo y crash
