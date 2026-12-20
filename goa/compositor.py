@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa
 from .escalas import nombre_a_clase
 
-VERSION = 7
+VERSION = 8
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -26,7 +26,7 @@ ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frig
            "modern": ("fullon", "frigio", 148)}
 ESCALAS_RAGA = {"bhairav":"doble_armonica","bhairavi":"frigio","todi":"raga:todi","marwa":"raga:marwa","hijaz":"frigio_dominante"}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
-BAJOS = ("none", "rolling", "offbeat")
+BAJOS = ("none", "rolling", "offbeat", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote")
 TRANSICIONES = ("auto","none","redoble_crash","corte_seco","rise_largo","drop","respiro")
 FAMILIAS = ("auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido")
 TIPO_BIB_ROL = {"contra":"riff","arp":"arpegio","lead":"melodia","acido":"riff","eco":"melodia","stabs":"acordes","espiral":"arpegio"}
@@ -198,7 +198,8 @@ def opciones(datos):
         if cc not in desarrollo.CC_PERMITIDOS: continue
         curvas[rol]=dict(cc=cc,min=_entero(m.get("min"),25,0,127),max=_entero(m.get("max"),95,0,127))
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
-                estilo=estilo, seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64],
+                estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
+                seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64],
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
                 compases=compases, climax=climaxes,
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
@@ -530,6 +531,8 @@ def _plan_transiciones(plan):
 def planificar(datos):
     o = opciones(datos)
     base = list(BASE)
+    pg=o["perfil_goa"]
+    if pg: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,perfiles_goa.PESOS[pg])]
     if o["climax"] == 1:
         base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
     longitudes = _duraciones(base, o["compases"], o["seed"])
@@ -551,6 +554,9 @@ def planificar(datos):
             if sid == "entrada": bajo = "rolling"
         if o["climax"] == 1 and sid == "pico1" and o["estilo"] == "goa":
             armonia = "viaje"
+        if pg:
+            bajo,armonia=perfiles_goa.BASES[pg].get(sid,(bajo,armonia))
+            if pg=="new" and tipo in ("groove","build","rise"): beat="rolling"
         # Sa estable: el color modal no se transpone con cada acorde del pad.
         if o["raga"]:
             armonia="solo_pad"
@@ -574,6 +580,8 @@ def planificar(datos):
                 voces.append("espiral" if i % 4 == 1 else "stabs")
             voces = list(dict.fromkeys(voces))[:max_voces]
             ventanas_res.append(voces)
+        if pg and not o["raga"]:
+            ventanas_res=perfiles_goa.ventanas(pg,sid,largo,o["complejidad"],ss)
         if o["raga"] and o["raga_narrativa"] and armonia=="solo_pad":
             ventanas_res=raga_narrativa.ventanas(sid,largo,o["complejidad"])
             frases=[]
@@ -599,6 +607,8 @@ def planificar(datos):
                 progresion={"portal":"drone_modal","mantra":"i_bII_bIII_bII","pico1":"i_v_bVI_iv","vacio":"andaluza","memoria":"i_bVII_bVI_bVII","fragmentos":"i_bIII_bII_i"}.get(sid,"pedal_iv")
             else:
                 progresion={"vacio":"i_v_bVI_bVII","pico1":"i_iv_bVI_bIII","pico2":"i_bVI_bVII","memoria":"i_bII_bVII_i"}.get(sid,"i_bII")
+        if pg and o["armonia_variada"]:
+            progresion=perfiles_goa.PROGRESIONES[pg].get(sid,progresion)
         if o["raga"]:
             progresion={"portal":"pedal_sa","entrada":"pedal_sa","vacio":"pedal_sa","mantra":"pedal_iv","memoria":"i_bII","pico1":"i_v","pico2":"i_iv_bII_i","salida":"pedal_sa"}.get(sid,"pedal_iv")
         perfiles={}
@@ -621,6 +631,7 @@ def planificar(datos):
     plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
                            if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
     if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
+    if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg)
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
     for sec in partes:
@@ -631,7 +642,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -650,6 +661,7 @@ def validar_meta(datos):
             opciones_guardadas.setdefault("perfil_biblioteca",{})
         if datos["version"]<6: opciones_guardadas.setdefault("raga_narrativa",False)
         if datos["version"]<7: opciones_guardadas.setdefault("desarrollo",0)
+        if datos["version"]<8: opciones_guardadas.setdefault("perfil_goa","")
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -764,7 +776,7 @@ def config_simulada(plan):
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
                          octava=-1,armonia="general",gate=.88 if bs=="offbeat" else .80,
                          movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
-        d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (o["raga"] and o["raga_narrativa"] and modo=="solo_pad"),modo="motor",forma="entrelazado",
+        d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (((o["raga"] and o["raga_narrativa"]) or (o["perfil_goa"] and not o["raga"])) and modo=="solo_pad"),modo="motor",forma="entrelazado",
                              responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
                              seed=sec["seed_dialogo"],ancla="",densidad=.72,evolucion=.28,espacio=1,compases_turno=2)
         d["llamada"].update(octava=1,velocidad=80,gate=.38)
@@ -843,7 +855,9 @@ def simular(plan):
         notas=raga_narrativa.componer(plan,notas,nombre_a_clase(o["tonica"]))
     from .escalas import Tonalidad
     evolucion=[]
-    notas=desarrollo.componer(plan,notas,Tonalidad(o["tonica"],o["escala"]).intervalos,nombre_a_clase(o["tonica"]),evolucion)
+    intervalos=Tonalidad(o["tonica"],o["escala"]).intervalos
+    notas=perfiles_goa.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]))
+    notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
     return {k:sorted(v) for k,v in notas.items()},traza
