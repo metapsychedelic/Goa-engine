@@ -470,4 +470,62 @@ class Compositor(unittest.TestCase):
             self.assertTrue(any(x["cambios"] for x in d["desarrollo"]))
             self.assertEqual(estudio.validar(a),a)
 
+    def test_perfiles_goa_diferencias(self):
+        opts=dict(OPTS,compases=240,bpm=145,tonica="D",seed="GOA-DOS-HORIZONTES-217",
+                  complejidad=72,desarrollo=82,memoria_motivos=95,fraseo_musical=True,
+                  ambientacion=48,armonia_variada=True,variacion_bombo=35)
+        resultados={}
+        for perfil in ("clasico","new"):
+            a,p,d=c.generar(self.cfg,dict(opts,perfil_goa=perfil))
+            self.assertEqual(c.validar_meta(p),p)
+            self.assertEqual(p["opciones"]["compases"],240)
+            self.assertEqual(p["motivos_goa"]["perfil"],perfil)
+            self.assertNotEqual(p["motivos_goa"]["ritmo_A"],p["motivos_goa"]["ritmo_B"])
+            self.assertNotEqual(p["motivos_goa"]["A"][-1],p["motivos_goa"]["A2"][-1])
+            e=estudio.Estudio(a)
+            for rt in ("sec2","sec3","sec7","bajo"):
+                ns=sorted((t,d) for t,es in e.eventos.items() for r,ch,n,v,d in es if r==rt)
+                self.assertTrue(all(t+d<=u for (t,d),(u,_) in zip(ns,ns[1:])),(perfil,rt))
+            extra={t for t,es in e.eventos.items() if t%24 and any(x[0]=="bateria" and x[2]==60 for x in es)}
+            bajo={t for t,es in e.eventos.items() if any(x[0]=="bajo" for x in es)}
+            self.assertFalse(extra&bajo)
+            from goa.escalas import Tonalidad
+            esc=Tonalidad("D",p["opciones"]["escala"]).intervalos
+            self.assertTrue(all((n-2)%12 in esc for es in e.eventos.values() for r,ch,n,v,d in es if r in c.IDS))
+            resultados[perfil]=(a,p,d,e)
+        a,p,d,e=resultados["clasico"]; b,q,z,f=resultados["new"]
+        self.assertNotEqual(e.eventos,f.eventos)
+        self.assertIn("trote",{s["bajo"] for s in p["secciones"]})
+        self.assertIn("fullon",{s["bajo"] for s in q["secciones"]})
+        self.assertGreater(z["notas"]["bajo"],d["notas"]["bajo"])
+        self.assertGreater(z["notas"]["sec4"],d["notas"]["sec4"])
+        self.assertGreater(sum(s["compases"] for s in q["secciones"] if s["tipo"]=="climax"),sum(s["compases"] for s in p["secciones"] if s["tipo"]=="climax"))
+        self.assertNotEqual([s["compases"] for s in p["secciones"]],[s["compases"] for s in q["secciones"]])
+        self.assertEqual(c.generar(self.cfg,dict(opts,perfil_goa="clasico"))[0],a)
+        an=c.planificar(opts);an["version"]=7;an["opciones"].pop("perfil_goa")
+        self.assertEqual(c.validar_meta(an)["opciones"]["perfil_goa"],"")
+
+    def test_perfiles_goa_raga_y_manual(self):
+        from goa import perfiles_goa
+        from goa.escalas import Tonalidad
+        opts=dict(OPTS,compases=96,perfil_goa="new",tonica="D",desarrollo=0,
+                  secciones={"pico2":{"armonia":"solo_pad","bajo":"offbeat"},"entrada":{"voces":{"arp":{"familia":"riff"}}}})
+        p=c.planificar(opts)
+        pico=next(s for s in p["secciones"] if s["id"]=="pico2")
+        self.assertEqual((pico["armonia"],pico["bajo"]),("solo_pad","offbeat"))
+        q=copy.deepcopy(p)
+        # Simulate from the same native plan, without the melodic editorial pass.
+        with patch.object(perfiles_goa,"componer",side_effect=lambda plan,ns,*args:ns):
+            notas,_=c.simular(q)
+        resultado=perfiles_goa.componer(p,notas,Tonalidad("D",p["opciones"]["escala"]).intervalos,2)
+        s=next(s for s in p["secciones"] if s["id"]=="entrada")
+        ini=s["desde"]*96;fin=ini+s["compases"]*96
+        self.assertEqual([n for n in notas.get("sec2",[]) if ini<=n[0]<fin],[n for n in resultado.get("sec2",[]) if ini<=n[0]<fin])
+        for k in ("bajo","bateria","pads"):
+            self.assertEqual(notas[k],resultado[k])
+        a,r,d=c.generar(self.cfg,dict(opts,raga="bhairav",raga_narrativa=True))
+        self.assertTrue(r["motivos_raga"])
+        self.assertFalse(r.get("motivos_goa"))
+        self.assertEqual(estudio.validar(a),a)
+
 if __name__=="__main__": unittest.main()
