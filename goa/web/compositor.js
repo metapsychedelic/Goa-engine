@@ -33,7 +33,7 @@
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,impacto_nota:49,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -125,9 +125,9 @@
         ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),
         ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
-        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Nota MIDI del crash",n("impacto_nota",0,127)),
+        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Usar kit configurado",check(options.usar_kit_impacto,v=>put("usar_kit_impacto",v))),ctl("Nota MIDI (alternativa manual)",n("impacto_nota",0,127)),
         button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
-        node("p",{textContent:"Asigna Impacto · crash a un canal con un sample de crash en Afinación / MIDI. No se envía al Circuit por defecto."}),
+        node("p",{textContent:"Si el kit está activo se reutiliza su canal y nota de crash. Si no, asigna la pista Impacto manualmente."}),
         node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
   }
   function openRegenerar(){
