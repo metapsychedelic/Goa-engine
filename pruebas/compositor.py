@@ -597,4 +597,45 @@ class Compositor(unittest.TestCase):
             if sec["bajo"]=="offbeat": self.assertEqual({n[0]%24 for n in nuevo},{12})
             if sec["bajo"]=="rolling": self.assertEqual({n[0]%24 for n in nuevo},{6,12,18})
 
+    def test_lead_riff_melodico(self):
+        from goa import perfiles_goa
+        m=perfiles_goa.motivos("lead", "clasico",True)
+        pos,grados=m["ritmo_A"],m["A"]
+        r=perfiles_goa.riff_melodico(pos,grados,"lead",0,True)
+        self.assertTrue(set(zip(pos,grados)).issubset({(t,n) for t,n,d,v in r}))
+        self.assertTrue(any(d<=5 for t,n,d,v in r))
+        self.assertTrue(any(d>=12 for t,n,d,v in r))
+        self.assertTrue(all(a[0]*6+a[2]<=b[0]*6 for a,b in zip(r,r[1:])))
+        self.assertEqual(r,perfiles_goa.riff_melodico(pos,grados,"lead",0,True))
+
+    def test_entradas_intro_y_rejilla(self):
+        o=dict(OPTS,perfil_goa="new",compases=240,intro_compases=24,obertura_tipo="espacial",
+               entradas_preparadas=True,lead_hibrido=True,rejilla_recta=True,preservar_frases=True,
+               fraseo_musical=True,transiciones=75,acompanamiento=100)
+        a,p,d=c.generar(self.cfg,o)
+        self.assertEqual(p["secciones"][0]["compases"],24)
+        self.assertEqual(sum(s["compases"] for s in p["secciones"]),240)
+        tr=next(t for t in p["transiciones"] if t["hasta"]==24*16)
+        self.assertTrue(tr["sinte"]["on"] and tr["bateria"]["on"])
+        self.assertTrue(any(t["id"].startswith("en") for t in p["transiciones"]))
+        self.assertTrue(all("tresillo" not in s["perfiles"].values() for s in p["secciones"]))
+        self.assertEqual(c.planificar(dict(o,secciones={"portal":{"transicion":"none"}}))["secciones"][0]["compases"],24)
+        self.assertFalse(any(t["hasta"]==24*16 for t in c.planificar(dict(o,secciones={"portal":{"transicion":"none"}}))["transiciones"]))
+        self.assertEqual(c.planificar(dict(o,compases=64))["opciones"]["compases"],64)
+        manual=c.planificar(dict(o,secciones={"trenza":{"voces":{"espiral":{"familia":"tresillo"}}}}))
+        self.assertEqual(manual["secciones"][2]["perfiles"]["espiral"],"tresillo")
+        self.assertFalse(c.validar_meta(dict(version=10,opciones=OPTS))["opciones"]["lead_hibrido"])
+
+    def test_fill_ataque_unico(self):
+        # Coincidencias en el remate no deben disparar dos veces el mismo drum.
+        from unittest.mock import patch
+        a={"tema":{"tonica":"D#"},"transiciones":[{"id":"test","desde":0,"hasta":16,
+           "receta":"redoble_crash","bateria":{"on":True,"pista":"bateria","fill":"caja","crash":-1,"bombo":False}}]}
+        a["transiciones"]=estudio.validar_transiciones(a["transiciones"],{"bateria"})
+        pista={"id":"bateria","tipo":"bateria","salida":"bateria","canal":10,"papeles":["bombo","caja","hat","capa"]}
+        eventos={}
+        with patch("goa.beats.fill",return_value=[[90,62,70,2],[90,62,100,3],[90,62,90,2]]):
+            estudio.aplicar_transiciones(a,eventos,{},{"bateria":pista},False)
+        self.assertEqual(eventos[90],[("bateria",9,62,100,3)])
+
 if __name__=="__main__": unittest.main()
