@@ -295,4 +295,26 @@ class Compositor(unittest.TestCase):
         self.assertFalse(any(x[0]=="bateria" and x[2]==60 for x in e.eventos.get(B,[])))
         self.assertNotIn("pads",tr["hueco"])
 
+    def test_kit_ya_configurado(self):
+        cfg=copy.deepcopy(self.cfg)
+        cfg["kit"].update(activo=True,salida="mc101-test",canal=6,nota_crash=57,nota_reverso=61)
+        cfg["secuencia"][0].update(salida="mc101-test",canal=6)
+        opts=dict(OPTS,fraseo_musical=True,impactos=True,transiciones=75,impacto_nota=49)
+        a,p,d=c.generar(cfg,opts)
+        imp=next(x for x in a["pistas"] if x["id"]=="impacto")
+        self.assertEqual((imp["salida"],imp["canal"],imp["tipo"],imp["mute"]),("mc101-test",6,"kit",False))
+        self.assertEqual(p["opciones"]["impacto_nota"],57)
+        self.assertEqual(next(x for x in imp["filas"] if x["nombre"]=="Crash")["nota"],57)
+        self.assertTrue(next(x for x in a["pistas"] if x["id"]=="sec0")["mute"])
+        e=estudio.Estudio(a)
+        golpes=[(t,x[2]) for t,es in e.eventos.items() for x in es if x[0]=="mc101-test"]
+        self.assertEqual(sorted(golpes),sorted((tr["hasta"]*6,57) for tr in a["transiciones"] if tr["fx"]["on"]))
+        self.assertTrue(golpes)
+        self.assertEqual(c.validar_meta(p),p)
+        b,_,_=c.generar(cfg,dict(opts,usar_kit_impacto=False))
+        self.assertTrue(next(x for x in b["pistas"] if x["id"]=="impacto")["mute"])
+        cfg["bajo"].update(salida="mc101-test",canal=6)
+        b,_,_=c.generar(cfg,opts)
+        self.assertTrue(next(x for x in b["pistas"] if x["id"]=="impacto")["mute"])
+
 if __name__=="__main__": unittest.main()
