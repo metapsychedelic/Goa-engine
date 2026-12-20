@@ -396,7 +396,7 @@ def validar_transiciones(datos, ids):
             "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
-            "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=True),
+            "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=True, recta=False),
                             voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
                             respiro=_num(bateria.get("respiro"),0,0,4),nivel=_num(bateria.get("nivel"),100,0,100)),
             "fx": dict(_capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),nivel=_num((t.get("fx") or {}).get("nivel") if isinstance(t.get("fx"),dict) else None,100,0,100)),
@@ -524,7 +524,7 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)
-                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"])):
+                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"]), recta=cb.get("recta",False)):
                     corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
                     if 0 <= t < corte and cb.get("nivel",100):
                         destino=eventos.setdefault(B-largo*TICKS_PASO+t,[])
