@@ -2273,7 +2273,7 @@ def crear_servidor(ctx, puerto):
             if selectiva and not anterior:
                 raise ValueError("No hay tema abierto")
             arreglo, plan, diagnostico = (compositor.regenerar(cfg, anterior, datos) if selectiva
-                                           else compositor.generar(cfg, datos))
+                                           else compositor.generar(cfg, datos, anterior))
             with ctx.candado:
                 if ocupado() or ctx.config != cfg or ctx.estudio.arreglo != anterior:
                     raise ValueError("Yantra cambió durante la generación; inténtalo de nuevo")
