@@ -223,6 +223,7 @@ def _validar(datos, salidas_validas=None):
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
         pistas[-1]["rec"] = bool(p.get("rec"))
+        pistas[-1]["afinacion"] = _num(p.get("afinacion"), 0, -48, 48) if pistas[-1]["tipo"] == "notas" else 0
         sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
         pistas[-1]["sidechain"] = {"on": bool(sc.get("on", False)), "fuente": str(sc.get("fuente") or "")[:24],
                                    "profundidad": _num(sc.get("profundidad"), 60, 0, 100), "recuperacion": _num(sc.get("recuperacion"), 4, 1, 32)}
@@ -330,13 +331,15 @@ def _validar(datos, salidas_validas=None):
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
+    from . import compositor
+    meta = compositor.validar_meta(datos.get("compositor"))
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
             "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
             "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
-            **({"armonia_tema": del_tema} if del_tema else {})}
+            **({"armonia_tema": del_tema} if del_tema else {}), **({"compositor": meta} if meta else {})}
 
 
 # --- Transiciones: un bloque sobre una zona del tema que abre el hueco (callan el bajo y la batería
@@ -1720,7 +1723,8 @@ class Estudio:
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
                                 dac_esc.setdefault(k + t, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
                         else:
-                            eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
+                            n = max(0, min(127, nota + p.get("afinacion", 0))) if p.get("tipo") == "notas" else nota
+                            eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, n, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
         bloques = bloques_por_compas(a)
@@ -1836,6 +1840,7 @@ class Estudio:
                     bend_canales.add((p["salida"], p["canal"] - 1))
                 emitidas = [n for n in emitidas if base <= n[0] < base + largo]
             for t_abs, sal, ch, n, vel, d in emitidas:
+                n = max(0, min(127, n + p.get("afinacion", 0))) if not sin_tono else n
                 eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}
         for p in pistas.values():
