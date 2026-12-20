@@ -692,4 +692,25 @@ class Compositor(unittest.TestCase):
         self.assertEqual(ns["sec2"],[[t,72,80,4]])
         self.assertEqual(ns["sec3"],[[t,60,90,5]])
 
+    def test_fractal(self):
+        p=c.planificar(dict(OPTS,compases=96,fractal=85,rejilla_recta=True))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t+6*i,72,80,4] for i in range(16)]}
+        original=copy.deepcopy(ns)
+        for k in ("rejilla_recta","fractal"):
+            q=copy.deepcopy(p)
+            q["opciones"][k]=0
+            c.desarrollo.acentos_fractales(q,ns)
+            self.assertEqual(ns,original)
+        p["voz_biblioteca"]="arp"
+        c.desarrollo.acentos_fractales(p,ns)
+        self.assertEqual(ns,original)
+        p["voz_biblioteca"]=""
+        c.desarrollo.acentos_fractales(p,ns)
+        self.assertNotEqual(ns,original)
+        self.assertEqual([x[:2]+x[3:] for x in ns["sec2"]],[x[:2]+x[3:] for x in original["sec2"]])
+        otra=copy.deepcopy(original)
+        c.desarrollo.acentos_fractales(p,otra)
+        self.assertEqual(ns,otra)
+
 if __name__=="__main__": unittest.main()
