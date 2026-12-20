@@ -230,3 +230,33 @@ new 6530/6530. En el MIDI compilado, antes/ahora hay 501/1707 y
 1159/2089 subdivisiones de semicorchea con dos o más voces melódicas.
 Oberturas espacial/ritual: 64→0 y 48→0 ataques de hat. No es una evaluación
 estética ni una promesa de que la mezcla física soporte toda esa densidad.
+
+## Fase A3 · fundamento rítmico y variedad tonal (0.219.0)
+
+Feedback de escucha en móvil: bajo poco reconocible, sensación de ataques
+fuera del pulso y exceso de carácter oriental. El diagnóstico de las dos
+demos 0.218 (Re, 145 BPM) comprobó que offbeat ataca a tick 12 de cada
+negra (24 ticks), rolling/fullon a 6,12,18; la mayoría de ataques de bajo
+eran MIDI 26 = 36.7 Hz. Espiral incluye tresillos nativos (tick 2/4
+módulo 6), no errores de reloj. Delay virtual y colas pueden enmascarar
+la percepción del pulso; no se afirma haber evaluado auditivamente el hardware.
+
+- Color tonal explícito: menor natural, dórico, frigio, menor armónica,
+  frigio dominante, húngara menor y doble armónica. Auto depende de seed y
+  estilo, utilizando sólo menor/dórico/frigio. Raga explícita tiene prioridad.
+  Planes viejos conservan anterior; metas nuevas guardan el color y escala.
+- Motivos Goa alternativos por seed: células pedal, llamada y salto de
+  tercera/quinta, sin subida/bajada de escala obligatoria; el pulso de Goa
+  no-raga usa el pedal nativo en lugar del ciclo 5 en los nuevos colores.
+- Bajo definido (opcional): gate 75% offbeat, 65% otros patrones; no cambia
+  ataques ni alturas respecto al mismo plan. Kick extra no se inyecta
+  dentro de notas del bajo en el modo frase completa. Afinación manual intacta.
+- Render virtual: se coloca el bajo en 48–96 Hz por octavas, sin cambiar
+  notas del proyecto; bombo con cola más corta, armónicos audibles en
+  bajo, síntesis analógica/FM en vez de lengüeta, medios bajos menos
+  cargados, delay selectivo filtrado con ducking del retorno. No asigna CC
+  ni modifica patches de los sintetizadores físicos.
+- Comparación sintética con mismo MIDI y 8c offbeat + 8c rolling, solo
+  kick/bajo: 150–800 Hz respecto a 30–110 Hz: -10.14 dB (render anterior)
+  frente a -5.01 dB (nuevo render), y -4.76 dB con gate nuevo. Es una
+  medida de mezcla, no una medición de respuesta de un teléfono.
