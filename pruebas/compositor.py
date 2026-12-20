@@ -672,6 +672,7 @@ class Compositor(unittest.TestCase):
         p=c.planificar(dict(OPTS,compases=96,registro_cuidado=True))
         t=p["secciones"][1]["desde"]*96
         ns={"sec2":[[t,95,80,4],[t+6,98,85,4]]}
+        p["voz_biblioteca"]="arp"
         original=copy.deepcopy(ns)
         p["opciones"]["afinacion"]["sec2"]=-12
         c.desarrollo.control_agudos(p,ns)
@@ -681,5 +682,14 @@ class Compositor(unittest.TestCase):
         delta=ns["sec2"][0][1]-95
         self.assertIn(delta,(-12,-24,-36))
         self.assertEqual(ns["sec2"],[[t,95+delta,80,4],[t+6,98+delta,85,4]])
+
+    def test_reparto_octavas(self):
+        p=c.planificar(dict(OPTS,compases=96,registro_cuidado=True))
+        t=p["secciones"][1]["desde"]*96
+        p["opciones"]["afinacion"]["sec2"]=1
+        ns={"sec2":[[t,72,80,4]],"sec3":[[t,72,90,5]]}
+        c.desarrollo.control_agudos(p,ns)
+        self.assertEqual(ns["sec2"],[[t,72,80,4]])
+        self.assertEqual(ns["sec3"],[[t,60,90,5]])
 
 if __name__=="__main__": unittest.main()
