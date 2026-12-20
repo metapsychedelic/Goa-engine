@@ -622,8 +622,19 @@ class Compositor(unittest.TestCase):
         self.assertEqual(c.planificar(dict(o,secciones={"portal":{"transicion":"none"}}))["secciones"][0]["compases"],24)
         self.assertFalse(any(t["hasta"]==24*16 for t in c.planificar(dict(o,secciones={"portal":{"transicion":"none"}}))["transiciones"]))
         self.assertEqual(c.planificar(dict(o,compases=64))["opciones"]["compases"],64)
-        manual=c.planificar(dict(o,secciones={"trenza":{"voces":{"espiral":{"familia":"tresillo"}}}}))
-        self.assertEqual(manual["secciones"][2]["perfiles"]["espiral"],"tresillo")
+        manual={"trenza":{"voces":{"espiral":{"familia":"tresillo"}}}}
+        with self.assertRaises(ValueError): c.planificar(dict(o,secciones=manual))
+        with self.assertRaises(ValueError): c.planificar(dict(o,secciones={"entrada":{"bajo":"tresillo"}}))
+        otro=c.planificar(dict(o,rejilla_recta=False,secciones=manual))
+        self.assertEqual(otro["secciones"][2]["perfiles"]["espiral"],"tresillo")
+        self.assertTrue(all(t["bateria"]["recta"] for t in a["transiciones"]))
+        e=estudio.Estudio(a)
+        self.assertTrue(all(t%3==0 for t,ev in e.eventos.items() for r,ch,n,v,d in ev if r=="bateria"))
+        from goa import beats
+        for seed in range(32):
+            for tipo in beats.FILLS:
+                self.assertTrue(all(t%3==0 for t,n,v,d in beats.fill(tipo,16,str(seed),recta=True)))
+            self.assertTrue(all(t%3==0 for t,n,v,d in beats.beat("goa",16,str(seed),recta=True)))
         self.assertFalse(c.validar_meta(dict(version=10,opciones=OPTS))["opciones"]["lead_hibrido"])
 
     def test_fill_ataque_unico(self):
