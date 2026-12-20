@@ -1245,3 +1245,123 @@ class Obertura:
             self._bend_usado = False
         self.sonando = {}
         self.pendientes = [p for p in self.pendientes if p[1] == "program_change"]
+
+# --- Obertura para composición (Estudio/Vivo) ---
+# Reutiliza las paletas, arcos y melodía de Obertura en el tema MIDI congelado.
+# No depende de una escena orquestal dedicada ni cambia patches del hardware.
+PALETAS_ESTUDIO = {
+    "atmosferica": ("chill", "etereo"),
+    "ritual": ("chill", "ritual"),
+    "espacial": ("espacial", "galaxia"),
+    "cinematica": ("cine", "cosmos"),
+}
+TIPOS_ESTUDIO = ("anterior", "auto", *PALETAS_ESTUDIO)
+
+
+def plan_estudio(opciones, sec):
+    tipo=opciones["obertura_tipo"]
+    if tipo=="anterior" or sec["armonia"]!="solo_pad" or sec["bajo"]!="none":
+        return None
+    seed=opciones["obertura_seed"] or sec["seed"]
+    rng=random.Random("obertura-estudio:"+seed)
+    if tipo=="auto": tipo=rng.choice(tuple(PALETAS_ESTUDIO))
+    forma=opciones["obertura_forma"]
+    if forma=="auto": forma=rng.choice(("crece","ola","respiro"))
+    modo,caracter=PALETAS_ESTUDIO[tipo]
+    perc=opciones["obertura_percusion"]
+    perc=tipo=="ritual" if perc=="auto" else perc=="ritual"
+    return dict(tipo=tipo,modo=modo,caracter=caracter,forma=forma,seed=seed,
+                percusion=perc,compases=sec["compases"],desde=sec["desde"])
+
+
+def _proyectar(n, tonalidad):
+    if (n-tonalidad.tonica)%12 in tonalidad.intervalos: return n
+    # El preset orquestal tiene su propia armonía; Estudio usa siempre la
+    # escala del tema. Se elige por cercanía, sin transponer toda la frase.
+    return min((m for m in range(max(0,n-3),min(128,n+4))
+                if (m-tonalidad.tonica)%12 in tonalidad.intervalos),key=lambda m:(abs(m-n),m))
+
+
+def clips_estudio(spec, tonalidad, motivo=None):
+    """Ejecuta el Obertura real sin MIDI físico y devuelve cuatro clips por capa.
+    Cuerdas→pad, cuernos→lead, coro→arp; percusión ritual opcional→batería.
+    Los controles de expresión y escenas permanecen desactivados.
+    """
+    cfg=dict(activo=True,modo=spec["modo"],caracter=spec["caracter"],forma=spec["forma"],
+             seed=spec["seed"],escena=0,escena_vuelta=0,expresion=False,respira_cc=0,
+             bend_rango=0,velocidad=99,secciones=False,neo_riemann=0,
+             canal_percusion=4 if spec["percusion"] else 0,canal_cuerdas=1,canal_cuernos=2,canal_coro=3,
+             nivel_cuerdas=.85,nivel_cuernos=.83,nivel_coro=.72,nivel_percusion=.50,
+             densidad_percusion=.35,densidad_cuernos=.40,preparar=False)
+    ob=Obertura(cfg,tonalidad); ob._largo=spec["compases"]
+    if motivo: ob.motivo=list(motivo)
+    limite=spec["compases"]*TICKS_POR_COMPAS
+    res={k:[] for k in CAPAS}; abiertas={}
+    t=0
+    def cerrar(k,t):
+        if k in abiertas:
+            a,v=abiertas.pop(k); ch,n=k
+            if a<limite and t>a:
+                res[CAPAS[ch]].append([a,n,v,min(t,limite)-a])
+    def enviar(_sal,tipo,ch,n,v):
+        if not 0<=ch<4: return
+        k=(ch,n)
+        if tipo=="note_on" and v:
+            cerrar(k,t)
+            if t<limite: abiertas[k]=(t,v)
+        elif tipo=="note_off" or tipo=="note_on": cerrar(k,t)
+    for t in range(limite+1):
+        if t<limite and t%TICKS_POR_COMPAS==0:
+            ob._agendar(t//TICKS_POR_COMPAS,t,0,t//TICKS_POR_COMPAS)
+        ob.tick(t,enviar)
+    for k in list(abiertas): cerrar(k,limite)
+    # Proyectar altura sin eliminar acordes. En colisiones de la misma clase
+    # MIDI se conserva un único ataque y se limita sólo esa nota repetida.
+    for capa,ns in res.items():
+        if capa=="percusion":
+            # Circuit: caja y capa, no hats repetidos ni kick durante la intro.
+            res[capa]=sorted([[t,62 if n==ob.nota_tambor else 65,v,d] for t,n,v,d in ns])
+            continue
+        por={}
+        for t,n,v,d in ns:
+            n=_proyectar(n,tonalidad)
+            if capa=="cuerdas":
+                while n<48:n+=12
+            elif capa=="cuernos":
+                while n>88:n-=12
+                while n<55:n+=12
+            else:
+                while n>84:n-=12
+                while n<48:n+=12
+            k=(t,n)
+            if k not in por or v>por[k][2]: por[k]=[t,n,v,d]
+        ultimo={}
+        for n in sorted(por.values()):
+            prev=ultimo.get(n[1])
+            if prev and prev[0]+prev[3]>n[0]:prev[3]=max(1,n[0]-prev[0])
+            ultimo[n[1]]=n
+        res[capa]=sorted(por.values())
+    return res
+
+
+def aplicar_estudio(plan, notas, tonalidad):
+    spec=plan.get("obertura")
+    if not spec: return notas
+    sec=plan["secciones"][0]; o=plan["opciones"]
+    ini=spec["desde"]*TICKS_POR_COMPAS; fin=ini+spec["compases"]*TICKS_POR_COMPAS
+    m=plan.get("motivos_raga") or plan.get("motivos_goa")
+    esc=tonalidad.intervalos
+    motivo=[esc[g%len(esc)]+12*(g//len(esc)) for g in m["A"]] if m and m.get("A") else None
+    clips=clips_estudio(spec,tonalidad,motivo)
+    mapa={"pads":"cuerdas","sec3":"cuernos","sec2":"coro","bateria":"percusion"}
+    result={k:[list(n) for n in v] for k,v in notas.items()}
+    ajustes=o["secciones"].get(sec["id"],{}).get("voces",{})
+    for pid in (*plan["roles"],"pads","bateria"):
+        rol=plan["roles"].get(pid,pid)
+        manual=ajustes.get(rol,{})
+        if rol==plan.get("voz_biblioteca") or manual.get("seed") or manual.get("familia") not in (None,"","auto"): continue
+        result[pid]=[n for n in result.get(pid,[]) if not ini<=n[0]<fin]
+        for t,n,v,d in clips.get(mapa.get(pid),[]):
+            result[pid].append([ini+t,n,v,d])
+        result[pid].sort()
+    return result
