@@ -33,7 +33,7 @@
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
@@ -60,6 +60,7 @@
     function draw() {
       result.replaceChildren();
       result.append(node("h3",{textContent:plan.secciones.length+" secciones · "+plan.opciones.compases+" compases"}));
+      if(plan.motivos_raga)result.append(node("p",{textContent:"Narrativa modal: dos motivos relacionados, A y B; exposición, desarrollo, clímax y retorno."}));
       const refs=Object.values(plan.opciones.perfil_biblioteca||{}).reduce((a,x)=>a+x[0],0);
       result.append(node("p",{textContent:plan.opciones.inspiracion_biblioteca?
         (refs?"Inspiración rítmica: "+refs+" clips analizados · voz: "+(plan.voz_biblioteca||"ninguna")+" (perfil guardado).":"Biblioteca vacía: se usan los perfiles nativos."):"Inspiración de biblioteca desactivada."}));
@@ -118,7 +119,7 @@
         ctl("Seed del tema",seed),ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
-        fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
+        fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
         fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
