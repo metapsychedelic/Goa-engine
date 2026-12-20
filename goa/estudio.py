@@ -527,7 +527,17 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"])):
                     corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
                     if 0 <= t < corte and cb.get("nivel",100):
-                        eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, max(1,round(v*cb.get("nivel",100)/100)), min(d,corte-t)))
+                        destino=eventos.setdefault(B-largo*TICKS_PASO+t,[])
+                        clave=(p["salida"],p["canal"]-1,n)
+                        nota=(*clave,max(1,round(v*cb.get("nivel",100)/100)),min(d,corte-t))
+                        # El remate puede coincidir con el golpe base del fill,
+                        # o con un clip si no hay hueco. Una caja física sólo
+                        # necesita un disparo en ese tick, no retriggers idénticos.
+                        iguales=[e for e in destino if e[:3]==clave]
+                        if iguales:
+                            nota=(*clave,max(e[3] for e in [nota,*iguales]),max(e[4] for e in [nota,*iguales]))
+                            destino[:]=[e for e in destino if e[:3]!=clave]
+                        destino.append(nota)
             if p.get("tipo") == "kit":
                 if cb["crash"] >= 0:
                     eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
