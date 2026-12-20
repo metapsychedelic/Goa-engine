@@ -124,10 +124,20 @@ class Vivo(estudio.Estudio):
             raise ValueError("Es el último tema del setlist")
         self.siguiente = bool(si)
 
-    def mute(self, pid, si=None):
+    def mute(self, pid, si=None, enviar=None):
         si = (pid not in self.mutes) if si is None else si
         if si:
             self.mutes.add(pid)
+            # Cortar inmediatamente notas que pertenecen a esta pista, no
+            # esperar a su duración original ("mute" también en un pad largo).
+            if enviar is not None:
+                p=next((p for p in (self.arreglo or {}).get("pistas",[]) if p["id"]==pid),None)
+                if p and p.get("salida"):
+                    sc=(p["salida"],p["canal"]-1)
+                    for nota in list(self.sonando):
+                        if nota[1:3]==sc:
+                            enviar(nota[1],"note_off",nota[2],nota[3],0)
+                            self.sonando.remove(nota)
         else:
             self.mutes.discard(pid)
         if self.tema and self.estado_vivo == "tema":
@@ -150,7 +160,7 @@ class Vivo(estudio.Estudio):
         a = copy.deepcopy(self.tema)
         voces = set(conf["voces"])
         for p in a["pistas"]:
-            p["mute"] = p["id"] not in voces or p["id"] in self.mutes
+            p["mute"] = p.get("mute") or not p.get("salida") or p["id"] not in voces or p["id"] in self.mutes
             p["solo"] = False
         desde = max(0, total - material) // TICKS_POR_COMPAS
         a["loop"] = {"activo": True, "desde": desde, "hasta": max(desde + 1, total // TICKS_POR_COMPAS)}
@@ -164,7 +174,7 @@ class Vivo(estudio.Estudio):
         self.siguiente = False
         self.puente = {"hasta": conf["compases"], "destino": dest, "empezo": True}
         # Las máquinas que no están en el puente cambian por detrás; las del puente, en el 1 del tema nuevo.
-        en_puente = {p["salida"].lower() for p in a["pistas"] if p["id"] in voces}
+        en_puente = {p["salida"].lower() for p in a["pistas"] if not p.get("mute") and p["id"] in voces}
         self.puente["cambios"] = self._cambios_maquinas(dest, enviar, en_puente, ahora=False)
         if conf["compases"] == 0:
             self._entrar(dest, enviar)
