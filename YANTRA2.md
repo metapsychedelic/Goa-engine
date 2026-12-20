@@ -260,3 +260,43 @@ la percepción del pulso; no se afirma haber evaluado auditivamente el hardware.
   kick/bajo: 150–800 Hz respecto a 30–110 Hz: -10.14 dB (render anterior)
   frente a -5.01 dB (nuevo render), y -4.76 dB con gate nuevo. Es una
   medida de mezcla, no una medición de respuesta de un teléfono.
+
+## Fase A4 · lead híbrido y entradas preparadas (0.220.0)
+
+Inspiración de producción: E-Clip, [Psytrance Leads Layers](https://www.eclipmusic.com/post/psytrance-leads-layers-by-e-clip)
+(2020), propone notas melódicas apoyadas por ataques rítmicos y movimiento
+tímbrico. Toni Aittoniemi (2012), *Cultural and Musical Dimensions of Goa
+Trance and Early Psychedelic Trance in Finland*, cap. 4.3.7, analiza la
+acentuación continua de la semicorchea por diferentes capas y riffs filtrados.
+No se copian secuencias de referencia.
+
+- Lead riff/melódico: conserva alturas y ataques principales del motivo A/B
+  Goa, añade reataques cortos en huecos y anclas sostenidas selectivas,
+  con variaciones por frase y seed. En armonía guiada y otros estilos,
+  articula notas largas de la línea nativa sólo si es monofónica y automática;
+  no transpone notas, no fuerza una melodía sobre Viaje ni remodela ragas.
+- Rejilla recta automática: excluye la familia tresillo de la selección
+  automática y evita figuras auto de psytrance que puedan elegirla.
+  El usuario todavía puede seleccionar tresillo explícitamente; no cuantiza
+  pads orquestales, batería ni adornos de raga.
+- Intro de duración configurable: 0 conserva reparto anterior, nuevos temas
+  24c; mantiene duración global y mínimo 4c por sección, limitado por largo.
+- Entradas preparadas: Obertura conecta con swell/pivote, fill nativo y crash
+  en el uno si está habilitado; cambios importantes de bajo/energía/lead
+  activan apoyo; lead/ácido dentro de una sección tienen pequeños swells,
+  pivotes o un fill de caja de 2 pasos, separados al menos 8c entre microfills.
+  Respeta transiciones explícitas, check de bombo, niveles, y no obliga CC.
+  Funciona con las transiciones contextuales habilitadas.
+- Compilación nativa de fills: un solo disparo de la misma nota de batería
+  en un tick, conservando mayor velocidad y duración. No elimina flams
+  ni fusas en ticks diferentes.
+- Demo: delay exclusivamente 1/4 sincronizado y lead FM/saw con ataque
+  incisivo; no cambia patches ni CC de hardware. A/B virtual seco y con delay.
+
+Mismas seeds y ajustes previos, 145 BPM, 240c, dos clímax:
+clásico/new, antes→ahora: ataques lead en secciones con bajo 138→204 /
+260→393; notas <=5 ticks 2→154 / 0→253; notas >=12 ticks 102→36 / 142→56;
+ataques fuera de rejilla en sec0–sec7 después de intro 81→0 / 48→0;
+intro 16→24 / 12→24; transiciones 7→18 / 7→24. No implica aprobación
+estética; no se valida reloj físico. Planes antiguos conservan opciones
+anteriores al cargar.
