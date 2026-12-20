@@ -398,8 +398,8 @@ def validar_transiciones(datos, ids):
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
             "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=True),
                             voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
-                            respiro=_num(bateria.get("respiro"),0,0,4)),
-            "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
+                            respiro=_num(bateria.get("respiro"),0,0,4),nivel=_num(bateria.get("nivel"),100,0,100)),
+            "fx": dict(_capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),nivel=_num((t.get("fx") or {}).get("nivel") if isinstance(t.get("fx"),dict) else None,100,0,100)),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
             "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
             # Puente entre escenas muy distintas: quién sale, quién entra de a poco, quién sigue por encima del corte.
@@ -526,8 +526,8 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 largo = min(pasos, 64)
                 for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"])):
                     corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
-                    if 0 <= t < corte:
-                        eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, min(d,corte-t)))
+                    if 0 <= t < corte and cb.get("nivel",100):
+                        eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, max(1,round(v*cb.get("nivel",100)/100)), min(d,corte-t)))
             if p.get("tipo") == "kit":
                 if cb["crash"] >= 0:
                     eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
@@ -548,10 +548,10 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
         # 3. FX: una nota (un riser, un swell…) al empezar, en el último compás o en el uno.
         cf = tr["fx"]
         p = pistas.get(cf["pista"])
-        if cf["on"] and suena(p) and p.get("salida"):
+        if cf["on"] and cf.get("nivel",100) and suena(p) and p.get("salida"):
             t0 = A if cf["cuando"] == "empieza" else max(A, B - TICKS_POR_COMPAS) if cf["cuando"] == "ultimo" else B
             dur = (B - t0) if t0 < B else TICKS_POR_COMPAS
-            eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, max(0, cf["nota"]), 110, max(TICKS_PASO, dur)))
+            eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, max(0, cf["nota"]), max(1,round(110*cf.get("nivel",100)/100)), max(TICKS_PASO, dur)))
         # 4. Sinte: lo que toca esa pista en la zona crece (swell), se repite cada vez más rápido
         # (stutter), o suena una nota larga en la tónica que crece hacia el uno.
         cs = tr["sinte"]
