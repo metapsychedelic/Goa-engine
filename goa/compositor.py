@@ -1,0 +1,401 @@
+"""Compositor Yantra 2 v1: plan determinista -> Motor y beats nativos -> arreglo Estudio.
+
+No abre puertos MIDI, no cambia config.toml, no escribe proyectos. El llamador decide
+cuándo cargar el arreglo y el músico asigna las pistas que no tienen ruta exclusiva.
+"""
+import copy
+import hashlib
+import json
+import random
+import secrets
+from collections import defaultdict
+
+from . import beats, config, conjunto, forma
+from .escalas import nombre_a_clase
+
+VERSION = 1
+ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
+IDS = tuple(f"sec{i}" for i in range(len(ROLES)))
+NOMBRES = ("Pulso", "Contrapunto", "Arpegio", "Lead principal", "Ácido", "Respuesta melódica", "Stabs", "Espiral")
+AUX = ("bajo", "pads", "bateria", "llamada", "respuesta", "fx", "texturas")
+AUX_NOMBRES = ("Bajo", "Pad", "Batería · Circuit", "Diálogo · llamada", "Diálogo · respuesta", "FX", "Texturas")
+ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frigio_dominante", 142),
+           "modern": ("fullon", "frigio", 148)}
+ARMONIAS = ("solo_pad", "pad_guia", "viaje")
+BAJOS = ("none", "rolling", "offbeat")
+TONICAS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+# id, nombre, tipo, peso (compases de referencia), energía, bajo, armonía, beat, ventanas de 4c.
+BASE = (
+    ("portal", "Portal", "intro", 16, .16, "none", "solo_pad", "sin_bombo", ("a", "e", "pa", "o")),
+    ("entrada", "Pulso sideral", "intro_bombo", 16, .34, "offbeat", "solo_pad", "intro_bombo", ("p", "pa", "pc", "po")),
+    ("trenza", "Trenza", "groove", 16, .52, "rolling", "pad_guia", "goa", ("pc", "pa", "pcs", "pe")),
+    ("mantra", "Mantra", "build", 24, .67, "rolling", "pad_guia", "goa", ("pl", "pc", "po", "pa", "pxs", "pce")),
+    ("pico1", "Clímax I", "climax", 24, .88, "rolling", "pad_guia", "climax", ("pcx", "pax", "pls", "pco", "pxe", "pas")),
+    ("descenso", "Refracción", "bajada", 16, .48, "rolling", "solo_pad", "psy", ("pc", "pe", "pa", "p")),
+    ("vacio", "Vacío", "break", 16, .18, "none", "solo_pad", "sin_bombo", ("ao", "e", "a", "s")),
+    ("retorno", "Retorno", "groove", 16, .38, "offbeat", "solo_pad", "minimal", ("p", "ps", "pa", "pe")),
+    ("contraluz", "Contraluz", "groove", 16, .57, "rolling", "pad_guia", "goa", ("pc", "po", "pax", "pes")),
+    ("memoria", "Memoria", "rise", 16, .74, "rolling", "pad_guia", "rolling", ("pl", "pc", "po", "pxe")),
+    ("pico2", "Clímax II", "climax", 24, 1., "rolling", "viaje", "climax", ("pcx", "pao", "plx", "pcs", "pae", "pxo")),
+    ("fragmentos", "Fragmentos", "bajada", 16, .68, "rolling", "pad_guia", "goa", ("pax", "po", "pc", "pe")),
+    ("disolucion", "Disolución", "bajada", 16, .39, "offbeat", "solo_pad", "minimal", ("pc", "pa", "p", "o")),
+    ("salida", "Horizonte", "outro", 8, .20, "offbeat", "solo_pad", "intro_bombo", ("pa", "p")),
+)
+CODIGOS = dict(zip("pcalxeso", ROLES))
+# role profiles: motor/style, figure, melodic cycle, density, gate, octave, register.
+PROFILES = {
+    "goa": (("clasico","ciclo",5,.82,.49,0,1), ("clasico","pedal",0,.62,.62,1,2),
+            ("arpegio3","auto",0,.63,.42,2,2), ("clasico","acordes",0,.73,.62,2,2),
+            ("acido","auto",0,.76,.46,0,2), ("psytrance","riff",0,.53,.43,1,2),
+            ("psytrance","espacio",0,.43,.33,1,1), ("clasico","ciclo",7,.58,.48,1,2)),
+    "classic": (("rolling","auto",0,.81,.35,0,1), ("psytrance","riff",0,.68,.45,1,2),
+                ("psytrance","octavas",0,.53,.45,2,2), ("psytrance","mantra",0,.75,.60,2,2),
+                ("acido","auto",0,.83,.52,0,2), ("psytrance","espacio",0,.59,.39,1,2),
+                ("psytrance","puntillo",0,.55,.36,1,1), ("arpegio3","auto",0,.56,.40,1,2)),
+    "modern": (("psytrance","puntillo",0,.77,.40,0,1), ("psytrance","espacio",0,.73,.37,1,2),
+               ("psytrance","rafaga",0,.60,.34,2,2), ("psytrance","riff",0,.65,.51,2,2),
+               ("acido","auto",0,.84,.39,0,2), ("psytrance","octavas",0,.60,.31,1,2),
+               ("psytrance","espacio",0,.53,.28,1,1), ("rolling","auto",0,.70,.32,1,2)),
+}
+VIAJE_VOCES = ("raiz:fijo:0:0", "quinta:contra:0:0:0.6", "tercera:bajo:0:0",
+               "raiz:bajo:0:0", "quinta:mitad:0:0", "b7:contra:4:0:0.45",
+               "cuarta:mitad:0:0", "novena:reves:0:0")
+
+
+def semilla(maestra, *ruta):
+    """Identidad jerárquica estable, no depende del orden de llamadas ni hash de Python."""
+    return hashlib.sha256(json.dumps([VERSION, str(maestra), *ruta], ensure_ascii=False,
+                                    separators=(",", ":")).encode()).hexdigest()[:20]
+
+
+def _entero(v, defecto, minimo, maximo):
+    try:
+        return max(minimo, min(maximo, int(v)))
+    except (ValueError, TypeError, OverflowError):
+        return defecto
+
+
+def opciones(datos):
+    if not isinstance(datos, dict):
+        raise ValueError("Los parámetros del compositor deben ser un objeto")
+    estilo = datos.get("estilo", "goa")
+    if not isinstance(estilo, str) or estilo not in ESTILOS:
+        raise ValueError("Estilo desconocido")
+    _g, escala, bpm = ESTILOS[estilo]
+    tono = str(datos.get("tonica", "D#"))
+    tono = TONICAS[nombre_a_clase(tono)]
+    climaxes = _entero(datos.get("climax"), 2, 1, 2)
+    compases = _entero(datos.get("compases"), 240, 64, 384)
+    if compases % 4:
+        raise ValueError("El largo del tema debe ser múltiplo de 4 compases")
+    ajustes = datos.get("secciones") or {}
+    if not isinstance(ajustes, dict):
+        raise ValueError("Las secciones deben ser un objeto indexado por identificador")
+    limpios = {}
+    for item in BASE:
+        sid = item[0]
+        x = ajustes.get(sid)
+        if not isinstance(x, dict):
+            continue
+        y = {}
+        if str(x.get("seed") or "").strip():
+            y["seed"] = str(x["seed"]).strip()[:64]
+        if x.get("armonia") in ARMONIAS:
+            y["armonia"] = x["armonia"]
+        if x.get("bajo") in BAJOS:
+            y["bajo"] = x["bajo"]
+        if y:
+            limpios[sid] = y
+    pitch = datos.get("afinacion") or {}
+    if not isinstance(pitch, dict):
+        raise ValueError("Afinación debe ser un objeto por pista")
+    return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
+                estilo=estilo, seed=(str(datos.get("seed") or "").strip() or secrets.token_hex(8))[:64],
+                tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
+                compases=compases, climax=climaxes,
+                psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
+                hipnosis=_entero(datos.get("hipnosis"), 85, 0, 100),
+                complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
+                secciones=limpios,
+                afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
+
+
+def _duraciones(base, total, seed):
+    # Reparto entero de bloques de cuatro, mínimo uno por sección. Exactitud del total.
+    bloques = total // 4
+    if bloques < len(base):
+        raise ValueError("Tema demasiado corto para las secciones elegidas")
+    extra = bloques - len(base)
+    pesos = [q[3] - 4 for q in base]
+    cuotas = [extra * p / sum(pesos) for p in pesos]
+    d = [1 + int(q) for q in cuotas]
+    for i in sorted(range(len(d)), key=lambda i: (cuotas[i] % 1, semilla(seed, "largo", base[i][0])), reverse=True)[:bloques-sum(d)]:
+        d[i] += 1
+    rng = random.Random(semilla(seed, "forma"))
+    for a, b in (("trenza", "descenso"), ("retorno", "contraluz"), ("fragmentos", "disolucion")):
+        ids = [q[0] for q in base]
+        if a in ids and b in ids:
+            i, j = ids.index(a), ids.index(b)
+            delta = rng.choice((-1, 0, 1))
+            if d[i]+delta >= 1 and d[j]-delta >= 1:
+                d[i] += delta; d[j] -= delta
+    return [q * 4 for q in d]
+
+
+def planificar(datos):
+    o = opciones(datos)
+    base = list(BASE)
+    if o["climax"] == 1:
+        base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
+    longitudes = _duraciones(base, o["compases"], o["seed"])
+    partes = []
+    inicio = 0
+    for q, largo in zip(base, longitudes):
+        sid, nombre, tipo, _, energia, bajo, armonia, beat, ventanas = q
+        ajuste = o["secciones"].get(sid, {})
+        ss = ajuste.get("seed") or semilla(o["seed"], "seccion", sid)
+        if o["estilo"] == "classic":
+            if beat == "goa": beat = "psy"
+            if sid == "pico2": armonia = "pad_guia"
+            if sid == "contraluz": bajo = "offbeat"
+        elif o["estilo"] == "modern":
+            if beat == "goa": beat = "rolling"
+            if sid in ("portal","vacio"): beat = "medio_tiempo"
+            if sid == "pico1": armonia = "solo_pad"
+            if sid == "pico2": armonia = "pad_guia"
+            if sid == "entrada": bajo = "rolling"
+        if o["climax"] == 1 and sid == "pico1" and o["estilo"] == "goa":
+            armonia = "viaje"
+        armonia = ajuste.get("armonia", armonia)
+        bajo = ajuste.get("bajo", bajo)
+        ventanas_res = []
+        # Primer statement en cada build; clímax usa frases cortas y responde con otra voz.
+        max_voces = 2 + int(o["complejidad"] / 35) + (1 if tipo == "climax" else 0)
+        for i in range(largo // 4):
+            ventana = ventanas[i % len(ventanas)]
+            if "l" in ventana and i >= len(ventanas):
+                ventana = ventana.replace("l", "e")
+            voces = [CODIGOS[k] for k in ventana]
+            if o["hipnosis"] >= 65 and bajo != "none" and "pulso" not in voces:
+                voces.insert(0, "pulso")
+            if o["complejidad"] >= 75 and tipo in ("build","climax") and i % 2:
+                voces.append("espiral" if i % 4 == 1 else "stabs")
+            voces = list(dict.fromkeys(voces))[:max_voces]
+            ventanas_res.append(voces)
+        # Pulso y lead identifican al tema. Respuestas y adornos derivan de la sección.
+        seeds = {r: semilla(o["seed"], "motivo", r) if r in ("pulso","lead","contra")
+                 else semilla(ss, "voz", r) for r in ROLES}
+        if o["hipnosis"] < 40 and sid not in ("mantra","memoria"):
+            seeds["contra"] = semilla(ss, "voz", "contra")
+        camino = "0 2 4 3 1 0" if o["estilo"] == "goa" else "0 0 -2 1"
+        if o["psicodelia"] >= 90:
+            camino = "0 2 3 5 4 0" if o["estilo"] == "goa" else "0 -1 0 2"
+        partes.append(dict(id=sid, nombre=nombre, tipo=tipo, desde=inicio, compases=largo,
+                           energia=energia, bajo=bajo, armonia=armonia, viaje=camino,
+                           beat=beat, seed=ss, seeds=seeds, seed_bateria=semilla(ss,"bateria"),
+                           seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
+                           seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res))
+        inicio += largo
+    return {"version": VERSION, "opciones": o, "secciones": partes,
+            "roles": dict(zip(IDS, ROLES))}
+
+
+def validar_meta(datos):
+    # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
+    if not isinstance(datos, dict) or datos.get("version") != VERSION:
+        return None
+    try:
+        if not datos.get("opciones", {}).get("seed"):
+            return None
+        return planificar(datos["opciones"])
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def _perfil(s, plan, sec, i):
+    o = plan["opciones"]
+    estilo, figura, ciclo, dens, gate, octava, registro = PROFILES[o["estilo"]][i]
+    rol = ROLES[i]
+    hip, psic, comp = (o[k]/100 for k in ("hipnosis","psicodelia","complejidad"))
+    s.update(nombre=rol, activa=rol in sec["ventanas"][0], estilo=estilo, figura=figura,
+             ciclo=ciclo, densidad=max(.25,min(1.,dens*(.8+.35*comp))), gate=gate, octava=octava,
+             octava_mano=0, registro=registro, seed=sec["seeds"][rol], ancla="", genero=ESTILOS[o["estilo"]][0],
+             armonia="general", largo=16, frase=4, posicion="offbeat" if estilo=="rolling" else "todos",
+             pedal=.55+.35*hip if rol=="pulso" else .50, huecos=.63 if rol in ("contra","arp","eco","stabs") else .38,
+             variar=(1-hip)*.45 if rol=="pulso" else .15+.40*psic,
+             mutacion=(1-hip)*.16 if rol=="pulso" else .02+.10*psic, mutar_cada=8,
+             operadores=.25*psic if sec["tipo"] in ("climax","rise") and rol!="pulso" else 0,
+             operador_frase=4, deslices=0, slide=0, eco="no", poli=False, canon=False,
+             velocidad=96 if rol=="lead" else 85, acento=104, complementar=0, complementa="",
+             separar=False, filtro=False, director=False, sigue_energia=False, lfo=False, lfo2=False,
+             programa=0, disparo=0)
+    if rol=="pulso" and o["estilo"]=="goa":
+        s.update(poli=True, poli_ritmo=16, poli_notas=5, poli_avance="nota")
+    if rol in ("eco","espiral") and o["psicodelia"]>=50:
+        s.update(corrimiento=2 if rol=="eco" else 1)
+    if rol=="lead" and sec["id"] in ("mantra","memoria"):
+        s.update(variar=0, mutacion=0, operadores=0)
+
+
+def config_simulada(plan):
+    """Config de simulación propia, independiente del hardware y del proyecto abierto."""
+    o = plan["opciones"]
+    c = config.normalizar({})
+    c["entrada"].update(canal_disparo=2,nota_maxima=0,raiz_fija=False)
+    c["ruteo"]["octavas"] = ""
+    c["forma"].update(variacion=0,rotacion=False,piloto=False,modo_energia=False)
+    for k in ("fx","texturas","looper","tocado","obertura","kit","dialogo"):
+        if "activo" in c[k]: c[k]["activo"] = False
+    c["secuencia"] = []
+    for i,pid in enumerate(IDS):
+        s = config.fabrica_secuencia({})
+        s.update(salida=pid,canal=i+1,nombre=ROLES[i],disparo=0)
+        c["secuencia"].append(s)
+    for i,pid in enumerate(("bajo","pads","llamada","respuesta","fx","texturas"), 9):
+        c[pid].update(salida=pid,canal=i,disparo=0,programa=0)
+    c["musica"].update(tonica=o["tonica"],escala=o["escala"],genero=ESTILOS[o["estilo"]][0],
+                       conjunto="solo_pad",seguir_pads=False,armonia="libre",anticipar=False)
+    c["armonia_tema"] = dict(c["musica"])
+    c["vinculo"].update(activo=True,roles="contra:contrapunto,arp:textura,lead:protagonista,acido:melodico,eco:contrapunto,stabs:textura,espiral:melodico",
+                        seed=semilla(o["seed"],"vinculo"),estilo="",registro=0,desfase=0,contrario=0,parentesco=0,
+                        densidad=0,entrelazado=.18+.30*o["psicodelia"]/100,encuentro=.1,hocket=.03,turnos=.12)
+    c["parte"], c["escena"] = [], []
+    base = copy.deepcopy(c)
+    for j,sec in enumerate(plan["secciones"]):
+        d = copy.deepcopy(base)
+        d["forma"]["energia"] = sec["energia"]
+        modo = sec["armonia"]
+        d["musica"].update(conjunto="motores" if modo=="pad_guia" else modo,seguir_pads=modo=="pad_guia",
+                           armonia="libre" if modo=="solo_pad" else "guiada",
+                           viaje=sec["viaje"],viaje_cada=4,viaje_pads="quintas",
+                           voces=";".join(VIAJE_VOCES),viaje_cromatico=False)
+        d["pads"].update(activo=True,suenan=True,base="nota",acorde="quintas",progresion="i_bII",
+                         cambia_cada=4,azar=False,variacion=0,suspensiones=0,octava=1,
+                         velocidad=72,seed=sec["seed_pad"],ancla="")
+        bs=sec["bajo"]
+        d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
+                         octava=-1,armonia="general",gate=.88 if bs=="offbeat" else .80,
+                         movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
+        d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz"),modo="motor",forma="entrelazado",
+                             responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
+                             seed=sec["seed_dialogo"],ancla="",densidad=.72,evolucion=.28,espacio=1,compases_turno=2)
+        d["llamada"].update(octava=1,velocidad=80,gate=.38)
+        d["respuesta"].update(octava=2,velocidad=77,gate=.40)
+        for i,s in enumerate(d["secuencia"]):
+            _perfil(s,plan,sec,i)
+        cambios=[]
+        for i,ventana in enumerate(sec["ventanas"]):
+            cambio={"secuencia":[{"activa":r in ventana} for r in ROLES]}
+            if sec["tipo"]=="outro" and i==len(sec["ventanas"])-1:
+                cambio["bajo"]={"activo":False}
+            cambios.append(dict(desde=i*4,hasta=min((i+1)*4,sec["compases"]),datos=cambio))
+        escena=forma.escena_de(d,sec["nombre"]); escena["armonia_propia"]=True
+        c["escena"].append(escena)
+        c["parte"].append(dict(nombre=sec["nombre"],tipo=sec["tipo"],compases=sec["compases"],escena=j,
+                               entrada="golpe",energia=sec["energia"],energia_fin=sec["energia"],final="nada",
+                               anticipa=False,resolver=False,cambios=json.dumps(cambios,separators=(",",":"))))
+    c["cancion"].update(activa=True,al_final="quedarse")
+    return config.normalizar(c)
+
+
+def simular(plan):
+    """Obtiene notas nativas con rutas virtuales; no hay CC ni Program Change obligatorios."""
+    from .motor import Motor
+    c=config_simulada(plan); eventos=[]; ref={}
+    def enviar(sal,tipo,ch,n,v):
+        if "m" in ref and sal in IDS+AUX and tipo in ("note_on","note_off"):
+            eventos.append((ref["m"].tick,sal,tipo,n,v))
+    m=Motor(c,enviar);ref["m"]=m
+    total=plan["opciones"]["compases"]*96
+    m.start();m.nota_on(1,48+nombre_a_clase(plan["opciones"]["tonica"]))
+    traza=[]
+    for t in range(total):
+        m.reloj()
+        if t%96==91:
+            traza.append({"compas":t//96,"modo":m.conjunto,"roles_viaje":len(m.viaje.voces) if m.viaje else 0})
+    m.stop()
+    notas=defaultdict(list); abiertas={}
+    for t,route,tipo,n,v in eventos:
+        key=(route,n); t=max(0,t)
+        if tipo=="note_on" and v:
+            if key in abiertas:
+                a,vel=abiertas.pop(key)
+                if a<total: notas[route].append([a,n,vel,max(1,min(t,total)-a)])
+            if t<total: abiertas[key]=(t,v)
+        elif key in abiertas:
+            a,vel=abiertas.pop(key)
+            if a<total: notas[route].append([a,n,vel,max(1,min(t,total)-a)])
+    for (route,n),(a,vel) in abiertas.items():
+        notas[route].append([a,n,vel,max(1,total-a)])
+    for i,sec in enumerate(plan["secciones"]):
+        largo=sec["compases"]*96
+        beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
+                        densidad=.22+.54*sec["energia"],ghost=.2,variacion=.12,cada=4,humano=0,
+                        energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
+        if i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
+            beat=[n for n in beat if n[0]<largo-48]
+            beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill")) if t<42]
+        if sec["tipo"]=="outro":
+            beat=[n for n in beat if n[0]<largo-48]
+        notas["bateria"].extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in beat if 0<=t<largo)
+    return {k:sorted(v) for k,v in notas.items()},traza
+
+
+def _pistas(cfg,plan):
+    """Rutas existentes y exclusivas. Las voces nuevas/solapadas quedan muteadas y sin ruta."""
+    from . import estudio
+    existentes={m[0]:(m[2],m[3]) for m in estudio.motores_de(cfg,True)}
+    pistas=[]; usados=set()
+    # Prioridad para la base rítmica si la configuración original reutiliza salidas.
+    orden=("bajo","pads","bateria")+IDS+("llamada","respuesta","fx","texturas")
+    nombres=dict(zip(IDS+AUX,NOMBRES+AUX_NOMBRES))
+    for pid in orden:
+        route,ch=existentes.get(pid,("",1))
+        asignada=bool(route) and (route,ch) not in usados
+        if asignada: usados.add((route,ch))
+        pista=dict(id=pid,nombre=nombres[pid],salida=route if asignada else "",canal=ch,
+                   tipo="bateria" if pid=="bateria" else "notas",mute=not asignada,
+                   afinacion=plan["opciones"]["afinacion"].get(pid,0),vivo=False,
+                   color=estudio.COLORES[len(pistas)%len(estudio.COLORES)])
+        if pid=="bateria":
+            pista.update(samples=[cfg.get("bateria",{}).get(f"sample_d{k}",-1) for k in range(1,5)],
+                         papeles=list(beats.PAPELES))
+        pistas.append(pista)
+    return pistas
+
+
+def generar(cfg, datos):
+    """Devuelve arreglo nativo editable, plan y diagnóstico; no modifica el tema abierto."""
+    from . import estudio
+    plan=planificar(datos);o=plan["opciones"]
+    notas,traza=simular(plan)
+    arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
+                 partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan)
+    cortes=0
+    for sec in plan["secciones"]:
+        ini=sec["desde"]*96;fin=ini+sec["compases"]*96
+        arreglo["partes"].append({k:sec[k] for k in ("nombre","tipo","compases","energia")})
+        arreglo["armonia"].append(dict(desde=sec["desde"],compases=sec["compases"],tonica=o["tonica"],escala=o["escala"],
+                                       modo="viaje" if sec["armonia"]=="viaje" else "progresion",
+                                       guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=4,
+                                       progresion="i_bII",viaje=sec["viaje"],forma="quintas",acorde="quintas"))
+        for pid in IDS+AUX:
+            clip=[]
+            for t,n,v,d in notas.get(pid,[]):
+                if ini<=t<fin:
+                    if t+d>fin: cortes+=1
+                    clip.append([t-ini,n,v,min(d,fin-t)])
+            if not clip: continue
+            # Nombres cortos e IDs estables; el clip queda congelado y se edita en el piano roll.
+            cid=f"{sec['id']}_{pid}"
+            rol=plan["roles"].get(pid,pid)
+            seed=sec["seeds"].get(rol, {"bateria":sec["seed_bateria"], "bajo":sec["seed_bajo"], "pads":sec["seed_pad"], "llamada":sec["seed_dialogo"], "respuesta":sec["seed_dialogo"]}.get(pid,semilla(sec["seed"],pid)))
+            arreglo["clips"][cid]=dict(nombre=f"{sec['nombre']} · {rol}",motor=pid,origen=pid,
+                                       familia=rol,parte=sec["nombre"],seed=seed,estilo=o["estilo"],compases=sec["compases"],notas=clip)
+            arreglo["regiones"].append(dict(id=cid,pista=pid,clip=cid,desde=sec["desde"]*16,
+                                            pasos=sec["compases"]*16,sigue=False))
+    a=estudio.validar(arreglo)
+    diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
+              sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
+              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza)
+    return a,plan,diag
