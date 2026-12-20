@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa
 from .escalas import nombre_a_clase
 
-VERSION = 5
+VERSION = 6
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -212,7 +212,7 @@ def opciones(datos):
                 impactos=bool(datos.get("impactos",True)),
                 usar_kit_impacto=bool(datos.get("usar_kit_impacto",True)),
                 impacto_nota=_entero(datos.get("impacto_nota"),49,0,127),
-                raga=modo_raga, ornamentos=_entero(datos.get("ornamentos"),65,0,100),
+                raga=modo_raga, raga_narrativa=bool(datos.get("raga_narrativa",True)), ornamentos=_entero(datos.get("ornamentos"),65,0,100),
                 variacion_bombo=_entero(datos.get("variacion_bombo"),12,0,100),
                 nivel_redoble=_entero(datos.get("nivel_redoble"),100,0,100),
                 nivel_crash=_entero(datos.get("nivel_crash"),100,0,100),
@@ -562,7 +562,16 @@ def planificar(datos):
                 voces.append("espiral" if i % 4 == 1 else "stabs")
             voces = list(dict.fromkeys(voces))[:max_voces]
             ventanas_res.append(voces)
-        frases = _frases(o,sid,tipo,energia,ss,ventanas_res,max_voces) if o["evolucion"] or o["dialogo"] else []
+        if o["raga"] and o["raga_narrativa"] and armonia=="solo_pad":
+            ventanas_res=raga_narrativa.ventanas(sid,largo,o["complejidad"])
+            frases=[]
+            for vs in ventanas_res:
+                otras=[v for v in vs if v!="pulso"]
+                foco="lead" if "lead" in otras else otras[0] if otras else "pulso"
+                respuesta=next((v for v in otras if v!=foco),"")
+                frases.append(dict(tipo="narrativa",foco=foco,respuesta=respuesta,aliento=True))
+        else:
+            frases = _frases(o,sid,tipo,energia,ss,ventanas_res,max_voces) if o["evolucion"] or o["dialogo"] else []
         # Pulso y lead identifican al tema. Respuestas y adornos derivan de la sección.
         seeds = {r: semilla(o["seed"], "motivo", r) if r in ("pulso","lead","contra")
                  else semilla(ss, "voz", r) for r in ROLES}
@@ -600,13 +609,15 @@ def planificar(datos):
     plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
                            if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
     if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
+    if o["raga"] and o["raga_narrativa"]:
+        plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
     plan["transiciones"] = _plan_transiciones(plan)
     return plan
 
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -623,6 +634,7 @@ def validar_meta(datos):
             for k in ("fraseo_musical","inspiracion_biblioteca","impactos"):
                 opciones_guardadas.setdefault(k,False)
             opciones_guardadas.setdefault("perfil_biblioteca",{})
+        if datos["version"]<6: opciones_guardadas.setdefault("raga_narrativa",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -737,7 +749,7 @@ def config_simulada(plan):
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
                          octava=-1,armonia="general",gate=.88 if bs=="offbeat" else .80,
                          movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
-        d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz"),modo="motor",forma="entrelazado",
+        d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (o["raga"] and o["raga_narrativa"] and modo=="solo_pad"),modo="motor",forma="entrelazado",
                              responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
                              seed=sec["seed_dialogo"],ancla="",densidad=.72,evolucion=.28,espacio=1,compases_turno=2)
         d["llamada"].update(octava=1,velocidad=80,gate=.38)
@@ -812,6 +824,8 @@ def simular(plan):
             bajo.append([t,n,v,d])
         notas["bajo"]=bajo
     notas = _orquestar(plan, notas)
+    if o["raga"] and o["raga_narrativa"]:
+        notas=raga_narrativa.componer(plan,notas,nombre_a_clase(o["tonica"]))
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
