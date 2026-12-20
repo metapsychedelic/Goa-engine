@@ -8,12 +8,13 @@ import hashlib
 import json
 import random
 import secrets
+from statistics import median
 from collections import defaultdict
 
 from . import beats, config, conjunto, forma, pads
 from .escalas import nombre_a_clase
 
-VERSION = 3
+VERSION = 4
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -27,6 +28,7 @@ ARMONIAS = ("solo_pad", "pad_guia", "viaje")
 BAJOS = ("none", "rolling", "offbeat")
 TRANSICIONES = ("auto","none","redoble_crash","corte_seco","rise_largo","drop","respiro")
 FAMILIAS = ("auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido")
+TIPO_BIB_ROL = {"contra":"riff","arp":"arpegio","lead":"melodia","acido":"riff","eco":"melodia","stabs":"acordes","espiral":"arpegio"}
 FIGURAS_ROL = {
     "contra": ("pedal","riff","espacio","puntillo"),
     "arp": ("arpegio","acordes","octavas","ciclo"),
@@ -86,6 +88,39 @@ def _entero(v, defecto, minimo, maximo):
         return max(minimo, min(maximo, int(v)))
     except (ValueError, TypeError, OverflowError):
         return defecto
+
+
+def perfil_biblioteca():
+    """Descriptores agregados de ritmo e intervalo, no nombres ni notas de clips.
+    Medianas por clip para no privilegiar loops largos ni unos pocos valores extremos.
+    """
+    from . import biblioteca
+    grupos = defaultdict(list)
+    for c in biblioteca.cargar()["clips"]:
+        ns = [n for n in c["voces"]["alta"] if len(n)>=6 and 0<=n[0]<c["compases"]*16]
+        ataques=sorted(set(n[0] for n in ns))
+        if not ataques: continue
+        ns.sort(key=lambda n:n[0])
+        saltos=[abs(b[4]-a[4]) for a,b in zip(ns,ns[1:]) if b[0]>a[0]]
+        paginas=[frozenset(t%16 for t in ataques if t//16==j) for j in range(c["compases"])]
+        repeticion=sum(a==b for a,b in zip(paginas,paginas[1:]))/max(1,len(paginas)-1)
+        grupos[c["tipo"]].append((len(ataques)/(c["compases"]*16),
+                                  sum(t%4!=0 for t in ataques)/len(ataques),
+                                  sum(x>5 for x in saltos)/max(1,len(saltos)),
+                                  repeticion,
+                                  len({n[4]%12 for n in ns})/12,
+                                  min(1,median(n[1] for n in ns)/4)))
+    return {k:[len(v),*(round(100*median(x[j] for x in v)) for j in range(6))]
+            for k,v in sorted(grupos.items())}
+
+
+def _perfil_guardado(datos):
+    from . import biblioteca
+    if not datos.get("inspiracion_biblioteca",True): return {}
+    bruto=datos.get("perfil_biblioteca")
+    if not isinstance(bruto,dict): return perfil_biblioteca()
+    return {k:[_entero(x[0],0,0,1000000),*[_entero(z,0,0,100) for z in x[1:]]]
+            for k,x in bruto.items() if k in biblioteca.TIPOS and isinstance(x,list) and len(x)==7}
 
 
 def opciones(datos):
@@ -165,6 +200,13 @@ def opciones(datos):
                 usar_transiciones=bool(datos.get("usar_transiciones",True)),
                 ambientacion=_entero(datos.get("ambientacion"),35,0,100),
                 armonia_variada=bool(datos.get("armonia_variada",True)),
+                fraseo_musical=bool(datos.get("fraseo_musical",True)),
+                inspiracion_biblioteca=bool(datos.get("inspiracion_biblioteca",True)),
+                peso_biblioteca=_entero(datos.get("peso_biblioteca"),25,0,100),
+                voz_biblioteca=datos.get("voz_biblioteca") if datos.get("voz_biblioteca") in ("auto",*TIPO_BIB_ROL) else "auto",
+                perfil_biblioteca=_perfil_guardado(datos),
+                impactos=bool(datos.get("impactos",True)),
+                impacto_nota=_entero(datos.get("impacto_nota"),49,0,127),
                 secciones=limpios,
                 afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
 
@@ -246,6 +288,8 @@ def _orquestar(plan, notas):
     """
     o = plan["opciones"]
     ev, dialogo = o["evolucion"]/100, o["dialogo"]/100
+    if o["fraseo_musical"]:
+        return _frases_musicales(plan, notas)
     if not (ev or dialogo):
         return notas
     result = {pid: list(ns) for pid, ns in notas.items()}
@@ -330,11 +374,87 @@ def _orquestar(plan, notas):
     return result
 
 
+def _frases_musicales(plan, notas):
+    """Alternancia por frases/páginas, preserva el patrón rítmico del solista."""
+    o=plan["opciones"]; result={k:list(v) for k,v in notas.items()}
+    por_barra={b:s for s in plan["secciones"] for b in range(s["desde"],s["desde"]+s["compases"])}
+    for pid,rol in zip(IDS[1:],ROLES[1:]):
+        salida=[]
+        for t,n,v,d in sorted(notas.get(pid,[])):
+            sec=por_barra[t//96]; ventana,paso=divmod(t-sec["desde"]*96,384)
+            f=sec["frases"][ventana] if sec["frases"] else None
+            if f and o["dialogo"]:
+                foco=f["foco"] if paso<192 else f["respuesta"] or f["foco"]
+                # El lead enuncia una frase completa de dos compases; las trenzas
+                # de Goa se sostienen por bloques, sin agujeros aleatorios.
+                if rol=="lead" and rol!=foco and not (sec["tipo"]=="climax" and f["foco"]=="lead"): continue
+                if rol!=foco and rol!="lead":
+                    if rol not in (f["foco"],f["respuesta"]):
+                        conservar=1-o["dialogo"]/100*(.45 if o["estilo"]=="goa" else .65)
+                        if _prob(sec["seed"],"bloque",ventana,rol,paso//192)>=conservar: continue
+                    v=max(1,round(v*.82))
+            if o["evolucion"]:
+                v=max(1,min(127,v+round(o["evolucion"]/100*(5*(paso%192)/192+2*(paso%24==0)))))
+            if rol in ("arp","lead","espiral"):
+                # Cuadrícula de semicorchea; sin desplazamiento entre compases.
+                t=min((t//96+1)*96-6,((t+3)//6)*6)
+                teto=88 if rol=="lead" else 84
+                while n>teto: n-=12
+            salida.append([t,n,v,d])
+        if rol in ("arp","lead","espiral"):
+            # Monofonía explícita para hardware; una única nota por ataque.
+            unicas={}
+            for t,n,v,d in salida:
+                if t not in unicas or v>unicas[t][2]: unicas[t]=[t,n,v,d]
+            salida=sorted(unicas.values())
+            for a,b in zip(salida,salida[1:]): a[3]=max(1,min(a[3],b[0]-a[0]-1))
+        result[pid]=salida
+    return result
+
+
+def _transiciones_musicales(plan):
+    o=plan["opciones"]; res=[]
+    for i,(a,b) in enumerate(zip(plan["secciones"],plan["secciones"][1:])):
+        cfg=o["secciones"].get(a["id"],{}); tipo=cfg.get("transicion","auto")
+        if tipo=="none": continue
+        fuerza=o["transiciones"]/100
+        if tipo=="auto":
+            if not fuerza: continue
+            if b["tipo"]=="climax": tipo="rise_largo"
+            elif b["tipo"]=="break": tipo="corte_seco"
+            elif b["id"] in ("retorno","entrada"): tipo="drop" if b["id"]=="retorno" else "respiro"
+            elif a["tipo"]=="climax": tipo="respiro"
+            elif _prob(a["seed"],"frontera")<fuerza*.45: tipo="respiro"
+            else: continue
+        B=b["desde"]*16
+        pasos=min(a["compases"]*16,cfg.get("pasos",32 if tipo=="rise_largo" else 4 if tipo in ("drop","corte_seco") else 16))
+        sube=b["energia"]>a["energia"]
+        bombo=cfg.get("bombo",b["beat"] not in ("sin_bombo","break","medio_tiempo") and b["bajo"]!="none")
+        golpe=bool(o["impactos"] and bombo and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
+        salen=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in b["ventanas"][0] and r!="pulso"]
+        entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
+        activos=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in ("pulso","lead")]
+        fill=cfg.get("fill",("bombo_caja" if b["id"]=="pico1" else "baterista") if tipo=="rise_largo" else "caja")
+        hueco=(["bateria"] if tipo in ("rise_largo","redoble_crash") else ["bajo","bateria",*IDS] if tipo in ("drop","corte_seco") else [])
+        if tipo=="rise_largo": hueco.append("bajo")
+        res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
+            seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
+            bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,bombo=bombo,
+                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),voces=["caja","tom"] if fill=="baterista" else ["bombo","caja"]),
+            fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno"),
+            sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
+            filtro=dict(on=False),
+            voces=dict(on=True,sale=salen,entra=[] if golpe else entran,entra_compases=1,puente="pads"),
+            densidad=dict(on=False),pivote=dict(on=tipo=="rise_largo",pista="texturas",de="b")))
+    return res
+
+
 def _plan_transiciones(plan):
     """Recetas nativas de Estudio, editables y no destructivas; sin CC por defecto."""
     o=plan["opciones"]
     secciones=plan["secciones"]
     if not o["usar_transiciones"]: return []
+    if o["fraseo_musical"]: return _transiciones_musicales(plan)
     res=[]
     def crear(sec, final, receta, pasos, fill, siguiente, micro=False):
         inicio=final-min(pasos,sec["compases"]*16)
@@ -418,7 +538,7 @@ def planificar(datos):
         max_voces = 2 + int(o["complejidad"] / 35) + (1 if tipo == "climax" else 0)
         for i in range(largo // 4):
             ventana = ventanas[i % len(ventanas)]
-            if "l" in ventana and i >= len(ventanas):
+            if "l" in ventana and i >= len(ventanas) and not (o["fraseo_musical"] and tipo=="climax" and i%len(ventanas)==2 and i<2*len(ventanas)):
                 ventana = ventana.replace("l", "e")
             voces = [CODIGOS[k] for k in ventana]
             if o["hipnosis"] >= 65 and bajo != "none" and "pulso" not in voces:
@@ -458,13 +578,18 @@ def planificar(datos):
         inicio += largo
     plan = {"version": VERSION, "opciones": o, "secciones": partes,
             "roles": dict(zip(IDS, ROLES))}
+    candidatas=[r for r,tp in TIPO_BIB_ROL.items() if o["perfil_biblioteca"].get(tp,[0])[0]]
+    seleccion=o["voz_biblioteca"]
+    plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
+                           if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
+    if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
     plan["transiciones"] = _plan_transiciones(plan)
     return plan
 
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -477,6 +602,10 @@ def validar_meta(datos):
             for k in ("acompanamiento","transiciones","ambientacion"):
                 opciones_guardadas.setdefault(k,0)
             opciones_guardadas.setdefault("armonia_variada",False)
+        if datos["version"] < 4:
+            for k in ("fraseo_musical","inspiracion_biblioteca","impactos"):
+                opciones_guardadas.setdefault(k,False)
+            opciones_guardadas.setdefault("perfil_biblioteca",{})
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -508,6 +637,31 @@ def _perfil(s, plan, sec, i):
         s.update(poli=True, poli_ritmo=16, poli_notas=5, poli_avance="nota")
     if rol in ("eco","espiral") and o["psicodelia"]>=50:
         s.update(corrimiento=2 if rol=="eco" else 1)
+    if o["fraseo_musical"] and rol in ("lead","arp","espiral"):
+        s.update(octava=1, variar=.07 if rol=="lead" else .12, mutacion=0, operadores=0,
+                 gate=.55 if rol=="lead" else .43, deslices=0, slide=0)
+    if o["fraseo_musical"] and rol=="lead" and not nuevo:
+        s.update(estilo="psytrance",figura="melodia",ciclo=0,densidad=.76,huecos=.30)
+    tipo_bib=TIPO_BIB_ROL.get(rol) if rol==plan.get("voz_biblioteca") else None
+    ref=o["perfil_biblioteca"].get(tipo_bib)
+    if ref and ref[0] and o["peso_biblioteca"]:
+        peso=o["peso_biblioteca"]/100
+        # Influencia parcial: el generador nativo conserva alturas, armonía y seed.
+        s["densidad"]=max(.25,min(1,(1-.40*peso)*s["densidad"]+.40*peso*ref[1]/100))
+        s["huecos"]=max(.15,min(.85,(1-.3*peso)*s["huecos"]+.3*peso*(1-ref[1]/100)))
+        if rol not in ("lead","arp","espiral"):
+            s["registro"]=1 if ref[3]<15 and _prob(sec["seed"],"registro_bib",rol)<peso*.5 else s["registro"]
+        if rol in ("arp","espiral") and ref[4]>=70:
+            s.update(variar=(1-peso)*s["variar"]+peso*min(s["variar"],.06),mutacion=(1-peso)*s["mutacion"],operadores=(1-peso)*s["operadores"])
+        # Riffs de una clase de nota: ostinatos rítmicos; no convertirlos en leads.
+        # Solo familias automáticas (el override del músico tiene prioridad).
+        manual=o["secciones"].get(sec["id"],{}).get("voces",{}).get(rol,{}).get("familia")
+        if rol=="contra" and ref[5]<=17 and not manual and _prob(sec["seed"],"riff_pedal")<.65*peso:
+            s.update(estilo="clasico",figura="pedal",ciclo=0,registro=1,variar=.08,mutacion=0,pedal=.88)
+        if rol in ("contra","eco") and not nuevo and not manual and ref[2]>70 and ref[5]>17 and _prob(sec["seed"],"puntillo_bib",rol)<peso*.5:
+            s.update(estilo="psytrance",figura="puntillo")
+        if rol in ("contra","arp","lead","eco","stabs","espiral"):
+            s["gate"]=max(.25,min(.85,(1-.2*peso)*s["gate"]+.2*peso*ref[6]/100))
     if rol=="lead" and sec["id"] in ("mantra","memoria"):
         s.update(variar=0, mutacion=0, operadores=0)
 
@@ -645,6 +799,9 @@ def _pistas(cfg,plan):
             pista.update(samples=[cfg.get("bateria",{}).get(f"sample_d{k}",-1) for k in range(1,5)],
                          papeles=list(beats.PAPELES))
         pistas.append(pista)
+    if plan["opciones"]["fraseo_musical"]:
+        pistas.append(dict(id="impacto",nombre="Impacto · crash (asignar MIDI)",salida="",canal=16,
+                           tipo="notas",mute=True,afinacion=0,vivo=False,color=estudio.COLORES[len(pistas)%len(estudio.COLORES)]))
     return pistas
 
 
@@ -673,7 +830,7 @@ def medir_fraseo(arreglo):
                 voces_por_compas=round(sum(map(len,barras.values()))/max(1,total),3))
 
 
-def generar(cfg, datos):
+def generar(cfg, datos, anterior=None):
     """Devuelve arreglo nativo editable, plan y diagnóstico; no modifica el tema abierto."""
     from . import estudio
     plan=planificar(datos);o=plan["opciones"]
@@ -681,6 +838,12 @@ def generar(cfg, datos):
     arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
                  partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan,
                  transiciones=copy.deepcopy(plan["transiciones"]))
+    # Conservar la ruta elegida explícitamente por el músico para el nuevo impacto.
+    previa=next((p for p in (anterior or {}).get("pistas",[]) if p["id"]=="impacto"),None)
+    impacto=next((p for p in arreglo["pistas"] if p["id"]=="impacto"),None)
+    if previa and impacto and previa.get("salida") and not any(
+            (p["salida"],p["canal"])==(previa["salida"],previa["canal"]) for p in arreglo["pistas"] if p is not impacto):
+        impacto.update({k:previa[k] for k in ("salida","canal","mute")})
     cortes=0
     for sec in plan["secciones"]:
         ini=sec["desde"]*96;fin=ini+sec["compases"]*96
