@@ -649,4 +649,23 @@ class Compositor(unittest.TestCase):
             estudio.aplicar_transiciones(a,eventos,{},{"bateria":pista},False)
         self.assertEqual(eventos[90],[("bateria",9,62,100,3)])
 
+    def test_contexto_experimental(self):
+        op=dict(OPTS,compases=96,perfil_goa="clasico",preservar_frases=True,
+                desarrollo=75,rejilla_recta=True,afinacion={"sec2":-12})
+        a,p,_=c.generar(self.cfg,op)
+        b,q,_=c.generar(self.cfg,dict(op,contexto=True))
+        self.assertFalse(p["opciones"]["contexto"])
+        self.assertEqual(q,c.validar_meta(q))
+        for cid,clip in a["clips"].items():
+            if clip["motor"] in ("bajo","bateria","pads"):
+                self.assertEqual(clip,b["clips"][cid])
+        ns={"sec2":[[1600,95,80,4],[1606,98,85,4]]}
+        original=copy.deepcopy(ns)
+        c.desarrollo.registros(q,ns)
+        self.assertEqual(ns,original)
+        q["opciones"]["afinacion"]["sec2"]=0
+        c.desarrollo.registros(q,ns)
+        self.assertLess(ns["sec2"][0][1],95)
+        self.assertEqual(ns["sec2"][1][1]-ns["sec2"][0][1],3)
+
 if __name__=="__main__": unittest.main()
