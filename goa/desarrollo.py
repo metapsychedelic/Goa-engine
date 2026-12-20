@@ -30,7 +30,7 @@ def _protegida(plan, sec, rol):
 def paginas(plan, sec):
     o = plan["opciones"]
     fuerza = o["secciones"].get(sec["id"], {}).get("desarrollo", o["desarrollo"])
-    if not fuerza: return []
+    if not fuerza or (sec["id"]=="portal" and plan.get("obertura")): return []
     rng = _rng(sec["seed"], "desarrollo")
     ops = list(OPERACIONES); rng.shuffle(ops)
     prior = 0
@@ -94,7 +94,7 @@ def _inversion(ns, escala, tonica):
     return ns
 
 
-def _transformar(ns, op, inicio, fin, fuerza, libre, escala, tonica, foco):
+def _transformar(ns, op, inicio, fin, fuerza, libre, escala, tonica, foco, integra=False):
     ns=[list(n) for n in ns]
     if not ns: return ns
     # Primera mitad mantiene identidad; la segunda responde a la primera.
@@ -103,11 +103,16 @@ def _transformar(ns, op, inicio, fin, fuerza, libre, escala, tonica, foco):
     resp=[n for n in ns if n[0]>=segunda]
     if op=="fragmento" and len(resp)>3:
         # Quita bloques pequeños, no ataques al azar: reconoce el contorno inicial.
-        resp=[n for j,n in enumerate(resp) if j==0 or j==len(resp)-1 or j%4< (2 if fuerza>=65 else 3)]
+        if integra:
+            # Sugerir el fragmento por acentuación, no borrando sus notas.
+            for j,n in enumerate(resp):
+                if j%4>=2:n[2]=max(1,round(n[2]*.82))
+        else: resp=[n for j,n in enumerate(resp) if j==0 or j==len(resp)-1 or j%4< (2 if fuerza>=65 else 3)]
     elif op=="desplazamiento" and libre:
         # Retraso de una semicorchea de la respuesta, no del pulso ni del bajo.
-        for n in resp:
-            if n[0]+6<fin: n[0]+=6
+        if not integra or all(n[0]+6+n[3]<=fin for n in resp):
+            for n in resp:
+                if n[0]+6<fin: n[0]+=6
     elif op=="inversion" and libre and foco:
         resp=_inversion(resp,escala,tonica)
     elif op=="registro" and foco and resp:
@@ -117,16 +122,23 @@ def _transformar(ns, op, inicio, fin, fuerza, libre, escala, tonica, foco):
             for n in resp: n[1]+=delta
     elif op=="ampliacion" and foco and libre:
         # Alarga el gesto, deja hueco para la voz de respuesta.
-        for n in resp: n[3]=round(n[3]*(1+fuerza/150))
+        if not integra:
+            for n in resp: n[3]=round(n[3]*(1+fuerza/150))
+        else:
+            for j,n in enumerate(resp):
+                espacio=(resp[j+1][0]-n[0]) if j+1<len(resp) else fin-n[0]
+                if espacio>=n[3]:n[3]=min(espacio,round(n[3]*(1+fuerza/150)))
     elif op=="cadencia":
-        resp=[n for n in resp if n[0]<fin-(24 if fuerza>=60 else 12)]
+        if integra:
+            if resp:resp[-1][2]=min(127,resp[-1][2]+6)
+        else:resp=[n for n in resp if n[0]<fin-(24 if fuerza>=60 else 12)]
     for n in salida+resp:
-        n[3]=max(1,min(n[3],fin-n[0]))
+        if not integra:n[3]=max(1,min(n[3],fin-n[0]))
     return salida+resp
 
 
 def componer(plan, notas, escala, tonica, reporte=None):
-    o=plan["opciones"]
+    o=plan["opciones"]; integra=o.get("preservar_frases",False)
     if not any(s.get("desarrollo") for s in plan["secciones"]): return notas
     ids={v:k for k,v in plan["roles"].items()}
     resultado={k:[list(n) for n in v] for k,v in notas.items()}
@@ -141,7 +153,7 @@ def componer(plan, notas, escala, tonica, reporte=None):
             ini=sec["desde"]*TICKS
             for a in range(ini,ini+sec["compases"]*TICKS,FRASE):
                 frase=[n for n in notas.get(ids[rol],[]) if a<=n[0]<a+FRASE]
-                if len(frase)>=4 and len({n[1]%12 for n in frase})>=3 and len({n[0] for n in frase})==len(frase):
+                if len(frase)>=4 and len({n[1]%12 for n in frase})>=3 and len({n[0] for n in frase})==len(frase) and (not integra or all(t+d<=a+FRASE for t,n,v,d in frase)):
                     memoria[rol]=[[t-a,n,v,min(d,a+FRASE-t)] for t,n,v,d in frase]
                     break
     for sec in plan["secciones"]:
@@ -161,22 +173,37 @@ def componer(plan, notas, escala, tonica, reporte=None):
                 respuesta=rol==rol_resp
                 if rol in MELODIAS:
                     accion=op if foco else "cadencia" if op=="cadencia" else "respuesta"
-                    ns=_transformar(ns,accion,ini,fin,fuerza,libre,escala,tonica,foco)
+                    ns=_transformar(ns,accion,ini,fin,fuerza,libre,escala,tonica,foco,integra)
                     if (op=="recuerdo" and libre and foco and rol in MONO+("eco","contra")
                             and memoria and o["memoria_motivos"]>=35 and fuerza>=35):
                         rng=_rng(sec["seed"],pag["desde"],rol,"memoria")
                         if rng.randrange(100)<o["memoria_motivos"]:
                             fuentes=[r for r in memoria if r!=rol] or list(memoria)
                             fuente=rng.choice(fuentes); origen=memoria[fuente]
-                            retornos.append(dict(origen=fuente,destino=rol))
-                            centro=round(median(n[1] for n in ns)) if ns else 65
-                            ns=[n for n in ns if n[0]<ini+FRASE]
-                            ns.extend([ini+FRASE+t,_normalizar(n,centro),v,min(d,FRASE-t)] for t,n,v,d in origen)
+                            if integra:
+                                # Recuerdo aditivo: no sustituir ni cortar el patrón
+                                # existente. Sólo una voz libre durante la frase completa.
+                                for dest in ("eco","contra","arp","espiral","lead"):
+                                    if dest in (rol,fuente) or _protegida(plan,sec,dest): continue
+                                    target=ids[dest]
+                                    if any(t<fin and t+d>ini for t,n,v,d in resultado.get(target,[])): continue
+                                    centro=65 if dest!="lead" else 72
+                                    shifts=[x for x in range(-48,49,12) if all(43<=n+x<=88 for t,n,v,d in origen)]
+                                    if not shifts: continue
+                                    delta=min(shifts,key=lambda x: abs(median(n+x for t,n,v,d in origen)-centro))
+                                    resultado[target]=sorted(resultado.get(target,[])+[[ini+FRASE+t,n+delta,max(1,round(v*.78)),d] for t,n,v,d in origen])
+                                    retornos.append(dict(origen=fuente,destino=dest))
+                                    break
+                            else:
+                                retornos.append(dict(origen=fuente,destino=rol))
+                                centro=round(median(n[1] for n in ns)) if ns else 65
+                                ns=[n for n in ns if n[0]<ini+FRASE]
+                                ns.extend([ini+FRASE+t,_normalizar(n,centro),v,min(d,FRASE-t)] for t,n,v,d in origen)
                 else: ns=[list(n) for n in ns]
                 # Los relevos actúan como decisiones de arreglo a escala de 8/16c:
                 # en turnos, el foco cede parte del segundo gesto a su pareja; en
                 # respiro una capa secundaria se retira sin vaciar la base.
-                if fuerza>=50 and rol_resp:
+                if not integra and fuerza>=50 and rol_resp:
                     if arco=="turnos" and foco and rol!="pulso" and op!="recuerdo":
                         ns=[n for n in ns if n[0]<ini+FRASE or n[0]>=fin-48]
                     elif arco=="turnos" and respuesta:
@@ -194,10 +221,22 @@ def componer(plan, notas, escala, tonica, reporte=None):
                         n[2]=max(1,round(n[2]*(1-fuerza*.0025)))
                     else:
                         n[2]=min(127,n[2]+round(fuerza*.045))
-                if rol in MONO: ns=_mono(ns)
+                if rol in MONO and not integra: ns=_mono(ns)
                 if sorted(ns)!=[n for n in notas[pid] if ini<=n[0]<fin]: cambios.append(rol)
                 resultado[pid]=sorted([n for n in resultado[pid] if not ini<=n[0]<fin]+ns)
             if reporte is not None: reporte.append(dict(compas=pag["desde"],operacion=op,arco=arco,cambios=cambios,retornos=retornos))
+    if integra:
+        for rol in MELODIAS:
+            pid=ids[rol]; ultimo={}
+            # Restrict to generated sections where the layer was active, preserve
+            # manual material. Same-pitch repeated attacks require note-off only.
+            for n in sorted(resultado.get(pid,[])):
+                prev=ultimo.get(n[1])
+                if prev and prev[0]+prev[3]>n[0]:
+                    sec=next((s for s in plan["secciones"] if s["desde"]*96<=prev[0]<(s["desde"]+s["compases"])*96),None)
+                    if sec and sec.get("desarrollo") and not _protegida(plan,sec,rol):
+                        prev[3]=max(1,n[0]-prev[0])
+                ultimo[n[1]]=n
     return resultado
 
 
