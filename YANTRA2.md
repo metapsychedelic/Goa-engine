@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.214.0)
+# Yantra 2 · Compositor (beta 0.215.0)
 
 ## Fase 1 (0.210.0)
 
@@ -70,3 +70,30 @@ Si Ajustes → Kit está activo y **Usar kit configurado** está marcado, el com
 - **Fuerza MIDI de redobles y crash** escala la velocidad de las capas nativas antes del envío MIDI; no controla el volumen real del patch. Compatibilidad: los planes anteriores conservan el comportamiento de 12% y 100% cuando no tienen esos campos. La capa de transición guarda los niveles, sin tocar clips ni kit del usuario.
 - Demo de referencia: SA-BHAIRAV-136-224 en D a 136 BPM, 224 compases, dos clímax, Raga Bhairav; biblioteca opcional solo en contrapunto. Síntesis virtual y mezcla de la demo separadas del motor.
 
+
+## Fase 11 · narrativa modal (0.215.0)
+
+Con una raga elegida, **Narrativa melódica de raga** activa un vocabulario común
+de dos motivos y respuestas (A/A2, B/B2), derivados de la seed y de las notas
+acentuadas por el perfil modal. No es una recreación de una interpretación
+tradicional ni una transcripción de una pieza. Las agrupaciones aditivas se
+desplazan sobre el 4/4; introducción, entramado, clímax y descanso distribuyen
+el protagonismo entre pulso, arp, contra, lead, eco y espiral con huecos
+intencionales. El segundo clímax usa el desarrollo B.
+El bajo conserva los ataques de su patrón y puede visitar la quinta durante
+dos compases de cada ocho en el clímax de centro fijo. Las transiciones, kit
+de impacto, mapa MIDI, pad, afinación y modulación nativas se conservan.
+Viaje y Pad guía conservan su motor melódico original. Las voces con familia
+manual y la voz elegida de biblioteca no se sustituyen; las seeds de sección
+y voz siguen funcionando. Los temas anteriores migran con narrativa desactivada.
+Se puede desactivar para comparar el generador anterior sin cambiar la seed.
+
+Prueba A/B: SA-BHAIRAV-136-224, D, 136 BPM, 224 compases, dos clímax y
+biblioteca desactivada. Pulso 2997 → 919 notas; compases con lead 16 → 70;
+espiral 590 → 140. En el resultado nuevo, las voces melódicas no salen de
+la escala; bajo, lead, arp y espiral sin solapamientos internos; 805 golpes
+de bombo, 65 desplazados, ninguno con ataque simultáneo de bajo desplazado.
+Son mediciones de una seed, no una certificación de calidad musical.
+Los adornos de nota son compatibles con el MIDI; no impone pitch bend.
+La previsualización muestra los motivos en grados de escala (base cero).
+La muestra virtual no es una prueba del hardware ni de entonación indostaní.
