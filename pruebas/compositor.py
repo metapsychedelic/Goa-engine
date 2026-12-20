@@ -11,7 +11,8 @@ from goa import compositor as c, config, estudio, exportar, vivo
 
 OPTS = dict(estilo="goa", seed="YGOA-145-240-27", bpm=145, compases=240,
             psicodelia=80, hipnosis=85, complejidad=60, climax=2,
-            acompanamiento=0,transiciones=0,ambientacion=0,armonia_variada=False)
+            acompanamiento=0,transiciones=0,ambientacion=0,armonia_variada=False,
+            fraseo_musical=False,inspiracion_biblioteca=False,impactos=False)
 
 def virtual():
     cfg = c.config_simulada(c.planificar(OPTS))
@@ -230,5 +231,68 @@ class Compositor(unittest.TestCase):
             p=next(p for p in pistas if p["id"]==pid)
             self.assertTrue(p["mute"])
             self.assertEqual(p["salida"],"")
+
+    def test_biblioteca_perfil_congelado(self):
+        clip={"tipo":"riff","compases":2,"voces":{"alta":[[i,1,0,0,0,90] for i in (0,3,6,8,16,19,22,24)]}}
+        opts=dict(OPTS,fraseo_musical=True,inspiracion_biblioteca=True,acompanamiento=65)
+        with patch("goa.biblioteca.cargar",return_value={"clips":[clip]}):
+            plan=c.planificar(opts)
+        self.assertEqual(plan["opciones"]["perfil_biblioteca"]["riff"],[1,25,50,0,100,8,25])
+        with patch("goa.biblioteca.cargar",return_value={"clips":[]}):
+            self.assertEqual(c.validar_meta(plan),plan)
+            self.assertEqual(c.planificar(opts)["opciones"]["perfil_biblioteca"],{})
+        self.assertEqual(c.planificar(dict(opts,inspiracion_biblioteca=False))["opciones"]["perfil_biblioteca"],{})
+        sin=c.planificar(dict(opts,inspiracion_biblioteca=False,peso_biblioteca=0))
+        cero=c.planificar(dict(opts,perfil_biblioteca=plan["opciones"]["perfil_biblioteca"],peso_biblioteca=0))
+        self.assertEqual(c.config_simulada(sin),c.config_simulada(cero))
+        self.assertIn(plan["voz_biblioteca"],("contra","acido"))
+        manual=c.planificar(dict(opts,perfil_biblioteca=plan["opciones"]["perfil_biblioteca"],voz_biblioteca="contra"))
+        self.assertEqual(manual["voz_biblioteca"],"contra")
+        sec=manual["secciones"][2]
+        for i,rol in enumerate(c.ROLES):
+            m,b={},{}
+            c._perfil(m,manual,sec,i);c._perfil(b,sin,sec,i)
+            if rol!="contra": self.assertEqual(m,b,rol)
+        self.assertNotEqual(c.planificar(dict(opts,perfil_biblioteca=plan["opciones"]["perfil_biblioteca"],voz_biblioteca="lead"))["voz_biblioteca"],"lead")
+
+
+    def test_fraseo_y_transiciones_contextuales_v4(self):
+        opts=dict(OPTS,fraseo_musical=True,impactos=True,transiciones=75,
+                  acompanamiento=65,ambientacion=35,armonia_variada=True)
+        a,p,d=c.generar(self.cfg,opts)
+        imp=next(x for x in a["pistas"] if x["id"]=="impacto")
+        self.assertTrue(imp["mute"]);self.assertFalse(imp["salida"])
+        imp.update(salida="impacto",canal=16,mute=False)
+        e=estudio.Estudio(a)
+        golpes=[t for t,es in e.eventos.items() for x in es if x[0]=="impacto" and x[2]==49]
+        esperados=[tr["hasta"]*6 for tr in a["transiciones"] if tr["fx"]["on"]]
+        self.assertEqual(sorted(golpes),sorted(esperados))
+        self.assertTrue(golpes);self.assertFalse(any(x[2]==49 for es in e.eventos.values() for x in es if x[0]=="bateria"))
+        rises=[tr for tr in a["transiciones"] if tr["receta"]=="rise_largo"]
+        self.assertEqual(len(rises),2)
+        self.assertNotEqual(rises[0]["bateria"]["fill"],rises[1]["bateria"]["fill"])
+        self.assertTrue(all(t["pivote"]["on"] for t in rises))
+        for pid in ("sec2","sec3","sec7"):
+            ns=sorted((t,x[2],x[4]) for t,es in e.eventos.items() for x in es if x[0]==pid)
+            self.assertTrue(ns)
+            self.assertTrue(all(t%6==0 and n<=88 for t,n,d in ns))
+            self.assertTrue(all(t+d<=u for (t,n,d),(u,m,f) in zip(ns,ns[1:])))
+        self.assertEqual(estudio.validar(a),a)
+        b,_,_=c.generar(self.cfg,opts,a)
+        self.assertEqual(next(x for x in b["pistas"] if x["id"]=="impacto")["salida"],"impacto")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo();v.setlist=[{"archivo":nombre}];v.cargar(0)
+            self.assertEqual(e.eventos,v.eventos)
+
+    def test_transicion_v4_bombo_manual(self):
+        opts=dict(OPTS,fraseo_musical=True,impactos=True,transiciones=75,
+                  secciones={"mantra":{"transicion":"drop","bombo":False,"pasos":8}})
+        a,p,d=c.generar(self.cfg,opts)
+        tr=next(t for t in a["transiciones"] if t["hasta"]==next(s["desde"] for s in p["secciones"] if s["id"]=="pico1")*16)
+        e=estudio.Estudio(a);B=tr["hasta"]*6
+        self.assertFalse(tr["bateria"]["bombo"])
+        self.assertFalse(any(x[0]=="bateria" and x[2]==60 for x in e.eventos.get(B,[])))
+        self.assertNotIn("pads",tr["hueco"])
 
 if __name__=="__main__": unittest.main()
