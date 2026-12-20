@@ -393,4 +393,81 @@ class Compositor(unittest.TestCase):
         for k in ids.values():
             self.assertEqual([n for n in resultado[k] if n[0]>=t],notas[k][1:])
 
+    def test_desarrollo_integracion(self):
+        from goa.escalas import Tonalidad, nombre_a_clase
+        opts=dict(OPTS,compases=224,raga="bhairav",tonica="D",seed="SA-BHAIRAV-136-224",
+                  fraseo_musical=True,desarrollo=85,memoria_motivos=100,armonia_variada=True)
+        a,p,d=c.generar(self.cfg,opts)
+        self.assertEqual(c.validar_meta(p),p)
+        self.assertEqual(len(d["desarrollo"]),56)
+        self.assertGreater(sum(bool(x["cambios"]) for x in d["desarrollo"]),30)
+        self.assertTrue(any(x["retornos"] for x in d["desarrollo"]))
+        b,_,_=c.generar(self.cfg,dict(opts,desarrollo=0))
+        e,eb=estudio.Estudio(a),estudio.Estudio(b)
+        for rt in ("bajo","pads","bateria","sec0"):
+            ev=lambda x:sorted((t,n,v,d) for t,es in x.eventos.items() for r,ch,n,v,d in es if r==rt)
+            self.assertEqual(ev(e),ev(eb),rt)
+        self.assertNotEqual(e.eventos,eb.eventos)
+        esc=Tonalidad("D","doble_armonica").intervalos
+        for t,es in e.eventos.items():
+            for rt,ch,n,v,dur in es:
+                if rt in c.IDS: self.assertIn((n-nombre_a_clase("D"))%12,esc)
+        for rt in ("sec2","sec3","sec7","bajo"):
+            ns=sorted((t,d) for t,es in e.eventos.items() for r,ch,n,v,d in es if r==rt)
+            self.assertTrue(all(t+d<=u for (t,d),(u,_) in zip(ns,ns[1:])),rt)
+        p6=copy.deepcopy(p);p6["version"]=6;p6["opciones"].pop("desarrollo")
+        self.assertEqual(c.validar_meta(p6)["opciones"]["desarrollo"],0)
+
+    def test_desarrollo_guia_y_proteccion(self):
+        from goa import desarrollo
+        o=dict(OPTS,compases=96,desarrollo=90,memoria_motivos=100,viaje_climax="pico1",
+               secciones={"pico2":{"armonia":"pad_guia"},"entrada":{"voces":{"arp":{"familia":"arpegio"}}}})
+        p=c.planificar(o)
+        self.assertEqual(next(s for s in p["secciones"] if s["id"]=="pico1")["armonia"],"viaje")
+        self.assertEqual(next(s for s in p["secciones"] if s["id"]=="pico2")["armonia"],"pad_guia")
+        # Directamente sobre los eventos de la misma simulación, sin cambiar
+        # ventanas ni semillas del generador por apagar la capa.
+        q=copy.deepcopy(p)
+        for sec in q["secciones"]: sec["desarrollo"]=[]
+        notas,_=c.simular(q)
+        esc=__import__("goa.escalas",fromlist=["Tonalidad"]).Tonalidad(p["opciones"]["tonica"],p["opciones"]["escala"]).intervalos
+        resultado=desarrollo.componer(p,notas,esc,3)
+        for sec in p["secciones"]:
+            ini=sec["desde"]*96;fin=ini+sec["compases"]*96
+            if sec["armonia"]=="solo_pad": continue
+            for k in c.IDS:
+                aa={(t,n%12) for t,n,v,d in notas.get(k,[]) if ini<=t<fin}
+                bb={(t,n%12) for t,n,v,d in resultado.get(k,[]) if ini<=t<fin}
+                self.assertTrue(bb<=aa,(sec["id"],k))
+        s=next(s for s in p["secciones"] if s["id"]=="entrada")
+        ini=s["desde"]*96;fin=ini+s["compases"]*96
+        self.assertEqual([n for n in notas["sec2"] if ini<=n[0]<fin],[n for n in resultado["sec2"] if ini<=n[0]<fin])
+        self.assertEqual(resultado,desarrollo.componer(p,notas,esc,3))
+
+    def test_desarrollo_curvas_vivo(self):
+        o=dict(OPTS,compases=64,desarrollo=80,curvas_desarrollo={"arp":{"cc":74,"min":30,"max":90},"lead":{"cc":0},"pads":{"cc":123}})
+        a,p,d=c.generar(self.cfg,o)
+        self.assertEqual(set(p["opciones"]["curvas_desarrollo"]),{"arp"})
+        arp=next(x for x in a["pistas"] if x["id"]=="sec2")
+        self.assertEqual(set(arp["auto"]),{"74"})
+        self.assertTrue(all(30<=v<=90 for _,v in arp["auto"]["74"]))
+        self.assertTrue(all(not x["auto"] for x in a["pistas"] if x["id"]!="sec2"))
+        e=estudio.Estudio(a)
+        self.assertTrue(e.autos)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo();v.setlist=[{"archivo":nombre}];v.cargar(0)
+            self.assertEqual(v.autos,e.autos)
+            self.assertEqual(v.eventos,e.eventos)
+        b,_,_=c.regenerar(self.cfg,a,{"seccion":"pico1","pista":"sec2","seed":"nueva"})
+        self.assertEqual(b["pistas"],a["pistas"])
+
+    def test_desarrollo_estilos(self):
+        for estilo in c.ESTILOS:
+            a,p,d=c.generar(self.cfg,dict(OPTS,estilo=estilo,compases=64,
+                   desarrollo=85,memoria_motivos=100,fraseo_musical=True,climax=1))
+            self.assertEqual(len(d["desarrollo"]),16)
+            self.assertTrue(any(x["cambios"] for x in d["desarrollo"]))
+            self.assertEqual(estudio.validar(a),a)
+
 if __name__=="__main__": unittest.main()
