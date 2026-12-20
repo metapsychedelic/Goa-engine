@@ -299,3 +299,41 @@ def registros(plan,notas):
                     x[1]+=delta
                     ocupadas[x[0],x[1]]+=1
                 previo[rol]=m+delta
+
+
+def control_agudos(plan, notas):
+    """Transporte por octavas de frases completas. Conserva ligaduras entre páginas."""
+    from collections import Counter
+    ids={r:k for k,r in plan["roles"].items()}
+    ocupadas=Counter((t,n) for pid in ids.values() for t,n,v,d in notas.get(pid,[]))
+    anterior={}
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        a=sec["desde"]*TICKS
+        b=a+sec["compases"]*TICKS
+        for rol in ("lead","arp","espiral","contra","eco","stabs","acido","pulso"):
+            pid=ids[rol]
+            if _protegida(plan,sec,rol) or plan["opciones"]["afinacion"].get(pid): continue
+            ns=sorted(x for x in notas.get(pid,[]) if a<=x[0]<b)
+            if not ns: continue
+            # Los ataques que cruzan una frontera se mantienen con su frase.
+            cortes=[a]+[u for u in range(a+PAGINA,b,PAGINA)
+                        if not any(t<u<t+d for t,n,v,d in ns)]+[b]
+            for inicio,fin in zip(cortes,cortes[1:]):
+                xs=[x for x in ns if inicio<=x[0]<fin]
+                if not xs: continue
+                m=median(x[1] for x in xs)
+                techo=86 if sec["tipo"]=="climax" and rol in ("lead","espiral") else 83
+                total=sum(v*d for t,n,v,d in xs)
+                ocupadas.subtract((t,n) for t,n,v,d in xs)
+                def coste(k):
+                    exposicion=sum(v*d*max(0,n+k-techo)**2 for t,n,v,d in xs)/total
+                    choques=sum(ocupadas[t,n+k]>0 for t,n,v,d in xs)/len(xs)
+                    return (max(0,max(n+k for t,n,v,d in xs)-88),
+                            exposicion+choques*40+.3*abs(k)+.25*abs(m+k-anterior.get(rol,m)))
+                candidatos=[k for k in (0,-12,-24,-36) if k==0 or min(x[1] for x in xs)+k>=48]
+                delta=min(candidatos,key=coste)
+                for x in xs:
+                    x[1]+=delta
+                    ocupadas[x[0],x[1]]+=1
+                anterior[rol]=m+delta
