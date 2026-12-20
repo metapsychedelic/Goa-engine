@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura
 from .escalas import nombre_a_clase
 
-VERSION = 8
+VERSION = 9
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -207,6 +207,11 @@ def opciones(datos):
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
+                preservar_frases=bool(datos.get("preservar_frases",False)),
+                obertura_tipo=datos.get("obertura_tipo") if datos.get("obertura_tipo") in obertura.TIPOS_ESTUDIO else "anterior",
+                obertura_forma=datos.get("obertura_forma") if datos.get("obertura_forma") in ("auto",*obertura.FORMAS) else "auto",
+                obertura_seed=str(datos.get("obertura_seed") or "")[:64],
+                obertura_percusion=datos.get("obertura_percusion") if datos.get("obertura_percusion") in ("auto","ninguna","ritual") else "auto",
                 desarrollo=_entero(datos.get("desarrollo"), 0, 0, 100),
                 memoria_motivos=_entero(datos.get("memoria_motivos"),70,0,100),
                 viaje_climax=datos.get("viaje_climax") if datos.get("viaje_climax") in ("pico1","pico2") else "",
@@ -309,6 +314,8 @@ def _orquestar(plan, notas):
     """
     o = plan["opciones"]
     ev, dialogo = o["evolucion"]/100, o["dialogo"]/100
+    if o["preservar_frases"]:
+        return _frases_integras(plan,notas)
     if o["fraseo_musical"]:
         return _frases_musicales(plan, notas)
     if not (ev or dialogo):
@@ -395,6 +402,25 @@ def _orquestar(plan, notas):
     return result
 
 
+def _frases_integras(plan, notas):
+    """El foco cambia de dinámica, no de número de ataques ni de gate."""
+    o=plan["opciones"]; result={k:[list(n) for n in v] for k,v in notas.items()}
+    por_barra={b:s for s in plan["secciones"] for b in range(s["desde"],s["desde"]+s["compases"])}
+    for pid,rol in zip(IDS[1:],ROLES[1:]):
+        for n in result.get(pid,[]):
+            t=n[0];sec=por_barra.get(t//96)
+            if sec is None: continue
+            manual=o["secciones"].get(sec["id"],{}).get("voces",{}).get(rol,{})
+            if manual.get("familia") not in (None,"","auto") or manual.get("seed") or rol==plan.get("voz_biblioteca"): continue
+            ventana,paso=divmod(t-sec["desde"]*96,384)
+            f=sec["frases"][ventana] if sec["frases"] else None
+            if f and o["dialogo"]:
+                foco=f["foco"] if paso<192 else f["respuesta"] or f["foco"]
+                factor=1+.0005*o["dialogo"] if rol==foco else 1-.0013*o["dialogo"]
+                n[2]=max(1,min(127,round(n[2]*factor)))
+    return result
+
+
 def _frases_musicales(plan, notas):
     """Alternancia por frases/páginas, preserva el patrón rítmico del solista."""
     o=plan["opciones"]; result={k:list(v) for k,v in notas.items()}
@@ -440,6 +466,7 @@ def _transiciones_musicales(plan):
         if tipo=="none": continue
         fuerza=o["transiciones"]/100
         if tipo=="auto":
+            if a["id"]=="portal" and plan.get("obertura"): continue
             if not fuerza: continue
             if b["tipo"]=="climax": tipo="rise_largo"
             elif b["tipo"]=="break": tipo="corte_seco"
@@ -454,6 +481,7 @@ def _transiciones_musicales(plan):
         golpe=bool(o["impactos"] and bombo and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
         salen=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in b["ventanas"][0] and r!="pulso"]
         entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
+        if o["preservar_frases"]: salen,entran=[],[]
         activos=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in ("pulso","lead")]
         fill=cfg.get("fill",("bombo_caja" if b["id"]=="pico1" else "baterista") if tipo=="rise_largo" else "caja")
         hueco=(["bateria"] if tipo in ("rise_largo","redoble_crash") else ["bajo","bateria",*IDS] if tipo in ("drop","corte_seco") else [])
@@ -505,6 +533,7 @@ def _plan_transiciones(plan):
         strength=o["transiciones"]/100
         final=(sec["desde"]+sec["compases"])*16
         if tipo=="auto":
+            if sec["id"]=="portal" and plan.get("obertura"): continue
             if strength==0: tipo="none"
             elif sig["tipo"]=="climax": tipo="rise_largo"
             elif sig["tipo"]=="break": tipo="corte_seco"
@@ -634,6 +663,9 @@ def planificar(datos):
     if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg)
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
+    intro=obertura.plan_estudio(o,partes[0])
+    if intro:
+        plan["obertura"]=intro
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
     plan["transiciones"] = _plan_transiciones(plan)
@@ -642,7 +674,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -662,6 +694,9 @@ def validar_meta(datos):
         if datos["version"]<6: opciones_guardadas.setdefault("raga_narrativa",False)
         if datos["version"]<7: opciones_guardadas.setdefault("desarrollo",0)
         if datos["version"]<8: opciones_guardadas.setdefault("perfil_goa","")
+        if datos["version"]<9:
+            opciones_guardadas.setdefault("preservar_frases",False)
+            opciones_guardadas.setdefault("obertura_tipo","anterior")
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -693,7 +728,7 @@ def _perfil(s, plan, sec, i):
         s.update(poli=True, poli_ritmo=16, poli_notas=5, poli_avance="nota")
     if rol in ("eco","espiral") and o["psicodelia"]>=50:
         s.update(corrimiento=2 if rol=="eco" else 1)
-    if o["fraseo_musical"] and rol in ("lead","arp","espiral"):
+    if o["fraseo_musical"] and not o["preservar_frases"] and rol in ("lead","arp","espiral"):
         s.update(octava=1, variar=.07 if rol=="lead" else .12, mutacion=0, operadores=0,
                  gate=.55 if rol=="lead" else .43, deslices=0, slide=0)
     if o["fraseo_musical"] and rol=="lead" and not nuevo:
@@ -750,7 +785,7 @@ def config_simulada(plan):
     c["armonia_tema"] = dict(c["musica"])
     c["vinculo"].update(activo=True,roles="contra:contrapunto,arp:textura,lead:protagonista,acido:melodico,eco:contrapunto,stabs:textura,espiral:melodico",
                         seed=semilla(o["seed"],"vinculo"),estilo="",registro=0,desfase=0,contrario=0,parentesco=0,
-                        densidad=0,entrelazado=.18+.30*o["psicodelia"]/100,encuentro=.1,hocket=.03,turnos=.12)
+                        densidad=0,entrelazado=0 if o["preservar_frases"] else .18+.30*o["psicodelia"]/100,encuentro=0 if o["preservar_frases"] else .1,hocket=0 if o["preservar_frases"] else .03,turnos=0 if o["preservar_frases"] else .12)
     c["parte"], c["escena"] = [], []
     base = copy.deepcopy(c)
     for j,sec in enumerate(plan["secciones"]):
@@ -832,7 +867,7 @@ def simular(plan):
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
                         densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,
                         energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
-        if not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
+        if not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
             beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill")) if t<42]
         if sec["tipo"]=="outro":
@@ -840,7 +875,10 @@ def simular(plan):
         notas["bateria"].extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in beat if 0<=t<largo)
     o=plan["opciones"]
     # Los kicks desplazados/extra no deben caer sobre un ataque del rolling/offbeat.
-    if o["variacion_bombo"]!=12 or any("variacion_bombo" in x for x in o["secciones"].values()):
+    if o["preservar_frases"]:
+        bass_attacks={t for t,n,v,d in notas.get("bajo",[])}
+        notas["bateria"]=[n for n in notas["bateria"] if not (n[1]==60 and n[0]%24 and n[0] in bass_attacks)]
+    elif o["variacion_bombo"]!=12 or any("variacion_bombo" in x for x in o["secciones"].values()):
         extras=sorted({t for t,n,v,d in notas["bateria"] if n==60 and t%24})
         import bisect
         bajo=[]
@@ -850,13 +888,17 @@ def simular(plan):
             if i<len(extras) and t<extras[i]<t+d: d=extras[i]-t
             bajo.append([t,n,v,d])
         notas["bajo"]=bajo
+    # Medición de integridad de esta capa, antes de sustituciones temáticas.
+    base_counts={pid:len(notas.get(pid,[])) for pid in IDS}
     notas = _orquestar(plan, notas)
+    traza[0]["integridad_frases"]={pid:[base_counts[pid],len(notas.get(pid,[]))] for pid in IDS}
     if o["raga"] and o["raga_narrativa"]:
         notas=raga_narrativa.componer(plan,notas,nombre_a_clase(o["tonica"]))
     from .escalas import Tonalidad
     evolucion=[]
     intervalos=Tonalidad(o["tonica"],o["escala"]).intervalos
     notas=perfiles_goa.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]))
+    notas=obertura.aplicar_estudio(plan,notas,Tonalidad(o["tonica"],o["escala"]))
     notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
@@ -981,7 +1023,8 @@ def generar(cfg, datos, anterior=None):
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
               clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]),
-              desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t])
+              desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t],
+              integridad_frases=traza[0].get("integridad_frases",{}))
     return a,plan,diag
 
 
