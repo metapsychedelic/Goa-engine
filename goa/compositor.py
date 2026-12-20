@@ -10,10 +10,10 @@ import random
 import secrets
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma
+from . import beats, config, conjunto, forma, pads
 from .escalas import nombre_a_clase
 
-VERSION = 2
+VERSION = 3
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -25,6 +25,17 @@ ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frig
            "modern": ("fullon", "frigio", 148)}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
 BAJOS = ("none", "rolling", "offbeat")
+TRANSICIONES = ("auto","none","redoble_crash","corte_seco","rise_largo","drop","respiro")
+FAMILIAS = ("auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido")
+FIGURAS_ROL = {
+    "contra": ("pedal","riff","espacio","puntillo"),
+    "arp": ("arpegio","acordes","octavas","ciclo"),
+    "acido": ("acido","riff","rafaga","octavas"),
+    "eco": ("puntillo","descenso","espacio","melodia"),
+    "stabs": ("espacio","acordes","tresillo","puntillo"),
+    "espiral": ("ciclo","arpegio","tresillo","rafaga"),
+}
+
 TONICAS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 # id, nombre, tipo, peso (compases de referencia), energía, bajo, armonía, beat, ventanas de 4c.
 BASE = (
@@ -106,6 +117,35 @@ def opciones(datos):
             y["armonia"] = x["armonia"]
         if x.get("bajo") in BAJOS:
             y["bajo"] = x["bajo"]
+        if x.get("transicion") in TRANSICIONES:
+            y["transicion"] = x["transicion"]
+        if x.get("fill") in beats.FILLS:
+            y["fill"] = x["fill"]
+        if isinstance(x.get("bombo"),bool): y["bombo"]=x["bombo"]
+        if "respiro_fill" in x: y["respiro_fill"]=_entero(x["respiro_fill"],0,0,4)
+        if "pasos" in x:
+            y["pasos"] = _entero(x["pasos"],16,2,64)
+        if x.get("progresion") in pads.PROGRESIONES and x["progresion"] != "aleatoria":
+            y["progresion"] = x["progresion"]
+        if "cada" in x:
+            y["cada"] = _entero(x["cada"],4,1,16)
+        if isinstance(x.get("viaje"),str) and x["viaje"].strip():
+            try:
+                grados = [int(v) for v in x["viaje"].split()[:16]]
+                if grados and all(-14<=v<=14 for v in grados):
+                    y["viaje"] = " ".join(map(str,grados))
+            except ValueError:
+                pass
+        voces = x.get("voces")
+        if isinstance(voces,dict):
+            y["voces"] = {}
+            for r,v in voces.items():
+                if r not in ROLES or not isinstance(v,dict): continue
+                w = {}
+                if isinstance(v.get("seed"),str) and v["seed"].strip(): w["seed"]=v["seed"].strip()[:64]
+                if v.get("familia") in FAMILIAS: w["familia"]=v["familia"]
+                if w: y["voces"][r]=w
+            if not y["voces"]: del y["voces"]
         if y:
             limpios[sid] = y
     pitch = datos.get("afinacion") or {}
@@ -120,6 +160,11 @@ def opciones(datos):
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
+                acompanamiento=_entero(datos.get("acompanamiento"),65,0,100),
+                transiciones=_entero(datos.get("transiciones"),75,0,100),
+                usar_transiciones=bool(datos.get("usar_transiciones",True)),
+                ambientacion=_entero(datos.get("ambientacion"),35,0,100),
+                armonia_variada=bool(datos.get("armonia_variada",True)),
                 secciones=limpios,
                 afinacion={pid: _entero(pitch.get(pid), 0, -48, 48) for pid in IDS + AUX if pid != "bateria"})
 
@@ -285,6 +330,63 @@ def _orquestar(plan, notas):
     return result
 
 
+def _plan_transiciones(plan):
+    """Recetas nativas de Estudio, editables y no destructivas; sin CC por defecto."""
+    o=plan["opciones"]
+    secciones=plan["secciones"]
+    if not o["usar_transiciones"]: return []
+    res=[]
+    def crear(sec, final, receta, pasos, fill, siguiente, micro=False):
+        inicio=final-min(pasos,sec["compases"]*16)
+        if receta in ("drop","corte_seco"): hueco=list(IDS+AUX)
+        elif receta=="respiro": hueco=["bajo","bateria"]
+        else: hueco=["bateria"] if micro else ["bajo","bateria"]
+        entra=[]
+        if siguiente:
+            antes=set(sec["ventanas"][-1])
+            entra=[IDS[ROLES.index(r)] for r in siguiente["ventanas"][0] if r not in antes]
+        # Un respiro hacia un break sin bombo nunca inyecta bombo en el uno.
+        bombo=bool(siguiente and siguiente["beat"] not in ("sin_bombo","break","medio_tiempo") and siguiente["bajo"]!="none")
+        if micro: bombo=True
+        elif "bombo" in o["secciones"].get(sec["id"],{}): bombo=o["secciones"][sec["id"]]["bombo"]
+        return dict(id=f"yn{final:x}",desde=inicio,hasta=final,receta=receta,
+                    seed=int(semilla(sec["seed"],"transicion",final)[:4],16),on=True,hueco=hueco,
+                    bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,
+                                 bombo=bombo,respiro=0 if micro else o["secciones"].get(sec["id"],{}).get("respiro_fill",0),voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
+                    fx=dict(on=False),sinte=dict(on=False),filtro=dict(on=False),
+                    voces=dict(on=receta not in ("drop","corte_seco") and bool(entra),entra=entra,entra_compases=1,
+                               puente="pads" if receta=="respiro" else ""),
+                    densidad=dict(on=False),pivote=dict(on=False))
+    for i,sec in enumerate(secciones[:-1]):
+        sig=secciones[i+1]
+        cfg=o["secciones"].get(sec["id"],{})
+        tipo=cfg.get("transicion","auto")
+        strength=o["transiciones"]/100
+        final=(sec["desde"]+sec["compases"])*16
+        if tipo=="auto":
+            if strength==0: tipo="none"
+            elif sig["tipo"]=="climax": tipo="rise_largo"
+            elif sig["tipo"]=="break": tipo="corte_seco"
+            elif sig["id"]=="retorno": tipo="drop"
+            elif sig["tipo"]=="bajada": tipo="respiro" if _prob(sec["seed"],"transicion")<strength else "none"
+            elif _prob(sec["seed"],"transicion")<strength*.8: tipo="redoble_crash"
+            else: tipo="none"
+        pasos=cfg.get("pasos", 32 if tipo=="rise_largo" else 8 if tipo in ("drop","corte_seco") else 16)
+        fill=cfg.get("fill","redoble" if tipo=="rise_largo" else "caja" if o["estilo"]=="goa" else "baterista")
+        if tipo!="none":
+            res.append(crear(sec,final,tipo,pasos,fill,sig))
+        # Microfills de medio compás antes de una nueva voz. No en breaks y
+        # nunca en el área de la transición larga de salida.
+        if strength>=.35 and sec["bajo"]!="none":
+            for j in range(1,len(sec["ventanas"])):
+                if j%2==0 or not set(sec["ventanas"][j])-set(sec["ventanas"][j-1]): continue
+                punto=(sec["desde"]+4*j)*16
+                if punto>=final-pasos: continue
+                if _prob(sec["seed"],"microfill",j)<strength*.55:
+                    res.append(crear(sec,punto,"redoble_crash",4 if o["estilo"]=="modern" else 8,
+                                     "caja" if o["estilo"]=="goa" else "baterista",None,True))
+    return sorted(res,key=lambda t:t["desde"])
+
 def planificar(datos):
     o = opciones(datos)
     base = list(BASE)
@@ -334,19 +436,35 @@ def planificar(datos):
         camino = "0 2 4 3 1 0" if o["estilo"] == "goa" else "0 0 -2 1"
         if o["psicodelia"] >= 90:
             camino = "0 2 3 5 4 0" if o["estilo"] == "goa" else "0 -1 0 2"
+        if ajuste.get("viaje"): camino=ajuste["viaje"]
+        progresion="i_bII"
+        if o["armonia_variada"]:
+            if o["estilo"]=="goa":
+                progresion={"portal":"drone_modal","mantra":"i_bII_bIII_bII","pico1":"i_v_bVI_iv","vacio":"andaluza","memoria":"i_bVII_bVI_bVII","fragmentos":"i_bIII_bII_i"}.get(sid,"pedal_iv")
+            else:
+                progresion={"vacio":"i_v_bVI_bVII","pico1":"i_iv_bVI_bIII","pico2":"i_bVI_bVII","memoria":"i_bII_bVII_i"}.get(sid,"i_bII")
+        perfiles={}
+        for rol,pool in FIGURAS_ROL.items():
+            if o["acompanamiento"] and _prob(ss,"familia",rol) < o["acompanamiento"]/100:
+                perfiles[rol]=random.Random(semilla(ss,"familia",rol)).choice(pool)
+        for rol,v in ajuste.get("voces",{}).items():
+            if "seed" in v: seeds[rol]=v["seed"]
+            if v.get("familia") and v["familia"]!="auto": perfiles[rol]=v["familia"]
         partes.append(dict(id=sid, nombre=nombre, tipo=tipo, desde=inicio, compases=largo,
-                           energia=energia, bajo=bajo, armonia=armonia, viaje=camino,
+                           energia=energia, bajo=bajo, armonia=armonia, viaje=camino, progresion=ajuste.get("progresion",progresion), cada=ajuste.get("cada",4), perfiles=perfiles,
                            beat=beat, seed=ss, seeds=seeds, seed_bateria=semilla(ss,"bateria"),
                            seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
                            seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res, frases=frases))
         inicio += largo
-    return {"version": VERSION, "opciones": o, "secciones": partes,
+    plan = {"version": VERSION, "opciones": o, "secciones": partes,
             "roles": dict(zip(IDS, ROLES))}
+    plan["transiciones"] = _plan_transiciones(plan)
+    return plan
 
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -355,6 +473,10 @@ def validar_meta(datos):
         if datos["version"] == 1:
             opciones_guardadas.setdefault("evolucion",0)
             opciones_guardadas.setdefault("dialogo",0)
+        if datos["version"] < 3:
+            for k in ("acompanamiento","transiciones","ambientacion"):
+                opciones_guardadas.setdefault(k,0)
+            opciones_guardadas.setdefault("armonia_variada",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -364,6 +486,11 @@ def _perfil(s, plan, sec, i):
     o = plan["opciones"]
     estilo, figura, ciclo, dens, gate, octava, registro = PROFILES[o["estilo"]][i]
     rol = ROLES[i]
+    nuevo = sec["perfiles"].get(rol)
+    if nuevo:
+        if nuevo == "acido": estilo,figura,ciclo="acido","auto",0
+        elif nuevo in ("pedal","ciclo","acordes"): estilo,figura,ciclo="clasico",nuevo,5 if nuevo=="ciclo" else 0
+        else: estilo,figura,ciclo="psytrance",nuevo,0
     hip, psic, comp = (o[k]/100 for k in ("hipnosis","psicodelia","complejidad"))
     s.update(nombre=rol, activa=rol in sec["ventanas"][0], estilo=estilo, figura=figura,
              ciclo=ciclo, densidad=max(.25,min(1.,dens*(.8+.35*comp))), gate=gate, octava=octava,
@@ -415,11 +542,19 @@ def config_simulada(plan):
         modo = sec["armonia"]
         d["musica"].update(conjunto="motores" if modo=="pad_guia" else modo,seguir_pads=modo=="pad_guia",
                            armonia="libre" if modo=="solo_pad" else "guiada",
-                           viaje=sec["viaje"],viaje_cada=4,viaje_pads="quintas",
+                           viaje=sec["viaje"],viaje_cada=sec["cada"],viaje_pads="quintas",
                            voces=";".join(VIAJE_VOCES),viaje_cromatico=False)
-        d["pads"].update(activo=True,suenan=True,base="nota",acorde="quintas",progresion="i_bII",
-                         cambia_cada=4,azar=False,variacion=0,suspensiones=0,octava=1,
+        d["pads"].update(activo=True,suenan=True,base="nota",acorde="quintas",progresion=sec["progresion"],
+                         cambia_cada=sec["cada"],azar=False,variacion=0,suspensiones=0,octava=1,
                          velocidad=72,seed=sec["seed_pad"],ancla="")
+        atm=o["ambientacion"]/100
+        d["fx"].update(activo=bool(atm and sec["tipo"] in ("build","rise","break","climax")),
+                       genero=ESTILOS[o["estilo"]][0],seed=semilla(sec["seed"],"fx"),
+                       locura=atm*.55,caos=.16,donde="frase",riser=False,caida=False,
+                       fondo=False,velocidad=66,kit_circuit=False)
+        d["texturas"].update(activo=bool(atm and sec["tipo"] in ("intro","break","bajada","outro")),
+                             seed=semilla(sec["seed"],"texturas"),densidad=atm*.65,largas=.8,
+                             largo=2,octava=0,velocidad=55)
         bs=sec["bajo"]
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
                          octava=-1,armonia="general",gate=.88 if bs=="offbeat" else .80,
@@ -480,7 +615,7 @@ def simular(plan):
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
                         densidad=.22+.54*sec["energia"],ghost=.2,variacion=.12,cada=4,humano=0,
                         energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
-        if i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
+        if not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
             beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill")) if t<42]
         if sec["tipo"]=="outro":
@@ -544,15 +679,16 @@ def generar(cfg, datos):
     plan=planificar(datos);o=plan["opciones"]
     notas,traza=simular(plan)
     arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
-                 partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan)
+                 partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan,
+                 transiciones=copy.deepcopy(plan["transiciones"]))
     cortes=0
     for sec in plan["secciones"]:
         ini=sec["desde"]*96;fin=ini+sec["compases"]*96
         arreglo["partes"].append({k:sec[k] for k in ("nombre","tipo","compases","energia")})
         arreglo["armonia"].append(dict(desde=sec["desde"],compases=sec["compases"],tonica=o["tonica"],escala=o["escala"],
                                        modo="viaje" if sec["armonia"]=="viaje" else "progresion",
-                                       guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=4,
-                                       progresion="i_bII",viaje=sec["viaje"],forma="quintas",acorde="quintas"))
+                                       guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=sec["cada"],
+                                       progresion=sec["progresion"],viaje=sec["viaje"],forma="quintas",acorde="quintas"))
         for pid in IDS+AUX:
             clip=[]
             for t,n,v,d in notas.get(pid,[]):
@@ -571,5 +707,83 @@ def generar(cfg, datos):
     a=estudio.validar(arreglo)
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
-              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a))
+              clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]))
     return a,plan,diag
+
+
+def regenerar(cfg, anterior, datos):
+    """Regenera una sección o una voz de esa sección, conservando el resto.
+    El motor simula el tema completo para conservar el contexto; solo se sustituye
+    la región canónica elegida. Una estructura editada requiere nueva composición.
+    """
+    from . import estudio
+    meta = validar_meta(anterior.get("compositor"))
+    if meta is None:
+        raise ValueError("El tema abierto no tiene plan del compositor")
+    sid, pid = datos.get("seccion"), datos.get("pista","todas")
+    sec = next((s for s in meta["secciones"] if s["id"]==sid),None)
+    if not sec or pid not in IDS+AUX+("todas",):
+        raise ValueError("Sección o voz desconocida")
+    forma_real=[(s["nombre"],s["compases"]) for s in anterior["partes"]]
+    forma_plan=[(s["nombre"],s["compases"]) for s in meta["secciones"]]
+    if forma_real!=forma_plan:
+        raise ValueError("La estructura fue editada; la regeneración selectiva requiere la forma original")
+    o=copy.deepcopy(meta["opciones"])
+    # La armonía congelada debe corresponder al plan de composición; si fue
+    # editada a mano, no sobreescribirla ni introducir notas de otra armonía.
+    if any(anterior["tema"].get(k)!=o[k] for k in ("tonica","escala")):
+        raise ValueError("Cambió la tonalidad del tema; regenera el tema o restaura la tonalidad original")
+    base_armonia=[]
+    for s in meta["secciones"]:
+        base_armonia.append(estudio.validar_bloque(dict(desde=s["desde"],compases=s["compases"],
+            tonica=o["tonica"],escala=o["escala"],modo="viaje" if s["armonia"]=="viaje" else "progresion",
+            guia="solo" if s["armonia"]=="solo_pad" else "pad",cada=s["cada"],progresion=s["progresion"],
+            viaje=s["viaje"],forma="quintas",acorde="quintas"),anterior["tema"]))
+    if anterior["armonia"]!=estudio.validar_armonia(base_armonia,anterior["tema"],o["compases"]):
+        raise ValueError("La armonía fue editada manualmente; no se regenerará material incompatible")
+    ajuste=o["secciones"].setdefault(sid,{})
+    nueva=str(datos.get("seed") or "").strip()[:64] or secrets.token_hex(8)
+    if pid=="todas":
+        ajuste["seed"]=nueva
+    elif pid in IDS:
+        rol=ROLES[IDS.index(pid)]
+        v=ajuste.setdefault("voces",{}).setdefault(rol,{})
+        v["seed"]=nueva
+        if datos.get("familia") in FAMILIAS: v["familia"]=datos["familia"]
+    else:
+        raise ValueError("Para batería, bajo, pad, FX o texturas regenera la sección completa")
+    nuevo,plan,diag=generar(cfg,o)
+    a=copy.deepcopy(anterior)
+    pistas={p["id"] for p in a["pistas"]}
+    targets=set(IDS+AUX if pid=="todas" else (pid,)) & pistas
+    ini,fin=sec["desde"]*16,(sec["desde"]+sec["compases"])*16
+    quitar=set()
+    for r in a["regiones"]:
+        if r["pista"] not in targets: continue
+        canon=f"{sid}_{r['pista']}"
+        if r["id"]==canon:
+            if r["desde"]!=ini or r["pasos"]!=fin-ini:
+                raise ValueError("Hay una región seleccionada desplazada o recortada; vuelve a su posición original")
+            quitar.add(r["id"])
+        elif r["desde"]<fin and r["desde"]+r["pasos"]>ini:
+            raise ValueError("Hay regiones manuales en la selección; muévelas antes de regenerar")
+    viejos={r["clip"] for r in a["regiones"] if r["id"] in quitar}
+    a["regiones"]=[r for r in a["regiones"] if r["id"] not in quitar]
+    usados={r["clip"] for r in a["regiones"]}
+    for cid in viejos-usados:
+        a["clips"].pop(cid,None)
+    for r in nuevo["regiones"]:
+        if r["pista"] not in targets or r["desde"]!=ini: continue
+        r=copy.deepcopy(r);cid=r["clip"]
+        # Si el clip fue copiado fuera de la sección, conserva aquella copia.
+        if cid in a["clips"]:
+            cid="r"+semilla(nueva,sid,r["pista"],len(a["clips"]))
+            while cid in a["clips"]: cid="r"+semilla(cid,"otra")
+        a["clips"][cid]=copy.deepcopy(nuevo["clips"][r["clip"]])
+        r["clip"]=cid
+        a["regiones"].append(r)
+    if len(a["clips"])>estudio.MAX_CLIPS or len(a["regiones"])>estudio.MAX_REGIONES:
+        raise ValueError("Se alcanzó el límite de clips o regiones")
+    # Mantener controles, rutas, automatización y transiciones manuales intactos.
+    a["compositor"]=plan
+    return estudio.validar(a),plan,diag
