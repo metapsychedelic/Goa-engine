@@ -33,9 +33,10 @@
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {nombre:"Yantra generativo",estilo:"goa",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
+      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
+    options.curvas_desarrollo=JSON.parse(JSON.stringify(options.curvas_desarrollo||{}));
     options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
     let plan=null, busy=false;
     const status=node("p",{textContent:"Previsualiza la estructura antes de generar. La generación sustituye el arreglo abierto."});
@@ -52,6 +53,17 @@
       controls.push(i);
       return field(label,node("div",{},[i,val]));
     };
+    function curva(rol) {
+      const m=options.curvas_desarrollo[rol]||{cc:"",min:25,max:95};
+      const update=(k,v)=>{
+        if(k==="cc"&&v===""){m.cc="";delete options.curvas_desarrollo[rol];}
+        else {m[k]=Number(v);if(m.cc!=="")options.curvas_desarrollo[rol]={...m};}
+        invalidate();
+      };
+      return fields(ctl(rol+" · CC",input(m.cc,{type:"number",min:1,max:119,placeholder:"Sin CC"},v=>update("cc",v))),
+        ctl("Desde",input(m.min,{type:"number",min:0,max:127},v=>update("min",v))),
+        ctl("Hasta",input(m.max,{type:"number",min:0,max:127},v=>update("max",v))));
+    }
     function locked(v) {
       busy=v;controls.forEach(c=>c.disabled=v);
       result.querySelectorAll("input,select,button").forEach(c=>c.disabled=v);
@@ -70,6 +82,7 @@
           if (v==="") delete obj[k]; else obj[k]=v;
         };
         const fraseo = (s.frases || []).map(f=>f.foco+(f.respuesta?" → "+f.respuesta:"")+(f.aliento?" · pausa":"")).join(" | ");
+        const desarrollo=(s.desarrollo||[]).map(x=>x.arco+" / "+x.operacion+" · "+(x.foco||"—")+(x.respuesta?" → "+x.respuesta:"")).join(" | ");
         const salida=plan.transiciones?.find(t=>t.hasta===(s.desde+s.compases)*16);
         result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
           fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
@@ -77,6 +90,7 @@
             field("Bajo",choice(basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
           fields(field("Progresión pad",choice(progresiones.map(x=>[x,x]),s.progresion,v=>update("progresion",v))),
             field("Viaje · grados",input(s.viaje,{type:"text",maxLength:60},v=>update("viaje",v))),
+            field("Desarrollo %",input(options.secciones[s.id]?.desarrollo??"",{type:"number",min:0,max:100,placeholder:String(options.desarrollo)},v=>update("desarrollo",v===""?"":Number(v)))),
             field("Compases por acorde",input(s.cada,{type:"number",min:1,max:16},v=>update("cada",Number(v))))),
           fields(field("Transición de salida",choice(transChoices,options.secciones[s.id]?.transicion||"auto",v=>update("transicion",v))),
             field("Redoble",choice(fills,options.secciones[s.id]?.fill||"",v=>update("fill",v))),
@@ -84,6 +98,7 @@
             field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??true,v=>update("bombo",v))),
             field("Silencio del redoble antes del uno (pasos)",input(options.secciones[s.id]?.respiro_fill??0,{type:"number",min:0,max:4},v=>update("respiro_fill",Number(v))))),
           ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
+            ...(desarrollo?[node("p",{textContent:desarrollo,title:"Desarrollo previsto cada 4 compases"})]:[]),
             ...(fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[])));
       }
     }
@@ -122,6 +137,7 @@
         fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
+        fields(range("desarrollo","Desarrollo de motivos"),range("memoria_motivos","Retorno de motivos"),ctl("Viaje automático",choice([["","Según perfil / manual"],["pico1","Clímax I"],["pico2","Clímax II"]],options.viaje_climax,v=>put("viaje_climax",v)))),
         fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
         fields(ctl("Generar transiciones",check(options.usar_transiciones,v=>put("usar_transiciones",v))),range("transiciones","Frecuencia de transiciones"),range("ambientacion","FX y texturas")),
         fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v))),
@@ -129,6 +145,9 @@
         ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
         fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Usar kit configurado",check(options.usar_kit_impacto,v=>put("usar_kit_impacto",v))),ctl("Nota MIDI (alternativa manual)",n("impacto_nota",0,127)),
+        node("details",{},[node("summary",{textContent:"Curvas de energía MIDI (opcional, verifica el mapa de tu sintetizador)"}),
+          node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable; el filtro / la matriz / LFO de Estudio siguen disponibles. No usar CC de selección de banco ni RPN."}),
+          ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]),
         button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
         node("p",{textContent:"Si el kit está activo se reutiliza su canal y nota de crash. Si no, asigna la pista Impacto manualmente."}),
         node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
