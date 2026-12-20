@@ -668,4 +668,18 @@ class Compositor(unittest.TestCase):
         self.assertLess(ns["sec2"][0][1],95)
         self.assertEqual(ns["sec2"][1][1]-ns["sec2"][0][1],3)
 
+    def test_registro_cuidado(self):
+        p=c.planificar(dict(OPTS,compases=96,registro_cuidado=True))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t,95,80,4],[t+6,98,85,4]]}
+        original=copy.deepcopy(ns)
+        p["opciones"]["afinacion"]["sec2"]=-12
+        c.desarrollo.control_agudos(p,ns)
+        self.assertEqual(ns,original)
+        p["opciones"]["afinacion"]["sec2"]=0
+        c.desarrollo.control_agudos(p,ns)
+        delta=ns["sec2"][0][1]-95
+        self.assertIn(delta,(-12,-24,-36))
+        self.assertEqual(ns["sec2"],[[t,95+delta,80,4],[t+6,98+delta,85,4]])
+
 if __name__=="__main__": unittest.main()
