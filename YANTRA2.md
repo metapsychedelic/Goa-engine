@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.211.0)
+# Yantra 2 · Compositor (beta 0.212.0)
 
 ## Fase 1 (0.210.0)
 
@@ -32,3 +32,16 @@ Mediciones A/B con seed YGOA-145-240-27, 145 BPM, 240 compases, hipnosis 85, psi
 La tasa es la fracción de semicorcheas con algún ataque de las siete voces secundarias que tienen ataques de más de una voz secundaria; excluye pulso, bajo, pad y batería. No mide consonancia ni la percepción de hipnosis. En el Goa de referencia el pulso, bajo, pad y batería son exactamente iguales en MIDI; la media de voces melódicas con ataque en cada compás sube de 2,117 a 2,596. Estas cifras corresponden a una seed concreta, no generalizaciones sobre todas las canciones.
 
 Pruebas adicionales: comparativa A/B, migración de metadatos, capa editorial sin alturas nuevas, extremos de longitud y estilos. Se mantiene la prueba de afinación y compilación Estudio/Vivo. La regeneración selectiva de una voz/sección y la creación de FX/texturas todavía se abordarán en fases posteriores.
+
+## Fases 3–8 · integración para primeras pruebas de Vivo (0.212.0)
+
+- Nuevos controles de acompañamiento, ambientación y armonía variada. Se reutilizan los motores nativos para riffs, pedal, arpegios, ácido, stabs y motivos; FX y texturas generan MIDI de nota, no CC ni pitch bend obligatorios. Cada sección puede especificar progresión, grados de Viaje y duración del acorde.
+- **Generar transiciones** activa las recetas nativas de Estudio, almacenadas en `transiciones` como regiones editoriales no destructivas. Las salidas de sección eligen rise, caja, corte seco, drop o respiro; microfills de 4/8 pasos antes de algunas nuevas entradas. No se automapearán filtros ni patches. Los bloques pueden editarse en el editor de transiciones habitual.
+- **Bombo en el uno** controla el golpe real de salida: si está desactivado, se quita incluso el bombo que venía en el clip entrante; si está activado no se duplica el golpe existente. No se cambia la batería original del clip.
+- **Silencio del redoble antes del uno**: 0–4 semicorcheas sin ataques del fill (también corta su duración). Las capas de batería admiten `voces` (bombo, caja, tom); la receta usa toms únicamente cuando el kit tiene fila tom; Circuit estándar puede usar caja, no inventa una muestra de tom. El selector del compositor ofrece fills de caja, bombo/caja, baterista y mezcla. El editor habitual conserva sus demás capas.
+- **Regenerar sección / voz** usa el plan guardado y reemplaza únicamente la región canónica de la selección. Conserva rutas, afinación, automatización, armonía, transiciones y material no seleccionado. Una seed de sección cambia adornos, no necesariamente los motivos globales; una seed de voz permite variar ese motivo localmente. Si se movió la estructura/armonía o hay regiones manuales superpuestas, se rechaza la operación en vez de destruirlas. La regeneración selectiva de una pista se limita a las ocho voces sec0–7; las auxiliares requieren sección completa.
+- Exportación a Vivo: chequeo de rutas ausentes y duplicadas; el mute en vivo libera notas de la pista de inmediato; el puente no reactiva pistas originalmente muteadas. El setlist, salto cuantizado y puentes existentes siguen disponibles. No se ha probado aún con puertos/sintes reales.
+
+El tema de demostración usa YGOA-145-240-27, 145 BPM, 240 compases, 2 clímax, acompañamiento 65, transiciones 75, ambientación 35, armonía variada activa. Mantra termina en drop de 8 pasos sin bombo en el uno; el drop posterior sí tiene bombo. En la muestra se renderizaron los eventos compilados por Estudio con las transiciones aplicadas. Los sonidos son sintetizadores virtuales, no una grabación de hardware.
+
+Prueba en hardware: actualiza canal Beta, genera un tema corto (64–96 compases), revisa Afinación/MIDI y asigna rutas exclusivas, comprueba las muestras de Circuit y escucha Estudio. Guarda/exporta el tema a Vivo, detén el reloj, agrega al setlist, carga y activa Vivo; comprueba los saltos y mutes. Empieza con volumen moderado. La modulación permanece manual con la matriz/LFO existentes; el compositor no automatiza CC por defecto.
