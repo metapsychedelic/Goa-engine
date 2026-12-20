@@ -75,27 +75,7 @@ cd "$CARPETA" && python3 -m goa.main --config "$CONFIG" --debug
 sudo systemctl start goa
 EOF
 
-crear goa-update <<EOF
-#!/usr/bin/env bash
-set -e
-cd "$CARPETA"
-if [ ! -d .git ]; then
-  echo "Esta instalación no viene de GitHub."
-  echo "Para actualizar: reemplaza la carpeta $CARPETA por la nueva versión y corre goa-restart."
-  exit 1
-fi
-version() { python3 -c "import goa; print(goa.__version__)"; }
-if [ "\${1:-}" = "--anterior" ]; then
-  git rev-parse -q --verify HEAD^ >/dev/null || { echo "No hay versión anterior."; exit 1; }
-  git checkout -q HEAD^
-  echo "Volviste a la versión \$(version). Para volver a la última: goa-update"
-else
-  git checkout -q main && git pull -q
-  echo "Actualizado a la versión \$(version)."
-fi
-sudo systemctl restart goa
-echo "Motor reiniciado."
-EOF
+bash "$CARPETA/install-updater.sh"
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now goa
@@ -112,6 +92,9 @@ echo "  goa-ports --escuchar Circuit muestra lo que manda la Circuit"
 echo "  goa-log                      ver qué está haciendo el motor"
 echo "  goa-debug                    correr a mano mostrando cada nota"
 echo "  goa-restart                  reiniciar tras editar $CONFIG"
-echo "  goa-update                   bajar la última versión"
+echo "  goa-update                   actualizar versión estable"
+echo "  goa-update --beta            probar el canal experimental"
+echo "  goa-update --anterior        volver al despliegue anterior"
+echo "  goa-update --respaldo        restaurar la versión 0.207.0"
 echo
 echo "Si es la primera instalación, reinicia la Pi una vez: sudo reboot"
