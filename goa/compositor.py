@@ -14,7 +14,7 @@ from collections import defaultdict
 from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura
 from .escalas import nombre_a_clase
 
-VERSION = 10
+VERSION = 11
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -209,6 +209,10 @@ def opciones(datos):
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
+                lead_hibrido=bool(datos.get("lead_hibrido",False)),
+                rejilla_recta=bool(datos.get("rejilla_recta",False)),
+                entradas_preparadas=bool(datos.get("entradas_preparadas",False)),
+                intro_compases=4*(_entero(datos.get("intro_compases"),0,0,64)//4),
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
                 compases=compases, climax=climaxes,
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
@@ -475,12 +479,15 @@ def _transiciones_musicales(plan):
         if tipo=="none": continue
         fuerza=o["transiciones"]/100
         if tipo=="auto":
-            if a["id"]=="portal" and plan.get("obertura"): continue
+            if a["id"]=="portal" and plan.get("obertura") and not o["entradas_preparadas"]: continue
             if not fuerza: continue
-            if b["tipo"]=="climax": tipo="rise_largo"
+            if a["id"]=="portal" and o["entradas_preparadas"]: tipo="redoble_crash"
+            elif b["tipo"]=="climax": tipo="rise_largo"
             elif b["tipo"]=="break": tipo="corte_seco"
             elif b["id"] in ("retorno","entrada"): tipo="drop" if b["id"]=="retorno" else "respiro"
             elif a["tipo"]=="climax": tipo="respiro"
+            elif o["entradas_preparadas"] and (b["bajo"]!=a["bajo"] or b["energia"]-a["energia"]>=.12
+                    or ("lead" in b["ventanas"][0] and "lead" not in a["ventanas"][-1])): tipo="respiro"
             elif _prob(a["seed"],"frontera")<fuerza*.45: tipo="respiro"
             else: continue
         B=b["desde"]*16
@@ -492,7 +499,9 @@ def _transiciones_musicales(plan):
         entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
         if o["preservar_frases"]: salen,entran=[],[]
         activos=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in ("pulso","lead")]
+        if o["entradas_preparadas"] and a["id"]=="portal": activos=["pads"]
         fill=cfg.get("fill",("bombo_caja" if b["id"]=="pico1" else "baterista") if tipo=="rise_largo" else "caja")
+        if o["entradas_preparadas"] and a["id"]=="portal" and "fill" not in cfg: fill="baterista"
         hueco=(["bateria"] if tipo in ("rise_largo","redoble_crash") else ["bajo","bateria",*IDS] if tipo in ("drop","corte_seco") else [])
         if tipo=="rise_largo": hueco.append("bajo")
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
@@ -503,8 +512,28 @@ def _transiciones_musicales(plan):
             sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
             voces=dict(on=True,sale=salen,entra=[] if golpe else entran,entra_compases=1,puente="pads"),
-            densidad=dict(on=False),pivote=dict(on=tipo=="rise_largo",pista="texturas",de="b")))
-    return res
+            densidad=dict(on=False),pivote=dict(on=tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal"),pista="texturas",de="b")))
+    if o["entradas_preparadas"] and o["transiciones"]:
+        # Anticipar reapariciones principales dentro de secciones. No cortar
+        # las secuencias: un swell o pivote durante el compás anterior.
+        ultimo=-128
+        for sec in plan["secciones"]:
+            if sec["id"]=="portal" or sec["bajo"]=="none" or o["secciones"].get(sec["id"],{}).get("transicion")=="none": continue
+            for j in range(1,len(sec["ventanas"])):
+                anterior,actual=sec["ventanas"][j-1:j+1]
+                entran=set(actual)-set(anterior)
+                B=(sec["desde"]+4*j)*16
+                if not entran.intersection(("lead","acido")) or B-ultimo<128: continue
+                if any(t["desde"]<B and t["hasta"]>B-16 for t in res): continue
+                p=next((IDS[ROLES.index(r)] for r in anterior if r not in ("pulso","lead")),"pads")
+                perc=(_prob(sec["seed"],"entrada",j)<.45)
+                res.append(dict(id=f"en{B:x}",desde=B-(2 if perc else 16),hasta=B,receta="redoble_crash" if perc else "respiro",
+                    seed=int(semilla(sec["seed"],"entrada",B)[:4],16),on=True,hueco=["bateria"] if perc else [],
+                    bateria=dict(on=perc,pista="bateria",fill="caja",crash=-1,bombo=True,respiro=0,nivel=round(o["nivel_redoble"]*.65),voces=["caja"]),
+                    fx=dict(on=False),sinte=dict(on=not perc,pista=p,modo="swell"),filtro=dict(on=False),
+                    voces=dict(on=False),densidad=dict(on=False),pivote=dict(on=not perc,pista="texturas",de="a")))
+                ultimo=B
+    return sorted(res,key=lambda t:t["desde"])
 
 
 def _plan_transiciones(plan):
@@ -574,6 +603,11 @@ def planificar(datos):
     if o["climax"] == 1:
         base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
     longitudes = _duraciones(base, o["compases"], o["seed"])
+    # Duración explícita de portal, manteniendo total y al menos 4c por sección.
+    if o["intro_compases"]:
+        objetivo=min(o["intro_compases"],o["compases"]-4*(len(base)-1))
+        resto=o["compases"]-objetivo
+        longitudes=[objetivo]+_duraciones(base[1:],resto,o["seed"])
     partes = []
     inicio = 0
     for q, largo in zip(base, longitudes):
@@ -652,7 +686,8 @@ def planificar(datos):
         perfiles={}
         for rol,pool in FIGURAS_ROL.items():
             if o["acompanamiento"] and _prob(ss,"familia",rol) < o["acompanamiento"]/100:
-                perfiles[rol]=random.Random(semilla(ss,"familia",rol)).choice(pool)
+                candidatas=tuple(x for x in pool if x!="tresillo") if o["rejilla_recta"] else pool
+                perfiles[rol]=random.Random(semilla(ss,"familia",rol)).choice(candidatas)
         for rol,v in ajuste.get("voces",{}).items():
             if "seed" in v: seeds[rol]=v["seed"]
             if v.get("familia") and v["familia"]!="auto": perfiles[rol]=v["familia"]
@@ -683,7 +718,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -709,6 +744,10 @@ def validar_meta(datos):
         if datos["version"]<10:
             opciones_guardadas.setdefault("color_tonal","anterior")
             opciones_guardadas.setdefault("bajo_definido",False)
+        if datos["version"]<11:
+            for k in ("lead_hibrido","rejilla_recta","entradas_preparadas"):
+                opciones_guardadas.setdefault(k,False)
+            opciones_guardadas.setdefault("intro_compases",0)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -747,6 +786,8 @@ def _perfil(s, plan, sec, i):
                  gate=.55 if rol=="lead" else .43, deslices=0, slide=0)
     if o["fraseo_musical"] and rol=="lead" and not nuevo:
         s.update(estilo="psytrance",figura="melodia",ciclo=0,densidad=.76,huecos=.30)
+    if o["rejilla_recta"] and not o["raga"] and s["estilo"]=="psytrance" and s["figura"]=="auto":
+        s["figura"]="riff" if rol!="stabs" else "puntillo"
     tipo_bib=TIPO_BIB_ROL.get(rol) if rol==plan.get("voz_biblioteca") else None
     ref=o["perfil_biblioteca"].get(tipo_bib)
     if ref and ref[0] and o["peso_biblioteca"]:
@@ -917,6 +958,8 @@ def simular(plan):
     notas=perfiles_goa.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]))
     notas=obertura.aplicar_estudio(plan,notas,Tonalidad(o["tonica"],o["escala"]))
     notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
+    if o["lead_hibrido"] and not o["raga"]:
+        notas=perfiles_goa.articular_nativo(plan,notas)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
     return {k:sorted(v) for k,v in notas.items()},traza
