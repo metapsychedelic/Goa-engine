@@ -92,7 +92,7 @@
         result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
           fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
-            field("Bajo",choice(basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
+            field("Bajo",choice(options.rejilla_recta?basses.filter(x=>x[0]!=="tresillo"):basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
           fields(field("Progresión pad",choice(progresiones.map(x=>[x,x]),s.progresion,v=>update("progresion",v))),
             field("Viaje · grados",input(s.viaje,{type:"text",maxLength:60},v=>update("viaje",v))),
             field("Desarrollo %",input(options.secciones[s.id]?.desarrollo??"",{type:"number",min:0,max:100,placeholder:String(options.desarrollo)},v=>update("desarrollo",v===""?"":Number(v)))),
@@ -144,7 +144,7 @@
         fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
-        fields(ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla recta automática",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
+        fields(ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla 1/16 sin tresillos",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
         fields(ctl("Preservar secuencias completas",check(options.preservar_frases,v=>put("preservar_frases",v))),ctl("Obertura",choice([["anterior","Anterior"],["auto","Según seed"],["atmosferica","Atmosférica"],["ritual","Ritual"],["espacial","Espacial"],["cinematica","Cinemática"]],options.obertura_tipo,v=>put("obertura_tipo",v))),
           ctl("Forma obertura",choice([["auto","Según seed"],["crece","Creciente"],["golpe","Golpe"],["ola","Ola"],["respiro","Respiro"]],options.obertura_forma,v=>put("obertura_forma",v)))),
         fields(ctl("Seed obertura",input(options.obertura_seed,{type:"text",maxLength:64,placeholder:"Seed de sección"},v=>put("obertura_seed",v))),ctl("Percusión obertura",choice([["auto","Según paleta"],["ninguna","Ninguna"],["ritual","Ritual suave"]],options.obertura_percusion,v=>put("obertura_percusion",v)))),
@@ -186,7 +186,7 @@
       sec(fields(field("Sección",choice(meta.secciones.map(s=>[s.id,s.nombre]),data.seccion,v=>data.seccion=v)),
       field("Voz",choice([["todas","Toda la sección"],...Object.entries(meta.roles)],data.pista,v=>data.pista=v)),
       field("Seed nueva (vacía = automática)",input("",{type:"text",maxLength:64},v=>data.seed=v)),
-      field("Familia (solo voz individual)",choice(familias.map(v=>[v,v]),data.familia,v=>data.familia=v))),status,run));
+      field("Familia (solo voz individual)",choice(familias.filter(v=>v!=="tresillo"||!E.arreglo.compositor?.opciones?.rejilla_recta).map(v=>[v,v]),data.familia,v=>data.familia=v))),status,run));
   }
   function openTuning(){
     if(!E.arreglo)return;
