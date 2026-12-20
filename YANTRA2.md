@@ -1,4 +1,4 @@
-# Yantra 2 · Compositor (beta 0.213.1)
+# Yantra 2 · Compositor (beta 0.214.0)
 
 ## Fase 1 (0.210.0)
 
@@ -60,3 +60,13 @@ Pruebas sin hardware: migración, repetibilidad, integridad monofónica, cuatro 
 ### 0.213.1 · Kit existente
 
 Si Ajustes → Kit está activo y **Usar kit configurado** está marcado, el compositor reutiliza su salida, canal y nota de crash guardados (no un mapa GM). La pista de apoyos usa el tipo kit y muestra sus cinco notas. El canal de kit se reserva antes que las voces melódicas; si coincide con bajo/pad/batería, queda sin ruta para evitar disparos accidentales. El modo manual permanece disponible si el kit está inactivo o se desmarca la opción. No modifica config.toml ni los temas ya generados.
+
+
+## Fase 10 · color modal, adornos y bombo (0.214.0)
+
+- **Raga / color modal** es opcional e independiente del estilo Goa/psy. Bhairav, Bhairavi, Todi, Marwa e Hijaz usan sus escalas nativas. El perfil modal mantiene Sa como centro, drones y progresiones de pad con armonía solo-pad por defecto; se pueden cambiar manualmente las progresiones o activar Viaje en una sección. Todi y Marwa se habilitan como escalas globales y se añade pedal fijo Sa.
+- **Adornos de raga** alimenta el generador nativo (pakad, kan y gamak en rejilla) en lead, contrapunto y respuesta. Lead y respuesta aprovechan también la capa nativa Fin de frase, editable, para kan/trinos cortos. Pitch bend continuo queda apagado en la reproducción automática; puede habilitarse en Fin de frase y ajustar el rango real del sinte. El simulador congela notas, no captura pitch bend del Motor.
+- **Variación de bombo** es el control nativo de beats (anticipación, dobles, ghost, galope, desplazamientos). Se puede ajustar globalmente o por sección. Si se cambia el ajuste histórico de 12%, se evitan ataques y cruces de bajo con bombos fuera de negras. No se cambia el reloj.
+- **Fuerza MIDI de redobles y crash** escala la velocidad de las capas nativas antes del envío MIDI; no controla el volumen real del patch. Compatibilidad: los planes anteriores conservan el comportamiento de 12% y 100% cuando no tienen esos campos. La capa de transición guarda los niveles, sin tocar clips ni kit del usuario.
+- Demo de referencia: SA-BHAIRAV-136-224 en D a 136 BPM, 224 compases, dos clímax, Raga Bhairav; biblioteca opcional solo en contrapunto. Síntesis virtual y mezcla de la demo separadas del motor.
+
