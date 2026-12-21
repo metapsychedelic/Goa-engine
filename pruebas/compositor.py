@@ -713,4 +713,35 @@ class Compositor(unittest.TestCase):
         c.desarrollo.acentos_fractales(p,otra)
         self.assertEqual(ns,otra)
 
+    def test_tejido_vivo(self):
+        o=dict(OPTS,compases=96,rejilla_recta=True,registro_cuidado=True,
+               motivo_comun=75,ciclos=80,fractal=80,
+               curvas_desarrollo={"arp":dict(cc=74,min=35,max=86,lfo=50,periodo=8)})
+        a,p,_=c.generar(self.cfg,o)
+        self.assertEqual(p,c.validar_meta(p))
+        e=estudio.Estudio(a)
+        pts=e.curvas_mod["sec2",74]
+        self.assertTrue(pts and all(35<=v<=86 for t,v in pts))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(e.eventos,v.eventos)
+            self.assertEqual(e.autos,v.autos)
+
+    def test_tejido_protecciones(self):
+        p=c.planificar(dict(OPTS,compases=96,rejilla_recta=True,motivo_comun=100,ciclos=90))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t+i*6,60+i%4,90,4] for i in range(32)]}
+        original=copy.deepcopy(ns)
+        p["voz_biblioteca"]="arp"
+        c.desarrollo.tejido(p,ns)
+        self.assertEqual(ns,original)
+        p["voz_biblioteca"]=""
+        c.desarrollo.tejido(p,ns)
+        self.assertNotEqual(ns,original)
+        self.assertEqual([(t,d) for t,n,v,d in ns["sec2"]],[(t,d) for t,n,v,d in original["sec2"]])
+        self.assertTrue(all(60<=n<=63 for t,n,v,d in ns["sec2"]))
+
 if __name__=="__main__": unittest.main()
