@@ -1873,12 +1873,27 @@ class Estudio:
                 n = max(0, min(127, n + p.get("afinacion", 0))) if not sin_tono else n
                 eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}
+        self._programas_ruta = {}
+        # Las rutas compartidas pueden tener una nota sostenida hasta el relevo.
+        # En ese caso retrasar el PC hasta el note-off, siempre antes del ataque.
+        finales_ruta = {}
+        for t,es in eventos.items():
+            for sal,ch,_,_,dur in es:
+                finales_ruta.setdefault((sal,ch),set()).add(t+dur)
         for p in pistas.values():
             if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
             for k, (paso, prog, _n) in enumerate(p.get("patches") or []):
                 # Un poquito antes del paso, para que la primera nota ya suene con el patch nuevo.
-                mensajes.setdefault(max(0, paso * TICKS_PASO - 2), []).append((p["salida"], "program_change", p["canal"] - 1, prog - 1, 0))
+                ruta=p["salida"],p["canal"]-1
+                inicio=paso*TICKS_PASO
+                tick=max(0,inicio-2)
+                if p["id"] in ((a.get("compositor") or {}).get("opciones",{}).get("patches_roles") or {}):
+                    finales_pc=finales_ruta.get(ruta,set())
+                    if inicio in finales_pc: tick=inicio
+                    elif inicio-1 in finales_pc: tick=max(0,inicio-1)
+                mensajes.setdefault(tick, []).append((ruta[0],"program_change",ruta[1],prog-1,0))
+                self._programas_ruta.setdefault(ruta,[]).append((tick,prog-1))
             for cc, pts in (p.get("auto") or {}).items():
                 for t, v in curva_a_mensajes(pts):
                     autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
@@ -2061,6 +2076,9 @@ class Estudio:
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
+        for (salida,canal),cambios in getattr(self,"_programas_ruta",{}).items():
+            vigente=max((x for x in cambios if x[0]<=self.pos),key=lambda x:x[0],default=None)
+            if vigente: self._patch(enviar,salida,canal,vigente[1])
         for p in pistas:
             if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
@@ -2068,9 +2086,6 @@ class Estudio:
                 for k, smp in enumerate(p.get("samples") or []):
                     if smp is not None and smp >= 0:
                         enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
-            vale = [x for x in (p.get("patches") or []) if x[0] * TICKS_PASO - 2 < self.pos]
-            if vale:
-                self._patch(enviar, p["salida"], p["canal"] - 1, vale[-1][1] - 1)
             for cc, pts in (p.get("auto") or {}).items():
                 v = valor_en(pts, self.pos)
                 if v is not None:
