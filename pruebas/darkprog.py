@@ -145,6 +145,27 @@ class DarkProg(unittest.TestCase):
             self.assertEqual([q[0]-g[0][0] for q in g],[q[0]-f[0][0] for q in f])
             self.assertEqual([x[1:] for x in f],[x[1:] for x in g])
 
+    def test_acento_metrico_y_rejilla(self):
+        for estilo in ("zenon","dark_minimal"):
+            opts=dict(self.opts,estilo=estilo,compases=144,rejilla_recta=True)
+            a,p,_=c.generar(self.cfg,opts)
+            for sec in p["secciones"]:
+                if sec["bajo"] not in darkprog.FAMILIAS: continue
+                masks=darkprog.mascaras_seccion(p,sec)
+                for mask in masks:
+                    self.assertTrue(all(paso%4==2 for paso in darkprog.anclas(mask)))
+                for rol in ("sec0","sec2","sec3","sec4","sec5","sec7","bajo","bateria"):
+                    self.assertTrue(all(t%6==0 for t,n,v,d in a["clips"].get(sec["id"]+"_"+rol,{}).get("notas",[])))
+            m=p["motivo_dark"]
+            for rol in ("arp","lead","acido","contra","eco"):
+                for b in range(8):
+                    f=darkprog.frase_motivo(m,estilo,rol,"trenza",b,16,True)
+                    self.assertTrue(all(paso%2==0 or acento<0 for paso,g,d,acento in f))
+        # Acento de la ráfaga en metrónomo; ningún flam por desfase.
+        f=darkprog.frase_motivo(darkprog.motivo("demo","zenon"),"zenon","arp","trenza",0,16,True)
+        self.assertTrue(f[-1][0]%2==0)
+        self.assertLess(f[1][3],f[0][3])
+
     def test_fondo_aditivo_y_variantes(self):
         for estilo,(a,p,d) in self.temas.items():
             previo=[]

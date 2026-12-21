@@ -636,3 +636,25 @@ al comienzo de cada negra, recorta los ecos de ácido y lead, y usa eco
 a corchea o corchea con puntillo según el carácter. No se fuerzan CC
 ni sidechain en sintetizadores físicos. Los demos v10 usan exactamente
 los mismos proyectos y semillas que v9 para facilitar la comparación.
+
+## Minimal · beta 0.243.0
+
+Auditoría de beat: el MIDI v10 ya usaba PPQ 24, ataques en semicorcheas
+o fusas y BPM sin deriva. Se corrige la **jerarquía métrica** en vez de
+desplazar globalmente frases hacia cualquier primer ataque del bajo.
+Un bajo automático conserva un contratiempo de corchea por mitad
+activa; los pickups de semicorchea tienen menor velocidad. El final
+de nota de bajo queda antes del siguiente kick, salvo overrides de
+bajo manual. Las cajas mantienen un apoyo estable por pasaje, el pulso
+refuerza las anclas y las ráfagas melódicas vuelven a negras/corcheas
+con anticipaciones débiles. La espiral mantiene el ciclo de alturas
+sin cruzar la métrica con un segundo reloj, y los FX cortos se apoyan
+en subdivisiones de corchea.
+
+En el render, los ecos rítmicos son múltiplos exactos de negra
+(1/2 o 3/4 negra), sin desplazamiento de panorama en milisegundos;
+no hay delay en la percusión, ni reflexiones libres sobre arps y lead.
+Quedan reflexiones difusas sólo para pads/texturas. La opción
+`--dry` permite comparar exactamente el mismo MIDI con y sin delay.
+La prueba v11 usa rejilla recta, 32c desde el groove, mismas semillas
+y BPM de v9–v10. No modifica clips guardados ni programa efectos de hardware.

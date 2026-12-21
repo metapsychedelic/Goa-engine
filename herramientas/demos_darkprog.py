@@ -75,13 +75,13 @@ def generar(carpeta,fragmento=False):
         opts=dict(estilo=estilo,seed=seed,tonica=tonica,compases=compases,bpm=bpm,
                   complejidad=65 if estilo=="zenon" else 30,hipnosis=90,
                   psicodelia=70,desarrollo=40,dialogo=30,acompanamiento=15,
-                  ambientacion=72,transiciones=80,variacion_bombo=0,nivel_redoble=80,nivel_caja=75,
+                  ambientacion=72,rejilla_recta=True,transiciones=80,variacion_bombo=0,nivel_redoble=80,nivel_caja=75,
                   inspiracion_biblioteca=False,remates=True,impactos=False)
         cfg=compositor.config_simulada(compositor.planificar(opts))
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+("_v10_32c" if fragmento else "_v10"))
+        base=carpeta/(nombre+("_v11_32c" if fragmento else "_v11"))
         if fragmento:
             inicio=next(s["desde"] for s in p["secciones"] if s["id"]=="entrada")
             n=exportar(a,p,base.with_suffix(".mid"),inicio,32)

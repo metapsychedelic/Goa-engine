@@ -131,6 +131,17 @@ def celda_familia(familia,estilo,m,sid,b,largo,manual=False):
             mask=banco[(m["fase"]+b//4)%len(banco)]
     if not manual and b%8==7 and sid not in ("entrada","disolucion"):
         mask=tuple((p,d) for p,d in mask if p<12)
+    if not manual:
+        # La síncopa tiene contexto: un contratiempo reconocible por mitad
+        # y los ataques de semicorchea débil conservan su papel de pickup.
+        mask=list(mask)
+        for inicio in (0,8):
+            indices=[j for j,(p,d) in enumerate(mask) if inicio<=p<inicio+8]
+            if indices and not any(mask[j][0]%4==2 for j in indices):
+                candidatos=[(abs(mask[j][0]-q),j,q) for j in indices for q in (inicio+2,inicio+6)]
+                _,j,q=min(candidatos)
+                mask[j]=(q,mask[j][1])
+        mask=sorted(mask)
     return [(p,min(d,16-p,mask[j+1][0]-p if j+1<len(mask) else 16-p))
             for j,(p,d) in enumerate(mask)]
 
@@ -148,7 +159,7 @@ def anclas(mask):
     """Dos acentos reales del bajo, uno por mitad; no son notas nuevas."""
     if not mask: return ()
     grupos=([p for p,d in mask if p<8],[p for p,d in mask if p>=8])
-    return tuple(g[0] for g in grupos if g)
+    return tuple(next((p for p in g if p%4==2),g[0]) for g in grupos if g)
 
 def encajar_frase(frase,mask,rol):
     """Desplazar la frase como bloque a un acento o su respuesta próxima.
@@ -356,10 +367,8 @@ def espiral(m,estilo,ton,raiz,compas,b,energia):
     # El último grado alterna sólo cada ocho compases, sin alterar el pulso.
     variacion=(b//8)%2
     ns=[]
-    for paso in range(16):
-        absoluto=compas*16+paso+fase
-        if absoluto%ciclo: continue
-        k=absoluto//ciclo
+    for j,paso in enumerate((2,6,10,14) if estilo=="zenon" else (2,10)):
+        k=(compas*(4 if estilo=="zenon" else 2)+j+fase)%ciclo
         grado=grados[k%len(grados)]
         if variacion and k%len(grados)==3: grado=0 if estilo=="dark_minimal" else 2
         n=ton.nota(72+ton.tonica,raiz+grado,"escala")
@@ -379,63 +388,53 @@ def frase_motivo(m,estilo,rol,sid,b,largo,recta=False):
     h=B if segunda or sid in ("mantra","memoria") else A
     ritmos=((2,7,12),(3,9,14),(1,6,11))
     p,q,r=ritmos[m["ritmo"]]
-    # Motivo madre de 2–3 notas, ampliado por frases de instrumento.
+    # Motivo madre: apoyos de negra/corchea, anticipaciones breves.
+    # Las cuatro posiciones son diferentes, pero el acento se entiende
+    # en relación con la negra y no con una máscara aleatoria.
     if rol=="lead":
-        patrones=(((p,h[0]),(q,h[1]),(r,h[2])),
-                  ((1,h[2]),(5,h[1]),(9,h[3]),(13,h[1])),
-                  ((3,h[0]),(6,h[1]),(10,h[2]+(2 if cima and segunda else 0)),(14,h[1])),
-                  ((2,h[3]),(7,0)))
+        patrones=(((0,h[0]),(6,h[1]),(10,h[2])),((4,h[2]),(10,h[1])),
+                  ((2,h[0]),(6,h[1]),(8,h[2]),(14,h[3])),((4,h[3]),(12,0)))
         if organico:
-            patrones=(((1,h[0]),(4,h[1]),(8,h[2])),((2,h[2]),(8,h[1]),(12,h[3])),
-                      ((2,h[1]),(7,h[2]),(11,h[3]),(14,0)),((4,h[3]),(10,0)))
+            patrones=(((2,h[0]),(4,h[1]),(10,h[2])),((4,h[2]),(8,h[1]),(14,h[3])),
+                      ((0,h[0]),(6,h[1]),(10,h[2]),(12,0)),((4,h[3]),(10,0)))
         pares=list(patrones[compas])
-        if not cima and compas==1: pares=pares[::2]
-        if cima and compas==3 and b<largo-1: pares.append((13,h[2]))
+        if cima and compas==3 and b<largo-1: pares.append((14,h[2]))
     elif rol=="contra":
-        patrones=(((4,h[1]),(11,h[3])),((7,h[2]),),
-                  ((1,h[3]),(8,h[0]),(13,h[1])),((10,0),))
+        patrones=(((6,h[1]),),((10,h[2]),(14,h[3])),
+                  ((4,h[3]),(10,h[0])),((10,0),))
         pares=list(patrones[compas])
-        # Huecos claros para el lead: responde a su segunda mitad.
-        if pico and compas in (0,2): pares=pares[-1:]
     elif rol=="arp":
-        # Tres familias de ráfaga: barrido, pregunta quebrada, descenso.
-        # Ataques de 1/32 sólo fuera del modo rejilla 1/16. Respiración
-        # real tras la llamada (hasta 2–3 tiempos sin notas nuevas).
+        # Ataques de apoyo y pickups: la última nota de una ráfaga
+        # aterriza exactamente en negra o corchea, no entre ambas.
         if organico:
-            bancos=(((1,2,3,4,6),(0,1,2,1,3)),((5,7,8),(2,1,0)),
-                    ((2,3,4,5,7,8),(0,1,2,3,2,1)),((2,4),(1,0)))
+            bancos=(((4,5,6,8),(0,1,2,3)),((10,11,12),(2,1,0)),
+                    ((2,3,4,6),(0,1,2,1)),((6,8),(1,0)))
         else:
-            bancos=(((2,3,5),(0,2,1)),((8,9,11,12),(2,1,3,0)),
-                    ((1,3,4,6,7),(1,0,2,1,3)),((5,7),(3,0)))
+            bancos=(((4,5,6),(0,2,1)),((10,11,12),(2,1,0)),
+                    ((6,7,8,10),(1,0,2,3)),((2,4),(3,0)))
         pasos,orden=bancos[(compas+(2 if segunda else 0))%4]
-        # El seed altera el perfil y los intervalos, no sólo las alturas.
-        shift=(m["ritmo"]-1) if compas!=3 else 0
-        pasos=[p+shift for p in pasos]
+        pasos=list(pasos)
         if not recta and compas in (0,2) and len(pasos)>=3:
             pasos[1]=pasos[0]+.5
         pares=[(p,h[g]) for p,g in zip(pasos,orden)]
         if compas==3 and segunda: pares=pares[:1]
     elif rol=="acido":
-        patrones=(((3,h[0]),(7,h[1]),(11,h[0]),(15,h[3])),
-                  ((1,h[1]),(6,h[0]),(10,h[2])),
-                  ((3,h[0]),(5,h[1]),(11,h[2]),(14,h[3])),
-                  ((2,h[3]),(6,0),(10,0)))
+        patrones=(((2,h[0]),(6,h[1]),(10,h[0])),((6,h[1]),(10,h[0]),(14,h[2])),
+                  ((2,h[0]),(5,h[1]),(6,h[2]),(10,h[3])),((2,h[3]),(6,0),(10,0)))
         pares=[(p,min(4,g)) for p,g in patrones[compas]]
         if not pico and compas==0: pares=pares[::2]
     elif rol=="eco":
         if compas in (0,2): return []
-        pares=[(q,h[3] if compas==1 else 0)]
+        pares=[(10,h[3] if compas==1 else 0)]
     else:
-        pares=[(p,h[0]),(r,h[1])]
-    if organico and rol not in ("lead","arp"):
-        pares=[(min(15,p+1 if j%2==0 else p),g) for j,(p,g) in enumerate(pares)]
+        pares=[(2,h[0]),(10,h[1])]
     # Último compás: signo de puntuación musical, no repetir otra vuelta.
     if b==largo-1:
         pares=[(p,g) for p,g in pares if p<11]
     largo_nota=(15 if organico else 10) if rol=="lead" else 18 if rol=="eco" else 7 if rol=="contra" else 3 if rol=="arp" else 4
     return [(p,g,int(min(largo_nota+(5 if rol=="lead" and compas==1 else 0),96-p*6,
                          (pares[j+1][0]-p)*6-1 if j+1<len(pares) else 96)),
-             (6 if j==0 else 0)+(4 if cima and g==h[2] else 0)) for j,(p,g) in enumerate(pares)]
+             (5 if p%2==0 else -14)+(3 if cima and g==h[2] and p%2==0 else 0)) for j,(p,g) in enumerate(pares)]
 
 
 def atmosfera(plan,s,notas,ton,raices):
@@ -462,10 +461,10 @@ def atmosfera(plan,s,notas,ton,raices):
         for b in range(0,largo,4):
             grado=rng.choice((1,2,4,5) if organic else (-1,0,1,4))
             v=round(35+atm*32+s["energia"]*7)
-            efecto(b,rng.choice((7,11,13)),grado,v,5+rng.randrange(4))
-            if b+1<largo: efecto(b+1,rng.choice((3,9,15)),grado-2,max(22,v-10),8)
+            efecto(b,10,grado,v-5,5+rng.randrange(4))
+            if b+1<largo: efecto(b+1,6,grado-2,max(22,v-14),8)
             if b+3<largo and sid not in ("vacio","disolucion","descenso"):
-                efecto(b+3,rng.choice((5,11)),0,max(25,v-6),12)
+                efecto(b+3,12,0,max(25,v-12),12)
     # Movimiento lento y huecos entre nubes; los pads existentes no cambian.
     for b in range(0,largo,4 if sid in ("vacio","memoria","pico2") else 8):
         if sid in ("entrada","retorno") and b==0: continue
@@ -500,10 +499,10 @@ def componer(plan,notas,protegida):
                         g=grado_bajo(estilo,m,b,j,len(mask))
                         if b%8==7 and j==len(mask)-1: g=0
                     n=ton.nota(root,raices[b]+g,"escala")
-                    vel=101 if paso in anclas(mask) else 86
+                    vel=101 if paso in anclas(mask) else 88 if paso%4==2 else 74
                     if organic and j%3==1: vel+=4
                     limite=96-paso*6
-                    if o["bajo_definido"]: limite=min(limite,(4-paso%4)*6-1)
+                    if o["bajo_definido"] or "bajo" not in o["secciones"].get(s["id"],{}): limite=min(limite,(4-paso%4)*6-1)
                     notas["bajo"].append([(ini+b)*96+paso*6,n,vel,max(1,min(dur*6-1,limite))])
         if s["id"]=="portal" and plan.get("obertura"): continue
         atmosfera(plan,s,notas,ton,raices)
@@ -554,8 +553,6 @@ def componer(plan,notas,protegida):
                     if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
                     if r=="eco": basevel-=8
                     figura=frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"])
-                    if not manual and mascaras:
-                        figura=encajar_frase(figura,mascaras[b],r)
                     for paso,g,d,acento in figura:
                         n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                         if r in ("arp","lead","eco"):
@@ -572,11 +569,10 @@ def componer(plan,notas,protegida):
                     if not pasos: pasos=(2,10) if organic else (6,)
                     if b%8==7: pasos=pasos[:1]
                 elif r in ("contra","espiral","arp"):
-                    pasos=tuple(j for j in range(16) if ((ini+b)*16+j+fase)%mm["ciclo"]==0 and j%4!=0)
+                    pasos=(2,6,10,14) if organic else (2,10)
                 elif r=="acido": pasos=(3,9,15) if organic else (3,11)
                 elif r=="stabs":
-                    acentos=anclas(mascaras[b]) if mascaras else ()
-                    pasos=tuple(p+2 for p in acentos[-1:] if p+2<16) or (11,)
+                    pasos=(6,14) if organic else (10,)
                 else: pasos=(2,10) if organic else (6,)
                 for j,paso in enumerate(pasos):
                     g=mm["grados"][(j+((ini+b)//8 if organic else 0))%4]
@@ -627,10 +623,10 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
         if not aire or (org and pagina%2 and frase==3):
             # Síncopa, backbeat o sensación a medio tiempo sobre bombo 4/4.
             if org: caja=(4,12)
-            elif familia in ("zenon","sincopado"): caja=(8,)
+            elif tension and familia in ("zenon","sincopado"): caja=(8,)
             else: caja=(12,)
             for p in caja: hit(b,p,"caja",65 if pico else 59)
-            if (pico or tension) and frase==3: hit(b,11,"caja",32,2)
+            if (pico or tension) and frase==3: hit(b,11,"caja",25,2)
         idx=(base+(1 if frase%2 else 0))%len(bancos)
         acentos=anclas(mascaras[b]) if mascaras and b<len(mascaras) else ()
         # Offbeat audible y continuo; los adornos responden al bajo.
@@ -647,13 +643,13 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
             # primero; sólo dos golpes de capa en los compases normales.
             respuesta=(acentos[0]+2)%16
             patron=tuple(sorted(set((respuesta,acentos[-1]))))
-            if fase%2 and frase==3: patron=patron+(15,)
+            if fase%2 and frase==3: patron=patron+(14,)
         for j,p in enumerate(patron):
             if aire and (j!=0 or frase not in (1,3)): continue
             if not org and frase==1 and j>0: continue
             if not pico and not tension and j>1 and frase!=3: continue
             if frase==3 and p>=13: continue  # microcorte de anticipación
-            hit(b,p,"capa",52+(6 if j==0 else 0)+(4 if pico else 0),3)
+            hit(b,p,"capa",43+(5 if p%2==0 else 0)+(4 if pico else 0),3)
             if org or pico or frase==3: hit(b,p,"perc",50+(5 if j==0 else 0),2)
         for p in range(1,16,2):
             if p in (3,11) and (org or tension or pico):
@@ -661,7 +657,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
         if pico:
             for p in (6,14):hit(b,p,"ride",52 if org else 45,3)
         if frase==3 and not aire:
-            hit(b,13,"perc2",45,2)
-            hit(b,15,"tom" if "tom" in D else "capa",55,2)
+            hit(b,14,"perc2",40,2)
+            hit(b,15,"tom" if "tom" in D else "capa",36,2)
         if tension and frase==2: hit(b,15,"hat",47,2)
     return sorted(ns.values())

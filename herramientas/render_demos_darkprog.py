@@ -30,7 +30,11 @@ def analogico(phase,f,cutoff,res=0.0,pulse=False):
         sig+=np.sin(k*phase)*w/k
     return np.tanh(sig*1.2)
 
-def render(path):
+def tiempos_delay(bpm,division,numero=4):
+    """Instantes musicales de las repeticiones, sin desplazamiento por panorama."""
+    return tuple(60/bpm*division*j for j in range(1,numero+1))
+
+def render(path,dry=False):
     ppq,tracks=leer_midi(path)
     bpm=next(x["tempo"] for x in tracks if x["tempo"])
     tick=60/bpm/ppq
@@ -51,11 +55,11 @@ def render(path):
     def noise(t,lo,hi):
         return bp(rng.normal(0,1,len(t)),lo,hi)
     def wet(sig,start,amp,pan,feedback,diffuse=False,division=.75):
+        if dry: return
         filtered=bp(sig,220,5200)
-        delay=60/bpm*division
-        for j in range(1,7):
-            # Diferencia temporal y filtrado estéreo, nunca abre el subgrave.
-            place(filtered,start+delay*j+(.016 if j%2 else 0),amp*feedback**j,(-1)**j*.91)
+        for j,dt in enumerate(tiempos_delay(bpm,division),1):
+            # Ping-pong en tiempo exacto; el panorama no desplaza el ataque.
+            place(filtered,start+dt,amp*feedback**j,(-1)**j*.91)
         if diffuse:
             for j,dt in enumerate((.029,.047,.072,.123,.181,.257,.389,.537,.719)):
                 place(filtered,start+dt,amp*.22*.83**j,(-1)**j*.83)
@@ -89,7 +93,6 @@ def render(path):
                     amp=.24;pan=-.33
                 amp*= (v/105)**1.4
                 place(sig,start,amp,pan)
-                if n==46: wet(sig,start,amp,pan,.30)
                 continue
             bass="bajo" in name
             texture="textura" in name
@@ -158,14 +161,19 @@ def render(path):
             place(sig,start,amp,pan)
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
-                feedback=.44 if texture or fx else (.60 if zen else .52) if arp else .48 if eco or spiral else .34 if lead or acid else .25 if not pulse else .12
-                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or arp,division=.75 if zen and (arp or eco) else .5)
+                feedback=.38 if texture or pad else (.45 if zen else .40) if arp else .30 if eco or spiral else .22 if lead or acid else .12
+                wet(sig,start,amp,pan,feedback,diffuse=texture or pad,division=.75 if zen and (arp or eco) else .5)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
     fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]
-    out=path.with_suffix(".mp3")
+    out=path.with_name(path.stem+("_seco" if dry else "")+".mp3")
     subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar",str(SR),"-ac","2","-i","pipe:0","-c:a","libmp3lame","-b:a","192k",str(out)],input=mix.tobytes(),check=True)
     print(out,round(length/SR,2),float(np.max(np.abs(mix))),flush=True)
 
 if __name__=="__main__":
-    for p in map(Path,sys.argv[1:]): render(p)
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("midi",nargs="+",type=Path)
+    parser.add_argument("--dry",action="store_true",help="Referencia sin delay/reverb, mismo MIDI")
+    args=parser.parse_args()
+    for p in args.midi: render(p,args.dry)
