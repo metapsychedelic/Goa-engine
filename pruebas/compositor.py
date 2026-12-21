@@ -1017,4 +1017,42 @@ class Compositor(unittest.TestCase):
             self.assertEqual(len(s["arco"]["voces"]),1)
         self.assertGreater(max(n[0] for n in a["clips"]["pico2_sec3"]["notas"]),16*96)
 
+    def test_umbral(self):
+        o=dict(OPTS,seed="UMBRAL-28",tonica="D",bpm=140,compases=176,narrativa="umbral",
+               color_tonal="auto",perfil_goa="clasico",registro_cuidado=True,rejilla_recta=True,
+               fraseo_musical=True,preservar_frases=True,transiciones=75,obertura_tipo="motivo",
+               adaptar=True,reparto={k:dict(salida=k,canal=i+1) for i,k in enumerate(["sec2","sec3","sec4"])})
+        a,p,_=c.generar(self.cfg,o)
+        self.assertEqual(p,c.validar_meta(p))
+        ev=estudio.Estudio(a).eventos
+        self.assertEqual(a["armonia"][10]["escala"],"frigio")
+        for b in range(80,112):
+            self.assertEqual(sorted(t%96 for t,l in ev.items() if t//96==b
+                                    for r,*_ in l if r=="bajo"),[12,36,60,84])
+        self.assertEqual([next(n for t,l in sorted(ev.items()) if t//96==b for r,ch,n,v,d in l if r=="bajo")
+                          for b in range(120,152,4)],[38,39,38,36,38,34,39,38])
+        voz=sorted((t,n,v,d) for t,l in ev.items() for r,ch,n,v,d in l if r=="sec3")
+        self.assertTrue(all(t%6==0 and 54<=n<=76 for t,n,v,d in voz))
+        self.assertTrue(all(x[0]+x[3]<=y[0] for x,y in zip(voz,voz[1:])))
+        lentas=[x for x in voz if 80<=x[0]//96<112 and x[3]>=18]
+        self.assertGreater(len(lentas),10)
+        self.assertTrue(all(t%24==0 for t,n,v,d in lentas))
+        self.assertTrue(all(v<90 for t,n,v,d in voz if 80<=t//96<112 and d<6))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,ev)
+
+    def test_umbral_manual(self):
+        for estilo in c.ESTILOS:
+            o=dict(OPTS,narrativa="umbral",estilo=estilo,climax=1,compases=96,
+                   reparto={"sec4":dict(salida="Mono",canal=1)},secciones={
+                   "pico1":dict(armonia="solo_pad",bajo="trote")})
+            a,p,_=c.generar(self.cfg,o)
+            sec=next(s for s in p["secciones"] if s["id"]=="pico1")
+            self.assertEqual((sec["armonia"],sec["bajo"]),("solo_pad","trote"))
+            self.assertTrue(a["clips"]["pico1_sec4"]["notas"])
+
 if __name__=="__main__": unittest.main()
