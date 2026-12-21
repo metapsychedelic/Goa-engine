@@ -525,9 +525,14 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)
+                toms=list(dict.fromkeys(f["nota"] for f in p.get("filas",[]) if f.get("papel")=="tom"))
+                turno=random.Random(str(semilla("bateria"))+":tom").randrange(len(toms)) if len(toms)>1 else 0
                 for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"]), recta=cb.get("recta",False)):
                     corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
                     if 0 <= t < corte and cb.get("nivel",100):
+                        if len(toms)>1 and n==toms[0] and tipo in ("mezcla","baterista"):
+                            n=toms[turno%len(toms)]
+                            turno+=1
                         destino=eventos.setdefault(B-largo*TICKS_PASO+t,[])
                         clave=(p["salida"],p["canal"]-1,n)
                         nota=(*clave,max(1,round(v*cb.get("nivel",100)/100)),min(d,corte-t))
