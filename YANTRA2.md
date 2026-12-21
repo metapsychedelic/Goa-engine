@@ -323,3 +323,9 @@ En las mismas 12 pruebas, 1914 coincidencias (643, 559, 458 y 254 respectivament
 ### Acentos fractales
 
 En el compositor de Estudio, el control de 0 a 100 modifica solo la velocidad MIDI después del reparto de octavas. Valor inicial 70 en arreglos sin compositor y 0 en proyectos anteriores. Se requiere rejilla recta y se omiten intro, raga, lead, voces con seed o familia manual y voz de biblioteca. La seed del tema ordena cuatro acentos que se repiten cada pulso, compás, cuatro y dieciséis compases. Pulso y arp comparten fase, espiral y contra responden, ácido y eco se intercalan. Las escalas largas coinciden. Ajusta la sensibilidad a velocidad del sintetizador para oír el contorno. Para comparar Meridiano_B y Meridiano_Fractal usar el perfil de melodías al 55 % en lead y acentos 0 frente a 85. No se envían CC adicionales.
+
+### 0.221.0 · Tejido y directo
+
+Motivo común y Ciclos entrelazados se activan por separado en Estudio. Ambos arrancan en 0, requieren rejilla recta y omiten intro y raga. Para audicionar, probar 75 y 80 respectivamente, con Contexto y Moderar agudos activados. La dirección de cuatro ataques del arp se invierte o dilata sobre notas del propio compás, conservando los tiempos fuertes. Los ciclos de intensidad de 8, 10, 12 y 16 semicorcheas reinician en cada sección. La espiral gana presencia en el segundo clímax. Las voces con familia o seed manual, biblioteca o afinación distinta de cero quedan fuera del tejido.
+
+En las curvas de cada voz, elegir un CC válido, su rango, LFO % y periodo de 1 a 64 compases. Sin CC o con profundidad cero no se genera LFO. El seno usa la matriz de Estudio y reserva margen dentro del rango indicado. Revisar el mapa del equipo antes de emitir. No se ha probado un dispositivo físico.
