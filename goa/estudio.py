@@ -397,6 +397,7 @@ def validar_transiciones(datos, ids):
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
             "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=True, recta=False),
+                            uno=bateria.get("uno") if bateria.get("uno") in ids else "",
                             voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
                             respiro=_num(bateria.get("respiro"),0,0,4),nivel=_num(bateria.get("nivel"),100,0,100)),
             "fx": dict(_capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),nivel=_num((t.get("fx") or {}).get("nivel") if isinstance(t.get("fx"),dict) else None,100,0,100)),
@@ -545,6 +546,12 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             else:
                 pap = p.get("papeles") or list(beats.PAPELES)
                 bombo = NOTAS_DRUM[pap.index("bombo") + 1] if "bombo" in pap else None
+            if cb.get("uno") and cb["uno"]!=cb["pista"]:
+                p=pistas.get(cb["uno"])
+                bombo=None
+                if suena(p) and p.get("tipo")=="bateria":
+                    pap=p.get("papeles") or list(beats.PAPELES)
+                    if "bombo" in pap: bombo=NOTAS_DRUM[pap.index("bombo")+1]
             if bombo is not None:
                 # El check gobierna realmente el uno: también si el clip
                 # entrante ya contiene un bombo en ese mismo pulso.
