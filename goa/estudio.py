@@ -397,6 +397,8 @@ def validar_transiciones(datos, ids):
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
             "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=False, recta=False),
+                            nivel_bombo=_num(bateria.get("nivel_bombo"),100,0,150),
+                            nivel_caja=_num(bateria.get("nivel_caja"),100,0,150),
                             nivel_crash=_num(bateria.get("nivel_crash"),100,0,100),
                             voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
                             respiro=_num(bateria.get("respiro"),0,0,4),nivel=_num(bateria.get("nivel"),100,0,100)),
@@ -535,7 +537,11 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                             turno+=1
                         destino=eventos.setdefault(B-largo*TICKS_PASO+t,[])
                         clave=(p["salida"],p["canal"]-1,n)
-                        nota=(*clave,max(1,round(v*cb.get("nivel",100)/100)),min(d,corte-t))
+                        fuerza=cb.get("nivel",100)
+                        if notas_k and n in notas_k:
+                            fuerza*=cb.get("nivel_"+papeles[notas_k.index(n)],100)/100
+                        if not fuerza: continue
+                        nota=(*clave,min(127,max(1,round(v*fuerza/100))),min(d,corte-t))
                         # El remate puede coincidir con el golpe base del fill,
                         # o con un clip si no hay hueco. Una caja física sólo
                         # necesita un disparo en ese tick, no retriggers idénticos.
