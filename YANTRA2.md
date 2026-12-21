@@ -723,3 +723,34 @@ tonal. Demos v13: mismas seeds y paleta que v12, para comparación.
 - Enlaces reales cuando cambia el groove o la voz secundaria, sin cortar el bajo por una frontera interna que mantiene la misma situación.
 - Portal Minimal con pad sostenido en tónica y quinta, y textura consonante; la revisión general de pads se versionará aparte.
 - Estudio permite elegir «Anterior · relevos cortos». Metadatos de versión 11 se conservan en forma anterior. El modo nuevo respeta rutas, semillas y overrides de bajo/voz.
+
+## Pads · 0.249.0
+
+Auditoría MIDI con texturas y ambientación desactivadas. El acorde de guía
+del motor se calcula con las voces realmente elegidas, incluida la cantidad
+de voces, la corrección de quintas nominales alteradas y la apertura.
+Las tensiones explícitas (segunda b y cluster) se conservan. El viaje
+consulta el pad audible y la raíz del bajo; un pad mudo conserva la guía
+teórica. Al cambiar de modo melódico se recalcula el voicing en ligado.
+
+Estudio: «Acompañamiento del pad» (plan v13). Original desactiva el
+procesamiento editorial; Cohesivo (por defecto en temas nuevos) conserva
+las clases del acorde y permite ajustes de registro. Contextual es optativo
+y experimental (pads_contextuales); nunca selecciona otro acorde completo.
+Las reparaciones de guía MIDI del motor se aplican en los tres modos.
+En un plan nuevo se reconstruyen las ligaduras que atraviesan fronteras
+de clips. El acompañamiento automático analiza las notas reales del bajo
+y las secuencias por duración de solape. Sólo en modo Contextual y Solo Pad puede sustituir una
+voz por un grado cercano si choca persistentemente con el pedal o motivo;
+en armonía guiada/viaje conserva las clases del acorde y puede reubicar
+una voz a otra octava. No modifica el material de otras pistas, las
+progresiones editadas explícitamente ni las ragas. No elimina tensiones
+breves deliberadas. Los planes v12 y anteriores mantienen la opción
+editorial desactivada al reabrir; los clips congelados no se regeneran.
+En las fronteras un clip puede volver a atacar una nota ligada.
+
+En Minimal anterior, los drones de 8c ya no terminan a mitad del tramo
+cuando se activa la opción. El render virtual utiliza afinación MIDI
+exacta por defecto, con registro real y RNG por pista. Para una comparación
+A/B usar --nivel-fijo; --pad-detune recupera el parche de diagnóstico
+anterior. No se cambian patches ni afinación física de los sintetizadores.

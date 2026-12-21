@@ -80,8 +80,10 @@ class Compositor(unittest.TestCase):
 
     def test_fraseo_ab(self):
         a,p,d=c.generar(self.cfg,dict(OPTS,evolucion=0,dialogo=0))
-        # Con ambas capas a cero, mismo material de la versión 0.210.
-        self.assertEqual(sum(d["notas"].values()),10105)
+        # Fixture actualizado tras la auditoría del pad: la guía usa las
+        # clases efectivas y las ligaduras se conservan al dividir clips.
+        # Los checks A/B de las capas editoriales de abajo siguen intactos.
+        self.assertEqual(sum(d["notas"].values()),10066)
         self.assertEqual(d["clips"],118)
         self.assertEqual([s["compases"] for s in p["secciones"]],
                          [s["compases"] for s in self.plan["secciones"]])

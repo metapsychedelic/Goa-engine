@@ -522,7 +522,7 @@ def componer(plan,notas,protegida):
             for b in range(0,largo,8):
                 for g in ((0,1) if b==0 else (0,4)) if s["id"]=="vacio" else (0,4) if organic else (0,):
                     n=ton.nota(48+ton.tonica,raices[b]+g,"escala")
-                    notas["pads"].append([(ini+b)*96,n,54 if organic else 48,min(4,largo-b)*96-8])
+                    notas["pads"].append([(ini+b)*96,n,54 if organic else 48,min(8 if o.get("pads_cohesivos",True) else 4,largo-b)*96-8])
         # Arcos armónicos contrastantes sin cargar el sub: díadas sobre
         # pedal, heredadas del Chillgressive/Goa; no acordes continuos.
         if o["armonia_variada"] and s["id"] in ("mantra","retorno","contraluz","pico2"):

@@ -4,6 +4,7 @@ NumPy, SciPy, FFmpeg; lee el proyecto JSON compañero para largo y carácter.
 """
 from pathlib import Path
 import json
+import hashlib
 import subprocess
 import sys
 import unicodedata
@@ -34,7 +35,7 @@ def tiempos_delay(bpm,division,numero=4):
     """Instantes musicales de las repeticiones, sin desplazamiento por panorama."""
     return tuple(60/bpm*division*j for j in range(1,numero+1))
 
-def render(path,dry=False,gestos=False,pad_afinado=False):
+def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False):
     ppq,tracks=leer_midi(path)
     bpm=next(x["tempo"] for x in tracks if x["tempo"])
     tick=60/bpm/ppq
@@ -65,6 +66,9 @@ def render(path,dry=False,gestos=False,pad_afinado=False):
                 place(filtered,start+dt,amp*.22*.83**j,(-1)**j*.83)
     for track in tracks:
         name="".join(c for c in unicodedata.normalize("NFKD",track["nombre"].lower()) if not unicodedata.combining(c))
+        # Cada pista tiene su propia semilla: un cambio de duración del pad
+        # no altera el ruido de percusiones o sintetizadores de otras pistas.
+        rng=np.random.default_rng(int.from_bytes(hashlib.sha256(name.encode()).digest()[:8],"big"))
         # Una sola transposición por pista de bajo; nunca plegar cada
         # nota por separado (un bajo G# grave no debe bajar a 26 Hz).
         pitches=[n for a,b,n,v,ch in track["notas"]]
@@ -193,7 +197,7 @@ def render(path,dry=False,gestos=False,pad_afinado=False):
                     feedback=.43 if arp else .36 if spiral else .32 if eco or lead else .20 if acid else feedback
                 wet(sig,start,amp,pan,feedback,diffuse=texture or pad,division=.75 if (zen or gestos) and (arp or eco or lead) else .5)
     mix=np.tanh(mix*1.12)
-    mix*=.94/max(.94,np.max(np.abs(mix)))
+    mix*=.94 if nivel_fijo else .94/max(.94,np.max(np.abs(mix)))
     fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]
     out=path.with_name(path.stem+("_seco" if dry else "")+".mp3")
     subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar",str(SR),"-ac","2","-i","pipe:0","-c:a","libmp3lame","-b:a","192k",str(out)],input=mix.tobytes(),check=True)
@@ -205,6 +209,8 @@ if __name__=="__main__":
     parser.add_argument("midi",nargs="+",type=Path)
     parser.add_argument("--dry",action="store_true",help="Referencia sin delay/reverb, mismo MIDI")
     parser.add_argument("--gestos",action="store_true",help="Paleta de prueba V15")
-    parser.add_argument("--pad-afinado",action="store_true",help="Pad sin desafinación y con registro MIDI intacto")
+    parser.add_argument("--pad-afinado",action="store_true",default=True,help="Pad sin desafinación y con registro MIDI intacto (predeterminado)")
+    parser.add_argument("--pad-detune",action="store_false",dest="pad_afinado",help="Render de diagnóstico con el parche antiguo")
+    parser.add_argument("--nivel-fijo",action="store_true",help="Misma ganancia de salida para comparar versiones")
     args=parser.parse_args()
-    for p in args.midi: render(p,args.dry,args.gestos,args.pad_afinado)
+    for p in args.midi: render(p,args.dry,args.gestos,args.pad_afinado,args.nivel_fijo)

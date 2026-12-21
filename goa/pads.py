@@ -349,6 +349,7 @@ class Pads:
         self.resoluciones = []      # (tick, colgada, destino) de las suspensiones
         self.clave = None           # (cambio, base) del acorde actual
         self.raiz_acorde = None
+        self._clases_objetivo = frozenset()
         self.origen = 0             # compás donde arranca la progresión (una escena nueva parte en su i)
         self.forzado = None         # clase de altura de un acorde puente (entre escenas), o None
 
@@ -510,14 +511,14 @@ class Pads:
         """Voces para el acorde: el drone y la raíz grave ocupan una voz cada uno
         (la MicroFreak toca 4 en total)."""
         ocupadas = (1 if self.drone else 0) + (1 if self.textura == "raiz_acorde" else 0)
-        return max(2, self.voces - ocupadas)
+        return max(1, self.voces - ocupadas)
 
     def _voicing(self, raiz_acorde):
         base = getattr(self, "base_actual", raiz_acorde)
         # Con drone, la raíz va sobre él (dos notas graves a un tono suenan turbias).
         piso = _limitar(base - 12) + 1 if self.drone else 28
         anterior = getattr(self, "raiz_grave", None)
-        if self.textura == "nota":
+        if self.textura == "nota" or (self.textura == "raiz_acorde" and self.drone and self.voces == 2):
             # Nota sola: la raíz de cada acorde, grave, moviéndose lo menos posible (como un bajo).
             n = _cerca(raiz_acorde % 12, anterior if anterior is not None else base - 12)
             while n < piso:
@@ -542,21 +543,30 @@ class Pads:
         pasos = list(self.acorde)
         while len(pasos) < voces:  # dobla raíz y quinta una octava arriba
             pasos.append(pasos[len(pasos) - len(self.acorde)] + 7)
-        notas = [self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") for p in pasos[:voces]]
-        # La segunda o novena de la escala a veces es ♭9 (en frigio, o sobre el v en
-        # menor): medio tono contra la raíz, áspero en un pad. Se cambia por la raíz.
-        notas = sorted({n - 1 if (n - raiz_acorde) % 12 == 1 else n for n in notas})
-        if getattr(self, "quintas_justas", False):
-            # Viaje (conjunto): una «quinta» de la escala que no es justa (tritono o aumentada,
-            # p. ej. sobre el v de frigio o el ♭VI de frigio dominante) suena desafinada en un
-            # pad: se cambia por la raíz (raíz y octava, sin quinta).
-            notas = sorted({n - (n - raiz_acorde) % 12 if (n - raiz_acorde) % 12 in (6, 8) else n for n in notas})
-        if self.apertura in ("abierta", "amplia"):
+        notas = []
+        for p in pasos[:voces]:
+            n = self._voces(raiz_acorde).nota(raiz_acorde, p, "escala")
+            intervalo = (n - raiz_acorde) % 12
+            # Una quinta nominal no debe producir un tritono o una quinta
+            # aumentada por accidente. Si no existe en la escala, doblar raíz.
+            quinta = p % 7 == 4
+            if quinta and intervalo != 7 and (self.acorde in (ACORDES["quinta"], ACORDES["quintas"])
+                                               or getattr(self, "quintas_justas", False)):
+                n -= intervalo
+            elif intervalo == 1 and self.acorde not in (ACORDES["segunda_b"], ACORDES["cluster"]):
+                n -= intervalo
+            notas.append(n)
+        notas = sorted(set(notas))
+        # No abrir por segunda vez un acorde que ya contiene octavas o novenas.
+        if self.apertura in ("abierta", "amplia") and notas[-1] - notas[0] < 12:
             notas = [n + 12 if i % 2 == 1 else n for i, n in enumerate(notas)]
         if self.apertura == "amplia" and len(notas) > 3:
             notas[3] += 12
-        notas = sorted(_limitar(n) for n in notas)
-        return _sin_semitonos(self._mover_minimo(notas))
+        notas = sorted(set(_limitar(n) for n in notas))
+        notas = self._mover_minimo(notas)
+        if self.acorde in (ACORDES["segunda_b"], ACORDES["cluster"]):
+            return notas  # tensión elegida expresamente, no un choque accidental
+        return _sin_semitonos(notas)
 
     def _mover_minimo(self, notas):
         """Elige la inversión que menos mueve las voces respecto al acorde que suena."""
@@ -596,12 +606,20 @@ class Pads:
         else:
             cambio = (paso // 16 - self.origen) // self.cambia_cada
             raiz_acorde = self.tonalidad.nota(base, self._grado(cambio, base), "escala")
-        clases = {self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") % 12 for p in self.acorde}
+        clases = set(self._clases(raiz_acorde))
         return raiz_acorde, clases
 
     def _clases(self, raiz_acorde):
-        """Notas del acorde para guiar a los otros motores (sin la novena ni dobles)."""
-        return frozenset(self._voces(raiz_acorde).nota(raiz_acorde, p, "escala") % 12 for p in self.acorde if p < 7)
+        """Clases del voicing efectivo, no de las voces teóricas omitidas."""
+        if self.clave is not None and self.raiz_acorde == raiz_acorde and self._clases_objetivo:
+            return self._clases_objetivo
+        if self.textura == "nota" or (self.textura == "raiz_acorde" and self.drone and self.voces == 2):
+            return frozenset({raiz_acorde % 12})
+        notas = self._voicing_acorde(raiz_acorde)
+        clases = {n % 12 for n in notas}
+        if self.textura == "raiz_acorde":
+            clases.add(raiz_acorde % 12)
+        return frozenset(clases)
 
     def _voces(self, raiz_acorde):
         """La escala de las voces del acorde: la de la melodía si la raíz está en ella."""
@@ -616,7 +634,8 @@ class Pads:
         largo = self.cambia_cada * PASOS_POR_COMPAS
         relativo = paso - self.origen * PASOS_POR_COMPAS
         cambio = relativo // largo
-        actual = self.tonalidad.nota(base, self._grado(cambio, base), "escala")
+        actual = (_cerca(self.forzado, base) if self.forzado is not None else
+                  self.tonalidad.nota(base, self._grado(cambio, base), "escala"))
         siguiente = self.tonalidad.nota(base, self._grado(cambio + 1, base), "escala")
         return Momento(actual, self._clases(actual), siguiente, self._clases(siguiente), (cambio + 1) * largo - relativo)
 
@@ -659,13 +678,19 @@ class Pads:
             viejo.apagar(enviar)
             return
         for k in ("sonando", "nota_drone", "raiz_acorde", "pendientes", "apagados", "resoluciones",
-                  "programados", "acorde_pulso", "clave", "raiz_grave", "base_actual"):
+                  "programados", "acorde_pulso", "clave", "raiz_grave", "base_actual", "_clases_objetivo"):
             if not hasattr(viejo, k):
                 continue
             setattr(self, k, getattr(viejo, k))
         igual = (viejo.cfg == self.cfg and viejo.desplazamiento_cfg == self.desplazamiento_cfg
                  and (viejo.tonalidad.tonica, tuple(viejo.tonalidad.intervalos))
-                 == (self.tonalidad.tonica, tuple(self.tonalidad.intervalos)))
+                 == (self.tonalidad.tonica, tuple(self.tonalidad.intervalos))
+                 and (viejo.tonalidad_voces.tonica, tuple(viejo.tonalidad_voces.intervalos))
+                 == (self.tonalidad_voces.tonica, tuple(self.tonalidad_voces.intervalos))
+                 and (viejo.acorde, viejo.progresion, viejo.cambia_cada,
+                      getattr(viejo, "quintas_justas", False))
+                 == (self.acorde, self.progresion, self.cambia_cada,
+                     getattr(self, "quintas_justas", False)))
         if igual:
             return
         if not self.drone and self.nota_drone is not None:
@@ -681,6 +706,7 @@ class Pads:
         self.raiz_acorde = raiz_acorde
         self.base_actual = base
         nuevas = sorted(set(self._voicing(raiz_acorde)))  # sin notas repetidas al doblar voces
+        self._clases_objetivo = frozenset(n % 12 for n in nuevas)
 
         if self.drone:
             drone = _limitar(base - 12)
@@ -832,6 +858,7 @@ class Pads:
         self.acorde_pulso = []
         self.clave = None
         self.raiz_acorde = None
+        self._clases_objetivo = frozenset()
 
     def descripcion(self):
         notas = self.sonando or set(self.acorde_pulso)

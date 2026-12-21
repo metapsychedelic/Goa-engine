@@ -998,13 +998,26 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         falta = v.falta(paso, o)
         actual, siguiente = t.nota(raiz, v.grado(paso, o), "escala"), t.nota(raiz, v.grado(paso + falta, o), "escala")
         clases = lambda r: frozenset(conjunto.estables(t, r, [f for f in v.forma if f < 7]))  # noqa: E731
+        # El bajo conduce el viaje. Si hay pad audible, las voces se guían por
+        # su acorde realizado (incluido un drone fijo), más la raíz del bajo.
+        if self.pads.activo and self.pads.suenan and v.pads != "mudos":
+            disparo = self.disparos[self.pads.disparo].raiz
+            _, ca = self.pads.acorde_en(paso, disparo)
+            _, cs = self.pads.acorde_en(paso + falta, disparo)
+            if ca is not None and cs is not None:
+                return armonia.Momento(actual, frozenset(ca | {actual % 12}),
+                                       siguiente, frozenset(cs | {siguiente % 12}), falta)
         return armonia.Momento(actual, clases(actual), siguiente, clases(siguiente), falta)
 
     def _contra_viaje(self, paso, raiz):
-        """Lo que suena debajo en el viaje (acorde de los pads y bajo), para evitar choques."""
+        """Lo que suena debajo en el viaje (acorde realizado de los pads y bajo)."""
         v, t = self.viaje, self.tonalidad_bajo
         bajo = t.nota(raiz, v.grado(paso, self.origen_progresion), "escala")
         base = raiz if v.pads == "drone" else bajo
+        if self.pads.activo and self.pads.suenan and v.pads != "mudos":
+            _, clases = self.pads.acorde_en(paso, self.disparos[self.pads.disparo].raiz)
+            if clases is not None:
+                return clases | {bajo % 12}, bajo
         return conjunto.estables(t, base, v.forma) | {bajo % 12}, bajo
 
     def _paso_bajo(self, paso):

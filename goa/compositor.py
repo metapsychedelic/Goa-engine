@@ -14,7 +14,7 @@ from collections import defaultdict
 from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive, darkprog, situaciones_minimal
 from .escalas import nombre_a_clase
 
-VERSION = 12
+VERSION = 13
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -263,6 +263,8 @@ def opciones(datos):
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
                 preservar_frases=bool(datos.get("preservar_frases",False)),
                 minimal_situaciones=bool(datos.get("minimal_situaciones",True)),
+                pads_cohesivos=bool(datos.get("pads_cohesivos",True)),
+                pads_contextuales=bool(datos.get("pads_cohesivos",True) and datos.get("pads_contextuales",False)),
                 obertura_tipo=datos.get("obertura_tipo") if datos.get("obertura_tipo") in (*obertura.TIPOS_ESTUDIO,"motivo") else "anterior",
                 obertura_forma=datos.get("obertura_forma") if datos.get("obertura_forma") in ("auto",*obertura.FORMAS) else "auto",
                 obertura_seed=str(datos.get("obertura_seed") or "")[:64],
@@ -1058,7 +1060,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -1089,6 +1091,7 @@ def validar_meta(datos):
                 opciones_guardadas.setdefault(k,False)
             opciones_guardadas.setdefault("intro_compases",0)
         if datos["version"]<12: opciones_guardadas.setdefault("minimal_situaciones",False)
+        if datos["version"]<13: opciones_guardadas.setdefault("pads_cohesivos",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -1338,6 +1341,9 @@ def simular(plan):
             if a<total: notas[route].append([a,n,vel,max(1,min(t,total)-a)])
     for (route,n),(a,vel) in abiertas.items():
         notas[route].append([a,n,vel,max(1,total-a)])
+    from . import cohesion_pads
+    if plan["opciones"]["pads_cohesivos"]:
+        cohesion_pads.dividir(notas,plan["secciones"])
     for i,sec in enumerate(plan["secciones"]):
         largo=sec["compases"]*96
         opts=plan["opciones"]
@@ -1607,6 +1613,10 @@ def generar(cfg, datos, anterior=None):
     plan=planificar(datos_kit(cfg,datos));o=plan["opciones"]
     pistas=_pistas(cfg,plan)
     notas,traza=simular(plan)
+    from . import cohesion_pads
+    if o["pads_cohesivos"]:
+        cohesion_pads.dividir(notas,plan["secciones"])
+        traza[0]["cohesion_pads"]=cohesion_pads.aplicar(plan,notas,{p["id"] for p in pistas if not p["mute"]})
     arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
                  partes=[],armonia=[],pistas=pistas,clips={},regiones=[],compositor=plan,
                  transiciones=copy.deepcopy(plan["transiciones"]))
