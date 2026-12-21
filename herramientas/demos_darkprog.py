@@ -11,8 +11,8 @@ import json
 from goa import compositor, estudio
 
 DEMOS=(
-    ("Raices_del_Aire", "zenon", "ZEN-RAICES-173", "F", 144, 136),
-    ("Umbral_Subterraneo", "dark_minimal", "DARK-GEO-419", "E", 144, 138),
+    ("Jardin_de_Niebla", "zenon", "ZEN-JARDIN-8123", "D", 160, 132),
+    ("Materia_Negra", "dark_minimal", "DARK-MATERIA-6907", "G#", 144, 140),
 )
 
 def vlq(n):
@@ -81,7 +81,7 @@ def generar(carpeta,fragmento=False):
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+("_v8_32c" if fragmento else "_v8"))
+        base=carpeta/(nombre+("_v9_32c" if fragmento else "_v9"))
         if fragmento:
             inicio=next(s["desde"] for s in p["secciones"] if s["id"]=="entrada")
             n=exportar(a,p,base.with_suffix(".mid"),inicio,32)

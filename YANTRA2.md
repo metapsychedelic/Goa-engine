@@ -595,3 +595,24 @@ Los demos v8 de 144c permiten evaluar los cuatro arcos con las mismas dos
 semillas independientes: `python -m herramientas.demos_darkprog carpeta`.
 La opción `--fragmento` exporta sólo 32c desde la entrada del groove
 para evaluar el fraseo. No se modifican clips guardados.
+
+## Minimal · beta 0.241.0
+
+Dark y Zen conservan cuatro arcos pero tienen pesos, relevos, células de
+bajo y gramáticas de percusión propias. Dark privilegia stabs, ácido y
+silencios; Zen alterna arpegios, eco, espiral y lead. El contrapunto
+deja de estar siempre de fondo. No se amplía el máximo de voces simultáneas.
+
+El bajo expone una célula e introduce tres respuestas de ritmo, duración
+y articulación cada cuatro compases. Con armonía variada activa, el pedal
+recibe notas de paso y respuestas tonales; se respetan overrides de bajo.
+Cada página de bajo comunica la familia a la batería, que alterna
+backbeat, acentos a medio tiempo y síncopas, sin mover el bombo de negras.
+Los arpegios breves varían de 2–6 ataques, incluyen semicorcheas y,
+fuera de rejilla recta, fusas; dejan espacio real al delay. Registro
+melódico moderado y énfasis final contenido. No se añaden camas de ruido.
+
+El render conserva la relación entre alturas del bajo con una única
+transposición por pista; las paletas de Dark y Zen tienen distinta
+envolvente y filtro, con arpegio corto de tipo cuerda pulsada. Los
+demos v9 tienen semillas, BPM, tonalidades y duraciones diferentes.

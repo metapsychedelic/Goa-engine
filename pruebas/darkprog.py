@@ -88,6 +88,33 @@ class DarkProg(unittest.TestCase):
                     self.assertTrue(any(t["hasta"]==final and t["hueco"]==["bajo"] for t in a["transiciones"]))
                 self.assertEqual(sum(s["compases"] for s in ss),144)
 
+    def test_groove_independiente_y_rafagas_con_aire(self):
+        perfiles={}
+        for estilo,(a,p,d) in self.temas.items():
+            sec=next(s for s in p["secciones"] if s["id"]=="trenza")
+            ns=a["clips"]["trenza_bajo"]["notas"]
+            bars={tuple((t%96,d) for t,n,v,d in ns if t//96==b) for b in range(sec["compases"])}
+            self.assertGreaterEqual(len(bars),5)
+            self.assertGreaterEqual(len({n for t,n,v,d in ns}),2)
+            self.assertTrue(any(len({n for t,n,v,d in ns if t//96==b})>1 for b in range(sec["compases"])))
+            ventanas=[v for q in p["secciones"] for v in q["ventanas"]]
+            self.assertLessEqual(sum("contra" in v for v in ventanas),len(ventanas)//5)
+            m=p["motivo_dark"]
+            frases=[darkprog.frase_motivo(m,estilo,"arp","pico1",b,16) for b in range(16)]
+            self.assertTrue(any(any(x[0]%1 for x in f) for f in frases))
+            self.assertTrue(all(not x[0]%1 for b in range(16) for x in darkprog.frase_motivo(m,estilo,"arp","pico1",b,16,True)))
+            self.assertTrue(all(not f or max(x[0]*6+x[2] for x in f)-min(x[0]*6 for x in f)<=60 for f in frases))
+            self.assertTrue(all(62<=n<=80 for s in p["secciones"] for t,n,v,d in a["clips"].get(s["id"]+"_sec2",{}).get("notas",[])))
+            for familia in ("offbeat","sincopado","trote","zenon"):
+                self.assertTrue(all(t%24 for t,n,v,d in a["clips"]["trenza_bajo"]["notas"]))
+                perfil=beats.beat(estilo+"_pico",4,"mismo",recta=True,grooves=[familia])
+                self.assertEqual(len([n for t,n,v,d in perfil if n==60]),16)
+            b1=beats.beat(estilo+"_pico",4,"mismo",recta=True,grooves=["offbeat"])
+            b2=beats.beat(estilo+"_pico",4,"mismo",recta=True,grooves=["sincopado"])
+            self.assertNotEqual([(t,n) for t,n,v,d in b1],[(t,n) for t,n,v,d in b2])
+            perfiles[estilo]=(b1,frases,[s["compases"] for s in p["secciones"]])
+        self.assertTrue(all(x!=y for x,y in zip(perfiles["zenon"],perfiles["dark_minimal"])))
+
     def test_fondo_aditivo_y_variantes(self):
         for estilo,(a,p,d) in self.temas.items():
             previo=[]

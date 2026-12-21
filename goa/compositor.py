@@ -795,7 +795,7 @@ def planificar(datos):
     dark=o["estilo"] in darkprog.ESTILOS
     dark_anteriores=[]
     indices={q[0]:i for i,q in enumerate(BASE)}
-    if dark: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,darkprog.PESOS)]
+    if dark: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,darkprog.PESOS_ZEN if o["estilo"]=="zenon" else darkprog.PESOS)]
     if chill: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,chillgressive.PESOS)]
     if o["climax"] == 1:
         base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
@@ -1329,6 +1329,7 @@ def simular(plan):
         args=dict(
                         densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,recta=plan["opciones"]["rejilla_recta"],
                         energia=4 if sec["energia"]>=.8 or (opts["estilo"] in darkprog.ESTILOS and sec["beat"].endswith("_pico")) else 3 if sec["energia"]>=.4 else 2)
+        if opts["estilo"] in darkprog.ESTILOS: args["grooves"]=sec.get("bajo_paginas")
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],**args)
         filas=opts["junto"]["filas"]
         if opts["kit_fills"] and filas and not (sec["id"]=="portal" and plan.get("obertura")):

@@ -7,6 +7,7 @@ ESTILOS=("zenon","dark_minimal")
 # Cuatro arcos, no una única rampa de energía. Los pesos de 144c
 # forman tres capítulos de 32c y uno de 48c (incluida la salida).
 PESOS=(8,8,16,12,16,4,8,8,16,12,16,8,8,4)
+PESOS_ZEN=(8,12,12,8,20,8,12,8,12,8,20,8,4,4)
 ARCOS=(0,0,0,1,1,1,2,2,2,3,3,3,3,3)
 APICES=("trenza","pico1","contraluz","pico2")
 NOMBRES=("Niebla","Umbral","Micropulso","Mutación","Inmersión","Resonancia",
@@ -35,17 +36,18 @@ TARGETS=(
 # El primer pico anticipa el motivo; el segundo lo completa.
 RELEVOS={
  "dark_minimal": {
-    1:("arp","eco","contra"),2:("arp","stabs","contra","lead"),
-    3:("contra","arp","acido","lead"),4:("acido","lead","arp","lead"),
-    7:("eco","contra"),8:("espiral","arp","contra","lead"),
-    9:("contra","acido","acido","lead"),10:("lead","lead","acido","lead","lead","stabs"),
+    1:("arp","stabs","acido"),2:("arp","stabs","acido","lead"),
+    3:("stabs","arp","acido","eco"),4:("acido","lead","stabs","lead"),
+    7:("eco","stabs"),8:("espiral","stabs","arp","lead"),
+    9:("acido","eco","stabs","lead"),10:("lead","acido","arp","lead","stabs","lead"),
     11:("stabs","eco","eco"),},
  "zenon": {
-    1:("arp","eco","contra"),2:("arp","contra","stabs","lead"),3:("arp","contra","acido","lead"),
-    4:("lead","acido","arp","lead"),8:("espiral","arp","contra","lead"),
-    9:("espiral","acido","lead"),10:("acido","lead","lead","contra","lead"),
-    11:("contra","eco"),},
+    1:("arp","eco","espiral"),2:("arp","espiral","eco","lead"),
+    3:("eco","arp","contra","espiral"),4:("lead","arp","espiral","lead"),
+    8:("espiral","arp","eco","lead"),9:("arp","eco","lead"),
+    10:("arp","lead","espiral","eco","lead"),11:("eco","arp"),},
 }
+
 ORDEN=("pulso","contra","acido","stabs","espiral","arp","eco","lead")
 # Cada bloque tiene una función rítmica distinta. Las células largas siguen
 # siendo la firma, pero dejan paso al contratiempo y al 3+3+2.
@@ -96,25 +98,50 @@ def bajo_paginas(estilo,sid,largo,bajo,manual=False,seed=""):
         paginas[-1]=bajo
     return paginas
 
+# Células de respuesta de 1c, elegidas dentro de la familia de bajo.
+# El primer compás expone la familia, después responde con duración y métrica distintas.
+RESPUESTAS_BAJO={
+ "dark_minimal":{
+  "offbeat":(((2,3),(7,1),(10,1)),((1,1),(6,2),(11,3),(15,1)),((2,2),(9,3),(14,1))),
+  "trote":(((1,1),(3,1),(7,2),(10,1),(14,1)),((2,1),(5,1),(7,1),(11,1),(13,1),(15,1)),((1,2),(6,1),(9,1),(14,1))),
+  "sincopado":(((1,3),(7,1),(10,2),(15,1)),((2,1),(5,2),(11,4)),((3,1),(6,2),(9,1),(13,2)))},
+ "zenon":{
+  "offbeat":(((2,2),(5,1),(7,1),(10,2),(14,2)),((2,4),(9,1),(11,2),(14,1)),((1,2),(6,3),(10,2),(15,1))),
+  "trote":(((1,1),(3,1),(6,1),(7,1),(10,2),(13,1),(15,1)),((2,1),(5,1),(7,1),(9,1),(11,1),(14,2)),((1,2),(6,1),(9,1),(11,1),(15,1))),
+  "sincopado":(((2,1),(3,1),(7,2),(10,1),(13,1),(15,1)),((1,2),(5,1),(7,1),(10,3),(14,2)),((2,2),(6,1),(9,2),(11,1),(14,2)))}
+}
 def celda_familia(familia,estilo,m,sid,b,largo,manual=False):
-    if familia=="zenon": return celda(estilo,m,sid,b,largo)
     if familia=="none": return []
-    mask=CELDAS_FAMILIA[familia]
-    if manual:return mask
-    # Mantener el primer compás de la frase, cambiar la respuesta rítmica.
     fase=b%4
-    if fase==1 and sid not in ("entrada","disolucion"):
-        if familia=="offbeat": mask=((2,2),(6,2),(11,1),(14,2))
-        elif familia=="trote": mask=((1,1),(3,1),(7,1),(10,2),(14,1))
-        else: mask=((2,2),(7,1),(10,1),(13,2))
-    elif fase==2 and (b//4)%2 and sid in ("mantra","pico1","contraluz","memoria","pico2"):
-        if familia=="offbeat": mask=((2,2),(7,1),(10,2),(14,2))
-        elif familia=="trote": mask=((1,1),(6,2),(9,1),(11,1),(15,1))
-        else: mask=((3,1),(6,2),(9,1),(11,1),(14,2))
-    elif fase==3 and sid not in ("entrada","disolucion"):
-        mask=tuple((p,d) for p,d in mask if p<14)
-        if b%8==3 and sid not in ("descenso","memoria"): mask=mask+((15,1),)
-    return mask
+    if familia=="zenon":
+        mask=celda(estilo,m,sid,b,largo)
+        if not manual and fase:
+            banco=MASCARAS[estilo]
+            idx=(m["fase"]+FASES.get(sid,0)+fase+b//8)%len(banco)
+            mask=banco[idx]
+            if fase==3: mask=mask[:-1]
+    else:
+        mask=CELDAS_FAMILIA[familia]
+        if not manual and fase:
+            banco=RESPUESTAS_BAJO[estilo][familia]
+            mask=banco[(fase-1+m["fase"]+b//4)%len(banco)]
+    if not manual and b%8==7 and sid not in ("entrada","disolucion"):
+        # Puntuación: deja una negra libre para que conteste la percusión.
+        mask=tuple((p,d) for p,d in mask if p<12)
+    return [(p,min(d,16-p,mask[j+1][0]-p if j+1<len(mask) else 16-p))
+            for j,(p,d) in enumerate(mask)]
+
+def grado_bajo(estilo,m,b,j,n):
+    """Motivo de bajo de 4c: pedal, respuesta, movimiento y resolución."""
+    fase=b%4
+    if fase==0: return 0
+    if estilo=="zenon":
+        if fase==1: return (0,0,4,0,2,0)[j%6]
+        if fase==2: return (0,2,0,4,0,1)[j%6]
+        return (0, m["grados"][1],-1,0)[j%4] if j<n-1 else 0
+    if fase==1: return (0,0,-1,0,0)[j%5]
+    if fase==2: return (0,0,1,0,-1)[j%5]
+    return -1 if j==n-2 and n>1 else 0
 
 
 def frontera(estilo,a,b,remates,fuerza):
@@ -182,14 +209,14 @@ def ventanas(estilo,i,largo,seed,reparto,anterior,complejidad,roles):
     n=largo//4
     relevo=RELEVOS[estilo].get(i)
     rng=random.Random(seed+"/relevos")
-    interlocutor=rng.choice(("contra","arp"))
+    interlocutor=rng.choice(("arp","stabs") if estilo=="dark_minimal" else ("arp","espiral"))
     for pagina in range(n):
         objetivo=list(destinos[:limite])
         if relevo:
             # Una idea dura 4–8c; un capítulo de 16c vuelve a respirar.
             # No estirar una célula al aumentar la duración total.
             protagonismo=relevo[pagina%len(relevo)] if n>=len(relevo) else relevo[min(len(relevo)-1,pagina*len(relevo)//n)]
-            if (i in (4,10) or i in (2,8) and n>=3) and pagina==n-1: protagonismo="lead"
+            if (i in (4,10) or i in (2,8) and n>=2) and pagina==n-1: protagonismo="lead"
             objetivo=["pulso",protagonismo]
             # El eco de la entrada hace de puente; el arpegio se revela
             # incluso antes de completar la entrada del ostinato.
@@ -198,9 +225,9 @@ def ventanas(estilo,i,largo,seed,reparto,anterior,complejidad,roles):
             # Centro del clímax: retira el pulso y deja que dialoguen dos
             # frases distintas, no dos instrumentos repitiendo el mismo ostinato.
             if i==10 and n>=4 and n//3<=pagina<min(n-1,2*n//3+1):
-                objetivo=["lead",interlocutor if pagina%2==0 else "acido"]
-            if limite==3 and i in (3,4,8,9,10):
-                tercero="espiral" if protagonismo in ("acido","lead") else "acido"
+                objetivo=["lead",interlocutor if pagina%2==0 else ("acido" if estilo=="dark_minimal" else "eco")]
+            if limite==3 and i in (3,4,8,9,10) and (pagina%2==1 or i in (4,10)):
+                tercero="espiral" if protagonismo in ("acido","lead") else "eco"
                 if tercero not in objetivo: objetivo.append(tercero)
         elegidas=[]
         for r in objetivo:
@@ -308,7 +335,7 @@ def espiral(m,estilo,ton,raiz,compas,b,energia):
 
 
 
-def frase_motivo(m,estilo,rol,sid,b,largo):
+def frase_motivo(m,estilo,rol,sid,b,largo,recta=False):
     """Dos semifrases de 4c: motivo A y respuesta B. Cada rol tiene su
     propio ritmo, función y registro. El tema A vuelve en el clímax."""
     A=m["hook"]; B=m["respuesta"]; organico=estilo=="zenon"
@@ -322,8 +349,11 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
     if rol=="lead":
         patrones=(((p,h[0]),(q,h[1]),(r,h[2])),
                   ((1,h[2]),(5,h[1]),(9,h[3]),(13,h[1])),
-                  ((3,h[0]),(6,h[1]),(10,h[2]+(7 if cima and segunda else 0)),(14,h[1])),
+                  ((3,h[0]),(6,h[1]),(10,h[2]+(2 if cima and segunda else 0)),(14,h[1])),
                   ((2,h[3]),(7,0)))
+        if organico:
+            patrones=(((1,h[0]),(4,h[1]),(8,h[2])),((2,h[2]),(8,h[1]),(12,h[3])),
+                      ((2,h[1]),(7,h[2]),(11,h[3]),(14,0)),((4,h[3]),(10,0)))
         pares=list(patrones[compas])
         if not cima and compas==1: pares=pares[::2]
         if cima and compas==3 and b<largo-1: pares.append((13,h[2]))
@@ -334,13 +364,23 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
         # Huecos claros para el lead: responde a su segunda mitad.
         if pico and compas in (0,2): pares=pares[-1:]
     elif rol=="arp":
-        # Ráfagas modales breves (no un arpegio continuo a corcheas).
-        # La segunda mitad del compás queda para las repeticiones del delay.
-        patrones=(((1,h[0]),(3,h[1]),(4,h[2]),(6,h[1]+7)),
-                  ((6,h[2]),(8,h[1]),(9,h[3]),(11,h[0])),
-                  ((2,h[0]),(5,h[1]),(7,h[2]),(8,h[1]),(10,h[0]+7)),
-                  ((3,h[3]),(5,h[1]),(7,0)))
-        pares=list(patrones[compas])
+        # Tres familias de ráfaga: barrido, pregunta quebrada, descenso.
+        # Ataques de 1/32 sólo fuera del modo rejilla 1/16. Respiración
+        # real tras la llamada (hasta 2–3 tiempos sin notas nuevas).
+        if organico:
+            bancos=(((1,2,3,4,6),(0,1,2,1,3)),((5,7,8),(2,1,0)),
+                    ((2,3,4,5,7,8),(0,1,2,3,2,1)),((2,4),(1,0)))
+        else:
+            bancos=(((2,3,5),(0,2,1)),((8,9,11,12),(2,1,3,0)),
+                    ((1,3,4,6,7),(1,0,2,1,3)),((5,7),(3,0)))
+        pasos,orden=bancos[(compas+(2 if segunda else 0))%4]
+        # El seed altera el perfil y los intervalos, no sólo las alturas.
+        shift=(m["ritmo"]-1) if compas!=3 else 0
+        pasos=[p+shift for p in pasos]
+        if not recta and compas in (0,2) and len(pasos)>=3:
+            pasos[1]=pasos[0]+.5
+        pares=[(p,h[g]) for p,g in zip(pasos,orden)]
+        if compas==3 and segunda: pares=pares[:1]
     elif rol=="acido":
         patrones=(((3,h[0]),(7,h[1]),(11,h[0]),(15,h[3])),
                   ((1,h[1]),(6,h[0]),(10,h[2])),
@@ -358,9 +398,9 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
     # Último compás: signo de puntuación musical, no repetir otra vuelta.
     if b==largo-1:
         pares=[(p,g) for p,g in pares if p<11]
-    largo_nota=(15 if organico else 10) if rol=="lead" else 18 if rol=="eco" else 7 if rol=="contra" else 4
-    return [(p,g,min(largo_nota+(5 if rol=="lead" and compas==1 else 0),96-p*6,
-                         (pares[j+1][0]-p)*6-1 if j+1<len(pares) else 96),
+    largo_nota=(15 if organico else 10) if rol=="lead" else 18 if rol=="eco" else 7 if rol=="contra" else 3 if rol=="arp" else 4
+    return [(p,g,int(min(largo_nota+(5 if rol=="lead" and compas==1 else 0),96-p*6,
+                         (pares[j+1][0]-p)*6-1 if j+1<len(pares) else 96)),
              (6 if j==0 else 0)+(4 if cima and g==h[2] else 0)) for j,(p,g) in enumerate(pares)]
 
 
@@ -421,12 +461,12 @@ def componer(plan,notas,protegida):
                 mask=celda_familia(familia,estilo,m,s["id"],b,largo,"bajo" in o["secciones"].get(s["id"],{}))
                 for j,(paso,dur) in enumerate(mask):
                     g=0
-                    if "bajo" not in o["secciones"].get(s["id"],{}) and o["armonia_variada"] and s["energia"]>.45:
-                        if b%8==6 and j==len(mask)-1: g=4 if organic else -1
-                        if b%8==7 and j>=max(1,len(mask)-2): g=m["grados"][1] if j<len(mask)-1 else 0
-                        if s["id"] in ("contraluz","pico2") and b%8==5 and j==0: g=-1 if not organic else 3
+                    if "bajo" not in o["secciones"].get(s["id"],{}) and o["armonia_variada"] and s["id"] not in ("descenso","disolucion"):
+                        g=grado_bajo(estilo,m,b,j,len(mask))
+                        if b%8==7 and j==len(mask)-1: g=0
                     n=ton.nota(root,raices[b]+g,"escala")
-                    vel=(100 if j==0 else 90) if familia=="zenon" else (96 if familia=="offbeat" else 101 if j%3==0 else 86)
+                    vel=(100 if j==0 else 88)+(5 if (paso+(b%2))%6==1 else -5 if j%2 else 0)
+                    if organic and j%3==1: vel+=4
                     limite=96-paso*6
                     if o["bajo_definido"]: limite=min(limite,(4-paso%4)*6-1)
                     notas["bajo"].append([(ini+b)*96+paso*6,n,vel,max(1,min(dur*6-1,limite))])
@@ -465,11 +505,11 @@ def componer(plan,notas,protegida):
                 if r in ("eco","contra","arp","lead","acido") and s["id"] in (
                     "entrada","trenza","mantra","pico1","retorno","contraluz","memoria","pico2","fragmentos"):
                     centro=48 if r=="acido" else 60 if r=="contra" else 72 if r in ("arp","eco","lead") else 60
-                    if r=="lead" and s["id"]=="pico2": centro=84
+                    if r=="lead": centro=72 if s["id"]=="pico2" else 60
                     if r=="arp" and b%8 in (1,3,5,7): centro=60
                     if r=="eco" and b%8==3: centro=60
                     basevel=72 if organic else 67
-                    if r=="arp": basevel-=9
+                    if r=="arp": basevel-=10
                     # Cada capítulo tiene un contorno de respuesta propio;
                     # la frase madre reaparece en los picos.
                     frase=mm
@@ -478,14 +518,18 @@ def componer(plan,notas,protegida):
                         frase={**mm,"respuesta":local["respuesta"],"hook":local["hook"],"ritmo":local["ritmo"]}
                     if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
                     if r=="eco": basevel-=8
-                    for paso,g,d,acento in frase_motivo(frase,estilo,r,s["id"],b,largo):
+                    for paso,g,d,acento in frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"]):
                         n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
-                        ns.append([(ini+b)*96+paso*6,n,basevel+acento,d])
+                        if r in ("arp","lead","eco"):
+                            techo=80 if r!="lead" else 83
+                            while n>techo: n-=12
+                            while n<62: n+=12
+                        ns.append([(ini+b)*96+int(paso*6),n,basevel+acento,d])
                     continue
                 if r=="eco" and b%2==0: continue
                 if r=="lead" and b%4 not in (1,3): continue
                 if r=="pulso":
-                    pasos=(2,10) if organic else (6,14)
+                    pasos=((2,10),(5,13),(3,9),(7,))[b%4] if organic else ((6,),(3,11),(7,14),(10,))[b%4]
                     if b%8 in (3,7) and s["id"] not in ("entrada","disolucion"):
                         pasos=pasos[:1]
                     elif b%8==5 and s["energia"]>.48: pasos=(2,9,14) if organic else (3,9,14)
@@ -497,7 +541,7 @@ def componer(plan,notas,protegida):
                 for j,paso in enumerate(pasos):
                     g=mm["grados"][(j+((ini+b)//8 if organic else 0))%4]
                     if r=="pulso": g=0
-                    centro=48 if r in ("pulso","acido","stabs") else 72 if r in ("arp","eco") else 60
+                    centro=48 if r in ("pulso","acido","stabs") else 60
                     n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                     d=18 if r in ("eco","lead") else 3 if r in ("stabs","acido") else 5
                     vel=78 if organic else 66
@@ -505,7 +549,7 @@ def componer(plan,notas,protegida):
             notas[pid]=ns
 
 
-def percusion(estilo,compases,seed,D,energia,variacion):
+def percusion(estilo,compases,seed,D,energia,variacion,grooves=None):
     """Groove de precisión: células y respuestas, microacentos, huecos.
     Funciona en cuatro sonidos Circuit y se abre a un kit multitimbral.
     """
@@ -514,8 +558,13 @@ def percusion(estilo,compases,seed,D,energia,variacion):
     descanso=estilo.endswith("_break")
     aire=estilo.endswith("_aire"); tension=estilo.endswith("_tension"); pico=estilo.endswith("_pico")
     fase=rng.randrange(7); giro=rng.randrange(3)
-    bancos=((2,6,10,14),(2,3,6,10,13,14),(2,5,7,10,14),(1,2,6,9,10,14))
-    capas=((3,7,12,15),(1,6,9,14),(3,10,13),(5,8,11,15))
+    # Dos gramáticas de groove y pares de acentos. El nombre de familia
+    # compartido con el bajo gobierna la respuesta de hats y percusión.
+    bancos=((2,6,10,14),(1,3,6,9,11,14),(2,5,8,11,14),(1,6,9,14)) if org else (
+            (2,6,10,14),(2,5,7,11,14),(3,6,9,14),(1,5,10,13))
+    capas=((3,7,12,15),(1,6,9,14),(3,9,13),(5,8,11,15)) if org else (
+           (5,11),(3,9,15),(2,8,13),(1,7,11))
+    familias={"offbeat":0,"trote":1,"sincopado":2,"zenon":3,"none":0}
     ns={}
     def hit(b,p,rol,v,d=3):
         if rol not in D or not 0<=p<16: return
@@ -533,21 +582,27 @@ def percusion(estilo,compases,seed,D,energia,variacion):
                 hit(b,13,"capa",40,3)
             if b%4==3: hit(b,14,"hat",48,2)
             continue
+        familia=grooves[pagina] if grooves and pagina<len(grooves) else ("offbeat","trote","sincopado","zenon")[(pagina+giro)%4]
+        base=familias.get(familia,0)
         if not aire or (org and pagina%2 and frase==3):
-            if org and not tension:
-                for p in (4,12):hit(b,p,"caja",68 if pico else 62)
-            elif pico or tension or frase%2: hit(b,12,"caja",64 if pico else 60)
-            if (pico or tension) and frase==3:
-                hit(b,11,"caja",32,2)
-        idx=(giro+pagina+(1 if frase==3 else 0))%len(bancos)
+            # Síncopa, backbeat o sensación a medio tiempo sobre bombo 4/4.
+            if org and familia in ("offbeat","trote") and frase!=3:
+                caja=(4,12)
+            elif familia in ("zenon","sincopado") and frase%2==0:
+                caja=(8,) if org or pico else ()
+            else: caja=(12,) if pico or tension or frase%2 else ()
+            for p in caja: hit(b,p,"caja",65 if pico else 59)
+            if (pico or tension) and frase==3: hit(b,11,"caja",32,2)
+        idx=(base+(1 if frase==1 else 2 if frase==3 else 0))%len(bancos)
         hats=bancos[idx]
         for p in hats:
             if aire and p not in (2,10,14) and not (frase==3 and p%2): continue
             hit(b,p,"hat",(68 if p%4==2 else 43)+(3 if pico else 0),2)
         # Respuesta sincopada en el cuarto compás; no imitar la caja.
-        patron=capas[(giro+pagina+(1 if frase>=2 else 0))%len(capas)]
+        patron=capas[(base+(1 if frase>=2 else 0))%len(capas)]
         for j,p in enumerate(patron):
             if aire and (j!=0 or frase not in (1,3)): continue
+            if not org and frase==1 and j>0: continue
             if not pico and not tension and j>1 and frase!=3: continue
             if frase==3 and p>=13: continue  # microcorte de anticipación
             hit(b,p,"capa",52+(6 if j==0 else 0)+(4 if pico else 0),3)

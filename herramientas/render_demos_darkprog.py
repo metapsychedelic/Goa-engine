@@ -61,6 +61,10 @@ def render(path):
                 place(filtered,start+dt,amp*.22*.83**j,(-1)**j*.83)
     for track in tracks:
         name="".join(c for c in unicodedata.normalize("NFKD",track["nombre"].lower()) if not unicodedata.combining(c))
+        # Una sola transposición por pista de bajo; nunca plegar cada
+        # nota por separado (un bajo G# grave no debe bajar a 26 Hz).
+        pitches=[n for a,b,n,v,ch in track["notas"]]
+        factor_bajo=.5 if pitches and np.median(pitches)>=36 else 1.
         for a,b,n,v,ch in track["notas"]:
             dur=(b-a)*tick; start=a*tick; f=440*2**((n-69)/12)
             if ch==9:
@@ -99,13 +103,13 @@ def render(path):
             spiral="espiral" in name
             frac=(a/(ppq*4))%8/8
             attack=.004 if bass else .6 if texture else .22 if pad else min(.4,dur*.5) if fx and dur>.35 else .008
-            release=.014 if bass else 1.8 if texture else 1.1 if pad else .5 if fx else .18 if eco else .07
+            release=.014 if bass else 1.8 if texture else 1.1 if pad else .5 if fx else .18 if eco else (.16 if zen else .09) if arp else .07
             t=np.arange(max(1,round((dur+release)*SR)))/SR
             env=np.minimum(t/attack,1)*np.maximum(0,1-(t-dur).clip(0)/release)**2
             if bass:
-                f=plegar(f,34,60); phase=TAU*f*t
-                cutoff=110+290*np.exp(-t/.06)
-                sig=.65*np.sin(phase)+.57*np.sin(2*phase)+.40*analogico(phase,f,cutoff,.06)
+                f=f*factor_bajo; phase=TAU*f*t
+                cutoff=(135+330*np.exp(-t/.09)) if zen else (95+230*np.exp(-t/.035))
+                sig=(.66*np.sin(phase)+(.42 if zen else .62)*np.sin(2*phase)+(.53 if zen else .34)*analogico(phase,f,cutoff,.06))
                 sig*=.78+.22*np.exp(-t/.04);amp=.43;pan=0
             elif texture or pad:
                 f=plegar(f,110,280);phase=TAU*f*t
@@ -137,19 +141,20 @@ def render(path):
                 if not (arp or lead or eco or spiral): f=plegar(f,90 if pulse else 120,330)
                 phase=TAU*f*t
                 # Acento, apertura de filtro y timbre por función, no por campana.
-                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else (430,1800,.14,.16,.40) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
+                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else ((320,1250,.08,.17,.40) if zen else (270,950,.14,.16,.40)) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
                 cut=base+opening*(.55+v/150)*(.78+.38*frac)*np.exp(-t/(.075 if acid else .045))
                 sig=analogico(phase,f,cut,res,pulse=spiral or pulse)
-                sig+=.48*bp(sig,450,3800)
+                sig+=(.15 if arp or lead else .36)*bp(sig,450,3800)
+                if arp: sig=(.66*sig+.34*np.sin(phase))*np.exp(-t/(.095 if zen else .060))
                 if lead: sig=.83*sig+.17*analogico(phase*1.006,f*1.006,cut*.82,.1)
                 if eco: sig*=.9+.1*np.sin(TAU*7*t)
             sig*=env
             amp*=v/100
-            if not bass and not pulse: amp*=1.13
+            if not bass and not pulse: amp*=1.05
             place(sig,start,amp,pan)
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
-                feedback=.44 if texture or fx else .60 if arp else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
+                feedback=.44 if texture or fx else (.64 if zen else .53) if arp else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
                 wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead or arp)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
