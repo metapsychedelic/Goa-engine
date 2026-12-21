@@ -141,6 +141,8 @@ def opciones(datos):
         escala=random.Random(semilla(seed,"color_tonal")).choice(pool)
     elif color!="anterior": escala=color
     modo_raga=datos.get("raga") if isinstance(datos.get("raga"),str) and datos.get("raga") in ESCALAS_RAGA else ""
+    if datos.get("narrativa")=="umbral" and color in ("auto","anterior"):
+        escala="menor"
     if modo_raga: escala=ESCALAS_RAGA[modo_raga]
     tono = str(datos.get("tonica", "D#"))
     tono = TONICAS[nombre_a_clase(tono)]
@@ -589,6 +591,8 @@ def _transiciones_musicales(plan):
             if not fuerza: continue
             if a["id"]=="portal" and o["entradas_preparadas"]: tipo="redoble_crash"
             elif b["tipo"]=="climax": tipo="rise_largo"
+            elif o["narrativa"]=="umbral" and not o["raga"] and a["tipo"]=="climax" and b["bajo"]=="offbeat": tipo="redoble_crash"
+            elif a.get("arco",{}).get("forma")=="umbral" and a["bajo"]==b["bajo"]=="offbeat": continue
             elif b["tipo"]=="break": tipo="corte_seco"
             elif b["id"] in ("retorno","entrada"): tipo="drop" if b["id"]=="retorno" else "respiro"
             elif a["tipo"]=="climax": tipo="respiro"
@@ -713,6 +717,9 @@ def planificar(datos):
         objetivo=min(o["intro_compases"],o["compases"]-4*(len(base)-1))
         resto=o["compases"]-objetivo
         longitudes=[objetivo]+_duraciones(base[1:],resto,o["seed"])
+    umbral=o["narrativa"]=="umbral" and not o["raga"]
+    if umbral and o["compases"]==176 and o["climax"]==2 and o["intro_compases"] in (0,16):
+        longitudes=[16,16,16,16,16,12,8,8,4,8,32,8,8,8]
     partes = []
     inicio = 0
     for q, largo in zip(base, longitudes):
@@ -740,6 +747,13 @@ def planificar(datos):
             if sid in ("portal","vacio"): ventanas=("a","e","pl","o")
             elif sid in ("mantra","memoria"): ventanas=("pl","pc","po","pa","pxs","pce")
             elif sid in ("entrada","retorno"): ventanas=("p","pa","pc","po")
+        if umbral:
+            ultimo="pico2" if o["climax"]==2 else "pico1"
+            armonia="viaje" if sid==(o["viaje_climax"] or ultimo) else "solo_pad"
+            bajo=("none" if sid in ("portal","memoria","salida") else
+                  "offbeat" if sid in ("descenso","vacio","retorno","contraluz") else "rolling")
+            if sid=="vacio": beat="minimal"
+            if sid=="memoria": beat="sin_bombo"
         if o["viaje_climax"]==sid: armonia="viaje"
         armonia = ajuste.get("armonia", armonia)
         bajo = ajuste.get("bajo", bajo)
@@ -783,6 +797,7 @@ def planificar(datos):
         camino = "0 2 4 3 1 0" if o["estilo"] == "goa" else "0 0 -2 1"
         if o["psicodelia"] >= 90:
             camino = "0 2 3 5 4 0" if o["estilo"] == "goa" else "0 -1 0 2"
+        if umbral: camino="0 1 0 -1 0 -2 1 0"
         if ajuste.get("viaje"): camino=ajuste["viaje"]
         progresion="i_bII"
         if o["armonia_variada"]:
@@ -794,6 +809,7 @@ def planificar(datos):
             progresion=perfiles_goa.PROGRESIONES[pg].get(sid,progresion)
         if o["raga"]:
             progresion={"portal":"pedal_sa","entrada":"pedal_sa","vacio":"pedal_sa","mantra":"pedal_iv","memoria":"i_bII","pico1":"i_v","pico2":"i_iv_bII_i","salida":"pedal_sa"}.get(sid,"pedal_iv")
+        if umbral: progresion="pedal_sa"
         perfiles={}
         for rol,pool in FIGURAS_ROL.items():
             if o["acompanamiento"] and _prob(ss,"familia",rol) < o["acompanamiento"]/100:
@@ -807,6 +823,8 @@ def planificar(datos):
                            beat=beat, seed=ss, seeds=seeds, seed_bateria=semilla(ss,"bateria"),
                            seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
                            seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res, frases=frases))
+        if umbral and armonia=="viaje" and o["escala"]=="menor":
+            partes[-1]["escala"]="frigio"
         inicio += largo
     plan = {"version": VERSION, "opciones": o, "secciones": partes,
             "roles": dict(zip(IDS, ROLES))}
@@ -999,7 +1017,7 @@ def config_simulada(plan):
         d = copy.deepcopy(base)
         d["forma"]["energia"] = sec["energia"]
         modo = sec["armonia"]
-        d["musica"].update(conjunto="motores" if modo=="pad_guia" else modo,seguir_pads=modo=="pad_guia",
+        d["musica"].update(escala=sec.get("escala",o["escala"]),conjunto="motores" if modo=="pad_guia" else modo,seguir_pads=modo=="pad_guia",
                            armonia="libre" if modo=="solo_pad" else "guiada",
                            viaje=sec["viaje"],viaje_cada=sec["cada"],viaje_pads="quintas",
                            voces=";".join(VIAJE_VOCES),viaje_cromatico=False)
@@ -1018,6 +1036,9 @@ def config_simulada(plan):
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
                          octava=-1,armonia="general",gate=(.75 if bs=="offbeat" else .65) if o["bajo_definido"] else (.88 if bs=="offbeat" else .80),
                          movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
+        if sec.get("arco",{}).get("forma")=="umbral":
+            d["bajo"].update(octava=0 if nombre_a_clase(o["tonica"])<8 else -1,
+                             densidad=1.0,evolucion=0,slide=0,swing=0)
         d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (((o["raga"] and o["raga_narrativa"]) or (o["perfil_goa"] and not o["raga"])) and modo=="solo_pad"),modo="motor",forma="entrelazado",
                              responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
                              seed=sec["seed_dialogo"],ancla="",densidad=.72,evolucion=.28,espacio=1,compases_turno=2)
@@ -1033,8 +1054,13 @@ def config_simulada(plan):
             cambios.append(dict(desde=i*4,hasta=min((i+1)*4,sec["compases"]),datos=cambio))
         escena=forma.escena_de(d,sec["nombre"]); escena["armonia_propia"]=True
         c["escena"].append(escena)
+        # En Umbral la curva del arreglo se conserva. Al extraer los motivos
+        # mantener la densidad del patrón de bajo aunque baje la energía.
+        energia_sim=sec["energia"]
+        if sec.get("arco",{}).get("forma")=="umbral" and bs in ("rolling","offbeat"):
+            energia_sim=max(.5,energia_sim)
         c["parte"].append(dict(nombre=sec["nombre"],tipo=sec["tipo"],compases=sec["compases"],escena=j,
-                               entrada="golpe",energia=sec["energia"],energia_fin=sec["energia"],final="nada",
+                               entrada="golpe",energia=energia_sim,energia_fin=energia_sim,final="nada",
                                anticipa=False,resolver=False,cambios=json.dumps(cambios,separators=(",",":"))))
     c["cancion"].update(activa=True,al_final="quedarse")
     return config.normalizar(c)
@@ -1211,7 +1237,18 @@ def simular(plan):
         _intro_motivo(plan,notas)
     narrativa.componer(plan,notas)
     if o["registro_cuidado"] and o["narrativa"]!="anterior" and not o["raga"]:
+        # El motivo de Umbral ya tiene registro propio. Evitar saltos de octava
+        # entre estrofas al resolver unísonos con el acompañamiento.
+        fijas=[]
+        for sec in plan["secciones"]:
+            arco=sec.get("arco",{})
+            if arco.get("forma")=="umbral" and arco["solista"]:
+                pid=IDS[ROLES.index(arco["solista"])]
+                ini=sec["desde"]*96
+                fin=ini+sec["compases"]*96
+                fijas.extend((x,x[1]) for x in notas[pid] if ini<=x[0]<fin)
         desarrollo.control_agudos(plan,notas)
+        for x,n in fijas: x[1]=n
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
@@ -1376,7 +1413,7 @@ def generar(cfg, datos, anterior=None):
     for sec in plan["secciones"]:
         ini=sec["desde"]*96;fin=ini+sec["compases"]*96
         arreglo["partes"].append({k:sec[k] for k in ("nombre","tipo","compases","energia")})
-        arreglo["armonia"].append(dict(desde=sec["desde"],compases=sec["compases"],tonica=o["tonica"],escala=o["escala"],
+        arreglo["armonia"].append(dict(desde=sec["desde"],compases=sec["compases"],tonica=o["tonica"],escala=sec.get("escala",o["escala"]),
                                        modo="viaje" if sec["armonia"]=="viaje" else "progresion",
                                        guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=sec["cada"],
                                        progresion=sec["progresion"],viaje=sec["viaje"],forma="quintas",acorde="quintas"))
@@ -1431,7 +1468,7 @@ def regenerar(cfg, anterior, datos):
     base_armonia=[]
     for s in meta["secciones"]:
         base_armonia.append(estudio.validar_bloque(dict(desde=s["desde"],compases=s["compases"],
-            tonica=o["tonica"],escala=o["escala"],modo="viaje" if s["armonia"]=="viaje" else "progresion",
+            tonica=o["tonica"],escala=s.get("escala",o["escala"]),modo="viaje" if s["armonia"]=="viaje" else "progresion",
             guia="solo" if s["armonia"]=="solo_pad" else "pad",cada=s["cada"],progresion=s["progresion"],
             viaje=s["viaje"],forma="quintas",acorde="quintas"),anterior["tema"]))
     if anterior["armonia"]!=estudio.validar_armonia(base_armonia,anterior["tema"],o["compases"]):
