@@ -343,3 +343,38 @@ Los fills Mezcla y Baterista usan las filas con papel Tom del kit. Con varias fi
 La cantidad de instrumentos se obtiene de los pares salida/canal de las secuencias seleccionadas. La adaptación se puede desactivar. El solista alterna motivo y respuesta con las alturas disponibles en cada compás. En dúo se prioriza un ancla y una voz de respuesta. Con tres o más instrumentos varían las capas según la energía y rota el primer plano. Se mantienen las protecciones de biblioteca, raga y voces manuales en la transformación melódica.
 
 En rutas compartidas se pueden indicar programas 1–128 por rol. Dejar todos los campos de la ruta vacíos conserva el sonido actual. Si se elige automatizar una ruta, completar todos sus roles para recuperar el sonido al regresar. Se generan cambios editables en los carriles de patch existentes, sin selección de banco. En los saltos se recupera el programa más reciente por ruta. El margen habitual es de dos ticks, reducido si la última nota llega hasta el relevo. El tiempo de carga depende del sinte. Al regenerar una sección se recalculan los carriles automáticos si no se han editado manualmente.
+
+## Presets de composición (0.231.0 Beta)
+
+En **Estudio → Compositor → Instrumentos → Presets** puedes guardar, cargar,
+duplicar, borrar e importar/exportar un JSON individual. Escribe un nombre
+nuevo para guardar como; si ya existe, se pide confirmación para reemplazar.
+
+- **Instrumento / rol:** salida MIDI, canal, semitonos, programa del rol
+  compartido y curva de CC/LFO cuando corresponda. Selecciona el rol antes de
+  guardar o cargar. No captura el sonido interno del sintetizador.
+- **Formación:** todos los roles melódicos, rutas de la base y auxiliares,
+  afinación, patches de roles compartidos, adaptación, curvas, kit y niveles
+  del compositor, complejidad y comportamiento instrumental. No incluye la
+  seed (ni las de escena), BPM, tónica ni estructura narrativa.
+- **Proyecto de composición:** el borrador completo del compositor, incluidas
+  las seeds, BPM, tonalidad, estructura y ajustes por escena. Si la seed está
+  vacía al guardar, se fija una automáticamente para poder reproducir el plan.
+  Los clips editados y la automatización dibujada en la línea de tiempo se
+  conservan por separado con **Temas → Guardar**.
+
+Cargar solo modifica el borrador; para escuchar un tema nuevo, planifica
+y genera como antes. En el panel **Base, batería y auxiliares** una salida
+vacía desactiva la pista. Los roles de secuencia pueden compartir un canal,
+pero las rutas de la base y el kit deben ser exclusivas. Revisa las salidas
+y el mapa MIDI si importas un preset de otro equipo. No se modifican
+config.toml, los temas guardados ni los presets de la máquina.
+
+Los presets quedan en `estudio_presets.json`, al lado de `estudio.json`
+en la Raspberry, con formato versionado y escritura atómica. No se incluyen
+en Git ni dependen del navegador. Haz copia de este archivo junto con los
+temas para migrar a otra instalación. No se crean formaciones de fábrica con
+rutas MIDI imaginadas: guarda las que uses en tu equipo.
+
+Pruebas sin hardware: `python -m unittest pruebas.presets_estudio pruebas.compositor`
+y `node pruebas/presets_estudio_web.js`.

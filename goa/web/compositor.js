@@ -39,16 +39,16 @@
   function seedControl(i){
     return row(i,button("🎲 Variar",()=>changeValue(i,dice())),button("Heredar",()=>changeValue(i,"")));
   }
-  function openComposer() {
+  function openComposer(draft=null) {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
       psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{},
-      ...(E.arreglo.compositor?.opciones || {})};
-    if(E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
-    if(E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
+      ...(E.arreglo.compositor?.opciones || {}), ...(draft || {})};
+    if(!draft && E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
+    if(!draft && E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.curvas_desarrollo=JSON.parse(JSON.stringify(options.curvas_desarrollo||{}));
-    options.afinacion=Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));
+    options.afinacion={...(draft?.afinacion || Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0])))};
     let plan=null, busy=false;
     const status=node("p",{textContent:"Previsualiza la estructura antes de generar. La generación sustituye el arreglo abierto."});
     const result=node("div");
@@ -64,17 +64,17 @@
     const kit=kits.find(p=>p.canal===8&&/ch[ -]?345/i.test(p.salida))||
       kits.find(p=>p.id==="impacto")||(kits.length===1?kits[0]:null);
     const dest=dongles.length===1?dongles[0]:kit?.salida||"";
-    if(!options.kit_salida){
+    if(!draft && !options.kit_salida){
       options.kit_salida=dest;
       options.kit_canal=dongles.length===1?8:kit?.canal||8;
       options.kit_fills=!!dest;
     }
     // La pista de Estudio es la fuente del mapa. No crear otro editor de kit.
-    const filasKit=JSON.parse(JSON.stringify(kit?.filas?.length?kit.filas:FILAS_KIT));
+    const filasKit=JSON.parse(JSON.stringify(draft?.junto?.filas?.length?draft.junto.filas:kit?.filas?.length?kit.filas:FILAS_KIT));
     const crashKit=filasKit.find(f=>/crash/i.test(f.nombre)&&!/invers/i.test(f.nombre));
-    options.impacto_nota=E.arreglo.compositor?.opciones?.remates&&filasKit.some(f=>f.nota===options.impacto_nota)?options.impacto_nota:crashKit?.nota??-1;
-    options.kit_caja=filasKit.find(f=>f.papel==="caja")?.nota??38;
-    options.kit_tom=filasKit.find(f=>f.papel==="tom")?.nota??-1;
+    if(!draft) options.impacto_nota=E.arreglo.compositor?.opciones?.remates&&filasKit.some(f=>f.nota===options.impacto_nota)?options.impacto_nota:crashKit?.nota??-1;
+    if(!draft) options.kit_caja=filasKit.find(f=>f.papel==="caja")?.nota??38;
+    if(!draft) options.kit_tom=filasKit.find(f=>f.papel==="tom")?.nota??-1;
     function prepararKit(){
       options.junto={filas:options.kit_fills?filasKit:[],solo_capas:true};
       if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
@@ -84,6 +84,14 @@
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
     const total=node("p");
     const reparto={};
+    const roleIds=roles.map((_,i)=>"sec"+i);
+    const baseRoles=[["bajo","Bajo"],["pads","Pads"],["bateria","Batería Circuit"],["llamada","Llamada"],["respuesta","Respuesta"],["fx","FX"],["texturas","Texturas"]];
+    const roleNames=Object.fromEntries([...roleIds.map((id,i)=>[id,roles[i]]),...baseRoles]);
+    const curveNames=["pulso","contra","arp","lead","acido","eco","stabs","espiral"];
+    const curveId=id=>curveNames[roleIds.indexOf(id)]||id;
+    const previousRoutes=draft?.reparto;
+    const baseRoutes={};
+    options.rutas_base=baseRoutes;
     options.adaptar=options.adaptar??true;
     options.patches_roles={...(options.patches_roles||{})};
     const programas={};
@@ -91,8 +99,9 @@
       const id="sec"+i;
       const original=E.arreglo.pistas.find(p=>p.id===id);
       const m=original||E.motores.find(p=>p.id===id);
-      const ruta={salida:m?.salida||"",canal:m?.canal||1};
-      const activo=check(!!ruta.salida&&!m?.mute,()=>refrescar());
+      const saved=previousRoutes?.[id];
+      const ruta={salida:previousRoutes?(saved?.salida||""):m?.salida||"",canal:previousRoutes?(saved?.canal||1):m?.canal||1};
+      const activo=check(!!ruta.salida&&(previousRoutes||!m?.mute),()=>refrescar());
       function refrescar(){
         if(activo.checked&&ruta.salida)reparto[id]=ruta;else delete reparto[id];
         const r=Object.values(reparto);
@@ -108,10 +117,109 @@
       });
       refrescar();
       return fields(ctl(nombre,activo),ctl("Salida",lista(ruta.salida,v=>{ruta.salida=v;activo.checked=!!v;refrescar();invalidate();})),
-        ctl("Canal",input(ruta.canal,{type:"number",min:1,max:16},v=>{ruta.canal=Number(v);refrescar();invalidate();})),field("Patch 1–128",programas[id]));
+        ctl("Canal",input(ruta.canal,{type:"number",min:1,max:16},v=>{ruta.canal=Number(v);refrescar();invalidate();})),field("Patch 1–128",programas[id]),field("Semitonos",input(options.afinacion[id]||0,{type:"number",min:-48,max:48},v=>{options.afinacion[id]=Number(v);invalidate();})));
     });
     filas.forEach(f=>f.addEventListener("change",invalidate));
     options.reparto=reparto;
+    const baseRows=baseRoles.map(([id,nombre])=>{
+      const p=E.arreglo.pistas.find(x=>x.id===id)||E.motores.find(x=>x.id===id);
+      const r=draft?.rutas_base?.[id]||{salida:p?.mute?"":p?.salida||"",canal:p?.canal||1};
+      if(!draft?.rutas_base?.[id] && !["bajo","pads","bateria"].includes(id) &&
+        [...Object.values(reparto),...Object.values(baseRoutes)].some(x=>x.salida===r.salida&&x.canal===r.canal))r.salida="";
+      baseRoutes[id]={...r};
+      return fields(node("b",{textContent:nombre}),field("Salida",lista(r.salida,v=>{baseRoutes[id].salida=v;invalidate();})),
+        field("Canal",input(r.canal,{type:"number",min:1,max:16},v=>{baseRoutes[id].canal=Number(v);invalidate();})),
+        ...(id==="bateria"?[]:[field("Semitonos",input(options.afinacion[id]||0,{type:"number",min:-48,max:48},v=>{options.afinacion[id]=Number(v);invalidate();}))]));
+    });
+    function snapshot(){
+      options.junto={filas:filasKit,solo_capas:true};
+      return JSON.parse(JSON.stringify(options));
+    }
+    function applyPreset(p){
+      const d=snapshot();
+      if(p.tipo==="instrumento"){
+        const id=p.pista,x=p.datos, routes=roleIds.includes(id)?d.reparto:d.rutas_base;
+        if(roleIds.includes(id)&&!x.ruta.salida)delete routes[id];else routes[id]=x.ruta;
+        d.afinacion[id]=x.afinacion;
+        if(x.patch==null)delete d.patches_roles[id];else d.patches_roles[id]=x.patch;
+        if(x.curva)d.curvas_desarrollo[curveId(id)]=x.curva;else delete d.curvas_desarrollo[curveId(id)];
+      }else if(p.tipo==="formacion")Object.assign(d,p.datos);
+      else Object.assign(d,p.datos);
+      openComposer(d);
+      aviso("Preset «"+p.nombre+"» cargado en el borrador. Planifica antes de generar.");
+    }
+    function presetPanel(){
+      let items=[],working=false;
+      const message=node("p",{textContent:"Cargando presets…"});
+      const select=node("select",{"aria-label":"Preset guardado"});
+      const category=choice([["formacion","Formación completa"],["instrumento","Instrumento / rol"],["proyecto","Proyecto de composición"]],"formacion",render);
+      const role=choice(Object.entries(roleNames),"sec0",render);
+      category.setAttribute("aria-label","Tipo de preset");role.setAttribute("aria-label","Rol del instrumento");
+      const name=input("",{type:"text",maxLength:64,placeholder:"Nombre personalizado","aria-label":"Nombre del preset"},()=>{});
+      const file=node("input",{type:"file",accept:".json,application/json",hidden:true});
+      const visible=()=>items.filter(p=>p.tipo===category.value&&(p.tipo!=="instrumento"||p.pista===role.value));
+      const chosen=()=>visible()[Number(select.value)];
+      function render(){
+        role.hidden=category.value!=="instrumento";
+        select.replaceChildren(node("option",{value:"-1",textContent:"Elige un preset…"}),...visible().map((p,i)=>node("option",{value:String(i),textContent:p.nombre})));
+        select.value="-1";
+        name.value="";
+      }
+      select.onchange=()=>{name.value=chosen()?.nombre||"";};
+      const call=async d=>{
+        const r=await api("/api/estudio/presets",d);
+        items=r.presets;render();message.textContent=items.length+" presets guardados en Yantra.";
+      };
+      async function run(fn){
+        if(working||busy)return;
+        working=true;container.inert=true;
+        try{await fn();}catch(e){message.textContent=e.message;}
+        finally{working=false;container.inert=false;}
+      }
+      function capture(){
+        const d=snapshot(),tipo=category.value;
+        let datos=d;
+        if(tipo==="instrumento"){
+          const id=role.value,r=(roleIds.includes(id)?d.reparto:d.rutas_base)[id]||{salida:"",canal:1};
+          datos={ruta:r,afinacion:d.afinacion[id]||0,patch:d.patches_roles[id]??null,curva:d.curvas_desarrollo[curveId(id)]||null};
+        }
+        return {version:1,tipo,nombre:name.value.trim(),...(tipo==="instrumento"?{pista:role.value}:{}),datos};
+      }
+      async function save(p){
+        const exists=items.some(q=>q.tipo===p.tipo&&q.pista===p.pista&&q.nombre.toLowerCase()===p.nombre.toLowerCase());
+        if(exists&&!confirm("¿Reemplazar «"+p.nombre+"»?"))return;
+        await call({accion:"guardar",preset:p,reemplazar:exists});
+      }
+      file.onchange=()=>run(async()=>{
+        const f=file.files[0];file.value="";
+        if(!f)return;
+        if(f.size>256000)throw Error("Preset demasiado grande");
+        const p=JSON.parse(await f.text());
+        if(!p||typeof p.nombre!=="string")throw Error("Archivo de preset inválido");
+        await save(p);
+      });
+      const container=sec(node("b",{textContent:"Presets"}),fields(category,role,select,name),
+        row(button("Cargar",()=>run(async()=>{const p=chosen();if(!p)throw Error("Elige un preset");
+          if(p.tipo==="proyecto"&&!confirm("¿Sustituir todos los ajustes del borrador? El arreglo abierto se conserva."))return;
+          applyPreset(p);
+        })),
+        button("Guardar como / reemplazar",()=>run(()=>save(capture()))),
+        button("Duplicar",()=>run(async()=>{const p=chosen();if(!p)throw Error("Elige un preset");
+          const n=name.value.trim();if(!n||n.toLowerCase()===p.nombre.toLowerCase())throw Error("Escribe un nombre nuevo para la copia.");
+          await save({...p,nombre:n});
+        })),
+        button("Borrar",()=>run(async()=>{const p=chosen();if(!p)throw Error("Elige un preset");
+          if(confirm("¿Borrar «"+p.nombre+"»?"))await call({accion:"borrar",preset:p});
+        })),
+        button("Exportar JSON",()=>run(async()=>{const p=chosen();if(!p)throw Error("Elige un preset");
+          const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:"application/json"}));
+          const a=node("a",{href:url,download:(p.nombre.replace(/[^\p{L}\p{N} _-]/gu,"_")||"preset")+".json"});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        })),
+        button("Importar JSON",()=>file.click())),file,
+        node("p",{textContent:"Formación: rutas, roles, afinación, curvas y kit sin cambiar seed, BPM ni tonalidad. Proyecto: todo el borrador, no los clips editados. Usa Temas para guardar el arreglo."}),message);
+      run(()=>call({accion:"listar"}));
+      return container;
+    }
     const reparar=button("Aplicar kit a las transiciones actuales",()=>{
       const a=E.arreglo;
       if(busy||E.estado?.corriendo||E.estado?.reloj)return aviso("Detén la reproducción",true);
@@ -325,7 +433,8 @@
         panel("Roles, rutas y cambios de patch",
         ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
-        node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas)),
+        node("p",{textContent:"Las voces en una misma salida y canal se alternan. La base utiliza canales propios."}),...filas),
+        panel("Base, batería y auxiliares",...baseRows),presetPanel()),
       sec(row(node("b",{textContent:"02   Tema"}),duration,preset),
       fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"]],options.estilo,v=>put("estilo",v))),
@@ -444,11 +553,12 @@
           const asignadas=tracks.filter(p=>/^sec[0-7]$/.test(p.id)&&p.salida&&!p.mute);
           if(asignadas.length)a.compositor.opciones.reparto=Object.fromEntries(asignadas.map(p=>[p.id,{salida:p.salida,canal:p.canal}]));
         }
+        if(a.compositor?.opciones.rutas_base)for(const p of tracks)if(p.id in a.compositor.opciones.rutas_base)a.compositor.opciones.rutas_base[p.id]={salida:p.mute?"":p.salida,canal:p.canal};
         if(a.compositor)a.compositor.opciones.afinacion=Object.fromEntries(tracks.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));});
       modal.hidden=true;aviso("Afinación y rutas actualizadas");
     },true)),...rows);
   }
-  $("es-compositor").addEventListener("click",openComposer);
+  $("es-compositor").addEventListener("click",()=>openComposer());
   $("es-afinar").addEventListener("click",openTuning);
   function openMixer(){
     const tracks=E.arreglo?.pistas||[], rows=[], edits=new Map();

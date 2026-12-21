@@ -230,7 +230,9 @@ def opciones(datos):
                     raise ValueError("Asigna programas 1–128 a todos los roles del instrumento compartido o déjalos todos vacíos")
                 patches[k]=valor
     return dict(adaptar=bool(datos.get("adaptar",False)),patches_roles=patches,
-                junto=dict(filas=filas,solo_capas=True),reparto=reparto,kit_fills=bool(datos.get("kit_fills")),
+                junto=dict(filas=filas,solo_capas=True),reparto=reparto,
+                **({"rutas_base": _rutas_base(datos)} if datos.get("rutas_base") is not None else {}),
+                kit_fills=bool(datos.get("kit_fills")),
                 kit_salida=str(datos.get("kit_salida") or "")[:40],kit_canal=_entero(datos.get("kit_canal"),8,1,16),
                 kit_caja=_entero(datos.get("kit_caja"),36,0,127),kit_tom=_entero(datos.get("kit_tom"),-1,-1,127),
                 nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
@@ -321,6 +323,24 @@ def _reparto(datos):
         if isinstance(m,dict) and m.get("salida"):
             rutas[pid]=dict(salida=str(m["salida"])[:40],canal=_entero(m.get("canal"),1,1,16))
     if not rutas: raise ValueError("Elige al menos una voz con salida MIDI")
+    return rutas
+
+
+def _rutas_base(datos):
+    raw = datos["rutas_base"]
+    if not isinstance(raw, dict):
+        raise ValueError("Revisa las rutas de la base")
+    rutas = {}
+    for pid in AUX:
+        if pid not in raw:
+            continue
+        m = raw[pid]
+        if not isinstance(m, dict) or not isinstance(m.get("salida"), str):
+            raise ValueError("Ruta inválida: " + pid)
+        canal = m.get("canal")
+        if type(canal) is not int or not 1 <= canal <= 16:
+            raise ValueError("Canal fuera de rango: " + pid)
+        rutas[pid] = dict(salida=m["salida"][:40], canal=canal)
     return rutas
 
 
@@ -1332,6 +1352,10 @@ def _pistas(cfg,plan):
         if pid=="llamada" and o["reparto"]:
             usados.update((v["salida"],v["canal"]) for v in o["reparto"].values())
         route,ch=existentes.get(pid,("",1))
+        if pid in o.get("rutas_base", {}):
+            m=o["rutas_base"][pid]; route,ch=m["salida"],m["canal"]
+            if route and (route,ch) in usados:
+                raise ValueError(f"{pid} comparte una ruta reservada. Elige otro canal.")
         if pid in IDS and o["reparto"] is not None:
             m=o["reparto"].get(pid,{})
             route,ch=m.get("salida",""),m.get("canal",1)

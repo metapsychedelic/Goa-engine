@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo, presets_estudio
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -734,6 +734,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/armonizar": self._estudio_armonizar,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
+                "/api/estudio/presets": lambda d: self._json(presets_estudio.operar(d)),
                 "/api/estudio/compositor/plan": self._compositor_plan,
                 "/api/estudio/compositor/generar": self._compositor_generar,
                 "/api/estudio/compositor/regenerar": self._compositor_regenerar,
@@ -2258,7 +2259,11 @@ def crear_servidor(ctx, puerto):
             from . import compositor
             with ctx.candado:
                 datos=compositor.datos_kit(ctx.config,datos)
-            self._json({"ok": True, "plan": compositor.planificar(datos)})
+                cfg=copy.deepcopy(ctx.config)
+            plan=compositor.planificar(datos)
+            if "rutas_base" in plan["opciones"]:
+                compositor._pistas(cfg,plan)  # validar canales antes de generar
+            self._json({"ok": True, "plan": plan})
 
         def _compositor_regenerar(self, datos):
             self._compositor_generar(datos, selectiva=True)
