@@ -835,4 +835,42 @@ class Compositor(unittest.TestCase):
         t["semillas"]={"bateria":1}
         self.assertEqual(antes,muestra(3))
 
+    def test_patches_compartidos(self):
+        ruta=dict(salida="sin",canal=4)
+        o=dict(OPTS,compases=96,reparto={"sec2":ruta,"sec3":ruta},adaptar=True,
+               perfil_goa="clasico",rejilla_recta=True,preservar_frases=True)
+        with self.assertRaises(ValueError):
+            c.planificar(dict(o,patches_roles={"sec2":1}))
+        a,p,d=c.generar(self.cfg,dict(o,patches_roles={"sec2":1,"sec3":128}))
+        self.assertEqual(c.validar_meta(p),p)
+        e=estudio.Estudio(a)
+        pcs=sorted((t,n) for t,es in e.mensajes.items() for r,tipo,ch,n,_ in es if r=="sin" and tipo=="program_change")
+        self.assertEqual({n for _,n in pcs},{0,127})
+        self.assertTrue(all(x[1]!=y[1] for x,y in zip(pcs,pcs[1:])))
+        for t,n in pcs:
+            e.pos=t+3
+            e.patch_enviado={}
+            log=[]
+            e._preparar(lambda *msg:log.append(msg))
+            self.assertEqual([m[3] for m in log if m[:3]==("sin","program_change",3)],[n])
+            self.assertFalse(any(q<t<q+dur for q,es in e.eventos.items() for r,ch,k,v,dur in es if r=="sin"))
+        b,_,_=c.generar(self.cfg,o)
+        self.assertFalse(any(x["patches"] for x in b["pistas"]))
+        self.assertEqual(e.eventos,estudio.Estudio(b).eventos)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.mensajes,e.mensajes)
+
+    def test_adaptacion_instrumentos(self):
+        for n in (1,2,3,5,8):
+            o=dict(OPTS,compases=96,adaptar=True,reparto={k:dict(salida="A",canal=i+1) for i,k in enumerate(c.IDS[:n])})
+            p=c.planificar(o)
+            vs=[vs for sec in p["secciones"] for vs in sec["ventanas"]]
+            self.assertTrue(all(len(v)<=n for v in vs))
+            self.assertTrue(all(r in c.ROLES[:n] for v in vs for r in v))
+            self.assertEqual(c.validar_meta(p),p)
+
 if __name__=="__main__": unittest.main()
