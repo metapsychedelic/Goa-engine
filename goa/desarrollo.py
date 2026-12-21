@@ -382,3 +382,61 @@ def acentos_fractales(plan, notas):
                           for unidad,peso,desfase in ((1,.42,fase),(4,.28,fase),
                                                        (16,.18,0),(64,.12,0)))
                 x[2]=max(1,min(127,round(x[2]*(1+.36*fuerza*curva))))
+
+
+def tejido(plan, notas):
+    """Contorno común sobre las notas locales. Los ciclos se reinician por sección."""
+    o=plan["opciones"]
+    motivo=o.get("motivo_comun",0)/100
+    ciclos=o.get("ciclos",0)/100
+    if not (motivo or ciclos) or o["raga"] or not o["rejilla_recta"]:
+        return
+    ids={rol:pid for pid,rol in plan["roles"].items()}
+    periodos={"pulso":8,"arp":12,"espiral":10,"contra":16,"acido":8,"eco":12,"lead":16}
+    fuente=sorted(notas.get(ids["arp"],[]))
+    celula=(0,1,-1,1)
+    for i in range(len(fuente)-3):
+        grupo=fuente[i:i+4]
+        if grupo[-1][0]-grupo[0][0]>TICKS: continue
+        ns=[x[1] for x in grupo]
+        if len(set(ns))>=3:
+            celula=tuple((n>ns[0])-(n<ns[0]) for n in ns)
+            break
+    pico=0
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        cima=sec["tipo"]=="climax"
+        if cima: pico+=1
+        inicio=sec["desde"]*TICKS
+        fin=inicio+sec["compases"]*TICKS
+        # En el primer pico conduce el arp. En el siguiente responde la espiral.
+        foco="espiral" if pico>=2 else "arp"
+        for j,(rol,periodo) in enumerate(periodos.items()):
+            pid=ids[rol]
+            if _protegida(plan,sec,rol) or o["afinacion"].get(pid): continue
+            if rol=="lead" and not (cima and pico>=2): continue
+            grupos={}
+            for x in notas.get(pid,[]):
+                if inicio<=x[0]<fin and x[0]%6==0:
+                    grupos.setdefault(x[0]//TICKS,[]).append(x)
+            for compas,xs in grupos.items():
+                paleta=sorted({x[1] for x in xs if 48<=x[1]<=88})
+                for x in xs:
+                    paso=(x[0]-inicio)//6
+                    fase=(paso+j*2)%periodo
+                    if ciclos:
+                        acento=(1 if fase==0 else .4 if fase==periodo//2 else -.18)
+                        nivel=(.09 if rol==foco else -.04) if cima else 0
+                        x[2]=min(127,max(1,round(x[2]*(1+ciclos*(nivel+.29*acento)))))
+                    if not motivo or paso%4==0 or rol in ("pulso","acido"): continue
+                    # Inversión y ampliación temporal. El último pico recupera el original.
+                    escala=2 if rol in ("contra","eco") else 1
+                    signo=-1 if rol in ("contra","espiral") and pico<2 else 1
+                    indice=(fase if ciclos else paso)//escala
+                    direccion=signo*celula[indice%4]
+                    peso=motivo*(1 if cima else .65)*(.55 if rol=="lead" else 1)
+                    if not direccion or (paso*37+j*13)%100>=100*peso: continue
+                    opciones=[n for n in paleta if 0<(n-x[1])*direccion<=5]
+                    opciones=[n for n in opciones if not any(y[1]==n and y[0]<x[0]+x[3] and x[0]<y[0]+y[3] for y in xs)]
+                    if opciones:
+                        x[1]=min(opciones,key=lambda n:abs(n-x[1]))
