@@ -2,10 +2,10 @@
 import random
 from collections import defaultdict
 
-from . import desarrollo, fin_frase
+from . import desarrollo, fin_frase, penumbra
 from .escalas import Tonalidad
 
-MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis", "paralaje", "umbral")
+MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis", "paralaje", "umbral", "penumbra")
 ORDEN = ("acido", "arp", "pulso", "espiral", "contra", "lead", "eco", "stabs")
 
 
@@ -53,6 +53,9 @@ def planificar(plan):
                     return r
             return ""
         solista = ""
+        if o["narrativa"]=="penumbra":
+            penumbra.repartir(o,s,tomar,voces,fijas)
+            continue
         if forma == "riff" and len(set(libres.values())-ocupadas)==1:
             solista = tomar(("lead","eco","contra")+ORDEN)
         else:
@@ -272,13 +275,13 @@ def componer(plan,notas):
         inicio = s["desde"]
         fin = inicio+s["compases"]
         forma = arco["forma"]
-        if forma=="umbral":
+        if forma in ("umbral","penumbra"):
             ton = Tonalidad(o["tonica"],s.get("escala",o["escala"]))
         grados = ([0]*s["compases"] if s["armonia"]=="solo_pad" else
                   raices_de(dict(s,modo=s["armonia"]),s["compases"]))
         def armonia(b):
             return ton.tonica,ton.nota(48+ton.tonica,grados[b-inicio],"escala")%12,ton
-        if forma=="umbral" and s["armonia"]=="solo_pad" and s["progresion"]=="pedal_sa":
+        if forma in ("umbral","penumbra") and s["armonia"]=="solo_pad" and s["progresion"]=="pedal_sa":
             notas["pads"]=[x for x in notas.get("pads",[]) if not inicio*96<=x[0]<fin*96]
             for b in range(inicio,fin,4):
                 color=(8,3,5,7)[(b//4)%4]
@@ -294,6 +297,9 @@ def componer(plan,notas):
         for rol,pid in ids.items():
             if rol not in arco["fijas"]:
                 notas[pid] = [x for x in notas.get(pid,[]) if not inicio*96<=x[0]<fin*96]
+        if forma=="penumbra":
+            penumbra.escribir(o,s,ids,notas,ton,grados)
+            continue
         for index,rol in enumerate(arco["voces"]):
             pid = ids[rol]
             solista = rol==arco["solista"]

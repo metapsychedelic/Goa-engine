@@ -70,7 +70,7 @@
       if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
     }
     const lista=(v,fn)=>choice([...new Set(["",...rutas,v])].map(x=>[x,x||"Sin asignar"]),v,fn);
-    const formas=[["auto","Según seed"],["umbral","Umbral de Sombra"],["paralaje","Paralaje · dos velocidades"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
+    const formas=[["auto","Según seed"],["penumbra","Penumbra · tres arcos"],["umbral","Umbral de Sombra"],["paralaje","Paralaje · dos velocidades"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
     const total=node("p");
     const reparto={};
