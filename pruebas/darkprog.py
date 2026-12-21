@@ -9,7 +9,7 @@ class DarkProg(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cfg=virtual()
-        cls.opts=dict(seed="demo",compases=240)
+        cls.opts=dict(seed="demo",compases=240,minimal_situaciones=False)
         cls.temas={s:c.generar(cls.cfg,dict(cls.opts,estilo=s)) for s in ("zenon","dark_minimal")}
 
     def test_forma_y_densidad(self):

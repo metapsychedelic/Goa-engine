@@ -42,10 +42,11 @@
   function openComposer(draft=null) {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{},
+      minimal_situaciones:true,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {}), ...(draft || {})};
     if(!draft && E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
     if(!draft && E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
+    if(!draft && E.arreglo.compositor && E.arreglo.compositor.version<12 && !("minimal_situaciones" in (E.arreglo.compositor.opciones||{})))options.minimal_situaciones=false;
     options.secciones=JSON.parse(JSON.stringify(options.secciones));
     options.curvas_desarrollo=JSON.parse(JSON.stringify(options.curvas_desarrollo||{}));
     options.afinacion={...(draft?.afinacion || Object.fromEntries(E.arreglo.pistas.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0])))};
@@ -421,7 +422,7 @@
         const d=snapshot();
         if(Object.keys(d.secciones).length&&confirm("¿Limpiar los overrides de escenas anteriores?"))d.secciones={};
         Object.assign(d,{estilo:v,bpm:v==="zenon"?138:140,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
-          raga:"",viaje_climax:"",intro_compases:24,obertura_tipo:"motivo",lead_hibrido:false,
+          raga:"",viaje_climax:"",intro_compases:0,obertura_tipo:"anterior",minimal_situaciones:true,lead_hibrido:false,
           registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
           fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:true,
           impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
@@ -474,6 +475,7 @@
       fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["minimal","Minimal"]],esMinimal()?"minimal":options.estilo,estiloElegido)),
         ctl("Carácter Minimal",choice([["dark_minimal","Dark · oscuro"],["zenon","Zen · luminoso"]],esMinimal()?options.estilo:"dark_minimal",v=>{const d=snapshot();d.estilo=v;openComposer(d);})),
+        ctl("Forma Minimal",choice([["true","Situaciones sostenidas"],["false","Anterior · relevos cortos"]],String(options.minimal_situaciones),v=>put("minimal_situaciones",v==="true"))),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
         ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
@@ -526,6 +528,7 @@
     function refresh(){
       duration.textContent=clock(options.compases)+" · "+options.compases+" compases";
       byLabel.get("Carácter Minimal").closest("label").hidden=!esMinimal();
+      byLabel.get("Forma Minimal").closest("label").hidden=!esMinimal();
       byLabel.get("Perfil Goa").closest("label").hidden=options.estilo!=="goa";
       byLabel.get("Narrativa").closest("label").hidden=["chillgressive","zenon","dark_minimal"].includes(options.estilo);
     }

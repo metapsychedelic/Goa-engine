@@ -6,7 +6,7 @@ def paginas(plan):
     for s in plan["secciones"]:
         for j,fam in enumerate(s.get("bajo_paginas",[s["bajo"]]*(s["compases"]//4))):
             beat=s["beat"]
-            perfil=beat.rsplit("_",1)[-1] if beat.endswith(("_aire","_break")) else pm.perfil(beat,s["seed_bateria"],fam,j)
+            perfil=beat.rsplit("_",1)[-1] if beat.endswith(("_aire","_break")) else pm.perfil(beat,s["seed_bateria"],fam,j,bool(s.get("situacion_minimal")))
             yield dict(compas=s["desde"]+4*j,sec=s,familia=fam,beat=perfil,roles=tuple(s["ventanas"][j]))
 
 def planificar(plan):

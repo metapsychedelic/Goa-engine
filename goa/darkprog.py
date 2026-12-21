@@ -613,7 +613,7 @@ def componer(plan,notas,protegida):
             notas[pid]=ns
 
 
-def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=None):
+def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=None,situaciones=False):
     """Groove de precisión: células y respuestas, microacentos, huecos.
     Funciona en cuatro sonidos Circuit y se abre a un kit multitimbral.
     """
@@ -650,7 +650,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
         # Biblioteca aprobada: straight en exposición y pico, síncopas
         # en tensión y alternancia de páginas. Las capas de kit comparten seed.
         if mascaras is not None and b<len(mascaras) and not aire:
-            nombre=pm.perfil(estilo,seed,familia,pagina)
+            nombre=pm.perfil(estilo,seed,familia,pagina,situaciones)
             for p,rol,v,d in pm.golpes(nombre,seed,b,mascaras[b],pico):
                 hit(b,p,rol,v,d)
             continue

@@ -11,10 +11,10 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive, darkprog
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive, darkprog, situaciones_minimal
 from .escalas import nombre_a_clase
 
-VERSION = 11
+VERSION = 12
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -262,6 +262,7 @@ def opciones(datos):
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
                 preservar_frases=bool(datos.get("preservar_frases",False)),
+                minimal_situaciones=bool(datos.get("minimal_situaciones",True)),
                 obertura_tipo=datos.get("obertura_tipo") if datos.get("obertura_tipo") in (*obertura.TIPOS_ESTUDIO,"motivo") else "anterior",
                 obertura_forma=datos.get("obertura_forma") if datos.get("obertura_forma") in ("auto",*obertura.FORMAS) else "auto",
                 obertura_seed=str(datos.get("obertura_seed") or "")[:64],
@@ -618,6 +619,10 @@ def _transiciones_musicales(plan):
             if not fuerza: continue
             if o["estilo"] in darkprog.ESTILOS:
                 receta=darkprog.frontera(o["estilo"],a,b,o["remates"],fuerza)
+                if situaciones_minimal.activo(o):
+                    ga,gb=(situaciones_minimal.GROUPS[x["id"]] for x in (a,b))
+                    if ga==gb and gb in situaciones_minimal.BASS: receta=None
+                    elif b["id"] in ("mantra","memoria"): receta=("redoble_crash",8,"sombra")
                 if receta is None: continue
                 tipo,pasos_dark,fill_dark=receta
             elif o["estilo"]=="chillgressive":
@@ -844,6 +849,7 @@ def planificar(datos):
             nombre,energia,bajo,armonia,beat,_,_=chillgressive.ESCENAS[sid]
         if dark:
             nombre,energia,bajo,armonia,beat,_,_=darkprog.escena(o["estilo"],indices[sid],sid,tipo)
+            if situaciones_minimal.activo(o): bajo,beat=situaciones_minimal.escena(o["estilo"],sid,bajo,beat)
         if o["estilo"] == "classic":
             if beat == "goa": beat = "psy"
             if sid == "pico2": armonia = "pad_guia"
@@ -901,14 +907,14 @@ def planificar(datos):
         if pg and not o["raga"]:
             ventanas_res=perfiles_goa.ventanas(pg,sid,largo,o["complejidad"],ss)
         if dark and not o["raga"]:
-            ventanas_res,dark_anteriores=darkprog.ventanas(o["estilo"],indices[sid],largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES)
+            ventanas_res,dark_anteriores=(situaciones_minimal.ventanas(o["estilo"],sid,largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES) if situaciones_minimal.activo(o) else darkprog.ventanas(o["estilo"],indices[sid],largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES))
             frases=[]
             for vs in ventanas_res:
                 foco="lead" if "lead" in vs else next((v for v in vs if v!="pulso"),vs[0])
                 frases.append(dict(tipo="microscopia",foco=foco,respuesta=next((v for v in vs if v!=foco),""),aliento=True))
             # Mantener el reparto original y sus frases. La espiral de fondo
             # ocupa sólo huecos de un pasaje, sin modificar los relevos posteriores.
-            if sid==("retorno" if o["estilo"]=="zenon" and o["climax"]==2 else "vacio"):
+            if not situaciones_minimal.activo(o) and sid==("retorno" if o["estilo"]=="zenon" and o["climax"]==2 else "vacio"):
                 espiral_fondo=darkprog.fondo(ventanas_res,o["estilo"],o["reparto"],ROLES)
         elif o["raga"] and o["raga_narrativa"] and armonia=="solo_pad":
             ventanas_res=raga_narrativa.ventanas(sid,largo,o["complejidad"])
@@ -972,6 +978,9 @@ def planificar(datos):
             partes[-1]["capitulo_minimal"]=darkprog.fm.CAPITULOS[sid]
             if not o["raga"]:
                 partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste,ss)
+                if situaciones_minimal.activo(o):
+                    partes[-1]["situacion_minimal"]=situaciones_minimal.GROUPS[sid]
+                    partes[-1]["bajo_paginas"]=[bajo if "bajo" in ajuste else situaciones_minimal.familia(o["estilo"],sid,bajo)]*(largo//4)
             if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
         if penumbra and o["color_tonal"]=="auto":
             partes[-1]["escala"]=("menor_armonica" if sid in ("portal","entrada","trenza","mantra","pico1","disolucion","salida")
@@ -1049,7 +1058,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -1079,6 +1088,7 @@ def validar_meta(datos):
             for k in ("lead_hibrido","rejilla_recta","entradas_preparadas"):
                 opciones_guardadas.setdefault(k,False)
             opciones_guardadas.setdefault("intro_compases",0)
+        if datos["version"]<12: opciones_guardadas.setdefault("minimal_situaciones",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -1337,6 +1347,7 @@ def simular(plan):
         if opts["estilo"] in darkprog.ESTILOS:
             args["grooves"]=sec.get("bajo_paginas")
             args["mascaras"]=darkprog.mascaras_seccion(plan,sec)
+            args["situaciones"]=situaciones_minimal.activo(opts)
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],**args)
         filas=opts["junto"]["filas"]
         if opts["kit_fills"] and filas and not (sec["id"]=="portal" and plan.get("obertura")):
@@ -1423,6 +1434,7 @@ def simular(plan):
         chillgressive.componer(plan,notas,desarrollo._protegida)
     if o["estilo"] in darkprog.ESTILOS:
         darkprog.componer(plan,notas,desarrollo._protegida)
+        if situaciones_minimal.activo(o): situaciones_minimal.componer(plan,notas,desarrollo._protegida)
         from . import enlaces_minimal
         enlaces_minimal.aplicar(plan,notas)
     if o["registro_cuidado"] and o["narrativa"]!="anterior" and not o["raga"]:

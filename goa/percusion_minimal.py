@@ -7,7 +7,11 @@ import random
 STRAIGHT=("clasico","deep","rolling","mixto")
 SINCOPADOS=("seco","tribal","micro","hipnotico","quebrado","mecanico","fluido","psicodelico")
 
-def perfil(estilo,seed,familia,pagina):
+def perfil(estilo,seed,familia,pagina,situaciones=False):
+    if situaciones and not estilo.endswith(("_break","_aire")):
+        from .situaciones_minimal import perfil as sostenido
+        nombre=sostenido(estilo,seed,familia,pagina)
+        if nombre:return nombre
     # Una exposición dura 4c; cada nueva página puede contrastar.
     bloque=pagina
     r=random.Random(f"{seed}/metrica/{estilo}/{bloque}")

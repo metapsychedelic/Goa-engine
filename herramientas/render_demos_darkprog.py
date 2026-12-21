@@ -34,7 +34,7 @@ def tiempos_delay(bpm,division,numero=4):
     """Instantes musicales de las repeticiones, sin desplazamiento por panorama."""
     return tuple(60/bpm*division*j for j in range(1,numero+1))
 
-def render(path,dry=False):
+def render(path,dry=False,gestos=False,pad_afinado=False):
     ppq,tracks=leer_midi(path)
     bpm=next(x["tempo"] for x in tracks if x["tempo"])
     tick=60/bpm/ppq
@@ -118,6 +118,10 @@ def render(path,dry=False):
             frac=(a/(ppq*4))%8/8
             attack=.004 if bass else .6 if texture else .22 if pad else min(.4,dur*.5) if fx and dur>.35 else .008
             release=.014 if bass else 1.8 if texture else 1.1 if pad else .5 if fx else .18 if eco else (.16 if zen else .09) if arp else .07
+            if gestos and not (bass or texture or pad or fx):
+                # La envolvente convierte el gesto MIDI en una función sonora.
+                attack=.013 if lead else .003 if acid else .006
+                release=.14 if lead else .055 if acid else .13 if arp else release
             t=np.arange(max(1,round((dur+release)*SR)))/SR
             env=np.minimum(t/attack,1)*np.maximum(0,1-(t-dur).clip(0)/release)**2
             if bass:
@@ -126,13 +130,18 @@ def render(path,dry=False):
                 sig=(.66*np.sin(phase)+(.42 if zen else .62)*np.sin(2*phase)+(.53 if zen else .34)*analogico(phase,f,cutoff,.06))
                 sig*=.78+.22*np.exp(-t/.04);amp=.43;pan=0
             elif texture or pad:
-                f=plegar(f,110,280);phase=TAU*f*t
+                if not pad_afinado: f=plegar(f,110,280)
+                phase=TAU*f*t
                 # Capa tonal orgánica: deriva lenta, sin ruido ni brillantez metálica.
                 # Las llamadas noise con ganancia cero conservan el avance del RNG.
                 slow=.5+.5*np.sin(TAU*(.17 if zen else .11)*t+frac*TAU)
-                cloud=analogico(phase+.30*np.sin(TAU*.21*t),f,420+720*slow,.08)
+                cloud=analogico(phase if pad_afinado else phase+.30*np.sin(TAU*.21*t),f,420+720*slow,.08)
                 air=noise(t,260,2600)*(.25+.75*slow)
-                sig=.57*cloud+.18*np.sin(phase*1.006)+0.0*air
+                sig=.57*cloud+.18*np.sin(phase if pad_afinado else phase*1.006)+0.0*air
+                if pad_afinado:
+                    # Movimiento de amplitud/filtro, sin batidos de afinación
+                    # ni plegar distintas voces a la misma octava.
+                    sig*=.78+.22*slow
                 amp=.14 if texture else .15;pan=.5 if texture else -.38
             elif fx and dur>.35:
                 # Enlace tonal de densidad/filtro, sin riser de ruido blanco.
@@ -156,11 +165,18 @@ def render(path,dry=False):
                 phase=TAU*f*t
                 # Acento, apertura de filtro y timbre por función, no por campana.
                 base,opening,res,amp,pan=(240,680,.10,.21,.16) if pulse else (380,1550,.24,.21,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,850,.12,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else ((320,1250,.08,.17,.40) if zen else (270,950,.14,.16,.40)) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
+                if gestos:
+                    base,opening,res,amp,pan=(210,470,.08,.19,.12) if pulse else (270,1750,.47,.25,-.32) if acid else (280,780,.24,.17,.10) if lead else (240,810,.12,.12,-.52) if spiral else (230,780,.14,.16,.48) if eco else (230,1350,.12,.18,.38) if arp else (290,1050,.20,.18,-.35 if "contra" in name else .35)
                 cut=base+opening*(.55+v/150)*(.78+.38*frac)*np.exp(-t/(.075 if acid else .045))
                 sig=analogico(phase,f,cut,res,pulse=spiral or pulse)
                 sig+=(.15 if arp or lead else .36)*bp(sig,450,3800)
                 if arp: sig=(.66*sig+.34*np.sin(phase))*np.exp(-t/(.095 if zen else .060))
-                if lead: sig=.83*sig+.17*analogico(phase*1.006,f*1.006,cut*.82,.1)
+                if lead:
+                    sig=.83*sig+.17*analogico(phase*1.006,f*1.006,cut*.82,.1)
+                    if gestos: sig*=.78+.22*np.sin(TAU*3.5*t+frac*TAU)
+                if gestos and acid:
+                    # Resonancia y articulación variable, no un lead afilado.
+                    sig=.79*sig+.21*np.sin(phase); sig=np.tanh(sig*1.45)
                 if eco: sig*=.9+.1*np.sin(TAU*7*t)
             sig*=env
             if bass:
@@ -173,7 +189,9 @@ def render(path,dry=False):
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
                 feedback=.38 if texture or pad else (.45 if zen else .40) if arp else .30 if eco or spiral else .22 if lead or acid else .12
-                wet(sig,start,amp,pan,feedback,diffuse=texture or pad,division=.75 if zen and (arp or eco) else .5)
+                if gestos:
+                    feedback=.43 if arp else .36 if spiral else .32 if eco or lead else .20 if acid else feedback
+                wet(sig,start,amp,pan,feedback,diffuse=texture or pad,division=.75 if (zen or gestos) and (arp or eco or lead) else .5)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
     fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]
@@ -186,5 +204,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("midi",nargs="+",type=Path)
     parser.add_argument("--dry",action="store_true",help="Referencia sin delay/reverb, mismo MIDI")
+    parser.add_argument("--gestos",action="store_true",help="Paleta de prueba V15")
+    parser.add_argument("--pad-afinado",action="store_true",help="Pad sin desafinación y con registro MIDI intacto")
     args=parser.parse_args()
-    for p in args.midi: render(p,args.dry)
+    for p in args.midi: render(p,args.dry,args.gestos,args.pad_afinado)

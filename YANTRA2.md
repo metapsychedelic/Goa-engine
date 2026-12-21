@@ -716,3 +716,10 @@ tonal. Demos v13: mismas seeds y paleta que v12, para comparación.
 - Fondo espiral con acentos fractales en varios niveles; en descansos cortos, el eco puede asumirlo sobre los pads largos.
 - Bajo y perfil de percusión pueden cambiar cada página de cuatro compases. Cada cambio automático recibe una transición nativa: anticipo de la métrica y motivo entrantes, respirar antes del uno, golpe de sombra y swell tonal, manteniendo las transiciones mayores y los ajustes manuales.
 - Se conservan las familias de bajo y percusión aprobadas y las rutas de Estudio.
+
+## Minimal · beta 0.248.0
+
+- Forma «Situaciones sostenidas»: cuatro ideas diferenciadas, con una voz modulable que permanece a lo largo de sus escenas (espiral, acid, arpegio y riff). Rolling con beat straight, contrastes sincopados, offbeat e híbrido/trote. Variación de apoyo cada 4–8c sin sustituir el motivo principal.
+- Enlaces reales cuando cambia el groove o la voz secundaria, sin cortar el bajo por una frontera interna que mantiene la misma situación.
+- Portal Minimal con pad sostenido en tónica y quinta, y textura consonante; la revisión general de pads se versionará aparte.
+- Estudio permite elegir «Anterior · relevos cortos». Metadatos de versión 11 se conservan en forma anterior. El modo nuevo respeta rutas, semillas y overrides de bajo/voz.
