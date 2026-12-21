@@ -50,15 +50,24 @@
     const n=(k,min,max,step=1)=>input(options[k],{type:"number",min,max,step},v=>put(k,Number(v)));
     const rutas=[...new Set(E.salidas.filter(Boolean))];
     const dongles=rutas.filter(x=>/ch[ -]?345/i.test(x));
-    const kit=E.arreglo.pistas.find(p=>p.id==="impacto"&&p.tipo==="kit");
+    const kits=E.arreglo.pistas.filter(p=>p.tipo==="kit");
+    const kit=kits.find(p=>p.canal===8&&/ch[ -]?345/i.test(p.salida))||
+      kits.find(p=>p.id==="impacto")||(kits.length===1?kits[0]:null);
     const dest=dongles.length===1?dongles[0]:kit?.salida||"";
     if(!options.kit_salida){
       options.kit_salida=dest;
       options.kit_canal=dongles.length===1?8:kit?.canal||8;
       options.kit_fills=!!dest;
-      options.kit_caja=kit?.filas?.find(f=>f.papel==="caja"||f.nombre==="Redoble")?.nota??36;
-      options.kit_tom=kit?.filas?.find(f=>f.papel==="tom")?.nota??-1;
-      options.impacto_nota=kit?.filas?.find(f=>f.nombre==="Crash")?.nota??42;
+    }
+    // La pista de Estudio es la fuente del mapa. No crear otro editor de kit.
+    const filasKit=JSON.parse(JSON.stringify(kit?.filas?.length?kit.filas:FILAS_KIT));
+    const crashKit=filasKit.find(f=>/crash/i.test(f.nombre)&&!/invers/i.test(f.nombre));
+    options.impacto_nota=crashKit?.nota??-1;
+    options.kit_caja=filasKit.find(f=>f.papel==="caja")?.nota??38;
+    options.kit_tom=filasKit.find(f=>f.papel==="tom")?.nota??-1;
+    function prepararKit(){
+      options.junto={filas:options.kit_fills?filasKit:[],solo_capas:true};
+      if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
     }
     const lista=(v,fn)=>choice([...new Set(["",...rutas,v])].map(x=>[x,x||"Sin asignar"]),v,fn);
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
@@ -73,7 +82,7 @@
       function refrescar(){
         if(activo.checked&&ruta.salida)reparto[id]=ruta;else delete reparto[id];
         const r=Object.values(reparto);
-        total.textContent=r.length+" roles · "+new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size+" instrumentos asignados";
+        total.textContent=r.length+" roles · "+new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size+(new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size===1?" instrumento asignado":" instrumentos asignados");
       }
       refrescar();
       return fields(ctl(nombre,activo),ctl("Salida",lista(ruta.salida,v=>{ruta.salida=v;activo.checked=!!v;refrescar();invalidate();})),
@@ -86,25 +95,24 @@
       if(busy||E.estado?.corriendo||E.estado?.reloj)return aviso("Detén la reproducción",true);
       if(!a.transiciones?.length)return aviso("El tema no tiene transiciones",true);
       const {kit_salida:salida,kit_canal:canal,kit_caja:caja,kit_tom:tom,impacto_nota:crash}=options;
-      if(!salida||!Number.isInteger(canal)||canal<1||canal>16||
-        ![caja,crash,tom].every((v,i)=>Number.isInteger(v)&&v>=(i===2?-1:0)&&v<=127))
-        return aviso("Revisa salida, canal y notas del kit",true);
-      if(a.pistas.some(p=>p.id!=="impacto"&&!p.mute&&p.salida===salida&&p.canal===canal))
+      const destino=kit||a.pistas.find(p=>p.id==="impacto");
+      if(!destino||!salida||!Number.isInteger(canal)||canal<1||canal>16)
+        return aviso("Revisa la pista de kit, salida y canal",true);
+      if(a.pistas.some(p=>p!==destino&&!p.mute&&p.salida===salida&&p.canal===canal))
         return aviso("Canal ocupado por otra pista",true);
-      if(!a.pistas.some(p=>p.id==="impacto"))return aviso("Este arreglo no tiene pista Impacto",true);
-      if(!confirm("¿Enviar los redobles de batería y los crashes de Impacto al kit elegido? Se conservan los clips."))return;
+      if(!confirm("¿Enviar redobles y crashes al kit sin regenerar clips? Se desmarca el refuerzo de bombo en las transiciones reasignadas."))return;
       cambio(x=>{
-        const k=x.pistas.find(p=>p.id==="impacto");
-        const otras=(k.filas||[]).filter(f=>!["caja","tom"].includes(f.papel)&&!["Redoble","Crash"].includes(f.nombre));
-        if(!otras.some(f=>f.papel==="bombo"))otras.unshift({nombre:"Bombo fill",nota:38,papel:"bombo"});
-        const filas=[{nombre:"Redoble",nota:caja,papel:"caja"},{nombre:"Crash",nota:crash,papel:""}];
-        if(tom>=0)filas.push({nombre:"Tom",nota:tom,papel:"tom"});
-        Object.assign(k,{tipo:"kit",salida,canal,mute:false,afinacion:0,filas:[...filas,...otras]});
+        const k=x.pistas.find(p=>p.id===destino.id);
+        Object.assign(k,{tipo:"kit",salida,canal,mute:false,afinacion:0,filas:filasKit});
         for(const t of x.transiciones){
-          if(["bateria","impacto"].includes(t.bateria.pista))Object.assign(t.bateria,{pista:"impacto",uno:"bateria"});
-          if(t.fx.pista==="impacto"&&t.fx.cuando==="uno")t.fx.nota=crash;
+          if(!["bateria","impacto",k.id].includes(t.bateria.pista))continue;
+          Object.assign(t.bateria,{pista:k.id,bombo:false});
+          if(t.hueco?.includes("bateria")&&!t.hueco.includes(k.id))t.hueco.push(k.id);
+          if(t.fx?.on&&t.fx.pista==="impacto"&&t.fx.cuando==="uno"&&crash>=0){
+            t.bateria.crash=crash;t.bateria.nivel_crash=t.fx.nivel??100;t.fx.on=false;
+          }
         }
-        if(x.compositor)Object.assign(x.compositor.opciones,{kit_fills:true,kit_salida:salida,kit_canal:canal,kit_caja:caja,kit_tom:tom,impacto_nota:crash});
+        if(x.compositor)Object.assign(x.compositor.opciones,{kit_fills:true,kit_salida:salida,kit_canal:canal,kit_caja:caja,kit_tom:tom,impacto_nota:crash,junto:{filas:filasKit,solo_capas:true}});
       });
       modal.hidden=true;aviso("Kit aplicado. Revisa las transiciones antes de tocar.");
     });
@@ -162,7 +170,7 @@
           fields(field("Transición de salida",choice(transChoices,options.secciones[s.id]?.transicion||"auto",v=>update("transicion",v))),
             field("Redoble",choice(fills,options.secciones[s.id]?.fill||"",v=>update("fill",v))),
             field("Duración (pasos de 1/16)",input(options.secciones[s.id]?.pasos||salida?.hasta-salida?.desde||16,{type:"number",min:2,max:64},v=>update("pasos",Number(v)))),
-            field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??true,v=>update("bombo",v))),
+            field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??false,v=>update("bombo",v))),
             field("Silencio del redoble antes del uno (pasos)",input(options.secciones[s.id]?.respiro_fill??0,{type:"number",min:0,max:4},v=>update("respiro_fill",Number(v))))),
           ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
             ...(desarrollo?[node("p",{textContent:desarrollo,title:"Desarrollo previsto cada 4 compases"})]:[]),
@@ -172,6 +180,7 @@
     const preview=button("Previsualizar",async()=>{
       if(busy)return;locked(true);plan=null;
       try{
+        prepararKit();
         const r=await api("/api/estudio/compositor/plan",options); plan=r.plan;
         options.seed=plan.opciones.seed;options.perfil_biblioteca=plan.opciones.perfil_biblioteca;seed.value=options.seed;draw();
         status.textContent="Puedes modificar seed, armonía y bajo de cada sección antes de generar.";
@@ -199,10 +208,10 @@
       sec(node("b",{textContent:"Instrumentos disponibles · antes de componer"}),total,
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas),
       sec(node("b",{textContent:"MC-101 · redobles y remates"}),
-        fields(ctl("Redobles al kit",check(options.kit_fills,v=>put("kit_fills",v))),
+        fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
           ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),
-        fields(ctl("Nota caja",n("kit_caja",0,127)),ctl("Tom (−1 sin tom)",n("kit_tom",-1,127)),ctl("Crash",n("impacto_nota",0,127))),
-        reparar,node("p",{textContent:"El bombo del uno se controla en la batería principal. Verifica las notas del kit antes de tocar."})),
+        node("p",{textContent:"Beat conjunto · solo capas sobre la Circuit. Edita los sonidos en las filas del kit de Estudio. "+filasKit.map(f=>f.nombre+" "+f.nota).join(" · ")}),
+        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Sin kit no se generan fills ni crash."})),
       sec(fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"]],options.estilo,v=>put("estilo",v))),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
@@ -226,12 +235,12 @@
         ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),
         ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
-        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Usar kit global si no se elige salida de redobles",check(options.usar_kit_impacto,v=>put("usar_kit_impacto",v))),
+        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),
         node("details",{},[node("summary",{textContent:"Curvas de energía MIDI (opcional, verifica el mapa de tu sintetizador)"}),
           node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable. Puedes asignar el envío de delay/reverb o release si tu sinte lo admite. Para capas Goa/Psy: delay 1/4 sincronizado, realimentación moderada y colas envolventes; no hace falta recortar las notas. El filtro / matriz / LFO siguen disponibles. Verifica el mapa MIDI de cada máquina."}),
           ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]),
         button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
-        node("p",{textContent:"Si el kit está activo se reutiliza su canal y nota de crash. Si no, asigna la pista Impacto manualmente."}),
+        node("p",{textContent:"La Circuit conserva la base del beat. La MC-101 reproduce sus capas y los remates."}),
         node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
   }
   function openRegenerar(){
