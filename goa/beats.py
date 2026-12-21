@@ -25,6 +25,8 @@ ESTILOS = {
     "intro_bombo": "Intro bombo: bombo suave y hats que van entrando, sin caja",
     "sin_bombo": "Sin bombo (break): hats y capa, sin bombo ni caja",
     "climax": "Clímax: todo, ride encima y ghost notes",
+    "zenon": "Zenonesque: groove oscuro y percusión de ciclos impares",
+    "dark_minimal": "Dark minimal: bombo sólido y percusión escasa",
     "chillgressive": "Chillgressive: bombo estable, caja suave, hats sincopados y espacio",
     "minimal": "Minimal: bombo, un hat y la capa euclidiana",
     "breaks": "Breaks híbrido: el break en caja y hats (cortado y reordenado) sobre el bombo psy en negras",
@@ -162,6 +164,9 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     fuera = {1: ("hat", "shaker", "caja", "perc", "perc2", "capa", "ride"), 2: ("caja", "perc", "perc2", "capa", "ride"),
              3: ("capa", "ride")}.get(int(energia), ())
     D = {k: v for k, v in D.items() if k not in fuera}
+    if estilo in ("zenon","dark_minimal","zenon_break","dark_minimal_break"):
+        from . import darkprog
+        return darkprog.percusion(estilo,compases,seed,D,energia,variacion)
     solo_ghosts = caja == "ghosts"
     cada = max(1, int(cada))
     res = []

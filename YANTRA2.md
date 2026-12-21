@@ -410,3 +410,29 @@ Los patches/samples y sus colas de delay/reverb siguen dependiendo del equipo.
 
 Pruebas: `python -m unittest pruebas.chillgressive pruebas.compositor pruebas.presets_estudio`
 y `node pruebas/presets_estudio_web.js`. Sin hardware MIDI.
+
+## Dark progressive · beta 0.233.0
+
+En **Estudio → Compositor → Estilo**: Zenonesque Organic (138 BPM, frigio)
+y Dark Minimal (140 BPM, menor). Son perfiles originales, no transcripciones
+de temas. La seed elige una célula de bajo sincopada y un ciclo rítmico impar;
+las capas cambian de a una cada cuatro compases (o relevan al solista).
+Zenonesque permite tres voces, más percusión y pequeñas mutaciones; Minimal
+mantiene hasta dos voces, un pedal y más huecos. Los cambios de sección
+automáticos son respiraciones, sin redobles ni impactos por defecto.
+Los BPM, tonalidad, formación y seed son editables; el perfil conserva las
+rutas seleccionadas. Se guardan como proyectos/presets habituales.
+
+En la pista Bajo → Auto: arco opcional de pitch (desactivado inicialmente).
+Ajustar el rango de bend al patch real; no envía RPN ni cambia patches.
+Se omite en rutas compartidas y vuelve al centro al terminar la nota.
+Los presets de planificación no almacenan la edición posterior de clips ni
+del arco: guardar el tema para conservarlos.
+
+Demos originales reproducibles desde el repositorio:
+`python -m herramientas.demos_darkprog carpeta`. Exporta dos MIDI tipo 1
+con tempo, marcadores de secciones y pistas por instrumento, además de sus
+presets JSON. La batería MIDI se traduce de Circuit a General MIDI; asignar
+instrumentos propios en el DAW. La prueba es de eventos, no de audio ni hardware.
+
+Regresión: `python -m unittest pruebas.compositor pruebas.presets_estudio pruebas.chillgressive pruebas.darkprog`.

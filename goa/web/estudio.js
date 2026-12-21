@@ -1411,6 +1411,17 @@ function pintarTabAuto(raiz) {
     return;
   }
   if ((p.tipo || "notas") === "notas" && p.id !== "pads") cuerpo.append(seccionFin(p));
+  if (p.id==="bajo" && p.tipo==="notas" && p.arco_bajo) {
+    const a=p.arco_bajo, set=(k,v)=>cambio(()=>{p.arco_bajo[k]=v;});
+    cuerpo.append(el("div",{className:"auto-fin"},[
+      el("b",{textContent:"Arco de pitch · bajo"}),
+      el("label",{className:"es-check"},[el("input",{type:"checkbox",checked:a.activo,onchange:e=>set("activo",e.target.checked)}),"Activar arco (solo canal exclusivo)"]),
+      grupo("Amplitud en semitonos",el("input",{type:"number",min:0,max:1,step:.05,value:a.amplitud,onchange:e=>set("amplitud",Number(e.target.value))})),
+      grupo("Rango de bend del sintetizador",el("input",{type:"number",min:1,max:48,value:a.rango,onchange:e=>set("rango",Number(e.target.value))})),
+      grupo("Cada N compases",el("input",{type:"number",min:1,max:16,value:a.cada,onchange:e=>set("cada",Number(e.target.value))})),
+      el("p",{className:"es-ayuda",textContent:"Iguala el rango al patch real antes de activar. El arco vuelve al centro, se aplica a una nota larga por frase y no envía CC ni cambia el patch."})
+    ]));
+  }
   cuerpo.append(fuentesCC(p));
   const o = objetivo();
   const a = o && o.pista === p.id ? o.a : (E.punto ? E.punto.paso : 0);

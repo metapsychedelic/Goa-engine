@@ -24,7 +24,7 @@
     modal.hidden=false;
   };
   const harmonies = [["solo_pad","Solo cambia el pad"],["pad_guia","Pad guía secuencias"],["viaje","Viaje · bajo guía"]];
-  const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"],["fullon","Full-on"],["galope","Galope"],["saltado","Saltado"],["tresillo","Tresillo"],["sincopado","Sincopado"],["trote","Trote 3-3-2"],["chillgressive","Chillgressive · acento móvil"]];
+  const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"],["fullon","Full-on"],["galope","Galope"],["saltado","Saltado"],["tresillo","Tresillo"],["sincopado","Sincopado"],["trote","Trote 3-3-2"],["chillgressive","Chillgressive · acento móvil"],["zenon","Zenon · notas largas"]];
   const transChoices=[["auto","Automática"],["none","Sin transición"],["redoble_crash","Redoble"],["corte_seco","Corte seco"],["rise_largo","Rise largo"],["drop","Drop / silencio"],["respiro","Respiro"]];
   const fills=[["","Automático"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
   const progresiones=["pedal_sa","i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII","i_bVI_bVII_v","i_IV_i_bVII","i_bVI_iv_v"];
@@ -277,6 +277,7 @@
       result.append(node("h3",{textContent:plan.secciones.length+" secciones · "+plan.opciones.compases+" compases"}));
       result.append(node("p",{textContent:"Escala: "+plan.opciones.escala+(plan.opciones.raga?" · raga "+plan.opciones.raga:" · sin raga")}));
       if(plan.obertura)result.append(node("p",{textContent:"Obertura: "+plan.obertura.tipo+" · "+plan.obertura.forma+" · "+plan.obertura.compases+" compases"}));
+      if(plan.motivo_dark)result.append(node("p",{textContent:"Microevolución · ciclo de "+plan.motivo_dark.ciclo+" pasos, bajo de notas largas, relevos por frase."}));
       if(plan.motivos_chillgressive)result.append(node("p",{textContent:"Chillgressive · motivo A/B con respuesta melódica, groove estable y acordes amplios."}));
       if(plan.motivos_goa)result.append(node("p",{textContent:"Perfil Goa "+(plan.opciones.perfil_goa==="new"?"New Goa":"clásico")+": motivos A/B originales y contrapunto modal."}));
       if(plan.motivos_raga)result.append(node("p",{textContent:"Narrativa modal: dos motivos relacionados, A y B; exposición, desarrollo, clímax y retorno."}));
@@ -411,6 +412,19 @@
       catch{seed.focus();seed.select();status.textContent="Semilla seleccionada. Usa Copiar en tu dispositivo.";}
     });
     function estiloElegido(v){
+      if(v==="zenon"||v==="dark_minimal"){
+        const d=snapshot();
+        if(Object.keys(d.secciones).length&&confirm("¿Limpiar los overrides de escenas anteriores?"))d.secciones={};
+        Object.assign(d,{estilo:v,bpm:v==="zenon"?138:140,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
+          raga:"",viaje_climax:"",intro_compases:24,obertura_tipo:"motivo",lead_hibrido:false,
+          registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
+          fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:false,
+          impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
+          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:25,variacion_bombo:0,
+          inspiracion_biblioteca:false,armonia_variada:true});
+        delete d.perfil_biblioteca;
+        openComposer(d);aviso("Perfil oscuro aplicado. Formación y seed conservadas.");return;
+      }
       if(v!=="chillgressive"){put("estilo",v);return;}
       const d=snapshot();
       if(Object.keys(d.secciones).length && confirm("¿Limpiar los overrides de escenas anteriores para aplicar la nueva forma?"))d.secciones={};
@@ -453,7 +467,7 @@
         panel("Base, batería y auxiliares",...baseRows),presetPanel()),
       sec(row(node("b",{textContent:"02   Tema"}),duration,preset),
       fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
-        ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"]],options.estilo,estiloElegido)),
+        ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["zenon","Zenonesque Organic"],["dark_minimal","Dark Minimal"]],options.estilo,estiloElegido)),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
         ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
@@ -506,7 +520,7 @@
     function refresh(){
       duration.textContent=clock(options.compases)+" · "+options.compases+" compases";
       byLabel.get("Perfil Goa").closest("label").hidden=options.estilo!=="goa";
-      byLabel.get("Narrativa").closest("label").hidden=options.estilo==="chillgressive";
+      byLabel.get("Narrativa").closest("label").hidden=["chillgressive","zenon","dark_minimal"].includes(options.estilo);
     }
     modal.firstElementChild.addEventListener("input",refresh);
     modal.firstElementChild.addEventListener("change",refresh);

@@ -265,6 +265,11 @@ def _validar(datos, salidas_validas=None):
             if niveles: pistas[-1]["mezcla_drum"]=niveles
         pistas[-1]["rec"] = bool(p.get("rec"))
         pistas[-1]["afinacion"] = _num(p.get("afinacion"), 0, -48, 48) if pistas[-1]["tipo"] == "notas" else 0
+        arco=p.get("arco_bajo")
+        if pid=="bajo" and pistas[-1]["tipo"]=="notas" and isinstance(arco,dict):
+            pistas[-1]["arco_bajo"]=dict(activo=bool(arco.get("activo")),
+                amplitud=_num(arco.get("amplitud"),.35,0.,1.,float),
+                rango=_num(arco.get("rango"),2,1,48),cada=_num(arco.get("cada"),4,1,16))
         sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
         pistas[-1]["sidechain"] = {"on": bool(sc.get("on", False)), "fuente": str(sc.get("fuente") or "")[:24],
                                    "profundidad": _num(sc.get("profundidad"), 60, 0, 100), "recuperacion": _num(sc.get("recuperacion"), 4, 1, 32)}
@@ -1954,6 +1959,26 @@ class Estudio:
         aplicar_sidechain(eventos, pistas, hay_solo)
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
+        # Arco de bajo editable: se calcula sobre notas realmente audibles tras
+        # silencios, recortes y transiciones. No se envía a canales compartidos.
+        pb=pistas.get("bajo",{})
+        arco=pb.get("arco_bajo",{})
+        ruta=(pb.get("salida"),pb.get("canal",1)-1)
+        if arco.get("activo") and arco.get("amplitud",0)>0 and ruta[0] and not pb.get("mute") and (not hay_solo or pb.get("solo")) and not (pb.get("fin",{}).get("activo") and pb.get("fin",{}).get("bend")) and not any(
+                p is not pb and not p.get("mute") and (not hay_solo or p.get("solo")) and (p.get("salida"),p.get("canal",1)-1)==ruta for p in pistas.values()):
+            periodo=arco["cada"]
+            candidatos=sorted((t,d) for t,es in eventos.items() for sal,ch,_,_,d in es if (sal,ch)==ruta)
+            paginas=set()
+            for j,(t,d) in enumerate(candidatos):
+                pagina=t//(periodo*TICKS_POR_COMPAS)
+                if pagina in paginas or t//TICKS_POR_COMPAS%periodo!=periodo-1 or d<12: continue
+                if j and candidatos[j-1][0]+candidatos[j-1][1]>t: continue
+                if j+1<len(candidatos) and candidatos[j+1][0]<t+d: continue
+                paginas.add(pagina)
+                pico=round(8191*arco["amplitud"]/arco["rango"])
+                for k,v in ((0,0),(d//4,pico//2),(d//2,pico),(3*d//4,pico//2),(d,0)):
+                    mensajes.setdefault(t+k,[]).append((ruta[0],"pitchwheel",ruta[1],v,0))
+                bend_canales.add(ruta)
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.niveles_drum=_mezcla_bateria(pistas,hay_solo,eventos,self.curvas_mod)
         self.enviar_niveles=True
