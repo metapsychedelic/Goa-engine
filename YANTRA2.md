@@ -691,3 +691,21 @@ El laboratorio de sonidos usa un kit GM virtual sólo para escuchar,
 no modifica los patches de las máquinas. Las demos v12 usan semillas
 distintas, 128/144 compases y conservan los cuatro arcos anteriores;
 el render reduce resonancias de la capa/ácido/espiral.
+
+## Minimal · beta 0.246.0
+
+Director de enlaces: compara familia de bajo, métrica de batería y
+protagonista entre páginas y registra el origen, destino y función
+(ascenso, descenso, retirada, retorno o mutación). El beat conserva
+su perfil durante dos páginas (8c) de la misma escena, aun si cambia
+el bajo. Se prepara cada cambio automático de bajo con respiración,
+incluidas las vueltas pares. La percusión anticipa dos ataques reales
+del bajo o beat siguiente, respetando su distancia y los huecos.
+Los FX anticipan alturas del motivo que entra (o cierran el saliente
+en retiradas), con respuesta en el uno; si hay swell nativo, el
+anticipo ocurre antes para no superponer mensajes. El motivo, bajo,
+bombo y caja originales no se sustituyen; sólo cambia la capa/hat
+local del enlace y el FX. Se omite si las transiciones están apagadas
+o la escena tiene un ajuste manual. Con ambientación cero no hay
+motivo tonal añadido. Requiere pista FX asignada para oír el puente
+tonal. Demos v13: mismas seeds y paleta que v12, para comparación.

@@ -685,7 +685,7 @@ def _transiciones_musicales(plan):
             if cfg.get("transicion","auto")!="auto" or cfg.get("fill") or "bajo" in cfg: continue
             paginas=sec.get("bajo_paginas",[])
             for j,(previo,siguiente) in enumerate(zip(paginas,paginas[1:]),1):
-                if previo==siguiente or j%2==0: continue
+                if previo==siguiente: continue
                 B=(sec["desde"]+4*j)*16
                 if any(t["desde"]<B and t["hasta"]>B-4 for t in res): continue
                 res.append(dict(id=f"bg{B:x}",desde=B-4,hasta=B,receta="respiro",
@@ -1003,6 +1003,9 @@ def planificar(datos):
                                     arco="micro",fuerza=0,recuerdo=False) for i,vs in enumerate(sec["ventanas"])]
     if not chill and not dark: narrativa.planificar(plan)
     plan["transiciones"] = _plan_transiciones(plan)
+    if o["estilo"] in darkprog.ESTILOS:
+        from . import enlaces_minimal
+        plan["enlaces_minimal"]=enlaces_minimal.planificar(plan)
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
             cb=tr["bateria"]
@@ -1418,6 +1421,8 @@ def simular(plan):
         chillgressive.componer(plan,notas,desarrollo._protegida)
     if o["estilo"] in darkprog.ESTILOS:
         darkprog.componer(plan,notas,desarrollo._protegida)
+        from . import enlaces_minimal
+        enlaces_minimal.aplicar(plan,notas)
     if o["registro_cuidado"] and o["narrativa"]!="anterior" and not o["raga"]:
         # El motivo de Umbral ya tiene registro propio. Evitar saltos de octava
         # entre estrofas al resolver unísonos con el acompañamiento.

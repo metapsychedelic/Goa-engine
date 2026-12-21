@@ -8,13 +8,16 @@ STRAIGHT=("clasico","deep","rolling","mixto")
 SINCOPADOS=("seco","tribal","micro","hipnotico","quebrado","mecanico","fluido","psicodelico")
 
 def perfil(estilo,seed,familia,pagina):
-    r=random.Random(f"{seed}/metrica/{estilo}/{familia}/{pagina//2}")
+    # La métrica tiene su propio arco de 8c. Un cambio de bajo no
+    # obliga a cambiar de batería en el mismo instante.
+    bloque=pagina//2
+    r=random.Random(f"{seed}/metrica/{estilo}/{bloque}")
     if estilo.endswith("_aire"): return "deep"
     if estilo.endswith("_pico"):
-        return r.choice(("clasico","rolling","mixto")) if pagina%2==0 else r.choice(("clasico","mixto"))
+        return r.choice(("clasico","rolling","mixto")) if bloque%2==0 else r.choice(("clasico","mixto"))
     if estilo.endswith("_tension"):
-        return r.choice(SINCOPADOS) if pagina%2==0 else r.choice(("deep","mixto"))
-    if pagina%2==0: return r.choice(("clasico","deep","mixto"))
+        return r.choice(SINCOPADOS) if bloque%2==0 else r.choice(("deep","mixto"))
+    if bloque%2==0: return r.choice(("clasico","deep","mixto"))
     return r.choice(SINCOPADOS)
 
 def golpes(nombre,seed,b,mascara=(),pico=False):
