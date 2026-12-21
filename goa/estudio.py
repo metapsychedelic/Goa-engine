@@ -189,6 +189,40 @@ def _num(x, defecto, minimo=None, maximo=None, tipo=int):
     return v
 
 
+# Circuit Tracks Programmer's Reference v3, Drum Control (canal 10).
+CC_NIVEL_DRUM = {60:12,62:23,64:45,65:53}
+
+
+def _mezcla_bateria(pistas, solo, eventos, curvas):
+    """Escalar tras las transiciones. Las notas originales de los clips no cambian."""
+    rutas={}
+    for p in pistas.values():
+        if p.get("salida") and not p.get("mute") and (not solo or p.get("solo")):
+            ruta=p["salida"],p["canal"]-1
+            rutas[ruta]=None if ruta in rutas else p
+    ganancias={}
+    controles={}
+    for (sal,ch),p in rutas.items():
+        if not p or not p.get("mezcla_drum"): continue
+        if p["tipo"]=="kit":
+            for n in {f["nota"] for f in p["filas"]}:
+                if str(n) in p["mezcla_drum"]:
+                    ganancias[sal,ch,n]=p["mezcla_drum"][str(n)]
+        elif p["tipo"]=="bateria":
+            for n,cc in CC_NIVEL_DRUM.items():
+                if str(cc) in p.get("auto",{}) or (p["id"],cc) in curvas: continue
+                if str(n) in p["mezcla_drum"]:
+                    controles[sal,ch,cc]=p["mezcla_drum"][str(n)]
+    if ganancias:
+        for t,es in eventos.items():
+            nuevos=[]
+            for sal,ch,n,v,d in es:
+                g=ganancias.get((sal,ch,n),100)
+                if g: nuevos.append((sal,ch,n,min(127,max(1,round(v*g/100))),d))
+            eventos[t]=nuevos
+    return controles
+
+
 def validar(datos, salidas_validas=None):
     """Limpia un arreglo que llega de la app (nunca confiar en lo que llega). Un dato con un formato
     que no se esperaba da un ValueError claro (la app lo muestra) en vez de un error de Python."""
@@ -222,6 +256,13 @@ def _validar(datos, salidas_validas=None):
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
+        mezcla=p.get("mezcla_drum")
+        if isinstance(mezcla,dict) and p.get("tipo") in ("bateria","kit"):
+            limite=127 if p["tipo"]=="bateria" else 150
+            niveles={str(n):_num(mezcla[str(n)],100,0,limite)
+                     for n in (CC_NIVEL_DRUM if p["tipo"]=="bateria" else range(128))
+                     if str(n) in mezcla}
+            if niveles: pistas[-1]["mezcla_drum"]=niveles
         pistas[-1]["rec"] = bool(p.get("rec"))
         pistas[-1]["afinacion"] = _num(p.get("afinacion"), 0, -48, 48) if pistas[-1]["tipo"] == "notas" else 0
         sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
@@ -1914,6 +1955,8 @@ class Estudio:
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
+        self.niveles_drum=_mezcla_bateria(pistas,hay_solo,eventos,self.curvas_mod)
+        self.enviar_niveles=True
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2016,6 +2059,10 @@ class Estudio:
         if getattr(self, "preparar", False):
             self.preparar = False
             self._preparar(enviar)
+        if self.enviar_niveles:
+            for (sal,ch,cc),valor in self.niveles_drum.items():
+                enviar(sal,"control_change",ch,cc,valor)
+            self.enviar_niveles=False
         self._enviar = enviar
         if self.dac and self.sampler is not None:
             self._disparar_dac(lp)
@@ -2079,6 +2126,7 @@ class Estudio:
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
         baterías, el patch y el valor de cada automatización que valen en este punto."""
         from .bateria import CC_SAMPLE
+        self.enviar_niveles=True
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
