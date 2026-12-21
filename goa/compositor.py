@@ -559,7 +559,7 @@ def _transiciones_musicales(plan):
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,bombo=bombo,
-                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill=="baterista" else ["bombo","caja"]),
+                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
             fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
             sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
@@ -775,6 +775,9 @@ def planificar(datos):
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
             tr["bateria"]["pista"]="impacto"
+            # También permitir pasar a Mezcla o Baterista desde el editor nativo.
+            if any(f["papel"]=="tom" for f in o["junto"]["filas"]):
+                tr["bateria"]["voces"]=["caja","tom"]
             if tr["fx"].get("on") and tr["fx"].get("pista")=="impacto" and tr["fx"].get("cuando")=="uno":
                 tr["bateria"].update(crash=o["impacto_nota"],nivel_crash=o["nivel_crash"])
                 tr["fx"]["on"]=False
