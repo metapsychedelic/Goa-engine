@@ -813,4 +813,26 @@ class Compositor(unittest.TestCase):
         sin=c.planificar(dict(o,kit_fills=False))
         self.assertTrue(all(not t["bateria"]["on"] and not t["fx"]["on"] for t in sin["transiciones"]))
 
+    def test_toms_seed_y_candado(self):
+        filas=[dict(nombre=r,papel=r,nota=n) for r,n in
+               (("caja",38),("bombo",36),("tom",45),("tom",47))]
+        o=dict(OPTS,compases=96,fraseo_musical=True,rejilla_recta=True,
+               kit_salida="CH345",kit_canal=8,kit_fills=True,junto=dict(filas=filas),
+               secciones={"mantra":dict(transicion="redoble_crash",fill="mezcla",pasos=32)})
+        a,p,_=c.generar(self.cfg,o)
+        t=next(x for x in a["transiciones"] if x["bateria"]["fill"]=="mezcla")
+        self.assertIn("tom",t["bateria"]["voces"])
+        def muestra(seed):
+            t["seed"]=seed
+            e=estudio.Estudio(a)
+            return tuple((i,k,w) for i,es in sorted(e.eventos.items()) if t["desde"]*6<=i<t["hasta"]*6
+                         for r,ch,k,w,d in es if (r,ch)==("CH345",7))
+        antes=muestra(1)
+        self.assertNotEqual(antes,muestra(2))
+        self.assertTrue({45,47}<={k for _,k,_ in antes})
+        self.assertTrue(all(i%6==0 for i,k,w in antes))
+        t["candados"]=["bateria"]
+        t["semillas"]={"bateria":1}
+        self.assertEqual(antes,muestra(3))
+
 if __name__=="__main__": unittest.main()
