@@ -35,6 +35,11 @@ def chequeo(a, salidas=None, muestras=None):
     res = []
     pistas = {p["id"]: p for p in a.get("pistas", [])}
     usadas = {r["pista"] for r in a.get("regiones", [])}
+    for tr in a.get("transiciones",[]):
+        if tr.get("on",True):
+            for capa in ("bateria","fx","sinte","filtro","pivote"):
+                m=tr.get(capa) or {}
+                if m.get("on"): usadas.add(m.get("pista"))
     if not a.get("regiones"):
         res.append(("error", "El tema no tiene ninguna región"))
     rutas = {}
@@ -45,8 +50,10 @@ def chequeo(a, salidas=None, muestras=None):
             elif not p.get("mute"):
                 ruta=(p["salida"],p["canal"])
                 if ruta in rutas:
-                    res.append(("error",f"«{p['nombre']}» comparte salida/canal MIDI con «{rutas[ruta]}»"))
-                rutas[ruta]=p["nombre"]
+                    otra=rutas[ruta]
+                    compartible=all(x.get("tipo")=="notas" and x["id"].startswith("sec") and x["id"][3:].isdigit() for x in (p,otra))
+                    res.append(("aviso" if compartible else "error",f"«{p['nombre']}» comparte salida/canal MIDI con «{otra['nombre']}»"))
+                rutas[ruta]=p
         if p["id"] not in usadas and not p.get("auto") and not p.get("patches"):
             res.append(("aviso", f"La pista «{p['nombre']}» no tiene nada"))
         if salidas is not None and p.get("tipo") != "samples" and p.get("salida") and p["salida"] not in salidas:

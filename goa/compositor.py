@@ -212,7 +212,13 @@ def opciones(datos):
         curvas[rol]=dict(cc=cc,min=_entero(m.get("min"),25,0,127),max=_entero(m.get("max"),95,0,127))
         if m.get("lfo"):
             curvas[rol].update(lfo=_entero(m.get("lfo"),0,0,100),periodo=_entero(m.get("periodo"),8,1,64))
-    return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
+    from . import estudio
+    junto=datos.get("junto")
+    filas=estudio.validar_filas_kit(junto["filas"]) if isinstance(junto,dict) and junto.get("filas") else []
+    return dict(junto=dict(filas=filas,solo_capas=True),reparto=_reparto(datos),kit_fills=bool(datos.get("kit_fills")),
+                kit_salida=str(datos.get("kit_salida") or "")[:40],kit_canal=_entero(datos.get("kit_canal"),8,1,16),
+                kit_caja=_entero(datos.get("kit_caja"),36,0,127),kit_tom=_entero(datos.get("kit_tom"),-1,-1,127),
+                nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
                 registro_cuidado=bool(datos.get("registro_cuidado",False)),
@@ -252,7 +258,7 @@ def opciones(datos):
                 perfil_biblioteca=_perfil_guardado(datos),
                 impactos=bool(datos.get("impactos",True)),
                 usar_kit_impacto=bool(datos.get("usar_kit_impacto",True)),
-                impacto_nota=_entero(datos.get("impacto_nota"),49,0,127),
+                impacto_nota=_entero(datos.get("impacto_nota"),49,-1 if datos.get("kit_fills") else 0,127),
                 raga=modo_raga, raga_narrativa=bool(datos.get("raga_narrativa",True)), ornamentos=_entero(datos.get("ornamentos"),65,0,100),
                 variacion_bombo=_entero(datos.get("variacion_bombo"),12,0,100),
                 nivel_redoble=_entero(datos.get("nivel_redoble"),100,0,100),
@@ -281,6 +287,40 @@ def _duraciones(base, total, seed):
             if d[i]+delta >= 1 and d[j]-delta >= 1:
                 d[i] += delta; d[j] -= delta
     return [q * 4 for q in d]
+
+
+def _reparto(datos):
+    raw=datos.get("reparto")
+    if raw is None: return None
+    if not isinstance(raw,dict): raise ValueError("Revisa las rutas de secuencias")
+    rutas={}
+    for pid in IDS:
+        m=raw.get(pid)
+        if isinstance(m,dict) and m.get("salida"):
+            rutas[pid]=dict(salida=str(m["salida"])[:40],canal=_entero(m.get("canal"),1,1,16))
+    if not rutas: raise ValueError("Elige al menos una voz con salida MIDI")
+    return rutas
+
+
+def _repartir(o,ventanas,inicio):
+    rutas=o["reparto"]
+    if rutas is None: return
+    grupos=defaultdict(list)
+    for pid,rol in zip(IDS,ROLES):
+        if pid in rutas:
+            m=rutas[pid]
+            grupos[m["salida"],m["canal"]].append(rol)
+    for i,original in enumerate(ventanas):
+        if not original: continue
+        elegidas=[]
+        for roles in grupos.values():
+            turno=(inicio//4+i)%len(roles)
+            orden=roles[turno:]+roles[:turno]
+            elegidas.append(next((r for r in orden if r in original),orden[0]))
+        # Mantener la densidad prevista y cubrir los huecos de instrumentos ausentes.
+        offset=(inicio//4+i)%len(elegidas)
+        orden=elegidas[offset:]+elegidas[:offset]
+        ventanas[i]=sorted(orden,key=lambda r:r not in original)[:len(original)]
 
 
 def _frases(o, sid, tipo, energia, ss, ventanas, limite):
@@ -487,6 +527,7 @@ def _transiciones_musicales(plan):
     o=plan["opciones"]; res=[]
     for i,(a,b) in enumerate(zip(plan["secciones"],plan["secciones"][1:])):
         cfg=o["secciones"].get(a["id"],{}); tipo=cfg.get("transicion","auto")
+        if tipo=="auto" and cfg.get("fill"): tipo="redoble_crash"
         if tipo=="none": continue
         fuerza=o["transiciones"]/100
         if tipo=="auto":
@@ -504,8 +545,8 @@ def _transiciones_musicales(plan):
         B=b["desde"]*16
         pasos=min(a["compases"]*16,cfg.get("pasos",32 if tipo=="rise_largo" else 4 if tipo in ("drop","corte_seco") else 16))
         sube=b["energia"]>a["energia"]
-        bombo=cfg.get("bombo",b["beat"] not in ("sin_bombo","break","medio_tiempo") and b["bajo"]!="none")
-        golpe=bool(o["impactos"] and bombo and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
+        bombo=cfg.get("bombo",False)
+        golpe=bool(o["impactos"] and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
         salen=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in b["ventanas"][0] and r!="pulso"]
         entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
         if o["preservar_frases"]: salen,entran=[],[]
@@ -518,7 +559,7 @@ def _transiciones_musicales(plan):
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,bombo=bombo,
-                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill=="baterista" else ["bombo","caja"]),
+                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
             fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
             sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
@@ -540,7 +581,7 @@ def _transiciones_musicales(plan):
                 perc=(_prob(sec["seed"],"entrada",j)<.45)
                 res.append(dict(id=f"en{B:x}",desde=B-(2 if perc else 16),hasta=B,receta="redoble_crash" if perc else "respiro",
                     seed=int(semilla(sec["seed"],"entrada",B)[:4],16),on=True,hueco=["bateria"] if perc else [],
-                    bateria=dict(on=perc,pista="bateria",fill="caja",crash=-1,bombo=True,respiro=0,nivel=round(o["nivel_redoble"]*.65),voces=["caja"]),
+                    bateria=dict(on=perc,pista="bateria",fill="caja",crash=-1,bombo=False,respiro=0,nivel=round(o["nivel_redoble"]*.65),voces=["caja"]),
                     fx=dict(on=False),sinte=dict(on=not perc,pista=p,modo="swell"),filtro=dict(on=False),
                     voces=dict(on=False),densidad=dict(on=False),pivote=dict(on=not perc,pista="texturas",de="a")))
                 ultimo=B
@@ -564,9 +605,7 @@ def _plan_transiciones(plan):
             antes=set(sec["ventanas"][-1])
             entra=[IDS[ROLES.index(r)] for r in siguiente["ventanas"][0] if r not in antes]
         # Un respiro hacia un break sin bombo nunca inyecta bombo en el uno.
-        bombo=bool(siguiente and siguiente["beat"] not in ("sin_bombo","break","medio_tiempo") and siguiente["bajo"]!="none")
-        if micro: bombo=True
-        elif "bombo" in o["secciones"].get(sec["id"],{}): bombo=o["secciones"][sec["id"]]["bombo"]
+        bombo=not micro and o["secciones"].get(sec["id"],{}).get("bombo",False)
         return dict(id=f"yn{final:x}",desde=inicio,hasta=final,receta=receta,
                     seed=int(semilla(sec["seed"],"transicion",final)[:4],16),on=True,hueco=hueco,
                     bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,
@@ -579,6 +618,7 @@ def _plan_transiciones(plan):
         sig=secciones[i+1]
         cfg=o["secciones"].get(sec["id"],{})
         tipo=cfg.get("transicion","auto")
+        if tipo=="auto" and cfg.get("fill"): tipo="redoble_crash"
         strength=o["transiciones"]/100
         final=(sec["desde"]+sec["compases"])*16
         if tipo=="auto":
@@ -675,6 +715,12 @@ def planificar(datos):
                 frases.append(dict(tipo="narrativa",foco=foco,respuesta=respuesta,aliento=True))
         else:
             frases = _frases(o,sid,tipo,energia,ss,ventanas_res,max_voces) if o["evolucion"] or o["dialogo"] else []
+        if o["reparto"] is not None:
+            _repartir(o,ventanas_res,inicio)
+            for f,vs in zip(frases,ventanas_res):
+                if f["foco"] not in vs: f["foco"]=next(iter(vs),"")
+                if f["respuesta"] not in vs or f["respuesta"]==f["foco"]:
+                    f["respuesta"]=next((v for v in vs if v!=f["foco"]),"")
         # Pulso y lead identifican al tema. Respuestas y adornos derivan de la sección.
         seeds = {r: semilla(o["seed"], "motivo", r) if r in ("pulso","lead","contra")
                  else semilla(ss, "voz", r) for r in ROLES}
@@ -711,6 +757,8 @@ def planificar(datos):
     plan = {"version": VERSION, "opciones": o, "secciones": partes,
             "roles": dict(zip(IDS, ROLES))}
     candidatas=[r for r,tp in TIPO_BIB_ROL.items() if o["perfil_biblioteca"].get(tp,[0])[0]]
+    if o["reparto"] is not None:
+        candidatas=[r for r in candidatas if IDS[ROLES.index(r)] in o["reparto"]]
     seleccion=o["voz_biblioteca"]
     plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
                            if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
@@ -724,6 +772,21 @@ def planificar(datos):
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
     plan["transiciones"] = _plan_transiciones(plan)
+    if o["kit_fills"]:
+        for tr in plan["transiciones"]:
+            tr["bateria"]["pista"]="impacto"
+            # También permitir pasar a Mezcla o Baterista desde el editor nativo.
+            if any(f["papel"]=="tom" for f in o["junto"]["filas"]):
+                tr["bateria"]["voces"]=["caja","tom"]
+            if tr["fx"].get("on") and tr["fx"].get("pista")=="impacto" and tr["fx"].get("cuando")=="uno":
+                tr["bateria"].update(crash=o["impacto_nota"],nivel_crash=o["nivel_crash"])
+                tr["fx"]["on"]=False
+            if "bateria" in tr["hueco"] and "impacto" not in tr["hueco"]:
+                tr["hueco"].append("impacto")
+    elif o["reparto"] is not None:
+        for tr in plan["transiciones"]:
+            tr["bateria"]["on"]=False
+            tr["fx"]["on"]=False
     if o["rejilla_recta"]:
         for tr in plan["transiciones"]:tr["bateria"]["recta"]=True
     return plan
@@ -932,10 +995,20 @@ def simular(plan):
         notas[route].append([a,n,vel,max(1,total-a)])
     for i,sec in enumerate(plan["secciones"]):
         largo=sec["compases"]*96
-        beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
+        opts=plan["opciones"]
+        args=dict(
                         densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,recta=plan["opciones"]["rejilla_recta"],
                         energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
-        if not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
+        beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],**args)
+        filas=opts["junto"]["filas"]
+        if opts["kit_fills"] and filas and not (sec["id"]=="portal" and plan.get("obertura")):
+            con=[f for f in filas if f["papel"] in beats.ROLES]
+            if con:
+                otras=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
+                    [f["papel"] for f in con],notas=[f["nota"] for f in con],solo_capas=True,**args)
+                limite=largo-48 if sec["tipo"]=="outro" else largo
+                notas.setdefault("impacto",[]).extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in otras if 0<=t<limite)
+        if opts["reparto"] is None and not opts["kit_fills"] and not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
             beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill"),recta=plan["opciones"]["rejilla_recta"]) if t<42]
         if sec["tipo"]=="outro":
@@ -981,6 +1054,21 @@ def simular(plan):
     desarrollo.acentos_fractales(plan,notas)
     for cambio in evolucion:
         traza[cambio["compas"]]["desarrollo"]=cambio
+    if o["reparto"] is not None:
+        for pid,rol in zip(IDS,ROLES):
+            if pid not in o["reparto"]:
+                notas[pid]=[]
+                continue
+            # Los generadores especializados pueden añadir material tras el plan.
+            compartida=list(o["reparto"].values()).count(o["reparto"][pid])>1
+            if compartida:
+                permitidas={s["desde"]+4*i+j for s in plan["secciones"]
+                            for i,vs in enumerate(s["ventanas"]) if rol in vs for j in range(4)}
+                notas[pid]=[x for x in notas.get(pid,[]) if x[0]//96 in permitidas]
+                for x in notas[pid]:
+                    fin=(x[0]//96+1)*96
+                    while fin<x[0]+x[3] and fin//96 in permitidas: fin+=96
+                    x[3]=min(x[3],fin-x[0])
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
@@ -988,13 +1076,19 @@ def datos_kit(cfg, datos):
     """El mapa MIDI real del kit tiene prioridad si está activo y se solicita."""
     datos=dict(datos)
     kit=cfg.get("kit") or {}
-    if datos.get("usar_kit_impacto",True) and kit.get("activo") and kit.get("salida"):
+    if datos.get("kit_fills"):
+        datos["kit_salida"]=datos.get("kit_salida") or (kit.get("salida") if kit.get("activo") else "")
+        if not datos["kit_salida"]: raise ValueError("Selecciona una salida para el kit de redobles")
+        datos.setdefault("kit_canal",kit.get("canal",8))
+        datos.setdefault("kit_caja",kit.get("nota_redoble",36))
+        datos.setdefault("impacto_nota",kit.get("nota_crash",42))
+    elif datos.get("usar_kit_impacto",True) and kit.get("activo") and kit.get("salida"):
         datos["impacto_nota"]=_entero(kit.get("nota_crash"),42,0,127)
     return datos
 
 
 def _pistas(cfg,plan):
-    """Rutas existentes y exclusivas. Las voces nuevas/solapadas quedan muteadas y sin ruta."""
+    """Reservar la base y permitir turnos entre secuencias en una ruta explícita."""
     from . import estudio
     existentes={m[0]:(m[2],m[3]) for m in estudio.motores_de(cfg,True)}
     pistas=[]; usados=set()
@@ -1002,6 +1096,10 @@ def _pistas(cfg,plan):
     kit=cfg.get("kit") or {}
     kit_activo=bool(plan["opciones"]["fraseo_musical"] and plan["opciones"]["impactos"] and
                     plan["opciones"]["usar_kit_impacto"] and kit.get("activo") and kit.get("salida"))
+    o=plan["opciones"]
+    if o["kit_fills"]:
+        kit_activo=True
+        kit=dict(kit,salida=o["kit_salida"],canal=o["kit_canal"],nota_redoble=o["kit_caja"],nota_crash=o["impacto_nota"])
     orden=("bajo","pads","bateria")+IDS+("llamada","respuesta","fx","texturas")
     if kit_activo:
         # El canal de batería no puede recibir notas de una voz melódica.
@@ -1009,9 +1107,19 @@ def _pistas(cfg,plan):
         orden=("bajo","pads","bateria","impacto")+IDS+("llamada","respuesta","fx","texturas")
     nombres=dict(zip(IDS+AUX,NOMBRES+AUX_NOMBRES));nombres["impacto"]="Kit MC-101 · apoyos"
     for pid in orden:
+        if pid=="llamada" and o["reparto"]:
+            usados.update((v["salida"],v["canal"]) for v in o["reparto"].values())
         route,ch=existentes.get(pid,("",1))
-        asignada=bool(route) and (route,ch) not in usados
-        if asignada: usados.add((route,ch))
+        if pid in IDS and o["reparto"] is not None:
+            m=o["reparto"].get(pid,{})
+            route,ch=m.get("salida",""),m.get("canal",1)
+            if route and (route,ch) in usados: raise ValueError(f"{pid} comparte ruta con bajo, pad o batería. Elige otro canal.")
+            asignada=bool(route)
+        else:
+            asignada=bool(route) and (route,ch) not in usados
+        if pid=="impacto" and o["kit_fills"] and not asignada:
+            raise ValueError("El kit comparte canal con la base. Revisa salida y canal del kit.")
+        if asignada and not (pid in IDS and o["reparto"] is not None): usados.add((route,ch))
         pista=dict(id=pid,nombre=nombres[pid],salida=route if asignada else "",canal=ch,
                    tipo="bateria" if pid=="bateria" else "notas",mute=not asignada,
                    afinacion=plan["opciones"]["afinacion"].get(pid,0),vivo=False,
@@ -1024,6 +1132,13 @@ def _pistas(cfg,plan):
                 dict(nombre=nombre,nota=_entero(kit.get(clave),defecto,0,127),papel="")
                 for nombre,clave,defecto in (("Redoble","nota_redoble",36),("Bombo fill","nota_bombo",38),
                     ("Crash","nota_crash",42),("Impacto","nota_impacto",43),("Crash inverso","nota_reverso",46))])
+        if pid=="impacto" and o["kit_fills"]:
+            pista["filas"][0]["papel"]="caja"
+            pista["filas"][1]["papel"]="bombo"
+            if o["kit_tom"]>=0: pista["filas"].append(dict(nombre="Tom",nota=o["kit_tom"],papel="tom"))
+            if o["junto"]["filas"]:
+                pista["filas"]=copy.deepcopy(o["junto"]["filas"])
+                pista["nombre"]="MC-101 · beat y transiciones"
         if plan["opciones"]["raga"] and pid in ("sec3","sec5") and plan["opciones"]["ornamentos"]:
             pista["fin"]=dict(activo=True,seed=semilla(plan["opciones"]["seed"],"adornos",pid),frase=4,
                               resolver="",cierre=False,raga=plan["opciones"]["raga"],
@@ -1077,9 +1192,10 @@ def generar(cfg, datos, anterior=None):
     """Devuelve arreglo nativo editable, plan y diagnóstico; no modifica el tema abierto."""
     from . import estudio
     plan=planificar(datos_kit(cfg,datos));o=plan["opciones"]
+    pistas=_pistas(cfg,plan)
     notas,traza=simular(plan)
     arreglo=dict(activo=False,tema={k:o[k] for k in ("nombre","bpm","tonica","escala")},
-                 partes=[],armonia=[],pistas=_pistas(cfg,plan),clips={},regiones=[],compositor=plan,
+                 partes=[],armonia=[],pistas=pistas,clips={},regiones=[],compositor=plan,
                  transiciones=copy.deepcopy(plan["transiciones"]))
     # Conservar la ruta elegida explícitamente por el músico para el nuevo impacto.
     previa=next((p for p in (anterior or {}).get("pistas",[]) if p["id"]=="impacto"),None)
@@ -1095,7 +1211,7 @@ def generar(cfg, datos, anterior=None):
                                        modo="viaje" if sec["armonia"]=="viaje" else "progresion",
                                        guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=sec["cada"],
                                        progresion=sec["progresion"],viaje=sec["viaje"],forma="quintas",acorde="quintas"))
-        for pid in IDS+AUX:
+        for pid in IDS+AUX+(("impacto",) if o["kit_fills"] else ()):
             clip=[]
             for t,n,v,d in notas.get(pid,[]):
                 if ini<=t<fin:
@@ -1106,13 +1222,14 @@ def generar(cfg, datos, anterior=None):
             cid=f"{sec['id']}_{pid}"
             rol=plan["roles"].get(pid,pid)
             seed=sec["seeds"].get(rol, {"bateria":sec["seed_bateria"], "bajo":sec["seed_bajo"], "pads":sec["seed_pad"], "llamada":sec["seed_dialogo"], "respuesta":sec["seed_dialogo"]}.get(pid,semilla(sec["seed"],pid)))
-            arreglo["clips"][cid]=dict(nombre=f"{sec['nombre']} · {rol}",motor=pid,origen=pid,
+            if pid=="impacto": seed=sec["seed_bateria"]
+            arreglo["clips"][cid]=dict(nombre=f"{sec['nombre']} · {rol}",motor="kit" if pid=="impacto" else pid,origen=pid,
                                        familia=rol,parte=sec["nombre"],seed=seed,estilo=o["estilo"],compases=sec["compases"],notas=clip)
             arreglo["regiones"].append(dict(id=cid,pista=pid,clip=cid,desde=sec["desde"]*16,
                                             pasos=sec["compases"]*16,sigue=False))
     a=estudio.validar(arreglo)
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
-              sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"]],
+              sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"] and (not o["reparto"] or p["id"] not in IDS)],
               clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]),
               desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t],
               integridad_frases=traza[0].get("integridad_frases",{}))
@@ -1163,7 +1280,7 @@ def regenerar(cfg, anterior, datos):
     nuevo,plan,diag=generar(cfg,o)
     a=copy.deepcopy(anterior)
     pistas={p["id"] for p in a["pistas"]}
-    targets=set(IDS+AUX if pid=="todas" else (pid,)) & pistas
+    targets=set(IDS+AUX+(("impacto",) if o["kit_fills"] and o["junto"]["filas"] else ()) if pid=="todas" else (pid,)) & pistas
     ini,fin=sec["desde"]*16,(sec["desde"]+sec["compases"])*16
     quitar=set()
     for r in a["regiones"]:

@@ -48,6 +48,74 @@
     const put=(k,v)=>{options[k]=v;invalidate();};
     const ctl=(label, i)=>{controls.push(i);return field(label,i);};
     const n=(k,min,max,step=1)=>input(options[k],{type:"number",min,max,step},v=>put(k,Number(v)));
+    const rutas=[...new Set(E.salidas.filter(Boolean))];
+    const dongles=rutas.filter(x=>/ch[ -]?345/i.test(x));
+    const kits=E.arreglo.pistas.filter(p=>p.tipo==="kit");
+    const kit=kits.find(p=>p.canal===8&&/ch[ -]?345/i.test(p.salida))||
+      kits.find(p=>p.id==="impacto")||(kits.length===1?kits[0]:null);
+    const dest=dongles.length===1?dongles[0]:kit?.salida||"";
+    if(!options.kit_salida){
+      options.kit_salida=dest;
+      options.kit_canal=dongles.length===1?8:kit?.canal||8;
+      options.kit_fills=!!dest;
+    }
+    // La pista de Estudio es la fuente del mapa. No crear otro editor de kit.
+    const filasKit=JSON.parse(JSON.stringify(kit?.filas?.length?kit.filas:FILAS_KIT));
+    const crashKit=filasKit.find(f=>/crash/i.test(f.nombre)&&!/invers/i.test(f.nombre));
+    options.impacto_nota=crashKit?.nota??-1;
+    options.kit_caja=filasKit.find(f=>f.papel==="caja")?.nota??38;
+    options.kit_tom=filasKit.find(f=>f.papel==="tom")?.nota??-1;
+    function prepararKit(){
+      options.junto={filas:options.kit_fills?filasKit:[],solo_capas:true};
+      if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
+    }
+    const lista=(v,fn)=>choice([...new Set(["",...rutas,v])].map(x=>[x,x||"Sin asignar"]),v,fn);
+    const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
+    const total=node("p");
+    const reparto={};
+    const filas=roles.map((nombre,i)=>{
+      const id="sec"+i;
+      const original=E.arreglo.pistas.find(p=>p.id===id);
+      const m=original||E.motores.find(p=>p.id===id);
+      const ruta={salida:m?.salida||"",canal:m?.canal||1};
+      const activo=check(!!ruta.salida&&!m?.mute,()=>refrescar());
+      function refrescar(){
+        if(activo.checked&&ruta.salida)reparto[id]=ruta;else delete reparto[id];
+        const r=Object.values(reparto);
+        total.textContent=r.length+" roles · "+new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size+(new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size===1?" instrumento asignado":" instrumentos asignados");
+      }
+      refrescar();
+      return fields(ctl(nombre,activo),ctl("Salida",lista(ruta.salida,v=>{ruta.salida=v;activo.checked=!!v;refrescar();invalidate();})),
+        ctl("Canal",input(ruta.canal,{type:"number",min:1,max:16},v=>{ruta.canal=Number(v);refrescar();invalidate();})));
+    });
+    filas.forEach(f=>f.addEventListener("change",invalidate));
+    options.reparto=reparto;
+    const reparar=button("Aplicar kit a las transiciones actuales",()=>{
+      const a=E.arreglo;
+      if(busy||E.estado?.corriendo||E.estado?.reloj)return aviso("Detén la reproducción",true);
+      if(!a.transiciones?.length)return aviso("El tema no tiene transiciones",true);
+      const {kit_salida:salida,kit_canal:canal,kit_caja:caja,kit_tom:tom,impacto_nota:crash}=options;
+      const destino=kit||a.pistas.find(p=>p.id==="impacto");
+      if(!destino||!salida||!Number.isInteger(canal)||canal<1||canal>16)
+        return aviso("Revisa la pista de kit, salida y canal",true);
+      if(a.pistas.some(p=>p!==destino&&!p.mute&&p.salida===salida&&p.canal===canal))
+        return aviso("Canal ocupado por otra pista",true);
+      if(!confirm("¿Enviar redobles y crashes al kit sin regenerar clips? Se desmarca el refuerzo de bombo en las transiciones reasignadas."))return;
+      cambio(x=>{
+        const k=x.pistas.find(p=>p.id===destino.id);
+        Object.assign(k,{tipo:"kit",salida,canal,mute:false,afinacion:0,filas:filasKit});
+        for(const t of x.transiciones){
+          if(!["bateria","impacto",k.id].includes(t.bateria.pista))continue;
+          Object.assign(t.bateria,{pista:k.id,bombo:false});
+          if(t.hueco?.includes("bateria")&&!t.hueco.includes(k.id))t.hueco.push(k.id);
+          if(t.fx?.on&&t.fx.pista==="impacto"&&t.fx.cuando==="uno"&&crash>=0){
+            t.bateria.crash=crash;t.bateria.nivel_crash=t.fx.nivel??100;t.fx.on=false;
+          }
+        }
+        if(x.compositor)Object.assign(x.compositor.opciones,{kit_fills:true,kit_salida:salida,kit_canal:canal,kit_caja:caja,kit_tom:tom,impacto_nota:crash,junto:{filas:filasKit,solo_capas:true}});
+      });
+      modal.hidden=true;aviso("Kit aplicado. Revisa las transiciones antes de tocar.");
+    });
     const seed=input(options.seed,{type:"text",maxLength:64,placeholder:"Automática si está vacía"},v=>put("seed",v));
     const range=(k,label)=>{
       const val=node("span",{textContent:options[k]+"%"});
@@ -102,7 +170,7 @@
           fields(field("Transición de salida",choice(transChoices,options.secciones[s.id]?.transicion||"auto",v=>update("transicion",v))),
             field("Redoble",choice(fills,options.secciones[s.id]?.fill||"",v=>update("fill",v))),
             field("Duración (pasos de 1/16)",input(options.secciones[s.id]?.pasos||salida?.hasta-salida?.desde||16,{type:"number",min:2,max:64},v=>update("pasos",Number(v)))),
-            field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??true,v=>update("bombo",v))),
+            field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??false,v=>update("bombo",v))),
             field("Silencio del redoble antes del uno (pasos)",input(options.secciones[s.id]?.respiro_fill??0,{type:"number",min:0,max:4},v=>update("respiro_fill",Number(v))))),
           ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
             ...(desarrollo?[node("p",{textContent:desarrollo,title:"Desarrollo previsto cada 4 compases"})]:[]),
@@ -112,6 +180,7 @@
     const preview=button("Previsualizar",async()=>{
       if(busy)return;locked(true);plan=null;
       try{
+        prepararKit();
         const r=await api("/api/estudio/compositor/plan",options); plan=r.plan;
         options.seed=plan.opciones.seed;options.perfil_biblioteca=plan.opciones.perfil_biblioteca;seed.value=options.seed;draw();
         status.textContent="Puedes modificar seed, armonía y bajo de cada sección antes de generar.";
@@ -136,6 +205,13 @@
     },true);
     generate.disabled=true;
     show(heading("Compositor · Yantra 2",()=>{if(!busy)modal.hidden=true;}),
+      sec(node("b",{textContent:"Instrumentos disponibles · antes de componer"}),total,
+        node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas),
+      sec(node("b",{textContent:"MC-101 · redobles y remates"}),
+        fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
+          ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),
+        node("p",{textContent:"Beat conjunto · solo capas sobre la Circuit. Edita los sonidos en las filas del kit de Estudio. "+filasKit.map(f=>f.nombre+" "+f.nota).join(" · ")}),
+        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Sin kit no se generan fills ni crash."})),
       sec(fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"]],options.estilo,v=>put("estilo",v))),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
@@ -159,12 +235,12 @@
         ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),
         ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
-        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),ctl("Usar kit configurado",check(options.usar_kit_impacto,v=>put("usar_kit_impacto",v))),ctl("Nota MIDI (alternativa manual)",n("impacto_nota",0,127)),
+        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),
         node("details",{},[node("summary",{textContent:"Curvas de energía MIDI (opcional, verifica el mapa de tu sintetizador)"}),
           node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable. Puedes asignar el envío de delay/reverb o release si tu sinte lo admite. Para capas Goa/Psy: delay 1/4 sincronizado, realimentación moderada y colas envolventes; no hace falta recortar las notas. El filtro / matriz / LFO siguen disponibles. Verifica el mapa MIDI de cada máquina."}),
           ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]),
         button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
-        node("p",{textContent:"Si el kit está activo se reutiliza su canal y nota de crash. Si no, asigna la pista Impacto manualmente."}),
+        node("p",{textContent:"La Circuit conserva la base del beat. La MC-101 reproduce sus capas y los remates."}),
         node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
   }
   function openRegenerar(){
@@ -196,26 +272,33 @@
     if(!E.arreglo)return;
     if(E.estado?.corriendo||E.estado?.reloj)return aviso("Detén la reproducción antes de cambiar rutas o afinación",true);
     const original=E.arreglo;
-    const tracks=original.pistas.filter(p=>["notas","bateria"].includes(p.tipo)).map(p=>({...p}));
-    const stats=node("p",{textContent:"Afinación en semitonos (−12 = una octava abajo). Asigna canales exclusivos a cada voz."});
+    const tracks=original.pistas.filter(p=>["notas","bateria","kit"].includes(p.tipo)).map(p=>({...p}));
+    const stats=node("p",{textContent:"Afinación en semitonos (−12 = una octava abajo). Las secuencias pueden compartir instrumento. Los CC afectan a todo el canal."});
     const rows=tracks.map(p=>sec(node("b",{textContent:p.nombre}),fields(
       field("Salida",choice([...new Set(["",...E.salidas,p.salida])].map(v=>[v,v||"Sin salida"]),p.salida,v=>{p.salida=v;})),
       field("Canal",input(p.canal,{type:"number",min:1,max:16},v=>{p.canal=Number(v);})),
-      ...(p.tipo==="bateria"?[]:[field("Semitonos",input(p.afinacion||0,{type:"number",min:-48,max:48,step:1},v=>{p.afinacion=Number(v);}))]),
+      ...(p.tipo!=="notas"?[]:[field("Semitonos",input(p.afinacion||0,{type:"number",min:-48,max:48,step:1},v=>{p.afinacion=Number(v);}))]),
       field("Silencio",choice([["0","No"],["1","Sí"]],p.mute?"1":"0",v=>{p.mute=v==="1";}))
     )));
     show(heading("Afinación y rutas MIDI",()=>{modal.hidden=true;}),sec(stats,button("Aplicar",async()=>{
       if(E.arreglo!==original||E.estado?.corriendo||E.estado?.reloj){stats.textContent="El estado cambió. Cierra y vuelve a abrir.";return;}
-      const used=new Set();
+      const used=new Map();
       for(const p of tracks){
         if(!p.salida)p.mute=true;
         if(!Number.isInteger(p.canal)||p.canal<1||p.canal>16||
-          (p.tipo!=="bateria"&&(!Number.isInteger(p.afinacion??0)||Math.abs(p.afinacion??0)>48))){stats.textContent="Canal o afinación fuera del rango.";return;}
+          (p.tipo==="notas"&&(!Number.isInteger(p.afinacion??0)||Math.abs(p.afinacion??0)>48))){stats.textContent="Canal o afinación fuera del rango.";return;}
         const k=JSON.stringify([p.salida,p.canal]);
-        if(!p.mute){if(used.has(k)){stats.textContent="Ruta MIDI repetida: "+p.nombre;return;}used.add(k);}
+        if(!p.mute){const seq=/^sec[0-7]$/.test(p.id);
+          if(used.has(k)&&!(used.get(k)&&seq)){stats.textContent="Ruta reservada por otra pista: "+p.nombre;return;}used.set(k,seq);}
       }
       cambio(a=>{for(const p of tracks){const dest=a.pistas.find(t=>t.id===p.id);Object.assign(dest,{salida:p.salida,canal:p.canal,mute:p.mute,afinacion:p.afinacion||0});}
-        if(a.compositor)a.compositor.opciones.afinacion=Object.fromEntries(tracks.filter(p=>p.tipo!=="bateria").map(p=>[p.id,p.afinacion||0]));});
+        const kit=tracks.find(p=>p.id==="impacto"&&p.tipo==="kit");
+        if(kit&&a.compositor?.opciones.kit_fills)Object.assign(a.compositor.opciones,{kit_salida:kit.salida,kit_canal:kit.canal});
+        if(a.compositor?.opciones.reparto){
+          const asignadas=tracks.filter(p=>/^sec[0-7]$/.test(p.id)&&p.salida&&!p.mute);
+          if(asignadas.length)a.compositor.opciones.reparto=Object.fromEntries(asignadas.map(p=>[p.id,{salida:p.salida,canal:p.canal}]));
+        }
+        if(a.compositor)a.compositor.opciones.afinacion=Object.fromEntries(tracks.filter(p=>p.tipo==="notas").map(p=>[p.id,p.afinacion||0]));});
       modal.hidden=true;aviso("Afinación y rutas actualizadas");
     },true)),...rows);
   }
