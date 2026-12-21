@@ -709,3 +709,10 @@ local del enlace y el FX. Se omite si las transiciones están apagadas
 o la escena tiene un ajuste manual. Con ambientación cero no hay
 motivo tonal añadido. Requiere pista FX asignada para oír el puente
 tonal. Demos v13: mismas seeds y paleta que v12, para comparación.
+
+## Minimal · beta 0.247.0
+
+- Siete capítulos musicales: umbral, ráfagas raga, riff Goa, reposo Chillgressive, espiral, fusión final y coda. Motivos y articulaciones independientes por semilla y estilo; los pads introducen contraste armónico sin recargar el sub.
+- Fondo espiral con acentos fractales en varios niveles; en descansos cortos, el eco puede asumirlo sobre los pads largos.
+- Bajo y perfil de percusión pueden cambiar cada página de cuatro compases. Cada cambio automático recibe una transición nativa: anticipo de la métrica y motivo entrantes, respirar antes del uno, golpe de sombra y swell tonal, manteniendo las transiciones mayores y los ajustes manuales.
+- Se conservan las familias de bajo y percusión aprobadas y las rutas de Estudio.

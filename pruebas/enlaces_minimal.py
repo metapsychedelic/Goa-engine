@@ -15,6 +15,11 @@ class EnlacesMinimal(unittest.TestCase):
             self.assertEqual(len(cambios),len(p["enlaces_minimal"]))
             e=estudio.Estudio(a)
             for bar,q in cambios.items():
+                if q["cambios"]:
+                    ts=[t for t in a["transiciones"] if t["hasta"]==bar*16]
+                    self.assertTrue(ts,q)
+                    self.assertTrue(any(t["fx"]["on"] or t["hueco"] or t["bateria"]["on"] for t in ts),q)
+                    self.assertTrue(any(s=="fx" for k in range((bar-2)*96,bar*96) for s,*_ in e.eventos.get(k,[])),q)
                 if q["clase"]!="retirada":
                     self.assertTrue(any(s=="fx" for s,ch,n,v,d in e.eventos.get(bar*96,[])),q)
             self.assertFalse(compositor.planificar(dict(o,usar_transiciones=False))["enlaces_minimal"])
@@ -32,3 +37,13 @@ class EnlacesMinimal(unittest.TestCase):
         self.assertIn([384,67,round(56*(.65+.35*.8)),6],notas["fx"])
         perc=[x for x in notas["bateria"] if x[1]==65]
         self.assertEqual(perc[1][0]-perc[0][0],6)
+
+    def test_capitulos_tienen_gramaticas_distintas(self):
+        from goa import frases_minimal as fm
+        for estilo in ("zenon","dark_minimal"):
+            m=fm.motivos("capitulos",estilo)
+            frases={cap:tuple(tuple(fm.frase(cap,m,"arp",b,16,"capitulos")) for b in range(8)) for cap in m}
+            self.assertEqual(len(set(frases.values())),5)
+            self.assertNotEqual(m,fm.motivos("alternativa",estilo))
+            p=compositor.planificar(dict(estilo=estilo,compases=144,seed="capitulos"))
+            self.assertEqual(len(set(s["capitulo_minimal"] for s in p["secciones"])),7)

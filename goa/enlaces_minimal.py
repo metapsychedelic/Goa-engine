@@ -98,6 +98,9 @@ def aplicar(plan,notas):
                         bateria[:]=[y for y in bateria if (y[0],y[1])!=(x[0],x[1])]
                         bateria.append(x)
                     break
+        if "beat" in e["cambios"] or "familia" in e["cambios"]:
+            # La última subdivisión respira; kick/caja no se cortan.
+            bateria[:]=[y for y in bateria if not (B-12<=y[0]<B and y[1] in (64,65))]
         if not o["ambientacion"] or n is None:continue
         # Si existe un swell nativo, el motivo aparece ANTES del swell,
         # para que no se superpongan dos mensajes en un sinte monofónico.
@@ -130,3 +133,40 @@ def aplicar(plan,notas):
             fx[:]=[x for x in fx if x[0]+x[3]<=a or x[0]>=z]
             fx.extend(nuevos)
     bateria.sort();fx.sort()
+
+def integrar(plan):
+    """Convertir TODOS los cambios de groove en transiciones nativas audibles.
+    Un enlace de voz sin cambio de groove sigue siendo ligero.
+    No sustituye las transiciones de escena/drop que ya están planificadas.
+    """
+    import hashlib
+    from .escalas import nombre_a_clase
+    o=plan["opciones"]
+    ts=plan["transiciones"]
+    for e in plan.get("enlaces_minimal",[]):
+        if not e["cambios"]:continue
+        B=e["compas"]*16
+        previo=next((t for t in ts if t["hasta"]==B),None)
+        # Los grandes drops y rises ya articulan varios compases.
+        if previo and previo["receta"]!="respiro":continue
+        bajo="familia" in e["cambios"]
+        grande=len(e["cambios"])>1 or e["clase"] in ("ascenso","retorno","retirada")
+        pasos=8 if grande else 4
+        if not previo:
+            previo=dict(id=f"bm{B:x}",desde=B-pasos,hasta=B,receta="respiro",
+                seed=int(hashlib.sha256(f"{o['seed']}/{B}".encode()).hexdigest()[:4],16),
+                on=True,hueco=[],bateria={},fx={},sinte=dict(on=False),filtro=dict(on=False),
+                voces=dict(on=False),densidad=dict(on=False),pivote=dict(on=False))
+            ts.append(previo)
+        # Un relevo anterior de voz pasa a ser ahora un enlace de groove.
+        if previo["id"].startswith("mi"):previo["id"]=f"bm{B:x}"
+        previo["desde"]=B-pasos
+        if bajo and "bajo" not in previo["hueco"]: previo["hueco"].append("bajo")
+        nivel=round(o["nivel_redoble"]*(.9 if grande else .7))
+        previo["bateria"].update(on=True,pista="bateria",fill="sombra_larga" if grande else "sombra",
+            crash=-1,bombo=e["bajo"][1]!="none",respiro=0,nivel=nivel,
+            nivel_caja=min(o["nivel_caja"],100),nivel_bombo=o["nivel_bombo"],voces=["caja","tom"])
+        previo["fx"].update(on=bool(o["ambientacion"]),pista="fx",
+            nota=60+nombre_a_clase(o["tonica"]),cuando="empieza",
+            nivel=round(32+o["ambientacion"]*(.55 if grande else .40)))
+    ts.sort(key=lambda t:t["desde"])

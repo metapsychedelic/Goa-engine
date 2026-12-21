@@ -2,7 +2,7 @@
 No se usan máscaras extraídas de temas ni notas de biblioteca como motivo.
 """
 import random
-from . import grooves_minimal as gm, percusion_minimal as pm
+from . import grooves_minimal as gm, percusion_minimal as pm, frases_minimal as fm
 
 ESTILOS=("zenon","dark_minimal")
 # Cuatro arcos, no una única rampa de energía. Los pesos de 144c
@@ -39,7 +39,7 @@ RELEVOS={
  "dark_minimal": {
     1:("arp","stabs","acido"),2:("arp","stabs","acido","lead"),
     3:("stabs","arp","acido","eco"),4:("acido","lead","stabs","lead"),
-    7:("eco","stabs"),8:("espiral","stabs","arp","lead"),
+    7:("arp","lead","stabs"),8:("espiral","stabs","arp","lead"),
     9:("acido","eco","stabs","lead"),10:("lead","acido","arp","lead","stabs","lead"),
     11:("stabs","eco","eco"),},
  "zenon": {
@@ -85,12 +85,12 @@ def bajo_paginas(estilo,sid,largo,bajo,manual=False,seed=""):
     rng=random.Random(seed+"/groove/"+estilo)
     pool=[f for f in CONTRASTES[sid] if f!=bajo] or [f for f in FAMILIAS if f!=bajo]
     respuesta=rng.choice(pool)
-    # Primera exposición completa, pausa de otra familia y regreso.
-    if n==2:
-        paginas[1]=respuesta
-    else:
-        medio=max(1,n//3)
-        paginas[medio:min(n-1,medio+max(1,n//3))]=[respuesta]*min(max(1,n//3),n-1-medio)
+    # La página de 4c es la unidad de exposición y cambio. A–B–C–A
+    # cuando hay material; A–B–A si sólo hay dos familias.
+    otra=next((f for f in pool if f!=respuesta),bajo)
+    for j in range(1,n):
+        paginas[j]=(bajo,respuesta,otra,respuesta)[j%4]
+        if paginas[j]==paginas[j-1]:paginas[j]=bajo if paginas[j-1]!=bajo else respuesta
     if sid=="memoria" and n>=3:
         paginas[-1]="trote" if bajo!="trote" else "offbeat"  # propulsión antes de la retirada real
     if sid=="pico2" and n>=5:
@@ -374,9 +374,12 @@ def espiral(m,estilo,ton,raiz,compas,b,energia):
     for j,paso in enumerate((2,6,10,14) if estilo=="zenon" else (2,10)):
         k=(compas*(4 if estilo=="zenon" else 2)+j+fase)%ciclo
         grado=grados[k%len(grados)]
+        # Patrón de acentos auto-semejantes en nota, compás y grupo de 4.
+        relieve=(1,-1,0,-1)
+        relieve_local=relieve[j%4]+relieve[compas%4]+relieve[(compas//4)%4]
         if variacion and k%len(grados)==3: grado=0 if estilo=="dark_minimal" else 2
         n=ton.nota(72+ton.tonica,raiz+grado,"escala")
-        vel=43+round(energia*12)+(5 if k%4==0 else 0)
+        vel=max(40,min(61,43+round(energia*12)+(5 if k%4==0 else 0)+2*relieve_local))
         ns.append([compas*96+paso*6,n,vel,min(5 if k%4==0 else 4,96-paso*6)])
     return ns
 
@@ -487,7 +490,9 @@ def componer(plan,notas,protegida):
     if o["raga"]: return
     root=36+ton.tonica
     if root>43: root-=12
+    capitulos=fm.motivos(o["seed_riff"] or o["seed"],estilo)
     for s in plan["secciones"]:
+        cap=fm.CAPITULOS[s["id"]]
         ini,largo=s["desde"],s["compases"]; fin=ini+largo
         raices=[0]*largo if s["armonia"]=="solo_pad" else raices_de(dict(s,modo=s["armonia"]),largo)
         mascaras=mascaras_seccion(plan,s)
@@ -513,11 +518,20 @@ def componer(plan,notas,protegida):
         # Drones deliberados: cruzar los límites de clip con ataques nuevos,
         # no dejar que el pad nativo de pedal único desaparezca tras la intro.
         notas["pads"]=[x for x in notas.get("pads",[]) if not ini*96<=x[0]<fin*96]
-        if s["tipo"] in ("intro","break","outro","bajada") or (organic and s["tipo"]=="climax"):
+        if s["tipo"] in ("intro","break","outro","bajada") or (organic and s["tipo"]=="climax" and s["id"]!="pico2"):
             for b in range(0,largo,8):
                 for g in ((0,1) if b==0 else (0,4)) if s["id"]=="vacio" else (0,4) if organic else (0,):
                     n=ton.nota(48+ton.tonica,raices[b]+g,"escala")
                     notas["pads"].append([(ini+b)*96,n,54 if organic else 48,min(4,largo-b)*96-8])
+        # Arcos armónicos contrastantes sin cargar el sub: díadas sobre
+        # pedal, heredadas del Chillgressive/Goa; no acordes continuos.
+        if o["armonia_variada"] and s["id"] in ("mantra","retorno","contraluz","pico2"):
+            colores={"mantra":((0,2),(0,4)),"retorno":((2,4),(0,4)),
+                     "contraluz":((1,4),(0,2)),"pico2":((0,4),(2,5))}[s["id"]]
+            for b in range(0,largo,8):
+                for g in colores[(b//8)%2]:
+                    n=ton.nota(48+ton.tonica,g,"escala")
+                    notas["pads"].append([(ini+b)*96,n,44 if organic else 40,min(3,largo-b)*96-12])
         if s["id"]=="memoria" and largo>=4:
             b=largo-4
             for g in (0,4):
@@ -538,11 +552,16 @@ def componer(plan,notas,protegida):
                 if r=="espiral" and b//4 in s.get("espiral_fondo",()):
                     ns.extend(espiral(mm,estilo,ton,raices[b],ini+b,b,s["energia"]))
                     continue
+                # Si un break corto no admite una voz adicional, reutilizar
+                # el eco como ostinato fractal tenue sobre pads de varios compases.
+                if s["id"]=="vacio" and r=="eco" and not s.get("espiral_fondo"):
+                    ns.extend(espiral(mm,estilo,ton,raices[b],ini+b,b,s["energia"]))
+                    continue
                 # Desarrollo temático sólo en protagonistas; las células
                 # pulso, stabs y espiral conservan su identidad.
-                if r in ("eco","contra","arp","lead","acido") and s["id"] in (
-                    "entrada","trenza","mantra","pico1","retorno","contraluz","memoria","pico2","fragmentos"):
-                    centro=48 if r=="acido" else 60 if r=="contra" else 72 if r in ("arp","eco","lead") else 60
+                if r in ("eco","contra","arp","lead","acido","stabs","espiral") and s["id"] in (
+                    "entrada","trenza","mantra","pico1","descenso","vacio","retorno","contraluz","memoria","pico2","fragmentos"):
+                    centro=48 if r in ("acido","stabs") else 60 if r in ("contra","espiral") else 72 if r in ("arp","eco","lead") else 60
                     if r=="lead": centro=72 if s["id"]=="pico2" else 60
                     if r=="arp" and b%8 in (1,3,5,7): centro=60
                     if r=="eco" and b%8==3: centro=60
@@ -556,14 +575,19 @@ def componer(plan,notas,protegida):
                         frase={**mm,"respuesta":local["respuesta"],"hook":local["hook"],"ritmo":local["ritmo"]}
                     if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
                     if r=="eco": basevel-=8
-                    figura=frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"])
+                    figura=fm.frase(cap,capitulos,r,b,largo,s["seed"]) if not manual.get("seed") else None
+                    if figura is None:
+                        if r in ("stabs","espiral"):
+                            figura=[(p,mm["grados"][j%4],4,0) for j,p in enumerate((2,10) if r=="espiral" else (6,14))]
+                        else:
+                            figura=frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"])
                     for paso,g,d,acento in figura:
                         n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                         if r in ("arp","lead","eco"):
-                            techo=80 if r!="lead" else 83
+                            techo=80 if r!="lead" else 83 if s["id"]=="pico2" else 77
                             while n>techo: n-=12
                             while n<62: n+=12
-                        ns.append([(ini+b)*96+int(paso*6),n,basevel+acento,d])
+                        ns.append([(ini+b)*96+int(paso*6),n,min(95,basevel+acento),d])
                     continue
                 if r=="eco" and b%2==0: continue
                 if r=="lead" and b%4 not in (1,3): continue

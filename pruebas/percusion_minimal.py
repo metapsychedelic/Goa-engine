@@ -22,9 +22,8 @@ class PercusionMinimal(unittest.TestCase):
                 for suf in ("","_tension","_pico"):
                     for p in range(4):
                         vistos.add(pm.perfil(estilo+suf,seed,"offbeat",p))
-                        if p%2==0:
-                            self.assertEqual(pm.perfil(estilo+suf,seed,"offbeat",p),
-                                             pm.perfil(estilo+suf,seed,"trote",p+1))
+                        self.assertEqual(pm.perfil(estilo+suf,seed,"offbeat",p),
+                                         pm.perfil(estilo+suf,seed,"trote",p))
         self.assertEqual(vistos,set(pm.STRAIGHT+pm.SINCOPADOS))
         D={"bombo":36,"caja":38,"hat":42,"capa":46,"perc":76,"perc2":75,"tom":45,"shaker":82}
         masks=[[(2,1),(6,1),(10,1),(14,1)]]*16

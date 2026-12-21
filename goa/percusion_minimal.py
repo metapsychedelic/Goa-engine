@@ -8,9 +8,8 @@ STRAIGHT=("clasico","deep","rolling","mixto")
 SINCOPADOS=("seco","tribal","micro","hipnotico","quebrado","mecanico","fluido","psicodelico")
 
 def perfil(estilo,seed,familia,pagina):
-    # La métrica tiene su propio arco de 8c. Un cambio de bajo no
-    # obliga a cambiar de batería en el mismo instante.
-    bloque=pagina//2
+    # Una exposición dura 4c; cada nueva página puede contrastar.
+    bloque=pagina
     r=random.Random(f"{seed}/metrica/{estilo}/{bloque}")
     if estilo.endswith("_aire"): return "deep"
     if estilo.endswith("_pico"):

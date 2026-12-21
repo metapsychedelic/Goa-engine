@@ -569,7 +569,7 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                 papeles, notas_k = p.get("papeles") or list(beats.PAPELES), None
             receta = tr["receta"]
             pasos = tr["hasta"] - tr["desde"]
-            if receta not in ("corte_seco", "drop", "respiro") and papeles and any(x in ("bombo", "caja", "tom") for x in papeles):
+            if (receta not in ("corte_seco", "drop", "respiro") or (receta=="respiro" and cb["fill"] in ("sombra","sombra_larga"))) and papeles and any(x in ("bombo", "caja", "tom") for x in papeles):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)

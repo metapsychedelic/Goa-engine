@@ -969,6 +969,7 @@ def planificar(datos):
         if dark:
             partes[-1]["acorde"]="quintas"
             partes[-1]["arco_minimal"]=darkprog.ARCOS[indices[sid]]
+            partes[-1]["capitulo_minimal"]=darkprog.fm.CAPITULOS[sid]
             if not o["raga"]:
                 partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste,ss)
             if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
@@ -1006,6 +1007,7 @@ def planificar(datos):
     if o["estilo"] in darkprog.ESTILOS:
         from . import enlaces_minimal
         plan["enlaces_minimal"]=enlaces_minimal.planificar(plan)
+        enlaces_minimal.integrar(plan)
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
             cb=tr["bateria"]
