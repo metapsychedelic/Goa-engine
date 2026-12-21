@@ -5,7 +5,7 @@ from collections import defaultdict
 from . import desarrollo, fin_frase
 from .escalas import Tonalidad
 
-MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis")
+MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis", "paralaje")
 ORDEN = ("acido", "arp", "pulso", "espiral", "contra", "lead", "eco", "stabs")
 
 
@@ -65,6 +65,27 @@ def planificar(plan):
                 tomar(("contra","arp","eco")+ORDEN)
         if not solista and forma in ("riff","dialogo"):
             forma = "hipnosis"
+        if o["narrativa"]=="paralaje":
+            voces.clear()
+            ocupadas = {libres[r] for r in fijas}
+            tomar((("acido","pulso") if segunda else ("espiral","arp"))+prioridad)
+            forma = "paralaje"
+            solista = ""
+            recurso = {
+                "entrada":"stabs", "trenza":"dialogo", "mantra":"espiral",
+                "pico1":"espiral" if o["climax"]==2 else "riff",
+                "vacio":"sostenido", "retorno":"stabs", "contraluz":"dialogo",
+                "memoria":"espiral", "pico2":"riff", "fragmentos":"sostenido"
+            }.get(s["id"],"")
+            if recurso:
+                if recurso=="riff" and voces and not set(libres.values())-ocupadas:
+                    ocupadas.remove(libres[voces.pop()])
+                solista = tomar((recurso,"lead","eco","contra")+ORDEN)
+                if solista and recurso in ("dialogo","espiral") and o["complejidad"]>=45:
+                    tomar(("contra","eco","arp")+ORDEN)
+            s["arco"] = dict(forma=forma,voces=voces,solista=solista,fijas=fijas,
+                             recurso=recurso if solista else "")
+            continue
         s["arco"] = dict(forma=forma, voces=voces, solista=solista, fijas=fijas)
 
 
@@ -111,6 +132,47 @@ def _frase(o,s,b,motivo,respuesta):
         yield j,g,110 if espacio>1 or not j%4 else 82+i%4*5,dur
 
 
+def _paralaje(o,s,b,motivo,solista):
+    """Capa rápida. La base mantiene su fase aunque cambie el recurso."""
+    arco = s["arco"]
+    recurso = arco["recurso"]
+    local = b-s["desde"]
+    quedan = s["compases"]-local
+    if recurso=="riff":
+        if local < 16:
+            yield from _frase(o,s,b,motivo,False)
+        return
+    if recurso=="dialogo":
+        pregunta = local%4<2
+        if len(arco["voces"])>2 and pregunta!=solista:
+            return
+        patron = (((0,4,5),(6,7,1),(10,6,3)), ((2,4,6),(10,2,2),(14,3,1)),
+                  ((0,7,3),(4,6,1),(6,4,5)), ((2,3,2),(6,2,1),(8,0,6)))[local%4]
+    elif recurso=="stabs":
+        patron = ((2,4,2),(10,7,1),(14,6,1)) if local%2==0 else ((6,2,3),(12,0,1))
+    elif recurso=="sostenido":
+        if local>=12:
+            return
+        patron = ((0,7,10),(12,6,2)) if local%2==0 else ((0,4,6),(8,2,7))
+    elif recurso=="espiral":
+        if not solista:
+            patron = ((0,4,2),(3,7,1),(6,2,1),(8,4,2),(11,6,1),(14,3,1))
+        elif s["tipo"]=="climax":
+            patron = [(j,(0,4,7,2,6,9,4,7)[(j+local//2)%8]-3,1)
+                      for j in range(16) if j%4]
+        elif quedan<=8:
+            patron = [(j,(0,4,7,2,6,9,4,7)[j//2]-3,1) for j in range(0,16,2)]
+        else:
+            return
+    else:
+        return
+    giro = random.Random(s["seed"]+"/paralaje").choice((-2,-1,1,2))
+    for j,g,d in patron:
+        if local%8>=4 and j>=6:
+            g += giro
+        yield j,g,99 if d>1 else 87,d*6-1
+
+
 def _celula(eventos,ton):
     """Retener el contorno, los acentos y la articulación de dos compases nativos."""
     pares = defaultdict(dict)
@@ -155,6 +217,10 @@ def componer(plan,notas):
         # Los diálogos rápidos del plan anterior no deben competir con el nuevo foco.
         for pid in ("llamada","respuesta"):
             notas[pid] = [x for x in notas.get(pid,[]) if not inicio*96<=x[0]<fin*96]
+        if forma=="paralaje" and s["id"]=="memoria" and o["usar_transiciones"]:
+            # El fill de transición del kit sigue disponible al compilar.
+            for pid in ("bajo","bateria","impacto"):
+                notas[pid] = [x for x in notas.get(pid,[]) if not (fin-2)*96<=x[0]<fin*96]
         for rol,pid in ids.items():
             if rol not in arco["fijas"]:
                 notas[pid] = [x for x in notas.get(pid,[]) if not inicio*96<=x[0]<fin*96]
@@ -172,11 +238,15 @@ def componer(plan,notas):
             giro = random.Random(s["seed"]+rol).choice((-2,-1,1,2))
             emitidas = []
             for b in range(inicio,fin):
-                if s["tipo"]=="break" and b-inicio<s["compases"]//2:
+                if forma=="paralaje" and s["id"]=="memoria" and fin-b<=2 and o["usar_transiciones"]:
+                    continue
+                if forma!="paralaje" and s["tipo"]=="break" and b-inicio<s["compases"]//2:
                     continue
                 if forma=="dialogo" and index>0 and (b-inicio)//2%2!=(1 if solista else 0):
                     continue
-                if forma=="dialogo" and index==2:
+                if forma=="paralaje" and (solista or index) and not (arco["recurso"]=="riff" and index==0 and b-inicio>=16):
+                    eventos = _paralaje(o,s,b,motivo,solista)
+                elif forma=="dialogo" and index==2:
                     eventos = _frase(o,s,b,motivo,False)
                 elif solista:
                     eventos = _frase(o,s,b,motivo,forma=="dialogo")
