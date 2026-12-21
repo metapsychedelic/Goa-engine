@@ -159,6 +159,28 @@ class DarkProg(unittest.TestCase):
         self.assertEqual(c.opciones({"estilo":"zenon"})["escala"],"dorico")
         self.assertEqual(c.opciones({"estilo":"dark_minimal"})["escala"],"menor")
 
+    def test_relevos_sonoros_no_cortan_groove(self):
+        for estilo,(a,p,d) in self.temas.items():
+            internos=[t for t in a["transiciones"] if t["id"].startswith("mi")]
+            self.assertGreaterEqual(len(internos),3)
+            base=copy.deepcopy(a);base["transiciones"]=[]
+            original=estudio.Estudio(base);nuevo=estudio.Estudio(a)
+            for t in internos:
+                self.assertEqual(t["hasta"]-t["desde"],8)
+                self.assertFalse(t["hueco"])
+                self.assertFalse(t["bateria"]["on"])
+                self.assertTrue(t["fx"]["on"])
+                ini,fin=t["desde"]*6,t["hasta"]*6
+                self.assertTrue(any(s=="fx" and dur==48 for s,ch,n,v,dur in nuevo.eventos[ini]))
+                for k in range(ini,fin):
+                    self.assertEqual([x for x in original.eventos.get(k,[]) if x[0] in ("bajo","bateria")],
+                                     [x for x in nuevo.eventos.get(k,[]) if x[0] in ("bajo","bateria")])
+            # La frontera manual de una escena no recibe microenlaces automáticos.
+            q=c.planificar(dict(self.opts,estilo=estilo,secciones={"mantra":{"transicion":"none"}}))
+            sec=next(s for s in q["secciones"] if s["id"]=="mantra")
+            self.assertFalse(any(t["id"].startswith("mi") and sec["desde"]*16<t["hasta"]<(sec["desde"]+sec["compases"])*16 for t in q["transiciones"]))
+            self.assertFalse(any(t["id"].startswith("mi") for t in c.planificar(dict(self.opts,estilo=estilo,ambientacion=0))["transiciones"]))
+
     def test_fill_sombra_niveles(self):
         for tipo in darkprog.FILLS:
             ns=beats.fill(tipo,16,"x",recta=True)

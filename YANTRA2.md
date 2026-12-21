@@ -526,3 +526,26 @@ melódica de v4, añade percusión resonante, FX de subida, textura modulada,
 delay ping-pong filtrado y reflexiones estéreo para todas las iteraciones
 futuras. Los delays en sintetizadores reales dependen del patch o de los
 CC que el usuario asigne explícitamente en Estudio.
+
+## Minimal · beta 0.238.0
+
+Las transiciones automáticas distinguen enlaces sobre el groove (sin cortar
+bombo ni bajo), respiros breves, retirada de grave y reentrada. Los relevos
+internos de protagonista pueden recibir un enlace de FX de dos tiempos,
+espaciado y editable como transición de Estudio. No se añade un redoble
+ni se desactiva el groove en esos enlaces. La caja fantasma sólo se conserva
+en los picos principales; el corte antes del breakdown y del retorno es
+más corto. Se respetan las transiciones manuales, y el control Ambientación
+puede desactivar los enlaces espaciales. Los efectos se omiten si no tienen
+una ruta libre; no envían CC automáticos. Las llamadas de FX se reservan
+fuera de los enlaces para no duplicar notas; alternan llamadas y respuestas
+en registro medio y las nubes duran más. Sin usar notas de referencia.
+
+Dos demos v6 originales, con semillas, tempi, tonalidades y duraciones
+independientes. La paleta de referencia del render cambia a osciladores
+aditivos de armónicos enteros con filtro móvil resonante, subgrave mono
+plegado al registro 34–60 Hz (sin transponer el MIDI), percusión de membrana
+sintética, nubes de ruido filtrado y delay lateral difuso. Se conserva el
+renderizador reproducible en el repositorio, con longitud tomada del
+proyecto compañero. No es un emulador de los patches de los artistas ni de
+los instrumentos reales; los efectos de hardware dependen de dichos patches.

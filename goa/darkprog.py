@@ -90,16 +90,29 @@ def celda_familia(familia,estilo,m,sid,b,largo):
 def frontera(estilo,a,b,remates,fuerza):
     """Sólo unas fronteras reciben percusión de enlace. El resto respira."""
     sid=b["id"]; cambia=a["bajo"]!=b["bajo"]
-    if b["tipo"]=="break": return "corte_seco",8,"sombra"
-    if sid=="retorno": return "drop",8,"sombra"
+    if b["tipo"]=="break": return "corte_seco",4,"sombra"
+    if sid=="retorno": return "drop",4,"sombra"
     if b["tipo"]=="climax":
         if sid=="pico2": return "rise_largo",32,"sombra_larga"
         return "redoble_crash",16,"sombra"
-    if remates and fuerza>=.35 and sid==("contraluz" if estilo=="zenon" else "mantra"):
-        return "redoble_crash",8,"sombra"
+    if remates and fuerza>=.35 and sid in ("trenza","mantra","contraluz","memoria"):
+        return "respiro",8 if sid in ("trenza","contraluz") else 16,"sombra"
     if cambia or b["tipo"] in ("bajada","outro") or sid=="entrada":
         return "respiro",4,"sombra"
     return None
+
+def relevos_internos(s):
+    """Un enlace breve cuando cambia el protagonista, no en cada página.
+    El groove sigue; no se genera un redoble nuevo."""
+    ultimo=-2
+    for j in range(1,len(s["ventanas"])):
+        antes,despues=s["ventanas"][j-1:j+1]
+        nuevos=set(despues)-set(antes)-{"pulso"}
+        if not nuevos or j-ultimo<2: continue
+        if not nuevos.intersection(("lead","acido","arp","contra","espiral")): continue
+        yield (s["desde"]+4*j)*16
+        ultimo=j
+
 
 def fill(tipo,pasos,seed,D):
     """Golpes fantasma espaciados; el kick base permanece a negras."""
@@ -292,28 +305,31 @@ def atmosfera(plan,s,notas,ton,raices):
     sid=s["id"]; ini=s["desde"]; largo=s["compases"]
     organic=o["estilo"]=="zenon"
     rng=random.Random(s["seed"]+"/atm")
-    puente=any(t["fx"]["on"] and t["fx"]["pista"]=="fx" and
-               t["hasta"]==(ini+largo)*16 for t in plan["transiciones"])
+    puentes=[(t["desde"]*6,t["hasta"]*6) for t in plan["transiciones"]
+             if t["fx"]["on"] and t["fx"]["pista"]=="fx"]
     for pid in ("fx","texturas"):
         notas[pid]=[x for x in notas.get(pid,[]) if not ini*96<=x[0]<(ini+largo)*96]
-    # Pequeña llamada asimétrica cada cuatro compases, con una respuesta más baja.
+    def efecto(b,paso,grado,vel,dur):
+        t=(ini+b)*96+paso*6
+        if any(t<fin and t+dur>inicio for inicio,fin in puentes): return
+        n=ton.nota(60+ton.tonica,raices[b]+grado,"escala")
+        notas["fx"].append([t,n,vel,dur])
+    # Contrapunto tímbrico de cuatro compases: sonido/respiración/respuesta.
     if sid not in ("portal","salida"):
-        for b in range(1,largo,4):
-            if puente and b>=largo-2: continue
+        for b in range(0,largo,4):
             grado=rng.choice((1,2,4,5) if organic else (-1,0,1,4))
-            paso=rng.choice((5,7,11))
-            n=ton.nota(72+ton.tonica,raices[b]+grado,"escala")
-            v=round(32+atm*34+s["energia"]*7)
-            notas["fx"].append([(ini+b)*96+paso*6,n,v,4+rng.randrange(5)])
-            if (b//4)%2==1 and b+1<largo and not (puente and b+1>=largo-2):
-                notas["fx"].append([(ini+b+1)*96+36,n-12,max(22,v-12),9])
+            v=round(35+atm*32+s["energia"]*7)
+            efecto(b,rng.choice((7,11,13)),grado,v,5+rng.randrange(4))
+            if b+1<largo: efecto(b+1,rng.choice((3,9,15)),grado-2,max(22,v-10),8)
+            if b+3<largo and sid not in ("vacio","disolucion","descenso"):
+                efecto(b+3,rng.choice((5,11)),0,max(25,v-6),12)
     # Movimiento lento y huecos entre nubes; los pads existentes no cambian.
     for b in range(0,largo,4 if sid in ("vacio","memoria","pico2") else 8):
         if sid in ("entrada","retorno") and b==0: continue
         grado=(4 if organic else 1) if (b//4)%2==0 else (2 if organic else 0)
         n=ton.nota(60+ton.tonica,raices[b]+grado,"escala")
         vel=round(28+atm*28+(8 if sid in ("vacio","memoria","pico2") else 0))
-        notas["texturas"].append([(ini+b)*96+12,n,vel,min(176,(largo-b)*96-12)])
+        notas["texturas"].append([(ini+b)*96+12,n,vel,min(260,(largo-b)*96-12)])
 
 
 def componer(plan,notas,protegida):

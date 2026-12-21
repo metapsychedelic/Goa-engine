@@ -11,8 +11,8 @@ import json
 from goa import compositor, estudio
 
 DEMOS=(
-    ("Materia_Liquida", "zenon", "ZEN-TRÁNSITO-47", "F"),
-    ("Camara_Obsidiana", "dark_minimal", "DM-UMBRAL-83", "D"),
+    ("Raices_del_Aire", "zenon", "ZEN-RAICES-173", "F", 272, 136),
+    ("Umbral_Subterraneo", "dark_minimal", "DARK-GEO-419", "E", 256, 138),
 )
 
 def vlq(n):
@@ -67,17 +67,17 @@ def exportar(a,p,path):
 
 def generar(carpeta):
     carpeta=Path(carpeta); carpeta.mkdir(parents=True,exist_ok=True)
-    for nombre,estilo,seed,tonica in DEMOS:
-        opts=dict(estilo=estilo,seed=seed,tonica=tonica,compases=240,
+    for nombre,estilo,seed,tonica,compases,bpm in DEMOS:
+        opts=dict(estilo=estilo,seed=seed,tonica=tonica,compases=compases,bpm=bpm,
                   complejidad=65 if estilo=="zenon" else 30,hipnosis=90,
                   psicodelia=70,desarrollo=40,dialogo=30,acompanamiento=15,
-                  ambientacion=65,transiciones=80,variacion_bombo=0,nivel_redoble=80,nivel_caja=75,
+                  ambientacion=72,transiciones=80,variacion_bombo=0,nivel_redoble=80,nivel_caja=75,
                   inspiracion_biblioteca=False,remates=True,impactos=False)
         cfg=compositor.config_simulada(compositor.planificar(opts))
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+"_v5")
+        base=carpeta/(nombre+"_v6")
         n=exportar(a,p,base.with_suffix(".mid"))
         base.with_suffix(".json").write_text(json.dumps(dict(version=1,tipo="proyecto",nombre=nombre.replace("_"," "),datos=opts),ensure_ascii=False,indent=2)+"\n")
         print(nombre,p["opciones"]["bpm"],p["opciones"]["escala"],n,d["fraseo"]["voces_por_compas"])

@@ -1,125 +1,158 @@
-"""Render de referencia reproducible para demos Minimal (no usa patches externos).
-Ejecutar: python -m herramientas.render_demos_darkprog archivo.mid [otro.mid]
-Requiere numpy, scipy y ffmpeg. Demos de 240 compases.
+"""Paleta de referencia original Minimal v6. No requiere samples ni patches.
+Ejecutar: python -m herramientas.render_demos_darkprog archivo.mid [...]
+NumPy, SciPy, FFmpeg; lee el proyecto JSON compañero para largo y carácter.
 """
 from pathlib import Path
+import json
+import subprocess
+import sys
+import unicodedata
 import numpy as np
-from scipy.signal import butter,sosfilt
-import subprocess,sys,unicodedata,json
+from scipy.signal import butter, sosfilt
 from herramientas.biblioteca_midi import leer_midi
+
 SR=32000
 TAU=2*np.pi
+
+def plegar(f,lo,hi):
+    while f>hi: f*=.5
+    while f<lo: f*=2
+    return f
+
+def analogico(phase,f,cutoff,res=0.0,pulse=False):
+    """Oscilador aditivo limitado en banda, filtro resonante móvil suave.
+    Armónicos enteros (no campanas FM ni aliasing)."""
+    sig=np.zeros_like(phase)
+    for k in range(1,min(24,int(SR*.44/f))+1):
+        if pulse and k%2==0: continue
+        z=k*f/np.maximum(cutoff,60)
+        w=1/(1+z**4)+res*np.exp(-((z-1)/.32)**2)
+        sig+=np.sin(k*phase)*w/k
+    return np.tanh(sig*1.2)
+
 def render(path):
     ppq,tracks=leer_midi(path)
-    bpm=next(x['tempo'] for x in tracks if x['tempo'])
+    bpm=next(x["tempo"] for x in tracks if x["tempo"])
     tick=60/bpm/ppq
-    length=round((240*4*60/bpm+4)*SR)
+    proyecto=path.with_suffix(".json")
+    opts=json.loads(proyecto.read_text()).get("datos",{}) if proyecto.is_file() else {}
+    zen=opts.get("estilo")=="zenon"
+    compases=opts.get("compases",max(1,round(max((b for tr in tracks for a,b,n,v,ch in tr["notas"]),default=0)/(4*ppq))))
+    length=round((compases*4*60/bpm+5)*SR)
     mix=np.zeros((length,2),np.float32)
     rng=np.random.default_rng(3421)
-    proyecto=path.with_suffix(".json")
-    zen=proyecto.is_file() and json.loads(proyecto.read_text()).get("datos",{}).get("estilo")=="zenon"
-    def place(sig,t,amp,pan):
+    def place(sig,t,amp,pan=0):
         i=round(t*SR); n=min(len(sig),length-i)
         if n<=0:return
         mix[i:i+n,0]+=sig[:n]*amp*np.sqrt((1-pan)/2)
         mix[i:i+n,1]+=sig[:n]*amp*np.sqrt((1+pan)/2)
+    def bp(sig,lo,hi):
+        return sosfilt(butter(2,(lo,hi),btype="bandpass",fs=SR,output="sos"),sig)
     def noise(t,lo,hi):
-        return sosfilt(butter(2,(lo,hi),btype="bandpass",fs=SR,output="sos"),rng.normal(0,1,len(t)))
+        return bp(rng.normal(0,1,len(t)),lo,hi)
+    def wet(sig,start,amp,pan,feedback,diffuse=False):
+        filtered=bp(sig,220,5200)
+        delay=60/bpm*.75
+        for j in range(1,7):
+            # Diferencia temporal y filtrado estéreo, nunca abre el subgrave.
+            place(filtered,start+delay*j+(.016 if j%2 else 0),amp*feedback**j,(-1)**j*.91)
+        if diffuse:
+            for j,dt in enumerate((.029,.047,.072,.123,.181,.257,.389,.537,.719)):
+                place(filtered,start+dt,amp*.22*.83**j,(-1)**j*.83)
     for track in tracks:
-        name=''.join(c for c in unicodedata.normalize('NFKD',track['nombre'].lower()) if not unicodedata.combining(c))
-        for a,b,n,v,ch in track['notas']:
+        name="".join(c for c in unicodedata.normalize("NFKD",track["nombre"].lower()) if not unicodedata.combining(c))
+        for a,b,n,v,ch in track["notas"]:
             dur=(b-a)*tick; start=a*tick; f=440*2**((n-69)/12)
             if ch==9:
                 if n==36:
-                    t=np.arange(round(.27*SR))/SR
-                    phase=TAU*(48*t+102*.028*(1-np.exp(-t/.028)))
-                    sig=np.sin(phase)*np.exp(-t/.078)+.12*np.sin(2*phase)*np.exp(-t/.024)
-                    sig*=np.minimum(t/.001,1); amp=.68; pan=0
+                    t=np.arange(round(.26*SR))/SR
+                    phase=TAU*(46*t+155*.013*(1-np.exp(-t/.013)))
+                    sig=(np.sin(phase)*np.exp(-t/.075)+.12*np.sin(2*phase)*np.exp(-t/.02))*np.minimum(t/.001,1)
+                    amp=.60; pan=0
                 elif n==38:
-                    t=np.arange(round(.15*SR))/SR
-                    sig=(noise(t,650,10000)*.7+.30*np.sin(TAU*175*t))*np.exp(-t/.034)
-                    amp=.16; pan=.03
+                    t=np.arange(round(.145*SR))/SR
+                    sig=(noise(t,900,9500)*.7+.25*np.sin(TAU*(155*t+35*.012*(1-np.exp(-t/.012)))))*np.exp(-t/.03)
+                    amp=.17; pan=.03
+                elif n==46:
+                    t=np.arange(round(.19*SR))/SR
+                    f0=(220 if zen else 165)*rng.uniform(.92,1.08)
+                    ph=TAU*(f0*t+135*.016*(1-np.exp(-t/.016)))
+                    sig=(.57*np.sin(ph)*np.exp(-t/.043)+.3*np.sin(1.51*ph)*np.exp(-t/.018)+.74*noise(t,900,5300)*np.exp(-t/.024))
+                    amp=.25; pan=.38 if int(a)%3 else -.35
                 else:
-                    t=np.arange(round((.18 if n==46 else .065)*SR))/SR
-                    if n==46:  # capa: percusión híbrida, no otro hat idéntico
-                        freq=510 if zen else 365
-                        ph=TAU*(freq*t+200*.012*(1-np.exp(-t/.012)))
-                        sig=(.64*np.sin(ph+1.6*np.exp(-t/.035)*np.sin(ph*2.7))+.35*noise(t,1800,10500))*np.exp(-t/.045)
-                        amp=.15; pan=.32
-                    else:
-                        sig=noise(t,5200,14500)*np.exp(-t/.018)
-                        amp=.12; pan=-.24
-                place(sig,start,amp*(v/105)**1.4,pan)
-                if n==46: place(sig,start+60/bpm*.75,amp*(v/105)**1.4*.18,-pan)
+                    t=np.arange(round(.07*SR))/SR
+                    sig=noise(t,4300,13300)*np.exp(-t/.019)
+                    amp=.24;pan=-.33
+                amp*= (v/105)**1.4
+                place(sig,start,amp,pan)
+                if n==46: wet(sig,start,amp,pan,.30)
                 continue
-            bass='bajo' in name
-            texture='textura' in name
-            fx=name=='fx'
-            pad='pad' in name or texture
-            eco='respuesta' in name or 'fx' in name
-            lead='lead' in name
-            acid='acido' in name
-            pulse='pulso' in name
-            spiral='espiral' in name
-            attack=.002 if bass else .35 if texture else .09 if pad else min(.5,dur*.7) if fx and dur>.3 else .006
-            release=.014 if bass else 1.6 if texture else .75 if pad else .55 if fx else .15 if eco else .065
+            bass="bajo" in name
+            texture="textura" in name
+            fx=name=="fx"
+            pad="pad" in name and not texture
+            eco="respuesta" in name
+            lead="lead" in name
+            acid="acido" in name
+            pulse="pulso" in name
+            spiral="espiral" in name
+            frac=(a/(ppq*4))%8/8
+            attack=.004 if bass else .6 if texture else .22 if pad else min(.4,dur*.5) if fx and dur>.35 else .008
+            release=.014 if bass else 1.8 if texture else 1.1 if pad else .5 if fx else .18 if eco else .07
             t=np.arange(max(1,round((dur+release)*SR)))/SR
             env=np.minimum(t/attack,1)*np.maximum(0,1-(t-dur).clip(0)/release)**2
-            phase=TAU*f*t
             if bass:
-                sig=np.sin(phase)+.28*np.sin(2*phase)+.17*np.sin(3*phase)+.08*np.sin(5*phase)
-                amp=.38; pan=0; sig*=.66+.34*np.exp(-t/.045)
-            elif texture:
-                # Nube tonal en movimiento: FM lenta, un poco de aire filtrado.
-                mod=.6+.35*np.sin(TAU*.19*t)
-                sig=(np.sin(phase+mod*np.sin(phase*.5))+.45*np.sin(phase*1.004+np.sin(TAU*.3*t))+.23*np.sin(phase*2.003)+.08*noise(t,900,6500))/1.7
-                amp=.10; pan=.36
-            elif pad:
-                sig=(np.sin(phase)+.5*np.sin(phase*1.003)+.18*np.sin(2*phase+1.2*np.sin(TAU*.19*t)))/1.7
-                amp=.085; pan=-.27
-            elif fx and dur>.3:
-                # Un enlace sostenido activa ruido ascendente + movimiento espectral.
+                f=plegar(f,34,60); phase=TAU*f*t
+                cutoff=110+290*np.exp(-t/.06)
+                sig=.65*np.sin(phase)+.57*np.sin(2*phase)+.40*analogico(phase,f,cutoff,.06)
+                sig*=.78+.22*np.exp(-t/.04);amp=.43;pan=0
+            elif texture or pad:
+                f=plegar(f,110,280);phase=TAU*f*t
+                # Capa orgánica: deriva lenta y ruido respirado, sin brillantez metálica.
+                slow=.5+.5*np.sin(TAU*(.17 if zen else .11)*t+frac*TAU)
+                cloud=analogico(phase+.30*np.sin(TAU*.21*t),f,420+720*slow,.08)
+                air=noise(t,260,2600)*(.25+.75*slow)
+                sig=.57*cloud+.18*np.sin(phase*1.006)+.6*air
+                amp=.23 if texture else .19;pan=.5 if texture else -.38
+            elif fx and dur>.35:
+                # Enlace que cambia de densidad/filtro, no siempre un riser de ruido blanco.
                 x=np.clip(t/max(dur,.01),0,1)
-                sig=(noise(t,400,10500)*(.08+.6*x)+.42*np.sin(phase+(.3+3*x)*np.sin(phase*1.5)))*(.25+.75*x)
-                amp=.18; pan=-.1
+                f=plegar(f,100,240);ph=TAU*f*t
+                curva=(1-x) if n<60 else x
+                sig=.64*analogico(ph+.8*np.sin(TAU*(1.7+frac)*t),f,260+1700*curva,.23)
+                sig+=.52*noise(t,350,3400)*(.24+.76*np.sin(np.pi*x)**2)
+                sig*=.30+.70*np.sin(np.pi*x)**.8
+                amp=.26;pan=.32 if n<60 else -.28
             elif fx:
-                sig=np.sin(phase+3.2*np.exp(-t/.08)*np.sin(phase*2.67))+.18*noise(t,1200,10000)
-                amp=.14; pan=.37
-            elif acid:
-                sig=(np.sin(phase+2.1*np.exp(-t/.07)*np.sin(2*phase))+.25*np.sin(phase*2))*.8
-                amp=.12; pan=-.21
-            elif lead:
-                sig=np.sin(phase+(.95+1.6*np.exp(-t/.04))*np.sin(phase*2))+.22*np.sin(phase*1.005)
-                amp=.155; pan=.10
-            elif pulse:
-                sig=np.sin(phase+.65*np.exp(-t/.05)*np.sin(2*phase));amp=.10;pan=.13
-            elif spiral:
-                sig=np.sin(phase+1.2*np.exp(-t/.04)*np.sin(phase*3));amp=.055;pan=-.42
-            elif eco:
-                sig=np.sin(phase+1.4*np.exp(-t/.09)*np.sin(phase*2));amp=.095;pan=.35
+                f=plegar(f,125,300)
+                ph=TAU*(f*t+(70 if zen else -65)*.05*(1-np.exp(-t/.05)))
+                cut=250+1600*np.exp(-t/.085)
+                sig=.8*analogico(ph,f,cut,.42)+.32*noise(t,650,4700)*np.exp(-t/.065)
+                amp=.23;pan=(-1)**(int(a)//ppq%2)*.50
             else:
-                sig=np.sin(phase+1.6*np.exp(-t/.055)*np.sin(phase*2))+.18*np.sin(phase*3)
-                amp=.115;pan=-.27 if 'contra' in name else .23
+                f=plegar(f,120 if not pulse else 90,420 if lead else 330)
+                phase=TAU*f*t
+                # Acento, apertura de filtro y timbre por función, no por campana.
+                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else (360,1550,.22,.20,-.33 if "contra" in name else .35)
+                cut=base+opening*(.55+v/150)*(.78+.38*frac)*np.exp(-t/(.075 if acid else .045))
+                sig=analogico(phase,f,cut,res,pulse=spiral or pulse)
+                sig+=.48*bp(sig,450,3800)
+                if lead: sig=.83*sig+.17*analogico(phase*1.006,f*1.006,cut*.82,.1)
+                if eco: sig*=.9+.1*np.sin(TAU*7*t)
             sig*=env
             amp*=v/100
+            if not bass and not pulse: amp*=1.13
             place(sig,start,amp,pan)
             if not bass:
-                # Delay ping-pong a corchea con puntillo; feedback filtrado,
-                # más profundo en efectos y fondo que en el pulso central.
-                delay=60/bpm*.75
-                feedback=.57 if fx or texture or spiral else .46 if lead or eco else .33 if not pulse else .19
-                wet=sosfilt(butter(2,(250,6500),btype="bandpass",fs=SR,output="sos"),sig)
-                for j in range(1,7):
-                    place(wet,start+delay*j,amp*feedback**j,(-1)**j*.73)
-                if fx or texture or pad or eco:
-                    for j,dt in enumerate((.037,.061,.089,.143,.211,.317)):
-                        place(wet,start+dt,amp*.14*.80**j,(-1)**j*.7)
-    # Peak headroom with soft saturation, no hard clipping.
-    mix=np.tanh(mix*1.28)
+                # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
+                feedback=.64 if texture or fx else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
+                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead)
+    mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
-    fade=round(SR*.6);mix[-fade:]*=np.linspace(1,0,fade)[:,None]
-    out=path.with_suffix('.mp3')
-    subprocess.run(['ffmpeg','-y','-v','error','-f','f32le','-ar',str(SR),'-ac','2','-i','pipe:0','-c:a','libmp3lame','-b:a','192k',str(out)],input=mix.tobytes(),check=True)
+    fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]
+    out=path.with_suffix(".mp3")
+    subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar",str(SR),"-ac","2","-i","pipe:0","-c:a","libmp3lame","-b:a","192k",str(out)],input=mix.tobytes(),check=True)
     print(out,round(length/SR,2),float(np.max(np.abs(mix))),flush=True)
+
 if __name__=="__main__":
     for p in map(Path,sys.argv[1:]): render(p)

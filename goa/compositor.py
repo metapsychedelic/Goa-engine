@@ -663,10 +663,10 @@ def _transiciones_musicales(plan):
         if auto_dark:
             # Anticipación: mantener el ritmo de batería y las voces originales.
             # Los ghost hits se superponen sin interrumpir el bombo.
-            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("respiro","rise_largo") else []
+            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo=="rise_largo" or (tipo=="respiro" and pasos<=4 and a["bajo"]!=b["bajo"]) else []
             nivel_fill=round(nivel_fill*(.85 if o["estilo"]=="zenon" else .75))
             nivel_caja=min(nivel_caja,100)
-        enlace=auto_dark and o["ambientacion"]>0 and tipo in ("drop","corte_seco","rise_largo","redoble_crash")
+        enlace=auto_dark and o["ambientacion"]>0 and (tipo in ("drop","corte_seco","rise_largo","redoble_crash") or (tipo=="respiro" and pasos>=8))
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=not (o["estilo"] in ("chillgressive",*darkprog.ESTILOS) and tipo=="respiro" and "fill" not in cfg),pista="bateria",fill=fill,crash=-1,bombo=bombo,
@@ -679,6 +679,18 @@ def _transiciones_musicales(plan):
             filtro=dict(on=False),
             voces=dict(on=True,sale=[] if auto_dark else salen,entra=[] if auto_dark or golpe else entran,entra_compases=1,puente="pads"),
             densidad=dict(on=False),pivote=dict(on=not auto_dark and (tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal")),pista="texturas",de="b")))
+    if o["estilo"] in darkprog.ESTILOS and o["ambientacion"] and o["transiciones"]>=35:
+        for sec in plan["secciones"]:
+            cfg=o["secciones"].get(sec["id"],{})
+            if cfg.get("transicion","auto")!="auto" or cfg.get("fill") or sec["bajo"]=="none": continue
+            for B in darkprog.relevos_internos(sec):
+                if any(t["desde"]<B and t["hasta"]>B-8 for t in res): continue
+                res.append(dict(id=f"mi{B:x}",desde=B-8,hasta=B,receta="respiro",
+                    seed=int(semilla(sec["seed"],"microenlace",B)[:4],16),on=True,hueco=[],
+                    bateria=dict(on=False,pista="bateria",fill="sombra",crash=-1,bombo=False,nivel=0,voces=["caja"]),
+                    fx=dict(on=True,pista="fx",nota=48+nombre_a_clase(o["tonica"]),cuando="empieza",nivel=round(15+o["ambientacion"]*.31)),
+                    sinte=dict(on=False),filtro=dict(on=False),voces=dict(on=False),
+                    densidad=dict(on=False),pivote=dict(on=False)))
     if o["estilo"] not in ("chillgressive",*darkprog.ESTILOS) and o["entradas_preparadas"] and o["transiciones"]:
         # Anticipar reapariciones principales dentro de secciones. No cortar
         # las secuencias: un swell o pivote durante el compás anterior.
@@ -982,8 +994,9 @@ def planificar(datos):
                 tr["hueco"].append("impacto")
     elif o["reparto"] is not None:
         for tr in plan["transiciones"]:
-            if not dark: tr["bateria"]["on"]=False
-            tr["fx"]["on"]=False
+            if not dark:
+                tr["bateria"]["on"]=False
+                tr["fx"]["on"]=False
     if o["rejilla_recta"]:
         for tr in plan["transiciones"]:tr["bateria"]["recta"]=True
     return plan
