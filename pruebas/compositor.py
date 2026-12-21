@@ -873,4 +873,32 @@ class Compositor(unittest.TestCase):
             self.assertTrue(all(r in c.ROLES[:n] for v in vs for r in v))
             self.assertEqual(c.validar_meta(p),p)
 
+    def test_motivo_y_remates(self):
+        cfg=virtual()
+        o=dict(OPTS,seed="TRANCE-1",perfil_goa="clasico",compases=160,intro_compases=24,
+               obertura_tipo="motivo",reparto={k:dict(salida=k,canal=j+1) for j,k in enumerate(c.IDS[:4])},
+               kit_fills=True,kit_salida="CH345",kit_canal=8,junto=dict(filas=estudio.FILAS_KIT),
+               impacto_nota=49,kit_caja=38,fraseo_musical=True,entradas_preparadas=True,transiciones=75,
+               impactos=True,adaptar=True,rejilla_recta=True,preservar_frases=True,registro_cuidado=True,
+               nivel_crash=95,nivel_redoble=95,remates=True,nivel_ride=40,nivel_caja=100,nivel_bombo=105)
+        a,p,_=c.generar(cfg,o)
+        self.assertEqual(c.validar_meta(p),p)
+        ev=estudio.Estudio(a).eventos
+        b=p["secciones"][1]["desde"]*96
+        def arp(inicio):
+            return sorted((t-inicio,n) for t,es in ev.items() if inicio<=t<inicio+384 for r,ch,n,v,d in es if r=="sec2")
+        self.assertTrue(arp(b))
+        self.assertEqual(arp(b-384),arp(b))
+        rides=[v for es in ev.values() for r,ch,n,v,d in es if r=="CH345" and n==51]
+        self.assertTrue(rides and max(rides)<=35)
+        for tr in a["transiciones"]:
+            if tr["receta"] not in ("redoble_crash","rise_largo") or not tr["bateria"]["on"]: continue
+            self.assertGreaterEqual(tr["hasta"]-tr["desde"],16)
+            self.assertEqual(sum(x[:3]==("CH345",7,49) for x in ev[tr["hasta"]*6]),1)
+            self.assertFalse(tr["bateria"]["bombo"])
+        q=c.planificar(dict(o,secciones={"portal":{"pasos":8,"fill":"caja"}},impactos=False))
+        salida=next(t for t in q["transiciones"] if t["hasta"]==b//6)
+        self.assertEqual(salida["hasta"]-salida["desde"],8)
+        self.assertEqual(salida["bateria"]["crash"],-1)
+
 if __name__=="__main__": unittest.main()
