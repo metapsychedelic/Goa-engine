@@ -81,12 +81,23 @@ def render(path,dry=False):
                     t=np.arange(round(.145*SR))/SR
                     sig=(noise(t,900,9500)*.7+.25*np.sin(TAU*(155*t+35*.012*(1-np.exp(-t/.012)))))*np.exp(-t/.03)
                     amp=.17; pan=.03
+                elif n in (45,75,76,82):
+                    if n==82:
+                        t=np.arange(round(.10*SR))/SR
+                        sig=noise(t,2800,9800)*np.exp(-t/.027)
+                        amp=.19;pan=.46
+                    else:
+                        t=np.arange(round((.19 if n==45 else .09)*SR))/SR
+                        f0={45:112,75:840,76:560}[n]*rng.uniform(.94,1.06)
+                        ph=TAU*(f0*t+f0*.27*.016*(1-np.exp(-t/.016)))
+                        sig=(.8*np.sin(ph)+.17*np.sin(1.61*ph)*np.exp(-t/.02))*np.exp(-t/(.048 if n==45 else .016))
+                        amp=.21 if n==45 else .17;pan=.30 if n!=76 else -.38
                 elif n==46:
                     t=np.arange(round(.19*SR))/SR
                     f0=(220 if zen else 165)*rng.uniform(.92,1.08)
                     ph=TAU*(f0*t+135*.016*(1-np.exp(-t/.016)))
-                    sig=(.57*np.sin(ph)*np.exp(-t/.043)+.3*np.sin(1.51*ph)*np.exp(-t/.018)+.74*noise(t,900,5300)*np.exp(-t/.024))
-                    amp=.25; pan=.38 if int(a)%3 else -.35
+                    sig=(.57*np.sin(ph)*np.exp(-t/.043)+.15*np.sin(1.51*ph)*np.exp(-t/.018)+.38*noise(t,900,3900)*np.exp(-t/.024))
+                    amp=.21; pan=.38 if int(a)%3 else -.35
                 else:
                     t=np.arange(round(.07*SR))/SR
                     sig=noise(t,4300,13300)*np.exp(-t/.019)
@@ -144,7 +155,7 @@ def render(path,dry=False):
                 if not (arp or lead or eco or spiral): f=plegar(f,90 if pulse else 120,330)
                 phase=TAU*f*t
                 # Acento, apertura de filtro y timbre por función, no por campana.
-                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else ((320,1250,.08,.17,.40) if zen else (270,950,.14,.16,.40)) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
+                base,opening,res,amp,pan=(240,680,.10,.21,.16) if pulse else (380,1550,.24,.21,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,850,.12,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else ((320,1250,.08,.17,.40) if zen else (270,950,.14,.16,.40)) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
                 cut=base+opening*(.55+v/150)*(.78+.38*frac)*np.exp(-t/(.075 if acid else .045))
                 sig=analogico(phase,f,cut,res,pulse=spiral or pulse)
                 sig+=(.15 if arp or lead else .36)*bp(sig,450,3800)

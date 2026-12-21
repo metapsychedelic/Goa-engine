@@ -11,8 +11,8 @@ import json
 from goa import compositor, estudio
 
 DEMOS=(
-    ("Jardin_de_Niebla", "zenon", "ZEN-JARDIN-8123", "D", 160, 132),
-    ("Materia_Negra", "dark_minimal", "DARK-MATERIA-6907", "G#", 144, 140),
+    ("Luz_Oblicua", "zenon", "ZEN-LUZ-48271", "D", 144, 132),
+    ("Geometria_Subterranea", "dark_minimal", "DARK-GEOMETRIA-73109", "F#", 128, 140),
 )
 
 def vlq(n):
@@ -46,14 +46,14 @@ def exportar(a,p,path,inicio=0,compases=None):
     grupos=defaultdict(list)
     # Un puerto virtual por parte, convertido a canales individuales para un DAW.
     disponibles=iter([i for i in range(16) if i!=9])
-    canales={r:(9 if t["id"]=="bateria" else next(disponibles)) for r,t in rutas.items()}
+    canales={r:(9 if t["id"] in ("bateria","impacto") else next(disponibles)) for r,t in rutas.items()}
     drums={60:36,62:38,64:42,65:46}
     for t,es in e.eventos.items():
         for sal,ch,n,v,d in es:
             r=(sal,ch)
             if r not in rutas or t>=fin or t+d<=offset: continue
             canal=canales[r]
-            if canal==9: n=drums.get(n,n)
+            if rutas[r]["id"]=="bateria": n=drums.get(n,n)
             grupos[r].extend(((max(t,offset)-offset,2,bytes((0x90|canal,n,v))),
                               (min(t+d,fin)-offset,0,bytes((0x80|canal,n,0)))))
     for t,ms in e.mensajes.items():
@@ -76,12 +76,18 @@ def generar(carpeta,fragmento=False):
                   complejidad=65 if estilo=="zenon" else 30,hipnosis=90,
                   psicodelia=70,desarrollo=40,dialogo=30,acompanamiento=15,
                   ambientacion=72,rejilla_recta=True,transiciones=80,variacion_bombo=0,nivel_redoble=80,nivel_caja=75,
-                  inspiracion_biblioteca=False,remates=True,impactos=False)
+                  inspiracion_biblioteca=False,remates=True,impactos=False,
+                  escala="dorico" if estilo=="zenon" else "frigio",
+                  kit_fills=True,kit_salida="kit_virtual",kit_canal=10,
+                  kit_caja=38,kit_tom=45,junto=dict(filas=[
+                    dict(nombre=nombre,nota=nota,papel=papel)
+                    for nombre,nota,papel in (("Caja",38,"caja"),("Tom",45,"tom"),
+                      ("Shaker",82,"shaker"),("Madera",76,"perc"),("Click",75,"perc2"))]))
         cfg=compositor.config_simulada(compositor.planificar(opts))
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
-        a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+("_v11_32c" if fragmento else "_v11"))
+        a["tema"]["nombre"]=nombre.replace("_"," ")
+        base=carpeta/(nombre+("_v12_32c" if fragmento else "_v12"))
         if fragmento:
             inicio=next(s["desde"] for s in p["secciones"] if s["id"]=="entrada")
             n=exportar(a,p,base.with_suffix(".mid"),inicio,32)

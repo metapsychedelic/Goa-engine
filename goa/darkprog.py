@@ -2,7 +2,7 @@
 No se usan máscaras extraídas de temas ni notas de biblioteca como motivo.
 """
 import random
-from . import grooves_minimal as gm
+from . import grooves_minimal as gm, percusion_minimal as pm
 
 ESTILOS=("zenon","dark_minimal")
 # Cuatro arcos, no una única rampa de energía. Los pesos de 144c
@@ -623,6 +623,13 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
             if b%4==3: hit(b,14,"hat",48,2)
             continue
         familia=grooves[pagina] if grooves and pagina<len(grooves) else ("offbeat","trote","sincopado","zenon")[(pagina+giro)%4]
+        # Biblioteca aprobada: straight en exposición y pico, síncopas
+        # en tensión y alternancia de páginas. Las capas de kit comparten seed.
+        if mascaras is not None and b<len(mascaras) and not aire:
+            nombre=pm.perfil(estilo,seed,familia,pagina)
+            for p,rol,v,d in pm.golpes(nombre,seed,b,mascaras[b],pico):
+                hit(b,p,rol,v,d)
+            continue
         base=familias.get(familia,0)
         apoyo=None
         if familia in gm.FAMILIAS and mascaras and b<len(mascaras):

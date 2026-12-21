@@ -676,3 +676,18 @@ huecos del bajo. Se conservan la forma, motivos y límites de voces.
 Sin selector de semilla de apoyo independiente en la interfaz aún.
 El laboratorio puede probarlo directamente con
 `python -m herramientas.laboratorio_minimal carpeta --seed A --seed-apoyo B`.
+
+## Minimal · beta 0.245.0
+
+Biblioteca de acompañamiento: cuatro familias straight aprobadas
+(clásico, deep, rolling, mixto; no abierto ni orgánico) y ocho
+familias sincopadas. Se elige perfil por seed de batería, página y
+función (exposición, tensión, pico). El kick y las anclas de hats
+permanecen, la caja puede pasar a medio tiempo y las respuestas
+débiles buscan el hueco del bajo. Los perfiles no arman un segundo reloj.
+Las cuatro Drums conservan su mapa; las voces extra se distribuyen a
+roles del kit cuando están asignados, sin duplicar la capa.
+El laboratorio de sonidos usa un kit GM virtual sólo para escuchar,
+no modifica los patches de las máquinas. Las demos v12 usan semillas
+distintas, 128/144 compases y conservan los cuatro arcos anteriores;
+el render reduce resonancias de la capa/ácido/espiral.
