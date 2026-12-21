@@ -329,3 +329,9 @@ En el compositor de Estudio, el control de 0 a 100 modifica solo la velocidad MI
 Motivo común y Ciclos entrelazados se activan por separado en Estudio. Ambos arrancan en 0, requieren rejilla recta y omiten intro y raga. Para audicionar, probar 75 y 80 respectivamente, con Contexto y Moderar agudos activados. La dirección de cuatro ataques del arp se invierte o dilata sobre notas del propio compás, conservando los tiempos fuertes. Los ciclos de intensidad de 8, 10, 12 y 16 semicorcheas reinician en cada sección. La espiral gana presencia en el segundo clímax. Las voces con familia o seed manual, biblioteca o afinación distinta de cero quedan fuera del tejido.
 
 En las curvas de cada voz, elegir un CC válido, su rango, LFO % y periodo de 1 a 64 compases. Sin CC o con profundidad cero no se genera LFO. El seno usa la matriz de Estudio y reserva margen dentro del rango indicado. Revisar el mapa del equipo antes de emitir. No se ha probado un dispositivo físico.
+
+### Beta 0.222.0 · Instrumentos y transiciones
+
+En Estudio, elige salida y canal por rol antes de previsualizar. Se cuentan pares de salida y canal. Al compartir, las secuencias se turnan por ventanas de cuatro compases. El bajo, los pads y la batería conservan sus rutas reservadas. Las pistas de secuencia pueden guardar afinaciones distintas en un mismo canal. Sus CC, programas y pitch bend siguen afectando al instrumento completo.
+
+El panel de kit propone canal 8 si detecta una sola salida CH345. Confirma el nombre de puerto y las notas del proyecto MC-101. El mapa inicial de Yantra usa caja 36, bombo de fill 38 y crash 42. Tom queda apagado hasta indicar su nota. La opción Aplicar kit a las transiciones actuales actualiza el destino en temas con pista Impacto sin regenerar clips. El bombo en el uno se controla en la pista de batería principal. Guardar y volver a exportar para actualizar la copia de En vivo.
