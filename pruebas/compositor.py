@@ -1055,4 +1055,23 @@ class Compositor(unittest.TestCase):
             self.assertEqual((sec["armonia"],sec["bajo"]),("solo_pad","trote"))
             self.assertTrue(a["clips"]["pico1_sec4"]["notas"])
 
+    def test_penumbra(self):
+        from goa import penumbra, narrativa
+        o=dict(OPTS,narrativa="penumbra",color_tonal="auto",obertura_tipo="motivo")
+        p=c.planificar(o)
+        pico=p["secciones"][10]
+        self.assertEqual((pico["desde"],pico["compases"],pico["armonia"]),(184,32,"viaje"))
+        self.assertEqual(p["secciones"][7]["bajo"],"trote")
+        def generar(seed):
+            notas=collections.defaultdict(list)
+            opciones=dict(p["opciones"],seed=seed)
+            ids={v:k for k,v in p["roles"].items()}
+            penumbra.escribir(opciones,pico,ids,notas,narrativa.Tonalidad("E","menor"),[0]*32)
+            return notas[ids[pico["arco"]["solista"]]]
+        x=generar("PEN-23")
+        self.assertEqual(x,generar("PEN-23"))
+        self.assertNotEqual(x,generar("PEN-61"))
+        self.assertTrue(all(t%6==0 and n<=79 and v<=127 and t+d<=y[0] for (t,n,v,d),y in zip(x,x[1:])))
+        self.assertGreater(sum(t>=200*96 for t,*_ in x),len(x)//2)
+
 if __name__=="__main__": unittest.main()
