@@ -937,4 +937,53 @@ class Compositor(unittest.TestCase):
             self.assertEqual(v.eventos,e.eventos)
             self.assertEqual(v.niveles_drum,e.niveles_drum)
 
+    def test_arcos_por_seed(self):
+        formas=set()
+        for i in range(24):
+            p=c.planificar(dict(OPTS,seed=str(i),narrativa="auto"))
+            par=[s["arco"]["forma"] for s in p["secciones"] if s["tipo"]=="climax"]
+            self.assertEqual(2,len(set(par)))
+            formas.update(par)
+            self.assertEqual(c.validar_meta(p),p)
+        self.assertEqual(formas,{"trenza","riff","dialogo","hipnosis"})
+        self.assertTrue(all("arco" not in s for s in self.plan["secciones"]))
+
+    def test_arcos_riff_vivo(self):
+        o=dict(OPTS,seed="MAREA-15",compases=224,narrativa="riff",viaje_climax="pico2",
+               rejilla_recta=True,armonia_variada=True,remates_frase=True,registro_cuidado=True)
+        a,p,d=c.generar(self.cfg,o)
+        self.assertEqual(c.generar(self.cfg,o)[0]["clips"],a["clips"])
+        self.assertEqual(a["compositor"],p)
+        def densidad(sid):
+            clip=a["clips"][sid+"_sec3"]
+            eventos=clip["notas"]
+            self.assertTrue(all(t%6==0 and n<=86 and dur>0 for t,n,v,dur in eventos))
+            self.assertTrue(all(x[0]+x[3]<=y[0] for x,y in zip(eventos,eventos[1:])))
+            return len(eventos)/clip["compases"]
+        self.assertLess(densidad("retorno"),densidad("memoria"))
+        self.assertGreater(densidad("pico2"),9)
+        self.assertNotIn("pico1_sec3",a["clips"])
+        otra=c.generar(self.cfg,dict(o,seed_riff="B"))[0]
+        self.assertNotEqual(otra["clips"]["pico2_sec3"]["notas"],a["clips"]["pico2_sec3"]["notas"])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,estudio.Estudio(a).eventos)
+
+    def test_arcos_rutas(self):
+        for estilo,modo in zip(c.ESTILOS,("hipnosis","riff","dialogo")):
+            reparto={k:dict(salida="X",canal=1 if k!="sec3" or modo=="riff" else 2)
+                     for k in ("sec2","sec3","sec4")}
+            o=dict(OPTS,estilo=estilo,compases=96,narrativa=modo,reparto=reparto,adaptar=True)
+            a,p,_=c.generar(self.cfg,o)
+            for s in p["secciones"]:
+                activos=[rol for pid,rol in p["roles"].items() if s["id"]+"_"+pid in a["clips"]]
+                self.assertTrue(activos)
+                canales=[reparto[k]["canal"] for k,v in p["roles"].items() if v in activos]
+                self.assertEqual(len(canales),len(set(canales)))
+            if modo=="riff":
+                self.assertIn("pico2_sec3",a["clips"])
+
 if __name__=="__main__": unittest.main()
