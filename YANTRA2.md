@@ -658,3 +658,21 @@ Quedan reflexiones difusas sólo para pads/texturas. La opción
 `--dry` permite comparar exactamente el mismo MIDI con y sin delay.
 La prueba v11 usa rejilla recta, 32c desde el groove, mismas semillas
 y BPM de v9–v10. No modifica clips guardados ni programa efectos de hardware.
+
+## Minimal · beta 0.244.0
+
+Laboratorio de seis grooves aprobados: offbeat, trote, rolling,
+sincopado, quebrado e híbrido. El módulo puro `goa.grooves_minimal`
+conserva los patrones originales sin semilla; con semilla genera
+páginas A–B–A–B' (exposición estable, respuestas con pickups).
+Las cuatro anclas de corchea permanecen salvo los cortes de fin de
+frase del compositor. El bajo no ocupa el ataque del bombo.
+
+Dark y Zen comparten esta biblioteca en sus páginas y contrastes
+automáticos, conservando también las células largas Zenon. La semilla
+de sección deriva del proyecto y la de batería es independiente;
+el acompañamiento varía caja, hats y golpes de respuesta, buscando
+huecos del bajo. Se conservan la forma, motivos y límites de voces.
+Sin selector de semilla de apoyo independiente en la interfaz aún.
+El laboratorio puede probarlo directamente con
+`python -m herramientas.laboratorio_minimal carpeta --seed A --seed-apoyo B`.

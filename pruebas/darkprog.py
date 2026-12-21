@@ -2,7 +2,7 @@
 import copy
 import json
 import unittest
-from goa import compositor as c, estudio, presets_estudio, beats, darkprog
+from goa import compositor as c, estudio, presets_estudio, beats, darkprog, grooves_minimal as gm
 from pruebas.compositor import virtual
 
 class DarkProg(unittest.TestCase):
@@ -125,7 +125,7 @@ class DarkProg(unittest.TestCase):
                 # excepto los remates realmente deliberados.
                 for b in range(0,len(masks),4):
                     self.assertEqual(masks[b],masks[b+2])
-                    if (b+3)%8!=7: self.assertEqual(masks[b+1],masks[b+3])
+                    if (b+3)%8!=7 and s["bajo_paginas"][b//4]=="zenon": self.assertEqual(masks[b+1],masks[b+3])
                 ns=a["clips"][s["id"]+"_bajo"]["notas"]
                 for b,mask in enumerate(masks):
                     self.assertEqual([t%96//6 for t,n,v,d in ns if t//96==b],[x[0] for x in mask])
@@ -212,7 +212,7 @@ class DarkProg(unittest.TestCase):
                     pat=[t%96//6 for t,n,v,d in ns if j*384<=t<j*384+96]
                     if familia=="none": self.assertEqual(pat,[])
                     if familia=="offbeat": self.assertEqual(pat,[2,6,10,14])
-                    if familia=="trote": self.assertEqual(pat,[1,3,6,9,11,14])
+                    if familia in gm.FAMILIAS: self.assertEqual(pat,list(gm.FAMILIAS[familia][0]))
                 self.assertNotIn("galope",s["bajo_paginas"])
             self.assertIn(next(s for s in p["secciones"] if s["id"]=="memoria")["bajo_paginas"][-1],("trote","offbeat"))
             self.assertGreater(len({s["beat"] for s in p["secciones"]}),3)

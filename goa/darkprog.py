@@ -2,6 +2,7 @@
 No se usan máscaras extraídas de temas ni notas de biblioteca como motivo.
 """
 import random
+from . import grooves_minimal as gm
 
 ESTILOS=("zenon","dark_minimal")
 # Cuatro arcos, no una única rampa de energía. Los pesos de 144c
@@ -61,7 +62,7 @@ BEATS=("break","aire","pico","tension","pico","aire","break","base",
        "pico","tension","pico","base","aire","break")
 ESTILOS_BEAT=tuple(e+s for e in ESTILOS for s in ("","_break","_aire","_tension","_pico"))
 FILLS=("sombra","sombra_larga")
-FAMILIAS=("zenon","offbeat","trote","sincopado")
+FAMILIAS=("zenon",*gm.FAMILIAS)
 CELDAS_FAMILIA={
  "offbeat": ((2,2),(6,2),(10,2),(14,2)),
  "trote": ((1,1),(3,1),(6,1),(9,1),(11,1),(14,1)),
@@ -70,11 +71,11 @@ CELDAS_FAMILIA={
 
 # Cada escena desarrolla su propio contraste A–B–A, no un bucle de 16c.
 CONTRASTES={
- "entrada":("offbeat","zenon"),"trenza":("sincopado","trote"),
- "mantra":("trote","offbeat"),"pico1":("offbeat","sincopado"),
- "descenso":("zenon","offbeat"),"retorno":("offbeat","trote"),
- "contraluz":("sincopado","offbeat"),"memoria":("trote","sincopado"),
- "pico2":("zenon","offbeat","trote","sincopado"),"fragmentos":("offbeat","zenon"),
+ "entrada":("offbeat","zenon","quebrado"),"trenza":("sincopado","trote","quebrado","hibrido"),
+ "mantra":("trote","offbeat"),"pico1":("offbeat","sincopado","rolling"),
+ "descenso":("zenon","offbeat"),"retorno":("hibrido","trote"),
+ "contraluz":("sincopado","offbeat","quebrado"),"memoria":("trote","sincopado"),
+ "pico2":("rolling","hibrido","quebrado","zenon","offbeat","trote","sincopado"),"fragmentos":("offbeat","zenon"),
 }
 
 def bajo_paginas(estilo,sid,largo,bajo,manual=False,seed=""):
@@ -110,12 +111,15 @@ RESPUESTAS_BAJO={
   "trote":(((1,1),(3,1),(6,1),(7,1),(10,2),(13,1),(15,1)),((2,1),(5,1),(7,1),(9,1),(11,1),(14,2)),((1,2),(6,1),(9,1),(11,1),(15,1))),
   "sincopado":(((2,1),(3,1),(7,2),(10,1),(13,1),(15,1)),((1,2),(5,1),(7,1),(10,3),(14,2)),((2,2),(6,1),(9,2),(11,1),(14,2)))}
 }
-def celda_familia(familia,estilo,m,sid,b,largo,manual=False):
+def celda_familia(familia,estilo,m,sid,b,largo,manual=False,seed=""):
     if familia=="none": return []
     fase=b%4
     # A–B–A–B': una célula vuelve cada dos compases. La respuesta
     # pertenece a la página, no cambia arbitrariamente cada vuelta.
-    if familia=="zenon":
+    if familia in gm.FAMILIAS and (not manual or familia not in CELDAS_FAMILIA):
+        pasos=gm.pagina(familia,seed if not manual else None,b//4)[fase]
+        mask=gm.mascara(pasos)
+    elif familia=="zenon":
         mask=celda(estilo,m,sid,b,largo)
         if not manual:
             if fase%2==0:
@@ -152,7 +156,7 @@ def mascaras_seccion(plan,s):
     largo=s["compases"]
     paginas=s.get("bajo_paginas",[s["bajo"]]*(largo//4))
     manual="bajo" in o["secciones"].get(s["id"],{})
-    return [celda_familia(paginas[b//4],o["estilo"],plan["motivo_dark"],s["id"],b,largo,manual)
+    return [celda_familia(paginas[b//4],o["estilo"],plan["motivo_dark"],s["id"],b,largo,manual,s["seed"]+"/"+o["estilo"])
             for b in range(largo)]
 
 def anclas(mask):
@@ -600,7 +604,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
             (2,6,10,14),(2,5,7,11,14),(3,6,9,14),(1,5,10,13))
     capas=((3,7,12,15),(1,6,9,14),(3,9,13),(5,8,11,15)) if org else (
            (5,11),(3,9,15),(2,8,13),(1,7,11))
-    familias={"offbeat":0,"trote":1,"sincopado":2,"zenon":3,"none":0}
+    familias={"offbeat":0,"trote":1,"sincopado":2,"zenon":3,"none":0,"rolling":1,"quebrado":2,"hibrido":3}
     ns={}
     def hit(b,p,rol,v,d=3):
         if rol not in D or not 0<=p<16: return
@@ -620,11 +624,15 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
             continue
         familia=grooves[pagina] if grooves and pagina<len(grooves) else ("offbeat","trote","sincopado","zenon")[(pagina+giro)%4]
         base=familias.get(familia,0)
+        apoyo=None
+        if familia in gm.FAMILIAS and mascaras and b<len(mascaras):
+            apoyo=gm.apoyo(familia,tuple(p for p,d in mascaras[b]),str(seed),b)
         if not aire or (org and pagina%2 and frase==3):
             # Síncopa, backbeat o sensación a medio tiempo sobre bombo 4/4.
             if org: caja=(4,12)
             elif tension and familia in ("zenon","sincopado"): caja=(8,)
             else: caja=(12,)
+            if apoyo and not aire: caja=apoyo[0]
             for p in caja: hit(b,p,"caja",65 if pico else 59)
             if (pico or tension) and frase==3: hit(b,11,"caja",25,2)
         idx=(base+(1 if frase%2 else 0))%len(bancos)
@@ -634,6 +642,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
         if not aire: hats.update(p for p in bancos[idx] if p in acentos or frase%2)
         elif frase in (1,3):
             hats.add(6 if frase==1 else 14)
+        if apoyo and not aire: hats=set(apoyo[1])
         for p in sorted(hats):
             hit(b,p,"hat",(70 if p in (2,10) else 59 if p%4==2 else 37)+(3 if pico else 0),2)
         # Respuesta sincopada en el cuarto compás; no imitar la caja.
@@ -644,6 +653,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=Non
             respuesta=(acentos[0]+2)%16
             patron=tuple(sorted(set((respuesta,acentos[-1]))))
             if fase%2 and frase==3: patron=patron+(14,)
+        if apoyo and not aire: patron=apoyo[2]
         for j,p in enumerate(patron):
             if aire and (j!=0 or frase not in (1,3)): continue
             if not org and frase==1 and j>0: continue
