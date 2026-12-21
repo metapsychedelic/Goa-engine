@@ -768,7 +768,8 @@ class Compositor(unittest.TestCase):
         tr=next(t for t in a["transiciones"] if t["hasta"]==p["secciones"][1]["desde"]*16)
         b=tr["hasta"]*6
         self.assertTrue(any(x[:3]==("CH345",7,44) for t,es in e.eventos.items() if tr["desde"]*6<=t<b for x in es))
-        self.assertFalse(any(x[:3]==("drums",9,60) for x in e.eventos.get(b,[])))
+        self.assertFalse(any(x[:3]==("CH345",7,38) for x in e.eventos.get(b,[])))
+        self.assertFalse(any(t["bateria"]["bombo"] for t in a["transiciones"]))
         self.assertTrue(any(x[:3]==("CH345",7,55) for es in e.eventos.values() for x in es))
         with self.assertRaises(ValueError):
             c.planificar(dict(o,reparto={}))
@@ -778,5 +779,38 @@ class Compositor(unittest.TestCase):
             v.setlist=[{"archivo":nombre}]
             v.cargar(0)
             self.assertEqual(v.eventos,e.eventos)
+
+    def test_beat_conjunto_mc101(self):
+        cfg=copy.deepcopy(self.cfg)
+        cfg["bateria"].update(salida="Circuit",canal=10)
+        filas=[dict(nombre=r,papel=r,nota=n) for r,n in
+               (("caja",36),("bombo",38),("shaker",50),("ride",51),("perc",52),("perc2",53))]
+        o=dict(OPTS,compases=96,reparto={"sec2":dict(salida="A",canal=1)},
+               kit_salida="CH345",kit_canal=8,kit_fills=True,junto=dict(filas=filas),
+               transiciones=90,impactos=True,impacto_nota=42,fraseo_musical=True,rejilla_recta=True,
+               secciones={"mantra":dict(transicion="redoble_crash",fill="caja")})
+        a,p,_=c.generar(cfg,o)
+        e=estudio.Estudio(a)
+        self.assertTrue(any({x[0] for x in es}>={"Circuit","CH345"} for es in e.eventos.values()))
+        self.assertTrue({50,51,52,53}<={x[2] for es in e.eventos.values() for x in es if x[:2]==("CH345",7)})
+        for t in a["transiciones"]:
+            self.assertEqual(t["bateria"]["pista"],"impacto")
+            self.assertFalse(t["bateria"]["bombo"])
+            b=t["hasta"]*6
+            self.assertFalse(any(x[:3]==("CH345",7,38) for x in e.eventos.get(b,[])))
+            if t["bateria"]["crash"]==42:
+                self.assertFalse(t["fx"]["on"])
+                self.assertEqual(sum(x[:3]==("CH345",7,42) for x in e.eventos.get(b,[])),1)
+            if "bateria" in t["hueco"]:
+                self.assertFalse(any(x[0]=="Circuit" for i in range(t["desde"]*6,b) for x in e.eventos.get(i,[])))
+        self.assertEqual(c.validar_meta(p),p)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,e.eventos)
+        sin=c.planificar(dict(o,kit_fills=False))
+        self.assertTrue(all(not t["bateria"]["on"] and not t["fx"]["on"] for t in sin["transiciones"]))
 
 if __name__=="__main__": unittest.main()
