@@ -30,6 +30,15 @@
   const progresiones=["pedal_sa","i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII"];
   const familias=["auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido"];
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
+  const dice=()=> "YN-"+crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase();
+  const row=(...children)=>node("div",{className:"x-chips"},children);
+  function changeValue(i,v){
+    i.value=v;
+    i.dispatchEvent(new Event(i.tagName==="SELECT"?"change":"input",{bubbles:true}));
+  }
+  function seedControl(i){
+    return row(i,button("🎲 Variar",()=>changeValue(i,dice())),button("Heredar",()=>changeValue(i,"")));
+  }
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const options = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
@@ -44,9 +53,10 @@
     const status=node("p",{textContent:"Previsualiza la estructura antes de generar. La generación sustituye el arreglo abierto."});
     const result=node("div");
     const controls=[];
-    const invalidate=()=>{plan=null;result.replaceChildren();generate.disabled=true;};
+    const invalidate=()=>{if(plan)status.textContent="Cambios pendientes · vuelve a planificar.";plan=null;result.replaceChildren();generate.disabled=true;};
     const put=(k,v)=>{options[k]=v;invalidate();};
-    const ctl=(label, i)=>{controls.push(i);return field(label,i);};
+    const byLabel=new Map();
+    const ctl=(label, i)=>{byLabel.set(label,i);controls.push(i);return field(label,i);};
     const n=(k,min,max,step=1)=>input(options[k],{type:"number",min,max,step},v=>put(k,Number(v)));
     const rutas=[...new Set(E.salidas.filter(Boolean))];
     const dongles=rutas.filter(x=>/ch[ -]?345/i.test(x));
@@ -149,6 +159,7 @@
         ctl("Periodo (compases)",input(m.periodo||8,{type:"number",min:1,max:64},v=>update("periodo",v))));
     }
     function locked(v) {
+      modal.firstElementChild.inert=v;
       busy=v;controls.forEach(c=>c.disabled=v);
       result.querySelectorAll("input,select,button").forEach(c=>c.disabled=v);
       preview.disabled=v;generate.disabled=v||!plan;
@@ -163,16 +174,20 @@
       const refs=Object.values(plan.opciones.perfil_biblioteca||{}).reduce((a,x)=>a+x[0],0);
       result.append(node("p",{textContent:plan.opciones.inspiracion_biblioteca?
         (refs?"Inspiración rítmica: "+refs+" clips analizados · voz: "+(plan.voz_biblioteca||"ninguna")+" (perfil guardado).":"Biblioteca vacía: se usan los perfiles nativos."):"Inspiración de biblioteca desactivada."}));
+      const timeline=node("div",{style:{display:"flex",gap:"3px",height:"84px",alignItems:"end"}});
+      result.append(timeline);
       for (const s of plan.secciones) {
         const update=(k,v)=>{
+          status.textContent="Cambios de escena guardados en el borrador. Planifica otra vez para actualizar el mapa.";
           const obj=options.secciones[s.id] ||= {};
           if (v==="") delete obj[k]; else obj[k]=v;
         };
         const fraseo = (s.frases || []).map(f=>f.foco+(f.respuesta?" → "+f.respuesta:"")+(f.aliento?" · pausa":"")).join(" | ");
         const desarrollo=(s.desarrollo||[]).map(x=>x.arco+" / "+x.operacion+" · "+(x.foco||"—")+(x.respuesta?" → "+x.respuesta:"")).join(" | ");
         const salida=plan.transiciones?.find(t=>t.hasta===(s.desde+s.compases)*16);
-        result.append(sec(node("b",{textContent:(s.desde+1)+"–"+(s.desde+s.compases)+" · "+s.nombre+" · "+Math.round(s.energia*100)+"%"}),
-          fields(field("Seed sección",input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v))),
+        const title=clock(s.desde)+" · "+s.nombre+" · "+s.compases+" compases · "+(Object.fromEntries(basses)[s.bajo]||s.bajo)+" · "+Object.fromEntries(harmonies)[s.armonia];
+        const scene=panel(title,
+          fields(field("Seed sección",seedControl(input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v)))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
             field("Bajo",choice(options.rejilla_recta?basses.filter(x=>x[0]!=="tresillo"):basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
           fields(field("Progresión pad",choice(progresiones.map(x=>[x,x]),s.progresion,v=>update("progresion",v))),
@@ -187,15 +202,25 @@
           ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
             ...(s.arco?[node("p",{textContent:(Object.fromEntries(formas)[s.arco.forma]||"Base y descanso")+(s.arco.recurso?" · "+s.arco.recurso:"")+" · "+s.arco.voces.concat(s.arco.fijas).join(" + ")+(s.arco.solista?" · Solista "+s.arco.solista:"")})]:[]),
           ...(!s.arco&&desarrollo?[node("p",{textContent:desarrollo,title:"Desarrollo previsto cada 4 compases"})]:[]),
-            ...(!s.arco&&fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[])));
+            ...(!s.arco&&fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[]));
+        const bar=button(String(plan.secciones.indexOf(s)+1),()=>{
+          scene.open=true;
+          scene.scrollIntoView({block:"nearest"});
+        });
+        Object.assign(bar.style,{flex:String(s.compases),minWidth:"0",padding:"0",fontSize:"11px",
+          height:Math.max(26,Math.round(80*s.energia))+"px",background:s.tipo==="climax"?"#a04060":"#18615f",color:"white"});
+        bar.title=title+" · "+Math.round(100*s.energia)+"%";
+        bar.setAttribute("aria-label",bar.title);
+        timeline.append(bar);
+        result.append(scene);
       }
     }
-    const preview=button("Previsualizar",async()=>{
+    const preview=button("Planificar",async()=>{
       if(busy)return;locked(true);plan=null;
       try{
         prepararKit();
         const r=await api("/api/estudio/compositor/plan",options); plan=r.plan;
-        options.seed=plan.opciones.seed;options.perfil_biblioteca=plan.opciones.perfil_biblioteca;seed.value=options.seed;draw();
+        options.seed=plan.opciones.seed;options.perfil_biblioteca=plan.opciones.perfil_biblioteca;seed.value=options.seed;remember();draw();
         status.textContent="Puedes modificar seed, armonía y bajo de cada sección antes de generar.";
       }catch(e){result.replaceChildren();status.textContent=e.message;}
       finally{locked(false);}
@@ -217,54 +242,152 @@
       finally{locked(false);}
     },true);
     generate.disabled=true;
-    show(heading("Compositor · Yantra 2",()=>{if(!busy)modal.hidden=true;}),
-      sec(node("b",{textContent:"Instrumentos disponibles · antes de componer"}),total,
+
+    const clock=bars=>{
+      const t=Math.round(bars*240/(options.bpm||145));
+      return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+    };
+    const duration=node("b");
+    const panel=(title,...children)=>node("details",{className:"t-sec"},[
+      node("summary",{textContent:title,style:{cursor:"pointer",fontWeight:"bold",padding:"8px 0"}}),...children]);
+    const recent=row(),variants=row();
+    const history=[];
+    const favorites=row();
+    const storageKey="yantra.compositor.semillas.v1";
+    function readFavorites(){
+      const data=JSON.parse(localStorage.getItem(storageKey)||"[]");
+      return Array.isArray(data)?data.filter(v=>typeof v==="string"&&v.length<=64):[];
+    }
+    function showFavorites(values){
+      favorites.replaceChildren();
+      if(values.length)favorites.append("Favoritas",...values.map(x=>button(x,()=>changeValue(seed,x))));
+    }
+    try{showFavorites(readFavorites());}catch{/* Navegador sin almacenamiento local. */}
+    const star=button("☆ Favorita",()=>{
+      if(!seed.value.trim())fresh.click();
+      const x=seed.value.trim();
+      try{
+        const saved=readFavorites();
+        const remove=saved.includes(x);
+        const values=remove?saved.filter(y=>y!==x):[x,...saved];
+        localStorage.setItem(storageKey,JSON.stringify(values));
+        showFavorites(values);
+        status.textContent=remove?"Semilla quitada de favoritas.":"Semilla guardada en este navegador. Pulsa ☆ de nuevo para quitarla.";
+      }catch{status.textContent="No se pudo guardar en este navegador. Usa Copiar.";}
+    });
+    star.title="Guarda o quita la semilla actual. Los ajustes musicales se guardan con el tema.";
+    function remember(){
+      const value=seed.value.trim();
+      if(!value)return;
+      if(history.includes(value))history.splice(history.indexOf(value),1);
+      history.unshift(value);history.length=Math.min(history.length,6);
+      recent.replaceChildren("Recientes",...history.map(x=>button(x,()=>changeValue(seed,x))));
+    }
+    const fresh=button("🎲 Nueva semilla",()=>{
+      remember();changeValue(seed,dice());remember();
+    });
+    const three=button("Crear 3 semillas",()=>{
+      remember();
+      variants.replaceChildren(...["A","B","C"].map(letter=>{
+        const value=dice();
+        return button(letter+" · "+value,()=>{
+          changeValue(seed,value);preview.click();
+        });
+      }));
+      status.textContent="Elige A, B o C para planificar con los mismos ajustes. El arreglo sigue intacto.";
+    });
+    const copy=button("Copiar",async()=>{
+      if(!seed.value.trim())fresh.click();
+      try{await navigator.clipboard.writeText(seed.value);status.textContent="Semilla copiada.";}
+      catch{seed.focus();seed.select();status.textContent="Semilla seleccionada. Usa Copiar en tu dispositivo.";}
+    });
+    const preset=button("Penumbra · 140 BPM · Mi",()=>{
+      if(Object.keys(options.secciones).length && !confirm("¿Restablecer los ajustes de escenas del borrador para usar Penumbra?"))return;
+      options.secciones={};
+      for(const [label,value] of Object.entries({
+        Estilo:"goa","Perfil Goa":"clasico",Narrativa:"penumbra","Tónica":"E",BPM:140,Compases:240,
+        "Clímax":2,"Color tonal (sin raga)":"auto","Raga / color modal":"","Intro (compases; 0 automática)":16,
+        Obertura:"motivo","Viaje automático":"pico2","Seed del riff":""
+      }))changeValue(byLabel.get(label),value);
+      for(const label of ["Rejilla 1/16 sin tresillos","Generar transiciones","Fraseo musical y transiciones contextuales"]){
+        const i=byLabel.get(label);
+        if(!i.checked)i.click();
+      }
+      status.textContent="Estructura Penumbra aplicada. Se conservan la semilla y los instrumentos.";
+    });
+    const expand=button("Mostrar todos los ajustes",()=>{
+      const open=expand.textContent.startsWith("Mostrar");
+      modal.querySelectorAll("details").forEach(d=>d.open=open);
+      expand.textContent=open?"Plegar ajustes":"Mostrar todos los ajustes";
+    });
+    show(heading("Yantra Estudio · Componer",()=>{if(!busy)modal.hidden=true;}),
+      sec(node("b",{textContent:"01   Instrumentos"}),total,
+        panel("Roles, rutas y cambios de patch",
         ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
-        node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas),
-      sec(node("b",{textContent:"Desarrollo en vivo"}),
-        fields(ctl("Desarrollo / último clímax",choice(formas,options.narrativa,v=>put("narrativa",v))),
-          ctl("Remates de sintes y bajo",check(options.remates_frase,v=>put("remates_frase",v))),
-          ctl("Seed del riff",input(options.seed_riff,{type:"text",maxLength:64,placeholder:"Seed del tema"},v=>put("seed_riff",v)))),
-        node("p",{textContent:"Umbral de Sombra usa un lead con apoyos en negras en el tramo lento. Con color automático pasa de menor a frigio durante Viaje. Paralaje reserva el riff para el último clímax, hasta 16 compases. Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
-      sec(node("b",{textContent:"MC-101 · redobles y remates"}),
-        fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
-          ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),
-        node("p",{textContent:"Beat conjunto · solo capas sobre la Circuit. Edita los sonidos en las filas del kit de Estudio. "+filasKit.map(f=>f.nombre+" "+f.nota).join(" · ")}),
-        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Sin kit no se generan fills ni crash."})),
-      sec(fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
+        node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas)),
+      sec(row(node("b",{textContent:"02   Tema"}),duration,preset),
+      fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
         ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"]],options.estilo,v=>put("estilo",v))),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
-        ctl("Seed del tema",seed),ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
+        ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
-        fields(ctl("Color tonal (sin raga)",choice([["auto","Variado según seed"],["anterior","Anterior por estilo"],["menor","Menor natural"],["dorico","Dórico"],["frigio","Frigio"],["menor_armonica","Menor armónica"],["frigio_dominante","Frigio dominante"],["hungara_menor","Húngara menor"],["doble_armonica","Doble armónica"]],options.color_tonal,v=>put("color_tonal",v))),ctl("Bajo con articulación definida",check(options.bajo_definido,v=>put("bajo_definido",v)))),
-        fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
-        fields(ctl("Fills completos con remate",check(options.remates,v=>put("remates",v))),
-          ctl("Crash MC-101",choice([["-1","Sin crash"],...filasKit.map(f=>[String(f.nota),f.nombre+" · "+f.nota])],String(options.impacto_nota),v=>put("impacto_nota",Number(v))))),
-        fields(range("nivel_ride","Ride MC-101"),ctl("Bombo del fill %",n("nivel_bombo",0,150)),ctl("Caja del fill %",n("nivel_caja",0,150))),
-        fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
+        fields(ctl("Narrativa",choice(formas,options.narrativa,v=>put("narrativa",v)))),
+        panel("Solista y remates",fields(
+          ctl("Remates de sintes y bajo",check(options.remates_frase,v=>put("remates_frase",v))),
+          ctl("Seed del riff",input(options.seed_riff,{type:"text",maxLength:64,placeholder:"Seed del tema"},v=>put("seed_riff",v))))),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
+
+        row(ctl("Semilla",seed),fresh,copy,star,three),variants,recent,favorites),
+      sec(row(node("b",{textContent:"03   Ajustes opcionales"}),expand),
+        panel("Tonalidad, raga y bombo",
+        fields(ctl("Color tonal (sin raga)",choice([["auto","Variado según seed"],["anterior","Anterior por estilo"],["menor","Menor natural"],["dorico","Dórico"],["frigio","Frigio"],["menor_armonica","Menor armónica"],["frigio_dominante","Frigio dominante"],["hungara_menor","Húngara menor"],["doble_armonica","Doble armónica"]],options.color_tonal,v=>put("color_tonal",v))),ctl("Bajo con articulación definida",check(options.bajo_definido,v=>put("bajo_definido",v)))),
+        fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo"))),
+        panel("Fraseo, registro e introducción",
         fields(range("fractal","Acentos fractales · 1/16 recto")),
         fields(range("motivo_comun","Motivo común"),range("ciclos","Ciclos entrelazados")),
         fields(ctl("Moderar agudos por frase",check(options.registro_cuidado,v=>put("registro_cuidado",v))),ctl("Contexto de frases (experimental)",check(options.contexto,v=>put("contexto",v))),ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla 1/16 sin tresillos",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
         fields(ctl("Preservar secuencias completas",check(options.preservar_frases,v=>put("preservar_frases",v))),ctl("Obertura",choice([["motivo","Motivo de la segunda escena"],["anterior","Anterior"],["auto","Según seed"],["atmosferica","Atmosférica"],["ritual","Ritual"],["espacial","Espacial"],["cinematica","Cinemática"]],options.obertura_tipo,v=>put("obertura_tipo",v))),
           ctl("Forma obertura",choice([["auto","Según seed"],["crece","Creciente"],["golpe","Golpe"],["ola","Ola"],["respiro","Respiro"]],options.obertura_forma,v=>put("obertura_forma",v)))),
-        fields(ctl("Seed obertura",input(options.obertura_seed,{type:"text",maxLength:64,placeholder:"Seed de sección"},v=>put("obertura_seed",v))),ctl("Percusión obertura",choice([["auto","Según paleta"],["ninguna","Ninguna"],["ritual","Ritual suave"]],options.obertura_percusion,v=>put("obertura_percusion",v)))),
+        fields(ctl("Seed obertura",input(options.obertura_seed,{type:"text",maxLength:64,placeholder:"Seed de sección"},v=>put("obertura_seed",v))),ctl("Percusión obertura",choice([["auto","Según paleta"],["ninguna","Ninguna"],["ritual","Ritual suave"]],options.obertura_percusion,v=>put("obertura_percusion",v))))),
+        panel("Evolución, armonía y diálogo",
         fields(range("desarrollo","Desarrollo de motivos"),range("memoria_motivos","Retorno de motivos"),ctl("Viaje automático",choice([["","Según perfil / manual"],["pico1","Clímax I"],["pico2","Clímax II"]],options.viaje_climax,v=>put("viaje_climax",v)))),
         fields(range("evolucion","Evolución de frases"),range("dialogo","Diálogo entre voces"),range("acompanamiento","Variación de acompañamientos")),
+        node("p",{textContent:"Umbral de Sombra usa un lead con apoyos en negras en el tramo lento. Con color automático pasa de menor a frigio durante Viaje. Paralaje reserva el riff para el último clímax, hasta 16 compases. Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
+        panel("Transiciones y ambiente",
         fields(ctl("Generar transiciones",check(options.usar_transiciones,v=>put("usar_transiciones",v))),range("transiciones","Frecuencia de transiciones"),range("ambientacion","FX y texturas")),
+        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v)))),
+        panel("MC-101 · rutas, beat, fills y niveles",
+        fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
+          ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),
+        node("p",{textContent:"Beat conjunto · solo capas sobre la Circuit. Edita los sonidos en las filas del kit de Estudio. "+filasKit.map(f=>f.nombre+" "+f.nota).join(" · ")}),
+        fields(ctl("Fills completos con remate",check(options.remates,v=>put("remates",v))),
+          ctl("Crash MC-101",choice([["-1","Sin crash"],...filasKit.map(f=>[String(f.nota),f.nombre+" · "+f.nota])],String(options.impacto_nota),v=>put("impacto_nota",Number(v))))),
+        fields(range("nivel_ride","Ride MC-101"),ctl("Bombo del fill %",n("nivel_bombo",0,150)),ctl("Caja del fill %",n("nivel_caja",0,150))),
+        fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
+        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Sin kit no se generan fills ni crash."})),
+        panel("Armonía, contexto y biblioteca",
         fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v))),
         ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),
         ctl("Inspiración de mi biblioteca",check(options.inspiracion_biblioteca,v=>{delete options.perfil_biblioteca;put("inspiracion_biblioteca",v);}))),
         fields(range("peso_biblioteca","Influencia de la biblioteca"),ctl("Voz inspirada",choice([["auto","Una voz según seed"],["lead","Lead"],["arp","Arpegio"],["contra","Contrapunto"],["acido","Ácido"],["eco","Respuesta"],["stabs","Stabs"],["espiral","Espiral"]],options.voz_biblioteca,v=>put("voz_biblioteca",v)))),
-        fields(ctl("Crash en llegadas importantes",check(options.impactos,v=>put("impactos",v))),
+        button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
         node("details",{},[node("summary",{textContent:"Curvas de energía MIDI (opcional, verifica el mapa de tu sintetizador)"}),
           node("p",{textContent:"Sin CC no se envía automatización nueva. Rango editable. Puedes asignar el envío de delay/reverb o release si tu sinte lo admite. Para capas Goa/Psy: delay 1/4 sincronizado, realimentación moderada y colas envolventes; no hace falta recortar las notas. El filtro / matriz / LFO siguen disponibles. Verifica el mapa MIDI de cada máquina."}),
-          ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]),
-        button("Actualizar perfil de biblioteca",()=>{delete options.perfil_biblioteca;invalidate();})),
-        node("p",{textContent:"La Circuit conserva la base del beat. La MC-101 reproduce sus capas y los remates."}),
-        node("div",{className:"x-chips"},[preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})]),status),result);
+          ...["pulso","contra","arp","lead","acido","eco","stabs","espiral","pads","fx","texturas"].map(curva)]))),
+      sec(row(preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})),status),result);
+    function refresh(){
+      duration.textContent=clock(options.compases)+" · "+options.compases+" compases";
+      byLabel.get("Perfil Goa").closest("label").hidden=options.estilo!=="goa";
+    }
+    modal.firstElementChild.addEventListener("input",refresh);
+    modal.firstElementChild.addEventListener("change",refresh);
+    for(const label of ["Seed del riff","Seed obertura"]){
+      const i=byLabel.get(label),parent=i.parentElement;
+      parent.append(seedControl(i));
+    }
+    refresh();remember();
   }
   function openRegenerar(){
     const meta=E.arreglo?.compositor;
@@ -288,7 +411,7 @@
     show(heading("Regenerar material",()=>{if(!busy)openComposer();}),
       sec(fields(field("Sección",choice(meta.secciones.map(s=>[s.id,s.nombre]),data.seccion,v=>data.seccion=v)),
       field("Voz",choice([["todas","Toda la sección"],...Object.entries(meta.roles)],data.pista,v=>data.pista=v)),
-      field("Seed nueva (vacía = automática)",input("",{type:"text",maxLength:64},v=>data.seed=v)),
+      field("Seed nueva (vacía = automática)",seedControl(input("",{type:"text",maxLength:64},v=>data.seed=v))),
       field("Familia (solo voz individual)",choice(familias.filter(v=>v!=="tresillo"||!E.arreglo.compositor?.opciones?.rejilla_recta).map(v=>[v,v]),data.familia,v=>data.familia=v))),status,run));
   }
   function openTuning(){
