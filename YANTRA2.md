@@ -302,3 +302,30 @@ ataques fuera de rejilla en sec0–sec7 después de intro 81→0 / 48→0;
 intro 16→24 / 12→24; transiciones 7→18 / 7→24. No implica aprobación
 estética; no se valida reloj físico. Planes antiguos conservan opciones
 anteriores al cargar.
+
+### Astra · Moderar agudos por frase (experimental, apagado por defecto)
+
+Actúa al generar. Conserva el ritmo y el dibujo interválico dentro de cada bloque de cuatro compases. Une bloques si hay notas sostenidas sobre el límite interior. No interpreta fronteras motívicas reales. Excluye intro, raga, material protegido y voces afinadas manualmente con desplazamiento distinto de cero. Prueba bajadas de octava sin bajar de MIDI 48. Prioriza reducir picos sobre 88 y pondera duración, velocidad, continuidad y unísonos. Umbral suave 83, o 86 para lead y espiral en clímax. Son hipótesis ajustables en código, sin equivalencia directa con brillo o fatiga auditiva.
+
+Prueba A/B con Contexto activado, biblioteca desactivada, Re, 145 BPM, 240 compases, dos clímax y rejilla recta. Seeds GOA-DOS-HORIZONTES-217, GOA-NEBULA-219, PSY-CLASSIC y PSY-MODERN, cada una sin sufijo y con -1 y -2. Desde el compás 25, 59.740 ataques secuenciados. Picos sobre 88 por perfil 433→1, 545→0, 154→0 y 167→2. Duración acumulada 3329→5 ticks a 24 PPQ. Coincidencias extra de ataque y nota 2208→2754. Este compromiso exige probar la separación tímbrica antes de activar por defecto. No se midió el hardware.
+
+Lecturas sobre superposición de frases, automatización independiente y preparación de cambios
+- https://fileserver-az.core.ac.uk/download/pdf/14924953.pdf
+- https://www.eclipmusic.com/post/psytrance-leads-layers-by-e-clip
+- https://idmmag.com/tech/tutorials/create-compelling-psytrance-build-ups-breaks-drops-tutorial/
+
+### Actualización · Reparto de octavas y biblioteca
+
+En Estudio, los arreglos sin metadatos de compositor empiezan con Contexto y Moderar agudos activados. Se mantienen las opciones guardadas. El segundo recorrido considera ±12 semitonos por bloque si reduce las coincidencias de ataque y altura en al menos el 6 % del bloque y todas sus notas quedan entre 48 y el techo suave. Se conserva la afinación manual distinta de cero y la selección manual de familia o seed. La voz inspirada en biblioteca admite ahora transporte de octava y conserva la protección de fraseo.
+
+En las mismas 12 pruebas, 1914 coincidencias (643, 559, 458 y 254 respectivamente) y 3 ataques sobre 88. Goa clásico aún supera las 574 coincidencias originales. Para comparar con biblioteca, usar GOA-DOS-HORIZONTES-217 con lead al 55 %. Se usa un perfil estadístico del conjunto de melodías. Seleccionar esa voz también la protege de otras transformaciones, por lo que la diferencia no se puede atribuir exclusivamente al perfil.
+
+### Acentos fractales
+
+En el compositor de Estudio, el control de 0 a 100 modifica solo la velocidad MIDI después del reparto de octavas. Valor inicial 70 en arreglos sin compositor y 0 en proyectos anteriores. Se requiere rejilla recta y se omiten intro, raga, lead, voces con seed o familia manual y voz de biblioteca. La seed del tema ordena cuatro acentos que se repiten cada pulso, compás, cuatro y dieciséis compases. Pulso y arp comparten fase, espiral y contra responden, ácido y eco se intercalan. Las escalas largas coinciden. Ajusta la sensibilidad a velocidad del sintetizador para oír el contorno. Para comparar Meridiano_B y Meridiano_Fractal usar el perfil de melodías al 55 % en lead y acentos 0 frente a 85. No se envían CC adicionales.
+
+### 0.221.0 · Tejido y directo
+
+Motivo común y Ciclos entrelazados se activan por separado en Estudio. Ambos arrancan en 0, requieren rejilla recta y omiten intro y raga. Para audicionar, probar 75 y 80 respectivamente, con Contexto y Moderar agudos activados. La dirección de cuatro ataques del arp se invierte o dilata sobre notas del propio compás, conservando los tiempos fuertes. Los ciclos de intensidad de 8, 10, 12 y 16 semicorcheas reinician en cada sección. La espiral gana presencia en el segundo clímax. Las voces con familia o seed manual, biblioteca o afinación distinta de cero quedan fuera del tejido.
+
+En las curvas de cada voz, elegir un CC válido, su rango, LFO % y periodo de 1 a 64 compases. Sin CC o con profundidad cero no se genera LFO. El seno usa la matriz de Estudio y reserva margen dentro del rango indicado. Revisar el mapa del equipo antes de emitir. No se ha probado un dispositivo físico.

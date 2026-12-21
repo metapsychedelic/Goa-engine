@@ -32,8 +32,8 @@
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
   function openComposer() {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
-    const options = {nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"auto",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
-      psicodelia:80,hipnosis:85,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
+    const options = {nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"auto",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
+      psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:75,nivel_crash:65,climax:2,secciones:{},
       ...(E.arreglo.compositor?.opciones || {})};
     if(E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
     if(E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
@@ -64,7 +64,9 @@
       };
       return fields(ctl(rol+" · CC",input(m.cc,{type:"number",min:1,max:119,placeholder:"Sin CC"},v=>update("cc",v))),
         ctl("Desde",input(m.min,{type:"number",min:0,max:127},v=>update("min",v))),
-        ctl("Hasta",input(m.max,{type:"number",min:0,max:127},v=>update("max",v))));
+        ctl("Hasta",input(m.max,{type:"number",min:0,max:127},v=>update("max",v))),
+        ctl("LFO %",input(m.lfo||0,{type:"number",min:0,max:100},v=>update("lfo",v))),
+        ctl("Periodo (compases)",input(m.periodo||8,{type:"number",min:1,max:64},v=>update("periodo",v))));
     }
     function locked(v) {
       busy=v;controls.forEach(c=>c.disabled=v);
@@ -144,7 +146,9 @@
         fields(ctl("Raga / color modal",choice([["","Sin raga"],["bhairav","Bhairav · doble armónica"],["bhairavi","Bhairavi · frigia"],["todi","Todi"],["marwa","Marwa"],["hijaz","Hijaz"]],options.raga,v=>put("raga",v))),ctl("Narrativa melódica de raga",check(options.raga_narrativa,v=>put("raga_narrativa",v))),range("ornamentos","Adornos de raga"),range("variacion_bombo","Variación de bombo")),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
         fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
-        fields(ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla 1/16 sin tresillos",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
+        fields(range("fractal","Acentos fractales · 1/16 recto")),
+        fields(range("motivo_comun","Motivo común"),range("ciclos","Ciclos entrelazados")),
+        fields(ctl("Moderar agudos por frase",check(options.registro_cuidado,v=>put("registro_cuidado",v))),ctl("Contexto de frases (experimental)",check(options.contexto,v=>put("contexto",v))),ctl("Lead riff / melódico",check(options.lead_hibrido,v=>put("lead_hibrido",v))),ctl("Rejilla 1/16 sin tresillos",check(options.rejilla_recta,v=>put("rejilla_recta",v))),ctl("Preparar entradas importantes",check(options.entradas_preparadas,v=>put("entradas_preparadas",v))),ctl("Intro (compases; 0 automática)",n("intro_compases",0,64,4))),
         fields(ctl("Preservar secuencias completas",check(options.preservar_frases,v=>put("preservar_frases",v))),ctl("Obertura",choice([["anterior","Anterior"],["auto","Según seed"],["atmosferica","Atmosférica"],["ritual","Ritual"],["espacial","Espacial"],["cinematica","Cinemática"]],options.obertura_tipo,v=>put("obertura_tipo",v))),
           ctl("Forma obertura",choice([["auto","Según seed"],["crece","Creciente"],["golpe","Golpe"],["ola","Ola"],["respiro","Respiro"]],options.obertura_forma,v=>put("obertura_forma",v)))),
         fields(ctl("Seed obertura",input(options.obertura_seed,{type:"text",maxLength:64,placeholder:"Seed de sección"},v=>put("obertura_seed",v))),ctl("Percusión obertura",choice([["auto","Según paleta"],["ninguna","Ninguna"],["ritual","Ritual suave"]],options.obertura_percusion,v=>put("obertura_percusion",v)))),

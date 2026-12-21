@@ -22,9 +22,9 @@ def _rng(*partes):
     return random.Random(hashlib.sha256(repr(partes).encode()).hexdigest())
 
 
-def _protegida(plan, sec, rol):
+def _protegida(plan, sec, rol, proteger_biblioteca=True):
     v = plan["opciones"]["secciones"].get(sec["id"], {}).get("voces", {}).get(rol, {})
-    return bool(v.get("seed") or v.get("familia") not in (None, "", "auto") or rol == plan.get("voz_biblioteca"))
+    return bool(v.get("seed") or v.get("familia") not in (None, "", "auto") or (proteger_biblioteca and rol == plan.get("voz_biblioteca")))
 
 
 def paginas(plan, sec):
@@ -148,6 +148,7 @@ def componer(plan, notas, escala, tonica, reporte=None):
     for sec in plan["secciones"]:
         if sec["id"] in ("vacio","retorno","memoria","pico2","fragmentos","disolucion","salida"): break
         if sec["armonia"]!="solo_pad": continue
+        if o.get("contexto") and sec["tipo"]=="intro": continue
         for rol in MELODIAS:
             if rol in memoria or _protegida(plan,sec,rol): continue
             ini=sec["desde"]*TICKS
@@ -179,11 +180,22 @@ def componer(plan, notas, escala, tonica, reporte=None):
                         rng=_rng(sec["seed"],pag["desde"],rol,"memoria")
                         if rng.randrange(100)<o["memoria_motivos"]:
                             fuentes=[r for r in memoria if r!=rol] or list(memoria)
-                            fuente=rng.choice(fuentes); origen=memoria[fuente]
+                            fuente=rng.choice(fuentes)
+                            if integra and o.get("contexto"):
+                                # Afinidad con la frase real, contando alturas acentuadas.
+                                anclas={n%12 for t,n,v,d in ns if t%24==0 or d>=10}
+                                if not anclas: anclas={n%12 for t,n,v,d in ns}
+                                def afinidad(r):
+                                    frase=memoria[r]
+                                    return sum(v*d for t,n,v,d in frase if n%12 in anclas)/sum(v*d for t,n,v,d in frase)
+                                fuente=max(fuentes,key=afinidad)
+                                if afinidad(fuente)<.35: fuente=None
+                            origen=memoria.get(fuente,[])
                             if integra:
                                 # Recuerdo aditivo: no sustituir ni cortar el patrón
                                 # existente. Sólo una voz libre durante la frase completa.
                                 for dest in ("eco","contra","arp","espiral","lead"):
+                                    if not origen: break
                                     if dest in (rol,fuente) or _protegida(plan,sec,dest): continue
                                     target=ids[dest]
                                     if any(t<fin and t+d>ini for t,n,v,d in resultado.get(target,[])): continue
@@ -255,3 +267,176 @@ def automatizacion(plan, rol):
             for t,e in ((a,energia*.75),(a+2*TICKS,energia),(min(fin-1,a+PAGINA-1),energia*.82)):
                 puntos[t]=round(lo+(hi-lo)*min(1,max(0,e)))
     return {str(m["cc"]):[[t,v] for t,v in sorted(puntos.items())]}
+
+def registros(plan,notas):
+    """Escoger una octava por frase de 4c, conservando intervalos y ataques."""
+    ids={r:k for k,r in plan["roles"].items()}
+    previo={}
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        for a in range(sec["desde"]*96,(sec["desde"]+sec["compases"])*96,384):
+            from collections import Counter
+            ocupadas=Counter((t,n) for pid in ids.values() for t,n,v,d in notas.get(pid,[]) if a<=t<a+384)
+            for rol,centro in (("pulso",55),("acido",57),("lead",69),("contra",63),
+                               ("arp",75),("espiral",78),("eco",64),("stabs",67)):
+                pid=ids[rol]
+                frase=[x for x in notas.get(pid,[]) if a<=x[0]<a+384]
+                if not frase: continue
+                m=median(x[1] for x in frase)
+                ocupadas.subtract((x[0],x[1]) for x in frase)
+                def coste(delta):
+                    choques=sum(ocupadas[t,n+delta]>0 for t,n,v,d in frase)
+                    altas=sum(max(0,n+delta-88) for t,n,v,d in frase)
+                    return (abs(m+delta-centro)*.42+abs(m+delta-previo.get(rol,centro))*.32
+                            +abs(delta)*.27+(110*choques+2*altas)/len(frase))
+                delta=0
+                if rol not in ("pulso","acido") and not _protegida(plan,sec,rol) and not plan["opciones"]["afinacion"].get(pid):
+                    candidatos=[k for k in (0,-12,12,-24) if not k or all(48<=n+k<=(88 if k>0 else 100) for t,n,v,d in frase)]
+                    delta=min(candidatos,key=coste)
+                    # Evitar un nuevo unísono con una nota sostenida desde otra página.
+                    if delta and any(t<a<t+d or t<a+384<t+d for t,n,v,d in notas[pid]): delta=0
+                for x in frase:
+                    x[1]+=delta
+                    ocupadas[x[0],x[1]]+=1
+                previo[rol]=m+delta
+
+
+def control_agudos(plan, notas):
+    """Transporte por octavas de frases completas. Conserva ligaduras entre páginas."""
+    from collections import Counter
+    ids={r:k for k,r in plan["roles"].items()}
+    ocupadas=Counter((t,n) for pid in ids.values() for t,n,v,d in notas.get(pid,[]))
+    anterior={}
+    bloques=[]
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        a=sec["desde"]*TICKS
+        b=a+sec["compases"]*TICKS
+        for rol in ("lead","arp","espiral","contra","eco","stabs","acido","pulso"):
+            pid=ids[rol]
+            if _protegida(plan,sec,rol,proteger_biblioteca=False) or plan["opciones"]["afinacion"].get(pid): continue
+            ns=sorted(x for x in notas.get(pid,[]) if a<=x[0]<b)
+            if not ns: continue
+            # Los ataques que cruzan una frontera se mantienen con su frase.
+            cortes=[a]+[u for u in range(a+PAGINA,b,PAGINA)
+                        if not any(t<u<t+d for t,n,v,d in ns)]+[b]
+            for inicio,fin in zip(cortes,cortes[1:]):
+                xs=[x for x in ns if inicio<=x[0]<fin]
+                if not xs: continue
+                m=median(x[1] for x in xs)
+                techo=86 if sec["tipo"]=="climax" and rol in ("lead","espiral") else 83
+                total=sum(v*d for t,n,v,d in xs)
+                ocupadas.subtract((t,n) for t,n,v,d in xs)
+                def coste(k):
+                    exposicion=sum(v*d*max(0,n+k-techo)**2 for t,n,v,d in xs)/total
+                    choques=sum(ocupadas[t,n+k]>0 for t,n,v,d in xs)/len(xs)
+                    return (max(0,max(n+k for t,n,v,d in xs)-88),
+                            exposicion+choques*40+.3*abs(k)+.25*abs(m+k-anterior.get(rol,m)))
+                candidatos=[k for k in (0,-12,-24,-36) if k==0 or min(x[1] for x in xs)+k>=48]
+                delta=min(candidatos,key=coste)
+                for x in xs:
+                    x[1]+=delta
+                    ocupadas[x[0],x[1]]+=1
+                anterior[rol]=m+delta
+                bloques.append((xs,techo))
+    # Revisar el reparto una vez conocidas las posiciones finales de las demás voces.
+    # Cada movimiento debe reducir unísonos sin aumentar la exposición aguda.
+    for xs,techo in reversed(bloques):
+        if not any(ocupadas[t,n]>1 for t,n,v,d in xs):
+            continue
+        ocupadas.subtract((t,n) for t,n,v,d in xs)
+        def choques(k):
+            return sum(ocupadas[t,n+k]>0 for t,n,v,d in xs)
+        base=choques(0)
+        opciones=[k for k in (12,-12)
+                  if all(48<=n+k<=techo for t,n,v,d in xs)]
+        if opciones:
+            k=min(opciones,key=choques)
+            if base-choques(k)>=max(1,len(xs)*.06):
+                for x in xs:
+                    x[1]+=k
+        ocupadas.update((t,n) for t,n,v,d in xs)
+
+
+def acentos_fractales(plan, notas):
+    """Repite un contorno de cuatro intensidades en escalas binarias anidadas."""
+    o=plan["opciones"]
+    fuerza=o.get("fractal",0)/100
+    if not fuerza or o.get("raga") or not o.get("rejilla_recta"):
+        return
+    celula=[1.,-.85,.35,-.5]
+    _rng(o["seed"],"acentos_fractales").shuffle(celula)
+    # Dos grupos se contestan. En el arco largo coinciden.
+    fases={"pulso":0,"arp":0,"espiral":2,"contra":2,"acido":1,"eco":3}
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        a=sec["desde"]*TICKS
+        b=a+sec["compases"]*TICKS
+        for pid,rol in plan["roles"].items():
+            if rol not in fases or _protegida(plan,sec,rol): continue
+            for x in notas.get(pid,[]):
+                if not a<=x[0]<b or x[0]%6: continue
+                paso=x[0]//6
+                fase=fases[rol]
+                curva=sum(peso*celula[(paso//unidad+desfase)%4]
+                          for unidad,peso,desfase in ((1,.42,fase),(4,.28,fase),
+                                                       (16,.18,0),(64,.12,0)))
+                x[2]=max(1,min(127,round(x[2]*(1+.36*fuerza*curva))))
+
+
+def tejido(plan, notas):
+    """Contorno común sobre las notas locales. Los ciclos se reinician por sección."""
+    o=plan["opciones"]
+    motivo=o.get("motivo_comun",0)/100
+    ciclos=o.get("ciclos",0)/100
+    if not (motivo or ciclos) or o["raga"] or not o["rejilla_recta"]:
+        return
+    ids={rol:pid for pid,rol in plan["roles"].items()}
+    periodos={"pulso":8,"arp":12,"espiral":10,"contra":16,"acido":8,"eco":12,"lead":16}
+    fuente=sorted(notas.get(ids["arp"],[]))
+    celula=(0,1,-1,1)
+    for i in range(len(fuente)-3):
+        grupo=fuente[i:i+4]
+        if grupo[-1][0]-grupo[0][0]>TICKS: continue
+        ns=[x[1] for x in grupo]
+        if len(set(ns))>=3:
+            celula=tuple((n>ns[0])-(n<ns[0]) for n in ns)
+            break
+    pico=0
+    for sec in plan["secciones"]:
+        if sec["tipo"]=="intro": continue
+        cima=sec["tipo"]=="climax"
+        if cima: pico+=1
+        inicio=sec["desde"]*TICKS
+        fin=inicio+sec["compases"]*TICKS
+        # En el primer pico conduce el arp. En el siguiente responde la espiral.
+        foco="espiral" if pico>=2 else "arp"
+        for j,(rol,periodo) in enumerate(periodos.items()):
+            pid=ids[rol]
+            if _protegida(plan,sec,rol) or o["afinacion"].get(pid): continue
+            if rol=="lead" and not (cima and pico>=2): continue
+            grupos={}
+            for x in notas.get(pid,[]):
+                if inicio<=x[0]<fin and x[0]%6==0:
+                    grupos.setdefault(x[0]//TICKS,[]).append(x)
+            for compas,xs in grupos.items():
+                paleta=sorted({x[1] for x in xs if 48<=x[1]<=88})
+                for x in xs:
+                    paso=(x[0]-inicio)//6
+                    fase=(paso+j*2)%periodo
+                    if ciclos:
+                        acento=(1 if fase==0 else .4 if fase==periodo//2 else -.18)
+                        nivel=(.09 if rol==foco else -.04) if cima else 0
+                        x[2]=min(127,max(1,round(x[2]*(1+ciclos*(nivel+.29*acento)))))
+                    if not motivo or paso%4==0 or rol in ("pulso","acido"): continue
+                    # Inversión y ampliación temporal. El último pico recupera el original.
+                    escala=2 if rol in ("contra","eco") else 1
+                    signo=-1 if rol in ("contra","espiral") and pico<2 else 1
+                    indice=(fase if ciclos else paso)//escala
+                    direccion=signo*celula[indice%4]
+                    peso=motivo*(1 if cima else .65)*(.55 if rol=="lead" else 1)
+                    if not direccion or (paso*37+j*13)%100>=100*peso: continue
+                    opciones=[n for n in paleta if 0<(n-x[1])*direccion<=5]
+                    opciones=[n for n in opciones if not any(y[1]==n and y[0]<x[0]+x[3] and x[0]<y[0]+y[3] for y in xs)]
+                    if opciones:
+                        x[1]=min(opciones,key=lambda n:abs(n-x[1]))

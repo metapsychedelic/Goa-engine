@@ -649,4 +649,99 @@ class Compositor(unittest.TestCase):
             estudio.aplicar_transiciones(a,eventos,{},{"bateria":pista},False)
         self.assertEqual(eventos[90],[("bateria",9,62,100,3)])
 
+    def test_contexto_experimental(self):
+        op=dict(OPTS,compases=96,perfil_goa="clasico",preservar_frases=True,
+                desarrollo=75,rejilla_recta=True,afinacion={"sec2":-12})
+        a,p,_=c.generar(self.cfg,op)
+        b,q,_=c.generar(self.cfg,dict(op,contexto=True))
+        self.assertFalse(p["opciones"]["contexto"])
+        self.assertEqual(q,c.validar_meta(q))
+        for cid,clip in a["clips"].items():
+            if clip["motor"] in ("bajo","bateria","pads"):
+                self.assertEqual(clip,b["clips"][cid])
+        ns={"sec2":[[1600,95,80,4],[1606,98,85,4]]}
+        original=copy.deepcopy(ns)
+        c.desarrollo.registros(q,ns)
+        self.assertEqual(ns,original)
+        q["opciones"]["afinacion"]["sec2"]=0
+        c.desarrollo.registros(q,ns)
+        self.assertLess(ns["sec2"][0][1],95)
+        self.assertEqual(ns["sec2"][1][1]-ns["sec2"][0][1],3)
+
+    def test_registro_cuidado(self):
+        p=c.planificar(dict(OPTS,compases=96,registro_cuidado=True))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t,95,80,4],[t+6,98,85,4]]}
+        p["voz_biblioteca"]="arp"
+        original=copy.deepcopy(ns)
+        p["opciones"]["afinacion"]["sec2"]=-12
+        c.desarrollo.control_agudos(p,ns)
+        self.assertEqual(ns,original)
+        p["opciones"]["afinacion"]["sec2"]=0
+        c.desarrollo.control_agudos(p,ns)
+        delta=ns["sec2"][0][1]-95
+        self.assertIn(delta,(-12,-24,-36))
+        self.assertEqual(ns["sec2"],[[t,95+delta,80,4],[t+6,98+delta,85,4]])
+
+    def test_reparto_octavas(self):
+        p=c.planificar(dict(OPTS,compases=96,registro_cuidado=True))
+        t=p["secciones"][1]["desde"]*96
+        p["opciones"]["afinacion"]["sec2"]=1
+        ns={"sec2":[[t,72,80,4]],"sec3":[[t,72,90,5]]}
+        c.desarrollo.control_agudos(p,ns)
+        self.assertEqual(ns["sec2"],[[t,72,80,4]])
+        self.assertEqual(ns["sec3"],[[t,60,90,5]])
+
+    def test_fractal(self):
+        p=c.planificar(dict(OPTS,compases=96,fractal=85,rejilla_recta=True))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t+6*i,72,80,4] for i in range(16)]}
+        original=copy.deepcopy(ns)
+        for k in ("rejilla_recta","fractal"):
+            q=copy.deepcopy(p)
+            q["opciones"][k]=0
+            c.desarrollo.acentos_fractales(q,ns)
+            self.assertEqual(ns,original)
+        p["voz_biblioteca"]="arp"
+        c.desarrollo.acentos_fractales(p,ns)
+        self.assertEqual(ns,original)
+        p["voz_biblioteca"]=""
+        c.desarrollo.acentos_fractales(p,ns)
+        self.assertNotEqual(ns,original)
+        self.assertEqual([x[:2]+x[3:] for x in ns["sec2"]],[x[:2]+x[3:] for x in original["sec2"]])
+        otra=copy.deepcopy(original)
+        c.desarrollo.acentos_fractales(p,otra)
+        self.assertEqual(ns,otra)
+
+    def test_tejido_vivo(self):
+        o=dict(OPTS,compases=96,rejilla_recta=True,registro_cuidado=True,
+               motivo_comun=75,ciclos=80,fractal=80,
+               curvas_desarrollo={"arp":dict(cc=74,min=35,max=86,lfo=50,periodo=8)})
+        a,p,_=c.generar(self.cfg,o)
+        self.assertEqual(p,c.validar_meta(p))
+        e=estudio.Estudio(a)
+        pts=e.curvas_mod["sec2",74]
+        self.assertTrue(pts and all(35<=v<=86 for t,v in pts))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(e.eventos,v.eventos)
+            self.assertEqual(e.autos,v.autos)
+
+    def test_tejido_protecciones(self):
+        p=c.planificar(dict(OPTS,compases=96,rejilla_recta=True,motivo_comun=100,ciclos=90))
+        t=p["secciones"][1]["desde"]*96
+        ns={"sec2":[[t+i*6,60+i%4,90,4] for i in range(32)]}
+        original=copy.deepcopy(ns)
+        p["voz_biblioteca"]="arp"
+        c.desarrollo.tejido(p,ns)
+        self.assertEqual(ns,original)
+        p["voz_biblioteca"]=""
+        c.desarrollo.tejido(p,ns)
+        self.assertNotEqual(ns,original)
+        self.assertEqual([(t,d) for t,n,v,d in ns["sec2"]],[(t,d) for t,n,v,d in original["sec2"]])
+        self.assertTrue(all(60<=n<=63 for t,n,v,d in ns["sec2"]))
+
 if __name__=="__main__": unittest.main()
