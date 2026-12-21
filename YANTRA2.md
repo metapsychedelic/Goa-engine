@@ -478,3 +478,19 @@ los fills suaves y no duplica el bombo de retorno por defecto. La
 edición manual de transiciones sigue disponible, incluso los fills anteriores.
 Los perfiles de otros géneros no cambian. Ver pruebas de eventos en
 `pruebas.darkprog`; los niveles acústicos reales dependen de los patches.
+
+## Dark progressive · beta 0.236.0
+
+Desarrollo temático por relevos de cuatro a ocho compases en los dos
+perfiles. Eco y contra anticipan el motivo; stabs, arpegio y ácido lo
+presentan y desarrollan. El lead aparece en el primer pico y vuelve
+en un registro más alto en Singularidad (clímax final), con llamada,
+respuesta, expansión y cierre. Minimal sigue limitado a dos voces
+secuenciales simultáneas y Organic a tres (dos con complejidad baja).
+Un relevo directo sustituye sólo un protagonista, sin una página
+de silencio intermedia y sin compartir ruta MIDI simultáneamente.
+El motivo de cuatro grados y su ritmo dependen de una semilla separada
+de la célula de bajo. Se conservan el pulso, stabs, espirales, las
+familias de bajo, los grooves de batería y los fills suaves anteriores.
+La forma incluye todavía huecos intencionados para el breakdown y la salida.
+Los demos v4 usan semillas y tonalidades independientes.

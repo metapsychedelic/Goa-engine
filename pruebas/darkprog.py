@@ -26,12 +26,41 @@ class DarkProg(unittest.TestCase):
             for s in p["secciones"]:
                 for v in s["ventanas"]:
                     self.assertLessEqual(len(v),3 if estilo=="zenon" else 2)
-                    self.assertTrue(len(set(v)^prev)<=1 or len(set(v))==len(prev)==1)
+                    self.assertTrue(len(set(v)-prev)<=1 and len(prev-set(v))<=1)
                     prev=set(v)
                 cl=a["clips"].get(s["id"]+"_bajo",{})
                 self.assertTrue(all(t%24 for t,*_ in cl.get("notas",[])))
                 if s["bajo"]=="none": self.assertFalse(cl.get("notas"))
             self.assertNotEqual(c.planificar(dict(self.opts,estilo=estilo,seed="otra"))["motivo_dark"],p["motivo_dark"])
+
+    def test_desarrollo_tematico_y_climax(self):
+        for estilo,(a,p,d) in self.temas.items():
+            m=p["motivo_dark"]
+            secciones={s["id"]:s for s in p["secciones"]}
+            # El primer tercio contiene distintos protagonistas, no sólo el pedal.
+            primeras=[v for sid in ("entrada","trenza","mantra","pico1") for v in secciones[sid]["ventanas"]]
+            self.assertGreaterEqual(len(set().union(*map(set,primeras))-{"pulso"}),4)
+            self.assertGreaterEqual(sum(len(v)>=2 for v in primeras),len(primeras)-1)
+            # Lead anticipado y recuperado, con frase A/B y expansión de registro.
+            for sid in ("pico1","pico2"):
+                self.assertTrue(any("lead" in v for v in secciones[sid]["ventanas"]))
+                ns=a["clips"][sid+"_sec3"]["notas"]
+                self.assertGreaterEqual(len({n for t,n,v,d in ns}),3)
+                self.assertTrue(all(0<d<=96-t%96 and v<=95 for t,n,v,d in ns))
+            self.assertGreater(max(n for t,n,v,d in a["clips"]["pico2_sec3"]["notas"]),
+                               max(n for t,n,v,d in a["clips"]["pico1_sec3"]["notas"]))
+            alternativa=darkprog.motivo("semilla-alternativa",estilo)
+            self.assertNotEqual((m["hook"],m["ritmo"]),(alternativa["hook"],alternativa["ritmo"]))
+            for rol in ("eco","contra","arp","acido","lead"):
+                frase=[darkprog.frase_motivo(m,estilo,rol,"pico2",b,16) for b in range(16)]
+                self.assertGreater(len({tuple(x) for x in frase[:4]}),1)
+                for notas in frase:
+                    self.assertTrue(all(d>0 and p*6+d<=96 for p,g,d,v in notas))
+                    self.assertTrue(all(p*6+d<q*6 for (p,g,d,v),(q,*_) in zip(notas,notas[1:])))
+            # Arreglos breves conservan el máximo de voces y rutas.
+            for largo in (64,96):
+                plan=c.planificar(dict(self.opts,estilo=estilo,compases=largo))
+                self.assertTrue(all(len(v)<= (2 if estilo=="dark_minimal" else 3) for s in plan["secciones"] for v in s["ventanas"]))
 
     def test_fondo_aditivo_y_variantes(self):
         for estilo,(a,p,d) in self.temas.items():

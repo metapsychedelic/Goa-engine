@@ -850,7 +850,7 @@ def planificar(datos):
             ventanas_res=perfiles_goa.ventanas(pg,sid,largo,o["complejidad"],ss)
         if dark and not o["raga"]:
             ventanas_res,dark_anteriores=darkprog.ventanas(o["estilo"],indices[sid],largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES)
-            frases=[dict(tipo="microscopia",foco=vs[0],respuesta=vs[1] if len(vs)>1 else "",aliento=False) for vs in ventanas_res]
+            frases=[dict(tipo="microscopia",foco=next((v for v in vs if v!="pulso"),vs[0]),respuesta="pulso" if len(vs)>1 and "pulso" in vs else "",aliento=False) for vs in ventanas_res]
             # Mantener el reparto original y sus frases. La espiral de fondo
             # ocupa sólo huecos de un pasaje, sin modificar los relevos posteriores.
             if sid==("retorno" if o["estilo"]=="zenon" and o["climax"]==2 else "vacio"):

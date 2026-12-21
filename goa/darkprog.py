@@ -27,6 +27,21 @@ TARGETS=(
  ("pulso","contra","acido"),("pulso","eco"),("eco",),("pulso",),
  ("pulso","espiral"),("pulso","espiral","acido"),("pulso","acido","stabs"),
  ("pulso","eco"),("pulso",),("eco",))
+# Relevos de protagonista cada 4–8 compases, no capas acumulativas.
+# El primer pico anticipa el motivo; el segundo lo completa.
+RELEVOS={
+ "dark_minimal": {
+    1:("eco","eco","contra"),2:("stabs","stabs","contra","contra"),
+    3:("contra","arp","arp","acido"),4:("acido","lead","lead","contra"),
+    7:("eco","contra"),8:("espiral","espiral","arp","contra"),
+    9:("contra","acido","acido","lead"),10:("lead","lead","acido","lead","lead","stabs"),
+    11:("stabs","eco","eco"),},
+ "zenon": {
+    1:("eco","contra"),2:("stabs","contra","arp"),3:("arp","contra","acido"),
+    4:("contra","acido","lead"),8:("espiral","arp","contra"),
+    9:("espiral","acido","lead"),10:("acido","lead","lead","contra","lead"),
+    11:("contra","eco"),},
+}
 ORDEN=("pulso","contra","acido","stabs","espiral","arp","eco","lead")
 # Cada bloque tiene una función rítmica distinta. Las células largas siguen
 # siendo la firma, pero dejan paso al contratiempo y al 3+3+2.
@@ -113,31 +128,39 @@ def escena(estilo,i,sid,tipo):
 
 def ventanas(estilo,i,largo,seed,reparto,anterior,complejidad,roles):
     """Una operación de orquestación por página: entra, sale o permanece una voz."""
-    rng=random.Random(seed+"/capas")
     destinos=list(TARGETS[i])
-    if estilo=="dark_minimal": destinos=destinos[:2]
-    elif complejidad<55: destinos=destinos[:2]
-    if "contra" in destinos and rng.random()<.45:
-        destinos[destinos.index("contra")]="arp"
+    limite=2 if estilo=="dark_minimal" or complejidad<55 else 3
     rutas={r:(reparto[pid]["salida"],reparto[pid]["canal"]) if reparto is not None else pid
            for pid,r in zip(("sec"+str(i) for i in range(len(roles))),roles)
            if reparto is None or pid in reparto}
-    elegidas=[]
-    for r in destinos:
-        candidatos=(r,)+ORDEN
-        nuevo=next((x for x in candidatos if x in rutas and rutas[x] not in {rutas[y] for y in elegidas}),None)
-        if nuevo: elegidas.append(nuevo)
-    if not elegidas: return [],anterior
     actual=[x for x in anterior if x in rutas]
     res=[]
-    for _ in range(largo//4):
+    n=largo//4
+    relevo=RELEVOS[estilo].get(i)
+    for pagina in range(n):
+        objetivo=list(destinos[:limite])
+        if relevo:
+            # Comprimir la frase en formatos cortos; reservar el pico final al lead.
+            protagonismo=relevo[min(len(relevo)-1,pagina*len(relevo)//n)]
+            if i==10 and pagina==n-1: protagonismo="lead"
+            objetivo=["pulso",protagonismo]
+            if limite==3 and i in (3,4,8,9,10):
+                objetivo.append("espiral" if protagonismo in ("acido","lead") else "acido")
+        elegidas=[]
+        for r in objetivo:
+            candidatos=(r,)+ORDEN
+            nuevo=next((x for x in candidatos if x in rutas and rutas[x] not in {rutas[y] for y in elegidas}),None)
+            if nuevo: elegidas.append(nuevo)
+        if not elegidas: return [],anterior
         sobra=next((r for r in actual if r not in elegidas),None)
         falta=next((r for r in elegidas if r not in actual),None)
         if not actual:
             actual=[elegidas[0]]
         elif sobra:
-            if len(actual)==1 and falta: actual=[falta] # un relevo de solista
-            else: actual.remove(sobra)
+            restantes=[r for r in actual if r!=sobra]
+            if falta and rutas[falta] not in {rutas[x] for x in restantes}:
+                actual=restantes+[falta] # relevo directo sin una página vacía
+            else: actual=restantes
         elif falta and rutas[falta] not in {rutas[x] for x in actual}:
             actual.append(falta)
         res.append(list(actual))
@@ -167,10 +190,15 @@ def fondo(ventanas,estilo,reparto,roles):
 
 def motivo(seed,estilo):
     rng=random.Random(seed+"/"+estilo)
-    return dict(mascara=[list(x) for x in MASCARAS[estilo][rng.randrange(len(MASCARAS[estilo]))]],
+    m=dict(mascara=[list(x) for x in MASCARAS[estilo][rng.randrange(len(MASCARAS[estilo]))]],
                 ciclo=rng.choice((5,7)) if estilo=="zenon" else rng.choice((7,9)),
                 grados=[0,rng.choice((1,2,4)),0,rng.choice((-1,1,3))],
                 fase=rng.randrange(5))
+    # Semilla independiente: no altera las células de bajo ya establecidas.
+    frase=random.Random(seed+"/"+estilo+"/enganche")
+    m["hook"]=[0,frase.choice((1,2,3)),frase.choice((4,5,6)),frase.choice((-1,1,2))]
+    m["ritmo"]=frase.choice((0,1,2))
+    return m
 
 
 # Relación con el motivo madre por sección: conservar identidad con cambios de groove.
@@ -214,6 +242,44 @@ def espiral(m,estilo,ton,raiz,compas,b,energia):
         ns.append([compas*96+paso*6,n,vel,min(5 if k%4==0 else 4,96-paso*6)])
     return ns
 
+
+
+def frase_motivo(m,estilo,rol,sid,b,largo):
+    """Motivo de cuatro grados: llamada, respuesta, expansión y resolución.
+    Devuelve (paso, grado de escala, duración ticks, acento) dentro del compás.
+    La base hipnótica sigue intacta; el protagonista respira cada cuatro barras.
+    """
+    h=m["hook"]; organic=estilo=="zenon"; fase=b%4
+    cima=sid=="pico2"; pico=sid in ("pico1","pico2")
+    # Anticipación fragmentaria; la frase completa aparece al final.
+    ritmos=((2,7,12),(3,9,14),(1,6,11))
+    pasos=ritmos[m["ritmo"]]
+    if organic: pasos=tuple(min(15,p+1) for p in pasos)
+    if fase==0:
+        pares=[(pasos[0],h[0]),(pasos[1],h[1])]
+        if pico: pares.append((pasos[2],h[2]))
+    elif fase==1:
+        pares=[(pasos[0]+1,h[2]),(pasos[2],h[3])]
+        if cima: pares.insert(1,(pasos[1],h[1]))
+    elif fase==2:
+        pares=[(pasos[0],h[0]),(pasos[1],h[1])]
+        if pico: pares.append((pasos[2],h[2]+(7 if cima and (b//4)%2 else 0)))
+    else:
+        pares=[(pasos[0],h[3]),(pasos[1],0)] if pico else [(pasos[1],0)]
+        if cima and b!=largo-1: pares.append((15,h[1]))
+    if rol=="eco":
+        if fase in (0,2): return []
+        pares=pares[-1:]
+    if rol=="contra" and not pico and fase in (0,2): pares=pares[:1]
+    if rol=="arp" and fase==2:
+        pares=[(pasos[0],h[0]),(pasos[1],h[2]),(pasos[2],h[1])]
+    if rol=="acido":
+        pares=[(p,min(4,g)) for p,g in pares]
+    # Lead final más incisivo, sin convertirlo en supersaw ni llenar todos los huecos.
+    d=(11 if organic else 7) if rol=="lead" else 16 if rol=="eco" else 4
+    if cima and rol=="lead" and fase==1: d+=4
+    return [(p,g,min(d,96-p*6,(pares[j+1][0]-p)*6-1 if j+1<len(pares) else 96),
+             (6 if j==0 else 0)+(4 if cima and g==h[2] else 0)) for j,(p,g) in enumerate(pares)]
 
 
 def componer(plan,notas,protegida):
@@ -267,6 +333,18 @@ def componer(plan,notas,protegida):
                 if r not in s["ventanas"][b//4]: continue
                 if r=="espiral" and b//4 in s.get("espiral_fondo",()):
                     ns.extend(espiral(mm,estilo,ton,raices[b],ini+b,b,s["energia"]))
+                    continue
+                # Desarrollo temático sólo en protagonistas; las células
+                # pulso, stabs y espiral (incluido el fondo) no se sustituyen.
+                if r in ("eco","contra","arp","lead","acido") and s["id"] in (
+                    "entrada","trenza","mantra","pico1","retorno","contraluz","memoria","pico2","fragmentos"):
+                    centro=48 if r=="acido" else 60 if r in ("eco","contra") else 72 if r=="lead" and s["id"]=="pico2" else 60
+                    basevel=72 if organic else 67
+                    if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
+                    if r=="eco": basevel-=8
+                    for paso,g,d,acento in frase_motivo(mm,estilo,r,s["id"],b,largo):
+                        n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
+                        ns.append([(ini+b)*96+paso*6,n,basevel+acento,d])
                     continue
                 if r=="eco" and b%2==0: continue
                 if r=="lead" and b%4 not in (1,3): continue
