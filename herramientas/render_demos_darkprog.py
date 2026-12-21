@@ -93,6 +93,7 @@ def render(path):
             pad="pad" in name and not texture
             eco="respuesta" in name
             lead="lead" in name
+            arp="arpegio" in name
             acid="acido" in name
             pulse="pulso" in name
             spiral="espiral" in name
@@ -131,10 +132,12 @@ def render(path):
                 sig=.8*analogico(ph,f,cut,.42)+0.0*noise(t,650,4700)*np.exp(-t/.065)
                 amp=.19;pan=(-1)**(int(a)//ppq%2)*.50
             else:
-                f=plegar(f,120 if not pulse else 90,420 if lead else 330)
+                # Conservar el registro escrito de los protagonistas melódicos.
+                # Antes el techo de 330/420 Hz destruía el contraste de octavas.
+                if not (arp or lead or eco or spiral): f=plegar(f,90 if pulse else 120,330)
                 phase=TAU*f*t
                 # Acento, apertura de filtro y timbre por función, no por campana.
-                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else (360,1550,.22,.20,-.33 if "contra" in name else .35)
+                base,opening,res,amp,pan=(240,760,.18,.21,.16) if pulse else (420,2250,.46,.23,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,1050,.24,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else (430,1800,.14,.16,.40) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
                 cut=base+opening*(.55+v/150)*(.78+.38*frac)*np.exp(-t/(.075 if acid else .045))
                 sig=analogico(phase,f,cut,res,pulse=spiral or pulse)
                 sig+=.48*bp(sig,450,3800)
@@ -146,8 +149,8 @@ def render(path):
             place(sig,start,amp,pan)
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
-                feedback=.44 if texture or fx else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
-                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead)
+                feedback=.44 if texture or fx else .60 if arp else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
+                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead or arp)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
     fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]

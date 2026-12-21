@@ -573,3 +573,25 @@ Demos v7 mantienen las dos semillas diferentes de v6 para comparar el
 cambio compositivo sin cambiar la identidad de los temas. El render conserva
 la síntesis de referencia y la variante limpia: pads y FX tonales, sin
 camas de ruido blanco (el ruido de percusión permanece).
+
+## Minimal · beta 0.240.0
+
+Forma en cuatro arcos locales. Trenza, Inmersión, Materia y Singularidad
+son puntos de llegada con reducción de energía a continuación. El segundo
+y tercer capítulos presentan motivos propios, y el cuarto recupera A.
+Las entradas y los relevos melódicos se resuelven en grupos de 4–16
+compases en vez de estirarse a medida que crece el tema. El primer groove
+empieza pronto; se conserva la duración total indicada y el ajuste manual
+de introducción. Con la opción de un solo clímax se conservan los capítulos
+disponibles del recorrido corto.
+
+Regresan los arpegios modales en ráfagas de pocas notas, respuestas de
+octava y silencios para el delay. El render de referencia ya no pliega
+arpegios, lead, espiral y eco al registro medio. Pulso y bajo mantienen
+su registro y la atmósfera permanece tonal, sin camas de ruido blanco.
+La configuración de hardware y las rutas MIDI no se sustituyen.
+
+Los demos v8 de 144c permiten evaluar los cuatro arcos con las mismas dos
+semillas independientes: `python -m herramientas.demos_darkprog carpeta`.
+La opción `--fragmento` exporta sólo 32c desde la entrada del groove
+para evaluar el fraseo. No se modifican clips guardados.

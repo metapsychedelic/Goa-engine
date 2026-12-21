@@ -11,8 +11,8 @@ import json
 from goa import compositor, estudio
 
 DEMOS=(
-    ("Raices_del_Aire", "zenon", "ZEN-RAICES-173", "F", 272, 136),
-    ("Umbral_Subterraneo", "dark_minimal", "DARK-GEO-419", "E", 256, 138),
+    ("Raices_del_Aire", "zenon", "ZEN-RAICES-173", "F", 144, 136),
+    ("Umbral_Subterraneo", "dark_minimal", "DARK-GEO-419", "E", 144, 138),
 )
 
 def vlq(n):
@@ -31,13 +31,17 @@ def pista(eventos,largo):
     buf.extend(vlq(max(0,largo-prev))+meta(47,b""))
     return b"MTrk"+pack(">I",len(buf))+buf
 
-def exportar(a,p,path):
-    e=estudio.Estudio(a); o=p["opciones"]; largo=o["compases"]*96
+def exportar(a,p,path,inicio=0,compases=None):
+    e=estudio.Estudio(a); o=p["opciones"]
+    compases=o["compases"]-inicio if compases is None else compases
+    offset=inicio*96; largo=compases*96; fin=offset+largo
+    if not 0<=offset<fin<=o["compases"]*96: raise ValueError("Fragmento fuera del tema")
     conductor=[(0,0,meta(3,b"Yantra 2 - arrangement")),
                (0,1,meta(81,round(60_000_000/o["bpm"]).to_bytes(3,"big"))),
                (0,2,meta(88,bytes((4,2,24,8))))]
     for s in p["secciones"]:
-        conductor.append((s["desde"]*96,3,meta(6,s["nombre"].encode("latin-1","replace"))))
+        if inicio<=s["desde"]<inicio+compases:
+            conductor.append(((s["desde"]-inicio)*96,3,meta(6,s["nombre"].encode("latin-1","replace"))))
     rutas={(t["salida"],t["canal"]-1):t for t in a["pistas"] if t["salida"] and not t["mute"]}
     grupos=defaultdict(list)
     # Un puerto virtual por parte, convertido a canales individuales para un DAW.
@@ -47,17 +51,17 @@ def exportar(a,p,path):
     for t,es in e.eventos.items():
         for sal,ch,n,v,d in es:
             r=(sal,ch)
-            if r not in rutas: continue
+            if r not in rutas or t>=fin or t+d<=offset: continue
             canal=canales[r]
             if canal==9: n=drums.get(n,n)
-            grupos[r].extend(((t,2,bytes((0x90|canal,n,v))),
-                              (t+d,0,bytes((0x80|canal,n,0)))))
+            grupos[r].extend(((max(t,offset)-offset,2,bytes((0x90|canal,n,v))),
+                              (min(t+d,fin)-offset,0,bytes((0x80|canal,n,0)))))
     for t,ms in e.mensajes.items():
         for sal,tipo,ch,v,_ in ms:
             r=sal,ch
-            if tipo=="pitchwheel" and r in grupos:
+            if tipo=="pitchwheel" and r in grupos and offset<=t<fin:
                 bend=v+8192
-                grupos[r].append((t,1,bytes((0xe0|canales[r],bend&127,bend>>7))))
+                grupos[r].append((t-offset,1,bytes((0xe0|canales[r],bend&127,bend>>7))))
     pistas=[pista(conductor,largo)]
     for r,events in grupos.items():
         nombre=rutas[r]["nombre"].encode("latin-1","replace")
@@ -65,7 +69,7 @@ def exportar(a,p,path):
     path.write_bytes(b"MThd"+pack(">IHHH",6,1,len(pistas),24)+b"".join(pistas))
     return sum(len(g)//2 for g in grupos.values())
 
-def generar(carpeta):
+def generar(carpeta,fragmento=False):
     carpeta=Path(carpeta); carpeta.mkdir(parents=True,exist_ok=True)
     for nombre,estilo,seed,tonica,compases,bpm in DEMOS:
         opts=dict(estilo=estilo,seed=seed,tonica=tonica,compases=compases,bpm=bpm,
@@ -77,7 +81,14 @@ def generar(carpeta):
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+"_v7")
+        base=carpeta/(nombre+("_v8_32c" if fragmento else "_v8"))
+        if fragmento:
+            inicio=next(s["desde"] for s in p["secciones"] if s["id"]=="entrada")
+            n=exportar(a,p,base.with_suffix(".mid"),inicio,32)
+            # El compañero sólo documenta la ventana de render, no es un preset.
+            base.with_suffix(".json").write_text(json.dumps(dict(datos=dict(estilo=estilo,compases=32),inicio=inicio,seed=seed),indent=2)+"\n")
+            print(nombre,"fragmento",inicio,32,n)
+            continue
         n=exportar(a,p,base.with_suffix(".mid"))
         base.with_suffix(".json").write_text(json.dumps(dict(version=1,tipo="proyecto",nombre=nombre.replace("_"," "),datos=opts),ensure_ascii=False,indent=2)+"\n")
         print(nombre,p["opciones"]["bpm"],p["opciones"]["escala"],n,d["fraseo"]["voces_por_compas"])
@@ -85,4 +96,5 @@ def generar(carpeta):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("carpeta")
-    generar(parser.parse_args().carpeta)
+    parser.add_argument("--fragmento",action="store_true",help="32 compases desde la entrada del groove")
+    args=parser.parse_args(); generar(args.carpeta,args.fragmento)

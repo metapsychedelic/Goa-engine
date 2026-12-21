@@ -62,6 +62,32 @@ class DarkProg(unittest.TestCase):
                 plan=c.planificar(dict(self.opts,estilo=estilo,compases=largo))
                 self.assertTrue(all(len(v)<= (2 if estilo=="dark_minimal" else 3) for s in plan["secciones"] for v in s["ventanas"]))
 
+    def test_cuatro_arcos_y_registro(self):
+        for estilo in ("zenon","dark_minimal"):
+            for seed in ("demo","otro"):
+                opts=dict(self.opts,estilo=estilo,compases=144,seed=seed)
+                a,p,_=c.generar(self.cfg,opts)
+                ss=p["secciones"]
+                self.assertEqual({x["arco_minimal"] for x in ss},{0,1,2,3})
+                for sid in darkprog.APICES:
+                    i=next(i for i,x in enumerate(ss) if x["id"]==sid)
+                    self.assertGreater(ss[i]["energia"],ss[i-1]["energia"])
+                    self.assertGreater(ss[i]["energia"],ss[i+1]["energia"])
+                    self.assertTrue(any("lead" in v for v in ss[i]["ventanas"]))
+                entrada=next(s for s in ss if s["id"]=="entrada")
+                self.assertLessEqual(entrada["desde"],8)
+                arp=a["clips"]["entrada_sec2"]["notas"]
+                self.assertTrue(any(n>=76 for t,n,v,d in arp))
+                self.assertTrue(any(n<76 for t,n,v,d in arp))
+                self.assertTrue(any(0<u-t<=12 for (t,*_), (u,*resto) in zip(arp,arp[1:])))
+                m=p["motivo_dark"]
+                self.assertEqual(len({tuple(m["hook"]),*(tuple(x["hook"]) for x in m["capitulos"])}),3)
+                for sid in ("trenza","contraluz"):
+                    sec=next(s for s in ss if s["id"]==sid)
+                    final=(sec["desde"]+sec["compases"])*16
+                    self.assertTrue(any(t["hasta"]==final and t["hueco"]==["bajo"] for t in a["transiciones"]))
+                self.assertEqual(sum(s["compases"] for s in ss),144)
+
     def test_fondo_aditivo_y_variantes(self):
         for estilo,(a,p,d) in self.temas.items():
             previo=[]

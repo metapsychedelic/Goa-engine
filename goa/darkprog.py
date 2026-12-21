@@ -4,7 +4,11 @@ No se usan máscaras extraídas de temas ni notas de biblioteca como motivo.
 import random
 
 ESTILOS=("zenon","dark_minimal")
-PESOS=(24,16,24,24,24,16,16,16,24,24,32,16,16,8)
+# Cuatro arcos, no una única rampa de energía. Los pesos de 144c
+# forman tres capítulos de 32c y uno de 48c (incluida la salida).
+PESOS=(8,8,16,12,16,4,8,8,16,12,16,8,8,4)
+ARCOS=(0,0,0,1,1,1,2,2,2,3,3,3,3,3)
+APICES=("trenza","pico1","contraluz","pico2")
 NOMBRES=("Niebla","Umbral","Micropulso","Mutación","Inmersión","Resonancia",
          "Cámara vacía","Reentrada","Materia","Presión","Singularidad",
          "Dispersión","Sedimento","Extinción")
@@ -21,7 +25,7 @@ PERFILES=(
  ("clasico","ciclo",5,.34,.43,1,1),("psytrance","espacio",0,.25,.65,1,1),
  ("acido","auto",0,.33,.38,0,1),("psytrance","espacio",0,.23,.65,1,1),
  ("psytrance","puntillo",0,.25,.32,0,1),("clasico","ciclo",7,.27,.43,1,1))
-ENERGIAS=(.13,.30,.48,.58,.73,.51,.22,.37,.52,.65,.86,.56,.35,.17)
+ENERGIAS=(.13,.38,.70,.46,.83,.32,.20,.43,.76,.49,.92,.53,.31,.17)
 TARGETS=(
  ("eco",),("pulso",),("pulso","stabs"),("pulso","contra"),
  ("pulso","contra","acido"),("pulso","eco"),("eco",),("pulso",),
@@ -31,14 +35,14 @@ TARGETS=(
 # El primer pico anticipa el motivo; el segundo lo completa.
 RELEVOS={
  "dark_minimal": {
-    1:("eco","eco","contra"),2:("stabs","stabs","contra","contra"),
-    3:("contra","arp","arp","acido"),4:("acido","lead","lead","contra"),
-    7:("eco","contra"),8:("espiral","espiral","arp","contra"),
+    1:("arp","eco","contra"),2:("arp","stabs","contra","lead"),
+    3:("contra","arp","acido","lead"),4:("acido","lead","arp","lead"),
+    7:("eco","contra"),8:("espiral","arp","contra","lead"),
     9:("contra","acido","acido","lead"),10:("lead","lead","acido","lead","lead","stabs"),
     11:("stabs","eco","eco"),},
  "zenon": {
-    1:("eco","contra"),2:("stabs","contra","arp"),3:("arp","contra","acido"),
-    4:("contra","acido","lead"),8:("espiral","arp","contra"),
+    1:("arp","eco","contra"),2:("arp","contra","stabs","lead"),3:("arp","contra","acido","lead"),
+    4:("lead","acido","arp","lead"),8:("espiral","arp","contra","lead"),
     9:("espiral","acido","lead"),10:("acido","lead","lead","contra","lead"),
     11:("contra","eco"),},
 }
@@ -51,8 +55,8 @@ BAJOS={
  "dark_minimal": ("none","zenon","offbeat","zenon","trote","offbeat","none","sincopado",
                   "zenon","zenon","offbeat","zenon","offbeat","none"),
 }
-BEATS=("break","aire","base","tension","pico","aire","break","base",
-       "tension","aire","pico","base","aire","break")
+BEATS=("break","aire","pico","tension","pico","aire","break","base",
+       "pico","tension","pico","base","aire","break")
 ESTILOS_BEAT=tuple(e+s for e in ESTILOS for s in ("","_break","_aire","_tension","_pico"))
 FILLS=("sombra","sombra_larga")
 FAMILIAS=("zenon","offbeat","trote","sincopado")
@@ -121,6 +125,7 @@ def frontera(estilo,a,b,remates,fuerza):
     if b["tipo"]=="climax":
         if sid=="pico2": return "rise_largo",32,"sombra_larga"
         return "redoble_crash",8,"sombra"
+    if a["id"] in ("trenza","contraluz"): return "respiro",8,"sombra"
     if remates and fuerza>=.35 and sid in ("trenza","mantra","contraluz","memoria"):
         return "respiro",8 if sid in ("trenza","contraluz") else 16,"sombra"
     if cambia or b["tipo"] in ("bajada","outro") or sid=="entrada":
@@ -181,10 +186,15 @@ def ventanas(estilo,i,largo,seed,reparto,anterior,complejidad,roles):
     for pagina in range(n):
         objetivo=list(destinos[:limite])
         if relevo:
-            # Comprimir la frase en formatos cortos; reservar el pico final al lead.
-            protagonismo=relevo[min(len(relevo)-1,pagina*len(relevo)//n)]
-            if i==10 and pagina==n-1: protagonismo="lead"
+            # Una idea dura 4–8c; un capítulo de 16c vuelve a respirar.
+            # No estirar una célula al aumentar la duración total.
+            protagonismo=relevo[pagina%len(relevo)] if n>=len(relevo) else relevo[min(len(relevo)-1,pagina*len(relevo)//n)]
+            if (i in (4,10) or i in (2,8) and n>=3) and pagina==n-1: protagonismo="lead"
             objetivo=["pulso",protagonismo]
+            # El eco de la entrada hace de puente; el arpegio se revela
+            # incluso antes de completar la entrada del ostinato.
+            if i==1 and pagina==0: objetivo=[protagonismo,"pulso"]
+            if i==1 and pagina==1: objetivo=["pulso","arp"]
             # Centro del clímax: retira el pulso y deja que dialoguen dos
             # frases distintas, no dos instrumentos repitiendo el mismo ostinato.
             if i==10 and n>=4 and n//3<=pagina<min(n-1,2*n//3+1):
@@ -245,6 +255,13 @@ def motivo(seed,estilo):
     m["hook"]=[0,frase.choice((1,2,3)),frase.choice((4,5,6)),frase.choice((-1,1,2))]
     m["ritmo"]=frase.choice((0,1,2))
     m["respuesta"]=[m["hook"][1],frase.choice((-2,-1,1)),m["hook"][2],0]
+    # Motivos II y III, independientes de la célula de bajo y de A; IV
+    # recupera A para que el final se reconozca como el mismo viaje.
+    m["capitulos"]=[
+        {"hook":[0,frase.choice((-2,-1)),frase.choice((2,3,4)),frase.choice((1,5))],
+         "respuesta":[4,2,-1,0],"ritmo":(m["ritmo"]+1)%3},
+        {"hook":[0,frase.choice((3,4,5)),frase.choice((1,2)),frase.choice((5,6))],
+         "respuesta":[5,3,1,0],"ritmo":(m["ritmo"]+2)%3}]
     return m
 
 
@@ -296,7 +313,7 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
     propio ritmo, función y registro. El tema A vuelve en el clímax."""
     A=m["hook"]; B=m["respuesta"]; organico=estilo=="zenon"
     fase=b%8; segunda=fase>=4; compas=fase%4
-    cima=sid=="pico2"; pico=sid in ("pico1","pico2")
+    cima=sid=="pico2"; pico=sid in APICES
     # La mutación aparece en el desarrollo; el clímax recupera A y completa B.
     h=B if segunda or sid in ("mantra","memoria") else A
     ritmos=((2,7,12),(3,9,14),(1,6,11))
@@ -317,10 +334,12 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
         # Huecos claros para el lead: responde a su segunda mitad.
         if pico and compas in (0,2): pares=pares[-1:]
     elif rol=="arp":
-        patrones=(((1,h[0]),(5,h[1]),(9,h[2]),(13,h[1])),
-                  ((3,h[2]),(7,h[1]),(12,h[3])),
-                  ((2,h[0]),(5,h[1]),(8,h[2]),(11,h[1]),(14,h[0])),
-                  ((3,h[3]),(9,0)))
+        # Ráfagas modales breves (no un arpegio continuo a corcheas).
+        # La segunda mitad del compás queda para las repeticiones del delay.
+        patrones=(((1,h[0]),(3,h[1]),(4,h[2]),(6,h[1]+7)),
+                  ((6,h[2]),(8,h[1]),(9,h[3]),(11,h[0])),
+                  ((2,h[0]),(5,h[1]),(7,h[2]),(8,h[1]),(10,h[0]+7)),
+                  ((3,h[3]),(5,h[1]),(7,0)))
         pares=list(patrones[compas])
     elif rol=="acido":
         patrones=(((3,h[0]),(7,h[1]),(11,h[0]),(15,h[3])),
@@ -334,7 +353,7 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
         pares=[(q,h[3] if compas==1 else 0)]
     else:
         pares=[(p,h[0]),(r,h[1])]
-    if organico and rol!="lead":
+    if organico and rol not in ("lead","arp"):
         pares=[(min(15,p+1 if j%2==0 else p),g) for j,(p,g) in enumerate(pares)]
     # Último compás: signo de puntuación musical, no repetir otra vuelta.
     if b==largo-1:
@@ -431,6 +450,9 @@ def componer(plan,notas,protegida):
             if o["reparto"] is not None and pid not in o["reparto"]: continue
             ns=[x for x in notas.get(pid,[]) if not ini*96<=x[0]<fin*96]
             mm=motivo(manual["seed"],estilo) if manual.get("seed") else m
+            arco=s.get("arco_minimal",0)
+            if arco in (1,2) and not manual.get("seed"):
+                mm={**mm,**mm["capitulos"][arco-1]}
             # Una célula rítmica repetida; el ciclo sigue su fase a través de las barras.
             fase=random.Random((manual.get("seed") or o["seed"])+r).randrange(mm["ciclo"])
             for b in range(largo):
@@ -442,11 +464,21 @@ def componer(plan,notas,protegida):
                 # pulso, stabs y espiral conservan su identidad.
                 if r in ("eco","contra","arp","lead","acido") and s["id"] in (
                     "entrada","trenza","mantra","pico1","retorno","contraluz","memoria","pico2","fragmentos"):
-                    centro=48 if r=="acido" else 60 if r in ("eco","contra") else 72 if r=="lead" and s["id"]=="pico2" else 60
+                    centro=48 if r=="acido" else 60 if r=="contra" else 72 if r in ("arp","eco","lead") else 60
+                    if r=="lead" and s["id"]=="pico2": centro=84
+                    if r=="arp" and b%8 in (1,3,5,7): centro=60
+                    if r=="eco" and b%8==3: centro=60
                     basevel=72 if organic else 67
+                    if r=="arp": basevel-=9
+                    # Cada capítulo tiene un contorno de respuesta propio;
+                    # la frase madre reaparece en los picos.
+                    frase=mm
+                    if r in ("arp","contra") and s["id"] not in ("entrada","pico1","pico2") and b%16>=8:
+                        local=motivo(s["seed"]+"/"+(manual.get("seed") or "")+"/"+str(b//16),estilo)
+                        frase={**mm,"respuesta":local["respuesta"],"hook":local["hook"],"ritmo":local["ritmo"]}
                     if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
                     if r=="eco": basevel-=8
-                    for paso,g,d,acento in frase_motivo(mm,estilo,r,s["id"],b,largo):
+                    for paso,g,d,acento in frase_motivo(frase,estilo,r,s["id"],b,largo):
                         n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                         ns.append([(ini+b)*96+paso*6,n,basevel+acento,d])
                     continue
@@ -465,7 +497,7 @@ def componer(plan,notas,protegida):
                 for j,paso in enumerate(pasos):
                     g=mm["grados"][(j+((ini+b)//8 if organic else 0))%4]
                     if r=="pulso": g=0
-                    centro=48 if r in ("pulso","acido","stabs") else 60
+                    centro=48 if r in ("pulso","acido","stabs") else 72 if r in ("arp","eco") else 60
                     n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                     d=18 if r in ("eco","lead") else 3 if r in ("stabs","acido") else 5
                     vel=78 if organic else 66

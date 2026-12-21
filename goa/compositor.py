@@ -663,7 +663,7 @@ def _transiciones_musicales(plan):
         if auto_dark:
             # Anticipación: mantener el ritmo de batería y las voces originales.
             # Los ghost hits se superponen sin interrumpir el bombo.
-            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("rise_largo","redoble_crash") or (tipo=="respiro" and a["bajo"]!=b["bajo"] and pasos<=8) else []
+            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("rise_largo","redoble_crash") or (tipo=="respiro" and (a["bajo"]!=b["bajo"] or a["id"] in ("trenza","contraluz")) and pasos<=8) else []
             nivel_fill=round(nivel_fill*(.85 if o["estilo"]=="zenon" else .75))
             nivel_caja=min(nivel_caja,100)
         enlace=auto_dark and o["ambientacion"]>0 and (tipo in ("drop","corte_seco","rise_largo","redoble_crash") or (tipo=="respiro" and pasos>=8))
@@ -800,6 +800,19 @@ def planificar(datos):
     if o["climax"] == 1:
         base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
     longitudes = _duraciones(base, o["compases"], o["seed"])
+    # Minimal: el primer groove llega pronto. No ampliar la introducción
+    # proporcionalmente a la duración; distribuir las páginas recuperadas
+    # entre capítulos posteriores (cada uno contiene frases de 4–16c).
+    if dark and not o["raga"] and not o["intro_compases"] and o["narrativa"] not in ("umbral","penumbra"):
+        limites={"portal":8,"entrada":12,"trenza":16}
+        paginas=0
+        for i,q in enumerate(base):
+            if q[0] in limites and longitudes[i]>limites[q[0]]:
+                paginas+=(longitudes[i]-limites[q[0]])//4
+                longitudes[i]=limites[q[0]]
+        destino=[i for i,q in enumerate(base) if q[0] not in (*limites,"vacio","salida")]
+        for j in range(paginas):
+            longitudes[destino[j%len(destino)]]+=4
     # Duración explícita de portal, manteniendo total y al menos 4c por sección.
     if o["intro_compases"]:
         objetivo=min(o["intro_compases"],o["compases"]-4*(len(base)-1))
@@ -811,6 +824,15 @@ def planificar(datos):
         longitudes=[16,16,16,16,24,8,16,16,32,24,32,8,8,8]
     if umbral and o["compases"]==176 and o["climax"]==2 and o["intro_compases"] in (0,16):
         longitudes=[16,16,16,16,16,12,8,8,4,8,32,8,8,8]
+    if dark:
+        # El reparto de capítulos en temas largos sigue respetando el
+        # límite de 64c por clip/sección, incluida la opción de un clímax.
+        sobrantes=sum(max(0,l-64)//4 for l in longitudes)
+        longitudes=[min(64,l) for l in longitudes]
+        for _ in range(sobrantes):
+            i=min((i for i in range(1,len(base)) if longitudes[i]<64),
+                  key=lambda i:(longitudes[i],-base[i][3],i))
+            longitudes[i]+=4
     partes = []
     inicio = 0
     for q, largo in zip(base, longitudes):
@@ -946,6 +968,7 @@ def planificar(datos):
         if chill: partes[-1]["acorde"]="menor_add9"
         if dark:
             partes[-1]["acorde"]="quintas"
+            partes[-1]["arco_minimal"]=darkprog.ARCOS[indices[sid]]
             if not o["raga"]:
                 partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste,ss)
             if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
