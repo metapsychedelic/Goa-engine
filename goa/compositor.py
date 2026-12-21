@@ -215,7 +215,20 @@ def opciones(datos):
     from . import estudio
     junto=datos.get("junto")
     filas=estudio.validar_filas_kit(junto["filas"]) if isinstance(junto,dict) and junto.get("filas") else []
-    return dict(junto=dict(filas=filas,solo_capas=True),reparto=_reparto(datos),kit_fills=bool(datos.get("kit_fills")),
+    reparto=_reparto(datos)
+    patches={}
+    raw=datos.get("patches_roles")
+    if isinstance(raw,dict):
+        for grupo in _grupos(reparto).values():
+            ids=[IDS[ROLES.index(r)] for r in grupo]
+            if len(ids)<2 or not any(raw.get(k) for k in ids): continue
+            for k in ids:
+                valor=_entero(raw.get(k),0,0,129)
+                if not 1<=valor<=128:
+                    raise ValueError("Asigna programas 1–128 a todos los roles del instrumento compartido o déjalos todos vacíos")
+                patches[k]=valor
+    return dict(adaptar=bool(datos.get("adaptar",False)),patches_roles=patches,
+                junto=dict(filas=filas,solo_capas=True),reparto=reparto,kit_fills=bool(datos.get("kit_fills")),
                 kit_salida=str(datos.get("kit_salida") or "")[:40],kit_canal=_entero(datos.get("kit_canal"),8,1,16),
                 kit_caja=_entero(datos.get("kit_caja"),36,0,127),kit_tom=_entero(datos.get("kit_tom"),-1,-1,127),
                 nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
@@ -302,16 +315,50 @@ def _reparto(datos):
     return rutas
 
 
-def _repartir(o,ventanas,inicio):
-    rutas=o["reparto"]
-    if rutas is None: return
+def _grupos(rutas):
     grupos=defaultdict(list)
     for pid,rol in zip(IDS,ROLES):
-        if pid in rutas:
+        if rutas and pid in rutas:
             m=rutas[pid]
             grupos[m["salida"],m["canal"]].append(rol)
+    return grupos
+
+
+def _repartir(o,ventanas,inicio,tipo,energia):
+    if o["reparto"] is None: return
+    grupos=_grupos(o["reparto"])
+    base=("arp","pulso","acido","espiral")
+    ancla=next((r for r in base if any(r in g for g in grupos.values())),None)
+    ultimo={}
     for i,original in enumerate(ventanas):
         if not original: continue
+        if o["adaptar"] and not o["raga"] and tipo not in ("intro","outro","break"):
+            # Una voz sostiene el ostinato. Los relevos ocurren en frases completas.
+            cima=tipo=="climax"
+            disponibles=[]
+            for ruta,roles in grupos.items():
+                turno=(inicio//8+i//2)%len(roles)
+                orden=roles[turno:]+roles[:turno]
+                candidatos=[r for r in orden if r in original] or orden
+                elegido=candidatos[0]
+                if ancla in roles and len(grupos)>1 and i%3!=2:
+                    elegido=ancla
+                elif "lead" in roles and cima and i%4 in (1,2):
+                    elegido="lead"
+                elif i%2 and ruta in ultimo and not cima:
+                    elegido=ultimo[ruta]
+                elif len(roles)>1 and i%2==0 and elegido==ultimo.get(ruta):
+                    elegido=next(r for r in orden if r!=elegido)
+                ultimo[ruta]=elegido
+                disponibles.append(elegido)
+            n=len(grupos)
+            limite=min(n,max(1,round(n*(.42+.5*energia)),min(2,n)))
+            if cima: limite=min(n,max(limite,len(original)))
+            if i==0 and not cima and n>=3: limite=max(2,limite-1)
+            rot=i%len(disponibles)
+            orden=disponibles[rot:]+disponibles[:rot]
+            ventanas[i]=sorted(orden,key=lambda r:(r!=ancla,not(cima and r=="lead"),r not in original))[:limite]
+            continue
         elegidas=[]
         for roles in grupos.values():
             turno=(inicio//4+i)%len(roles)
@@ -716,7 +763,7 @@ def planificar(datos):
         else:
             frases = _frases(o,sid,tipo,energia,ss,ventanas_res,max_voces) if o["evolucion"] or o["dialogo"] else []
         if o["reparto"] is not None:
-            _repartir(o,ventanas_res,inicio)
+            _repartir(o,ventanas_res,inicio,tipo,energia)
             for f,vs in zip(frases,ventanas_res):
                 if f["foco"] not in vs: f["foco"]=next(iter(vs),"")
                 if f["respuesta"] not in vs or f["respuesta"]==f["foco"]:
@@ -891,6 +938,13 @@ def _perfil(s, plan, sec, i):
             s.update(estilo="clasico",figura="ciclo" if rol=="lead" else "pedal",ciclo=5 if rol=="lead" else 0,
                      registro=1,octava=1,gate=.82 if rol=="lead" else .67,variar=.04,mutacion=0,
                      operadores=0,remate=.7,frase=4 if sec["tipo"]=="climax" else 2,velocidad=91 if rol=="lead" else 79)
+    cantidad=len(_grupos(o["reparto"]))
+    if o["adaptar"] and cantidad and not o["raga"] and not desarrollo._protegida(plan,sec,rol):
+        if cantidad<=2:
+            s.update(densidad=min(1,s["densidad"]*(1.22 if cantidad==1 else 1.10)),
+                     huecos=min(s["huecos"],.22 if cantidad==1 else .36),frase=4)
+        elif cantidad>=5 and rol in ("eco","stabs","contra"):
+            s.update(velocidad=74,acento=90)
     if rol=="lead" and sec["id"] in ("mantra","memoria"):
         s.update(variar=0, mutacion=0, operadores=0)
 
@@ -962,6 +1016,64 @@ def config_simulada(plan):
                                anticipa=False,resolver=False,cambios=json.dumps(cambios,separators=(",",":"))))
     c["cancion"].update(activa=True,al_final="quedarse")
     return config.normalizar(c)
+
+
+def _frase_adaptada(plan,notas):
+    """Escribir pregunta/respuesta con alturas locales y conservar todos los ataques."""
+    o=plan["opciones"]
+    n=len(_grupos(o["reparto"]))
+    if not o["adaptar"] or not n or o["raga"]: return
+    for sec in plan["secciones"]:
+        if sec["tipo"] in ("intro","outro","break"): continue
+        a=sec["desde"]*96
+        b=a+96*sec["compases"]
+        for pid in o["reparto"]:
+            rol=plan["roles"][pid]
+            if desarrollo._protegida(plan,sec,rol): continue
+            barras=defaultdict(list)
+            for x in notas.get(pid,[]):
+                if a<=x[0]<b: barras[(x[0]-a)//96].append(x)
+            for bar,xs in barras.items():
+                vs=sec["ventanas"][bar//4]
+                if rol not in vs: continue
+                indice=vs.index(rol)
+                # El segundo plano se adelanta en la respuesta de cada cuatro compases.
+                responde=bar%4>=2
+                foco=(indice==(int(responde) if n<=2 else (bar//2)%len(vs)))
+                paleta=sorted({x[1] for x in xs})
+                for x in xs:
+                    fuerte=x[0]%24==0
+                    v=1.08 if foco else .94 if n<=3 else .89
+                    if n==1: v=1.1 if fuerte!=responde else .93
+                    x[2]=min(127,max(1,round(x[2]*v)))
+                    if n>2 or not responde or fuerte or len(paleta)<2: continue
+                    # Respuesta solista o segunda voz. No cambiar el acorde ni el ancla del dúo.
+                    if n==2 and indice==0: continue
+                    if (x[0]//6)%8 not in (2,5,7): continue
+                    destino=paleta[-1-paleta.index(x[1])]
+                    if abs(destino-x[1])<=5 and not any(y[1]==destino and y[0]<x[0]+x[3] and x[0]<y[0]+y[3] for y in xs):
+                        x[1]=destino
+
+
+def _programar_roles(arreglo):
+    """Usar el carril de patches nativo. Un cambio por relevo audible."""
+    o=arreglo["compositor"]["opciones"]
+    programas=o.get("patches_roles",{})
+    if not programas: return
+    pistas={p["id"]:p for p in arreglo["pistas"]}
+    entradas=[]
+    for r in arreglo["regiones"]:
+        k=r["pista"]
+        if k not in programas: continue
+        for t,*_ in arreglo["clips"][r["clip"]]["notas"]:
+            entradas.append((r["desde"]+t//6,k))
+    ultimos={}
+    for paso,k in sorted(entradas):
+        p=pistas[k]
+        ruta=p["salida"],p["canal"]
+        if ultimos.get(ruta)==programas[k]: continue
+        p.setdefault("patches",[]).append([paso,programas[k],p["nombre"]])
+        ultimos[ruta]=programas[k]
 
 
 def simular(plan):
@@ -1046,6 +1158,7 @@ def simular(plan):
     notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
     if o["lead_hibrido"] and not o["raga"]:
         notas=perfiles_goa.articular_nativo(plan,notas)
+    _frase_adaptada(plan,notas)
     desarrollo.tejido(plan,notas)
     if o["contexto"] and not o["raga"]:
         desarrollo.registros(plan,notas)
@@ -1227,6 +1340,7 @@ def generar(cfg, datos, anterior=None):
                                        familia=rol,parte=sec["nombre"],seed=seed,estilo=o["estilo"],compases=sec["compases"],notas=clip)
             arreglo["regiones"].append(dict(id=cid,pista=pid,clip=cid,desde=sec["desde"]*16,
                                             pasos=sec["compases"]*16,sigue=False))
+    _programar_roles(arreglo)
     a=estudio.validar(arreglo)
     diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"] and (not o["reparto"] or p["id"] not in IDS)],
@@ -1311,4 +1425,15 @@ def regenerar(cfg, anterior, datos):
         raise ValueError("Se alcanzó el límite de clips o regiones")
     # Mantener controles, rutas, automatización y transiciones manuales intactos.
     a["compositor"]=plan
+    if o.get("patches_roles"):
+        # Regenerar únicamente si el usuario no retocó los carriles automáticos.
+        referencia=copy.deepcopy(anterior)
+        def carriles(x):
+            return {p["id"]:p.get("patches",[]) for p in x["pistas"] if p["id"] in o["patches_roles"]}
+        def reconstruir(x):
+            for p in x["pistas"]:
+                if p["id"] in o["patches_roles"]: p["patches"]=[]
+            _programar_roles(x)
+        reconstruir(referencia)
+        if carriles(referencia)==carriles(anterior): reconstruir(a)
     return estudio.validar(a),plan,diag
