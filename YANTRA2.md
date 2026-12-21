@@ -378,3 +378,35 @@ rutas MIDI imaginadas: guarda las que uses en tu equipo.
 
 Pruebas sin hardware: `python -m unittest pruebas.presets_estudio pruebas.compositor`
 y `node pruebas/presets_estudio_web.js`.
+
+## Chillgressive (0.232.0 Beta)
+
+En Estudio → Compositor, elige **Chillgressive** en Estilo. Se aplican valores
+musicales recomendados (120 BPM editable, menor/dórico por seed, menor
+densidad, 24 compases de introducción, menos redobles y más ambiente).
+Se conservan seed, duración y rutas MIDI; puedes conservar los overrides de
+escenas anteriores o comenzar con los propios del estilo. El arreglo abierto
+no cambia hasta generar.
+
+No es un cambio de tempo de Goa. Usa el motor de bajo chillgressive (rolling
+de acento desplazado) con offbeat en entradas/descensos y descansos sin
+bombo. El beat nuevo mantiene negras estables, caja más suave en 2 y 4 y tres
+máscaras sincopadas de hats. En el kit de capas se conserva el mapa real de
+Estudio. Los pads usan menor add9 y progresiones más lentas de 4–8 compases.
+El lead y el eco desarrollan dos células originales A/B, con respuestas
+espaciadas y una pequeña expansión en el clímax. El reparto programa hasta
+tres voces melódicas simultáneas, además de la base. La forma propia mantiene
+los IDs de los 14 tramos de Estudio y permite un pico o dos; la seed cambia sus
+duraciones, motivos y variantes. La regeneración individual conserva el resto
+del arreglo y las familias manuales siguen teniendo prioridad.
+
+Las transiciones automáticas son respiros suaves, no grandes redobles.
+Puedes elegir fills más contundentes manualmente. El selector de narrativa
+genérico se oculta en Chillgressive porque utiliza su propia forma, mientras
+que la duración, las progresiones, los bajos y las seeds por escena siguen
+siendo editables. Guarda una formación y prueba tres seeds de 240 compases
+(8 minutos a 120 BPM) para comparar motivos y groove.
+Los patches/samples y sus colas de delay/reverb siguen dependiendo del equipo.
+
+Pruebas: `python -m unittest pruebas.chillgressive pruebas.compositor pruebas.presets_estudio`
+y `node pruebas/presets_estudio_web.js`. Sin hardware MIDI.

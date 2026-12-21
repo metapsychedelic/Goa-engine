@@ -25,6 +25,7 @@ ESTILOS = {
     "intro_bombo": "Intro bombo: bombo suave y hats que van entrando, sin caja",
     "sin_bombo": "Sin bombo (break): hats y capa, sin bombo ni caja",
     "climax": "Clímax: todo, ride encima y ghost notes",
+    "chillgressive": "Chillgressive: bombo estable, caja suave, hats sincopados y espacio",
     "minimal": "Minimal: bombo, un hat y la capa euclidiana",
     "breaks": "Breaks híbrido: el break en caja y hats (cortado y reordenado) sobre el bombo psy en negras",
     "medio_tiempo": "Medio tiempo: bombo en el 1 y antes del 3, caja en el 3 (intros, breakdowns)",
@@ -200,6 +201,9 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             ghosts.append((x, R['caja'].choice(CONDICIONES), 30 + R['caja'].randrange(0, 22)))
     if solo_ghosts and len(ghosts) < 2:
         ghosts += [(x, "siempre", 40) for x in (7, 15) if x not in [gg[0] for gg in ghosts]]
+    if estilo=="chillgressive":
+        hat=_patron(R["hats"].choice(("0121012101210121","0021012100210121","0121002101210021")))
+        capa=_patron(R["capa"].choice(("0020002000200020","0000002000000120","0002001000020010")))
     # Por compás: cada voz con su propio azar (cambiar una seed no mueve las demás).
     RB = random.Random(f"bombo-c:{sd['bombo']}")
     RC = random.Random(f"caja-c:{sd['caja']}")
@@ -243,7 +247,12 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
         base = c * 16
         fin_frase = c % cada == cada - 1
         # --- Bombo ---
-        if estilo in ("psy", "rolling", "goa", "climax", "minimal", "breaks"):
+        if estilo == "chillgressive":
+            for t in (0,4,8,12):
+                g(base+t,"bombo",110 if t==0 else 104)
+            if fin_frase and RB.random()<variacion*.35:
+                g(base+15,"bombo",65)
+        elif estilo in ("psy", "rolling", "goa", "climax", "minimal", "breaks"):
             bombo_psy(c, base)
         elif estilo == "intro_bombo":
             for t in (0, 4, 8, 12):
@@ -256,7 +265,14 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                 if x == "K":
                     g(base + t, "bombo", 110 if t == 0 else 98)
         # --- Caja ---
-        if estilo in ("psy", "rolling", "goa", "climax"):
+        if estilo == "chillgressive":
+            if not solo_ghosts:
+                for t in (4,12):
+                    g(base+t,"caja",89 if t==4 else 96)
+            if c%2==1:
+                for t,cond,v in ghosts[:1]:
+                    if _cond(cond,c,cada): g(base+t,"caja",v)
+        elif estilo in ("psy", "rolling", "goa", "climax"):
             if not solo_ghosts:
                 for t in (4, 12):
                     g(base + t, "caja", 108)
@@ -302,7 +318,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             curva = (42, 78, 112, 84)[t % 4]
             g(base + t, "hat", curva * vel_hat / 94 + (6 if v == 2 else 0), 2, sw(t))
         # Ráfaga de fusas en los hats al final de cada 4 u 8 compases (sensación de velocidad).
-        if fin_frase and (c + 1) % 4 == 0 and estilo not in ("intro_bombo", "sin_bombo") and RH.random() < 0.6:
+        if fin_frase and (c + 1) % 4 == 0 and estilo not in ("intro_bombo", "sin_bombo", "chillgressive") and RH.random() < 0.6:
             for k, t in enumerate(range(12, 16)):
                 g(base + t, "hat", 60 + k * 12, 1, PASO // 2)
         # --- Capa (Drum 4 de la Circuit) ---
@@ -333,7 +349,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             if hit and (densidad >= 0.3 or t % 2 == 0):
                 g(base + t, "shaker", 58 + acento, 2, sw(t))
         rp = {"negras": "2000200020002000", "332": "2002002020020020", "contra": "0020002000200020", "campana": "2010201020102010"}[ride]
-        if estilo in ("climax", "goa", "breaks") or densidad > 0.6:
+        if estilo in ("climax", "goa", "breaks") or densidad > (0.74 if estilo=="chillgressive" else 0.6):
             for t, v in enumerate(_patron(rp)):
                 if v:
                     g(base + t, "ride", 70 + (16 if v == 2 else 0), 4, sw(t))

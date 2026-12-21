@@ -11,7 +11,7 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive
 from .escalas import nombre_a_clase
 
 VERSION = 11
@@ -23,11 +23,11 @@ NOMBRES = ("Pulso", "Contrapunto", "Arpegio", "Lead principal", "Ácido", "Respu
 AUX = ("bajo", "pads", "bateria", "llamada", "respuesta", "fx", "texturas")
 AUX_NOMBRES = ("Bajo", "Pad", "Batería · Circuit", "Diálogo · llamada", "Diálogo · respuesta", "FX", "Texturas")
 ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frigio_dominante", 142),
-           "modern": ("fullon", "frigio", 148)}
+           "modern": ("fullon", "frigio", 148), "chillgressive": ("chillgressive", "menor", 120)}
 COLORES_TONALES = ("anterior","auto","menor","dorico","frigio","menor_armonica","frigio_dominante","hungara_menor","doble_armonica")
 ESCALAS_RAGA = {"bhairav":"doble_armonica","bhairavi":"frigio","todi":"raga:todi","marwa":"raga:marwa","hijaz":"frigio_dominante"}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
-BAJOS = ("none", "rolling", "offbeat", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote")
+BAJOS = ("none", "rolling", "offbeat", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote", "chillgressive")
 TRANSICIONES = ("auto","none","redoble_crash","corte_seco","rise_largo","drop","respiro")
 FAMILIAS = ("auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido")
 TIPO_BIB_ROL = {"contra":"riff","arp":"arpegio","lead":"melodia","acido":"riff","eco":"melodia","stabs":"acordes","espiral":"arpegio"}
@@ -69,6 +69,7 @@ PROFILES = {
                 ("psytrance","octavas",0,.53,.45,2,2), ("psytrance","mantra",0,.75,.60,2,2),
                 ("acido","auto",0,.83,.52,0,2), ("psytrance","espacio",0,.59,.39,1,2),
                 ("psytrance","puntillo",0,.55,.36,1,1), ("arpegio3","auto",0,.56,.40,1,2)),
+    "chillgressive": chillgressive.PERFILES,
     "modern": (("psytrance","puntillo",0,.77,.40,0,1), ("psytrance","espacio",0,.73,.37,1,2),
                ("psytrance","rafaga",0,.60,.34,2,2), ("psytrance","riff",0,.65,.51,2,2),
                ("acido","auto",0,.84,.39,0,2), ("psytrance","octavas",0,.60,.31,1,2),
@@ -137,7 +138,7 @@ def opciones(datos):
     if color=="auto":
         # El color oriental es una posibilidad, no un supuesto de Goa/Psy.
         pool={"goa":("menor","dorico","frigio"),"classic":("menor","frigio","dorico"),
-              "modern":("menor","frigio","menor")}[estilo]
+              "modern":("menor","frigio","menor"),"chillgressive":("menor","dorico","menor")}[estilo]
         escala=random.Random(semilla(seed,"color_tonal")).choice(pool)
     elif color!="anterior": escala=color
     modo_raga=datos.get("raga") if isinstance(datos.get("raga"),str) and datos.get("raga") in ESCALAS_RAGA else ""
@@ -239,7 +240,7 @@ def opciones(datos):
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
                 registro_cuidado=bool(datos.get("registro_cuidado",False)),
-                narrativa=datos.get("narrativa") if datos.get("narrativa") in narrativa.MODOS else "anterior",
+                narrativa="auto" if estilo=="chillgressive" else datos.get("narrativa") if datos.get("narrativa") in narrativa.MODOS else "anterior",
                 remates_frase=bool(datos.get("remates_frase",True)),
                 seed_riff=str(datos.get("seed_riff") or "").strip()[:64],
                 contexto=bool(datos.get("contexto",False)),
@@ -361,7 +362,7 @@ def _repartir(o,ventanas,inicio,tipo,energia):
     ultimo={}
     for i,original in enumerate(ventanas):
         if not original: continue
-        if o["adaptar"] and not o["raga"] and tipo not in ("intro","outro","break"):
+        if o["estilo"]!="chillgressive" and o["adaptar"] and not o["raga"] and tipo not in ("intro","outro","break"):
             # Una voz sostiene el ostinato. Los relevos ocurren en frases completas.
             cima=tipo=="climax"
             disponibles=[]
@@ -423,6 +424,8 @@ def _frases(o, sid, tipo, energia, ss, ventanas, limite):
                 pool = ["eco", "contra", "espiral"]
             elif o["estilo"] == "goa":
                 pool = ["contra", "arp", "eco", "espiral"]
+            elif o["estilo"] == "chillgressive":
+                pool = ["eco", "arp", "contra"]
             elif o["estilo"] == "classic":
                 pool = ["contra", "acido", "eco"]
             else:
@@ -484,7 +487,7 @@ def _orquestar(plan, notas):
                 if rol == foco:
                     conservar = 1.0
                 elif rol == pareja:
-                    solape = {"goa":.40,"classic":.16,"modern":.12}[o["estilo"]]
+                    solape = {"goa":.40,"classic":.16,"modern":.12,"chillgressive":.20}[o["estilo"]]
                     if rol == "lead":
                         if dialogo >= .5:
                             continue
@@ -609,7 +612,13 @@ def _transiciones_musicales(plan):
         if tipo=="auto":
             if a["id"]=="portal" and plan.get("obertura") and not o["entradas_preparadas"]: continue
             if not fuerza: continue
-            if a["id"]=="portal" and o["entradas_preparadas"]: tipo="redoble_crash"
+            if o["estilo"]=="chillgressive":
+                if b["tipo"]=="climax": tipo="respiro"
+                elif b["tipo"]=="break": tipo="respiro"
+                elif b["id"]=="retorno": tipo="respiro"
+                elif _prob(a["seed"],"frontera")<fuerza*.35: tipo="respiro"
+                else: continue
+            elif a["id"]=="portal" and o["entradas_preparadas"]: tipo="redoble_crash"
             elif a.get("arco",{}).get("forma")=="penumbra" and b["id"] in ("descenso","vacio"): tipo="redoble_crash"
             elif a.get("arco",{}).get("forma")=="penumbra" and b["id"]=="memoria": tipo="rise_largo"
             elif a.get("arco",{}).get("forma")=="penumbra" and a["bajo"]==b["bajo"]=="trote": continue
@@ -624,10 +633,10 @@ def _transiciones_musicales(plan):
             elif _prob(a["seed"],"frontera")<fuerza*.45: tipo="respiro"
             else: continue
         B=b["desde"]*16
-        pasos=min(a["compases"]*16,cfg.get("pasos",32 if tipo=="rise_largo" else 4 if tipo in ("drop","corte_seco") else 16))
+        pasos=min(a["compases"]*16,cfg.get("pasos",32 if tipo=="rise_largo" else 4 if tipo in ("drop","corte_seco") else 8 if o["estilo"]=="chillgressive" else 16))
         sube=b["energia"]>a["energia"]
         bombo=cfg.get("bombo",False)
-        golpe=bool(o["impactos"] and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
+        golpe=bool(o["impactos"] and (o["estilo"]!="chillgressive" or cfg.get("transicion","auto")!="auto") and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
         salen=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in b["ventanas"][0] and r!="pulso"]
         entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
         if o["preservar_frases"]: salen,entran=[],[]
@@ -639,14 +648,14 @@ def _transiciones_musicales(plan):
         if tipo=="rise_largo": hueco.append("bajo")
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
-            bateria=dict(on=True,pista="bateria",fill=fill,crash=-1,bombo=bombo,
+            bateria=dict(on=not (o["estilo"]=="chillgressive" and tipo=="respiro" and "fill" not in cfg),pista="bateria",fill=fill,crash=-1,bombo=bombo,
                 respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
             fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
             sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
             voces=dict(on=True,sale=salen,entra=[] if golpe else entran,entra_compases=1,puente="pads"),
             densidad=dict(on=False),pivote=dict(on=tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal"),pista="texturas",de="b")))
-    if o["entradas_preparadas"] and o["transiciones"]:
+    if o["estilo"]!="chillgressive" and o["entradas_preparadas"] and o["transiciones"]:
         # Anticipar reapariciones principales dentro de secciones. No cortar
         # las secuencias: un swell o pivote durante el compás anterior.
         ultimo=-128
@@ -674,7 +683,7 @@ def _plan_transiciones(plan):
     o=plan["opciones"]
     secciones=plan["secciones"]
     if not o["usar_transiciones"]: return []
-    if o["fraseo_musical"]: return _transiciones_musicales(plan)
+    if o["fraseo_musical"] or o["estilo"]=="chillgressive": return _transiciones_musicales(plan)
     res=[]
     def crear(sec, final, receta, pasos, fill, siguiente, micro=False):
         inicio=final-min(pasos,sec["compases"]*16)
@@ -732,6 +741,8 @@ def planificar(datos):
     base = list(BASE)
     pg=o["perfil_goa"]
     if pg: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,perfiles_goa.PESOS[pg])]
+    chill=o["estilo"]=="chillgressive"
+    if chill: base=[(*q[:3],peso,*q[4:]) for q,peso in zip(base,chillgressive.PESOS)]
     if o["climax"] == 1:
         base = [q for q in base if q[0] not in ("retorno","contraluz","memoria","pico2")]
     longitudes = _duraciones(base, o["compases"], o["seed"])
@@ -752,6 +763,8 @@ def planificar(datos):
         sid, nombre, tipo, _, energia, bajo, armonia, beat, ventanas = q
         ajuste = o["secciones"].get(sid, {})
         ss = ajuste.get("seed") or semilla(o["seed"], "seccion", sid)
+        if chill:
+            nombre,energia,bajo,armonia,beat,_,_=chillgressive.ESCENAS[sid]
         if o["estilo"] == "classic":
             if beat == "goa": beat = "psy"
             if sid == "pico2": armonia = "pad_guia"
@@ -803,6 +816,9 @@ def planificar(datos):
                 voces.append("espiral" if i % 4 == 1 else "stabs")
             voces = list(dict.fromkeys(voces))[:max_voces]
             ventanas_res.append(voces)
+        if chill and not o["raga"]:
+            ventanas_res=chillgressive.ventanas(sid,largo,o["complejidad"],ss)
+            max_voces=max(1,max(map(len,ventanas_res)))
         if pg and not o["raga"]:
             ventanas_res=perfiles_goa.ventanas(pg,sid,largo,o["complejidad"],ss)
         if o["raga"] and o["raga_narrativa"] and armonia=="solo_pad":
@@ -843,8 +859,10 @@ def planificar(datos):
         if o["raga"]:
             progresion={"portal":"pedal_sa","entrada":"pedal_sa","vacio":"pedal_sa","mantra":"pedal_iv","memoria":"i_bII","pico1":"i_v","pico2":"i_iv_bII_i","salida":"pedal_sa"}.get(sid,"pedal_iv")
         if umbral or penumbra: progresion="pedal_sa"
+        if chill and not o["raga"]:
+            progresion=chillgressive.ESCENAS[sid][5] if o["armonia_variada"] else "pedal_iv"
         perfiles={}
-        for rol,pool in FIGURAS_ROL.items():
+        for rol,pool in (chillgressive.FAMILIAS if chill else FIGURAS_ROL).items():
             if o["acompanamiento"] and _prob(ss,"familia",rol) < o["acompanamiento"]/100:
                 candidatas=tuple(x for x in pool if x!="tresillo") if o["rejilla_recta"] else pool
                 perfiles[rol]=random.Random(semilla(ss,"familia",rol)).choice(candidatas)
@@ -852,10 +870,11 @@ def planificar(datos):
             if "seed" in v: seeds[rol]=v["seed"]
             if v.get("familia") and v["familia"]!="auto": perfiles[rol]=v["familia"]
         partes.append(dict(id=sid, nombre=nombre, tipo=tipo, desde=inicio, compases=largo,
-                           energia=energia, bajo=bajo, armonia=armonia, viaje=camino, progresion=ajuste.get("progresion",progresion), cada=ajuste.get("cada",4), perfiles=perfiles,
+                           energia=energia, bajo=bajo, armonia=armonia, viaje=camino, progresion=ajuste.get("progresion",progresion), cada=ajuste.get("cada",chillgressive.ESCENAS[sid][6] if chill else 4), perfiles=perfiles,
                            beat=beat, seed=ss, seeds=seeds, seed_bateria=semilla(ss,"bateria"),
                            seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
                            seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res, frases=frases))
+        if chill: partes[-1]["acorde"]="menor_add9"
         if penumbra and o["color_tonal"]=="auto":
             partes[-1]["escala"]=("menor_armonica" if sid in ("portal","entrada","trenza","mantra","pico1","disolucion","salida")
                                    else "frigio" if sid in ("descenso","vacio","retorno","contraluz") else "menor")
@@ -871,6 +890,7 @@ def planificar(datos):
     plan["voz_biblioteca"]=(random.Random(semilla(o["seed"],"voz_biblioteca")).choice(candidatas)
                            if seleccion=="auto" and candidatas else seleccion if seleccion in candidatas else "")
     if not o["peso_biblioteca"]: plan["voz_biblioteca"]=""
+    if chill: plan["motivos_chillgressive"]=chillgressive.motivos(o["seed_riff"] or o["seed"])
     if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg,o["color_tonal"]!="anterior")
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
@@ -879,7 +899,7 @@ def planificar(datos):
         plan["obertura"]=intro
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
-    narrativa.planificar(plan)
+    if not chill: narrativa.planificar(plan)
     plan["transiciones"] = _plan_transiciones(plan)
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
@@ -983,7 +1003,7 @@ def _perfil(s, plan, sec, i):
     if o["fraseo_musical"] and not o["preservar_frases"] and rol in ("lead","arp","espiral"):
         s.update(octava=1, variar=.07 if rol=="lead" else .12, mutacion=0, operadores=0,
                  gate=.55 if rol=="lead" else .43, deslices=0, slide=0)
-    if o["fraseo_musical"] and rol=="lead" and not nuevo:
+    if o["estilo"]!="chillgressive" and o["fraseo_musical"] and rol=="lead" and not nuevo:
         s.update(estilo="psytrance",figura="melodia",ciclo=0,densidad=.76,huecos=.30)
     if o["rejilla_recta"] and not o["raga"] and s["estilo"]=="psytrance" and s["figura"]=="auto":
         s["figura"]="riff" if rol!="stabs" else "puntillo"
@@ -1015,12 +1035,15 @@ def _perfil(s, plan, sec, i):
                      registro=1,octava=1,gate=.82 if rol=="lead" else .67,variar=.04,mutacion=0,
                      operadores=0,remate=.7,frase=4 if sec["tipo"]=="climax" else 2,velocidad=91 if rol=="lead" else 79)
     cantidad=len(_grupos(o["reparto"]))
-    if o["adaptar"] and cantidad and not o["raga"] and not desarrollo._protegida(plan,sec,rol):
+    if o["estilo"]!="chillgressive" and o["adaptar"] and cantidad and not o["raga"] and not desarrollo._protegida(plan,sec,rol):
         if cantidad<=2:
             s.update(densidad=min(1,s["densidad"]*(1.22 if cantidad==1 else 1.10)),
                      huecos=min(s["huecos"],.22 if cantidad==1 else .36),frase=4)
         elif cantidad>=5 and rol in ("eco","stabs","contra"):
             s.update(velocidad=74,acento=90)
+    if o["estilo"]=="chillgressive" and not o["raga"]:
+        s.update(velocidad=83 if rol=="lead" else 73, acento=91, frase=8, mutar_cada=8,
+                 operadores=0, mutacion=min(.05,s["mutacion"]), gate=gate)
     if rol=="lead" and sec["id"] in ("mantra","memoria"):
         s.update(variar=0, mutacion=0, operadores=0)
 
@@ -1057,7 +1080,7 @@ def config_simulada(plan):
                            armonia="libre" if modo=="solo_pad" else "guiada",
                            viaje=sec["viaje"],viaje_cada=sec["cada"],viaje_pads="quintas",
                            voces=";".join(VIAJE_VOCES),viaje_cromatico=False)
-        d["pads"].update(activo=True,suenan=True,base="nota",acorde="quintas",progresion=sec["progresion"],
+        d["pads"].update(activo=True,suenan=True,base="nota",acorde=sec.get("acorde","quintas"),progresion=sec["progresion"],
                          cambia_cada=sec["cada"],azar=False,variacion=0,suspensiones=0,octava=1,
                          velocidad=72,seed=sec["seed_pad"],ancla="",drone=bool(o["raga"]))
         atm=o["ambientacion"]/100
@@ -1072,12 +1095,16 @@ def config_simulada(plan):
         d["bajo"].update(activo=bs!="none",estilo="fullon" if o["estilo"]=="modern" and bs=="rolling" else ("rolling" if bs=="none" else bs),
                          octava=-1,armonia="general",gate=(.75 if bs=="offbeat" else .65) if o["bajo_definido"] else (.88 if bs=="offbeat" else .80),
                          movimiento=0,remates=False,calla_antes=0,ancla="",seed=sec["seed_bajo"])
+        if o["estilo"]=="chillgressive":
+            d["bajo"].update(gate=(.54 if o["bajo_definido"] else .68) if bs=="chillgressive" else .72,movimiento=0,frase=8,
+                             evolucion=.12,densidad=1.,remates=False,swing=0)
         if sec.get("arco",{}).get("forma") in ("umbral","penumbra"):
             d["bajo"].update(octava=0 if nombre_a_clase(o["tonica"])<8 else -1,
                              densidad=1.0,evolucion=0,slide=0,swing=0)
         d["dialogo"].update(activo=sec["id"] in ("trenza","contraluz") and not (((o["raga"] and o["raga_narrativa"]) or (o["perfil_goa"] and not o["raga"])) and modo=="solo_pad"),modo="motor",forma="entrelazado",
                              responde="eco" if sec["id"]=="trenza" else "espejo",armonia="general",seguir_pads=modo!="solo_pad",
                              seed=sec["seed_dialogo"],ancla="",densidad=.72,evolucion=.28,espacio=1,compases_turno=2)
+        if o["estilo"]=="chillgressive": d["dialogo"]["activo"]=False
         d["llamada"].update(octava=1,velocidad=80,gate=.38)
         d["respuesta"].update(octava=2,velocidad=77,gate=.40)
         for i,s in enumerate(d["secuencia"]):
@@ -1207,7 +1234,7 @@ def simular(plan):
                 otras=[[t,n,max(1,round(v*opts["nivel_ride"]/100)) if n in rides else v,d]
                        for t,n,v,d in otras if n not in rides or opts["nivel_ride"]]
                 notas.setdefault("impacto",[]).extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in otras if 0<=t<limite)
-        if opts["reparto"] is None and not opts["kit_fills"] and not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
+        if opts["estilo"]!="chillgressive" and opts["reparto"] is None and not opts["kit_fills"] and not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
             beat += [[t+largo-48,n,v,d] for t,n,v,d in beats.fill("redoble",8,semilla(sec["seed"],"fill"),recta=plan["opciones"]["rejilla_recta"]) if t<42]
         if sec["tipo"]=="outro":
@@ -1243,7 +1270,7 @@ def simular(plan):
     notas=perfiles_goa.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]))
     notas=obertura.aplicar_estudio(plan,notas,Tonalidad(o["tonica"],o["escala"]))
     notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
-    if o["lead_hibrido"] and not o["raga"]:
+    if o["estilo"]!="chillgressive" and o["lead_hibrido"] and not o["raga"]:
         notas=perfiles_goa.articular_nativo(plan,notas)
     _frase_adaptada(plan,notas)
     desarrollo.tejido(plan,notas)
@@ -1272,6 +1299,8 @@ def simular(plan):
     if o["obertura_tipo"]=="motivo" and not o["raga"]:
         _intro_motivo(plan,notas)
     narrativa.componer(plan,notas)
+    if o["estilo"]=="chillgressive":
+        chillgressive.componer(plan,notas,desarrollo._protegida)
     if o["registro_cuidado"] and o["narrativa"]!="anterior" and not o["raga"]:
         # El motivo de Umbral ya tiene registro propio. Evitar saltos de octava
         # entre estrofas al resolver unísonos con el acompañamiento.
@@ -1456,7 +1485,7 @@ def generar(cfg, datos, anterior=None):
         arreglo["armonia"].append(dict(desde=sec["desde"],compases=sec["compases"],tonica=o["tonica"],escala=sec.get("escala",o["escala"]),
                                        modo="viaje" if sec["armonia"]=="viaje" else "progresion",
                                        guia="solo" if sec["armonia"]=="solo_pad" else "pad",cada=sec["cada"],
-                                       progresion=sec["progresion"],viaje=sec["viaje"],forma="quintas",acorde="quintas"))
+                                       progresion=sec["progresion"],viaje=sec["viaje"],forma="quintas",acorde=sec.get("acorde","quintas")))
         for pid in IDS+AUX+(("impacto",) if o["kit_fills"] else ()):
             clip=[]
             for t,n,v,d in notas.get(pid,[]):
@@ -1510,7 +1539,7 @@ def regenerar(cfg, anterior, datos):
         base_armonia.append(estudio.validar_bloque(dict(desde=s["desde"],compases=s["compases"],
             tonica=o["tonica"],escala=s.get("escala",o["escala"]),modo="viaje" if s["armonia"]=="viaje" else "progresion",
             guia="solo" if s["armonia"]=="solo_pad" else "pad",cada=s["cada"],progresion=s["progresion"],
-            viaje=s["viaje"],forma="quintas",acorde="quintas"),anterior["tema"]))
+            viaje=s["viaje"],forma="quintas",acorde=s.get("acorde","quintas")),anterior["tema"]))
     if anterior["armonia"]!=estudio.validar_armonia(base_armonia,anterior["tema"],o["compases"]):
         raise ValueError("La armonía fue editada manualmente; no se regenerará material incompatible")
     ajuste=o["secciones"].setdefault(sid,{})
