@@ -113,34 +113,68 @@ RESPUESTAS_BAJO={
 def celda_familia(familia,estilo,m,sid,b,largo,manual=False):
     if familia=="none": return []
     fase=b%4
+    # A–B–A–B': una célula vuelve cada dos compases. La respuesta
+    # pertenece a la página, no cambia arbitrariamente cada vuelta.
     if familia=="zenon":
         mask=celda(estilo,m,sid,b,largo)
-        if not manual and fase:
-            banco=MASCARAS[estilo]
-            idx=(m["fase"]+FASES.get(sid,0)+fase+b//8)%len(banco)
-            mask=banco[idx]
-            if fase==3: mask=mask[:-1]
+        if not manual:
+            if fase%2==0:
+                mask=celda(estilo,m,sid,b-fase,largo)
+            else:
+                banco=MASCARAS[estilo]
+                idx=(m["fase"]+FASES.get(sid,0)+1+b//4)%len(banco)
+                mask=banco[idx]
     else:
         mask=CELDAS_FAMILIA[familia]
-        if not manual and fase:
+        if not manual and fase%2:
             banco=RESPUESTAS_BAJO[estilo][familia]
-            mask=banco[(fase-1+m["fase"]+b//4)%len(banco)]
+            mask=banco[(m["fase"]+b//4)%len(banco)]
     if not manual and b%8==7 and sid not in ("entrada","disolucion"):
-        # Puntuación: deja una negra libre para que conteste la percusión.
         mask=tuple((p,d) for p,d in mask if p<12)
     return [(p,min(d,16-p,mask[j+1][0]-p if j+1<len(mask) else 16-p))
             for j,(p,d) in enumerate(mask)]
 
+def mascaras_seccion(plan,s):
+    """Fuente rítmica única para bajo, beat y frases de una sección."""
+    o=plan["opciones"]
+    if o.get("raga") or s["bajo"] not in (*FAMILIAS,"none"): return None
+    largo=s["compases"]
+    paginas=s.get("bajo_paginas",[s["bajo"]]*(largo//4))
+    manual="bajo" in o["secciones"].get(s["id"],{})
+    return [celda_familia(paginas[b//4],o["estilo"],plan["motivo_dark"],s["id"],b,largo,manual)
+            for b in range(largo)]
+
+def anclas(mask):
+    """Dos acentos reales del bajo, uno por mitad; no son notas nuevas."""
+    if not mask: return ()
+    grupos=([p for p,d in mask if p<8],[p for p,d in mask if p>=8])
+    return tuple(g[0] for g in grupos if g)
+
+def encajar_frase(frase,mask,rol):
+    """Desplazar la frase como bloque a un acento o su respuesta próxima.
+    Conserva intervalos, duraciones y fusas; no cuantiza cada nota por separado.
+    """
+    a=anclas(mask)
+    if not a or not frase: return frase
+    primero=frase[0][0]
+    respuesta=tuple(p+2 for p in a if p+2<16)
+    preferidos=respuesta if rol in ("eco","contra","acido") else a
+    candidatos=tuple(sorted(set(a+respuesta)))
+    objetivo=min(candidatos,key=lambda p:(abs(p-primero)+(0 if p in preferidos else .25),p))
+    delta=objetivo-primero
+    if abs(delta)>2 or int(delta)!=delta or primero+delta<0 or max(p*6+d for p,g,d,v in frase)+delta*6>96:
+        return frase
+    return [(p+delta,g,d,v) for p,g,d,v in frase]
+
+
 def grado_bajo(estilo,m,b,j,n):
     """Motivo de bajo de 4c: pedal, respuesta, movimiento y resolución."""
     fase=b%4
-    if fase==0: return 0
+    if fase in (0,2): return 0
     if estilo=="zenon":
         if fase==1: return (0,0,4,0,2,0)[j%6]
-        if fase==2: return (0,2,0,4,0,1)[j%6]
         return (0, m["grados"][1],-1,0)[j%4] if j<n-1 else 0
     if fase==1: return (0,0,-1,0,0)[j%5]
-    if fase==2: return (0,0,1,0,-1)[j%5]
     return -1 if j==n-2 and n>1 else 0
 
 
@@ -453,19 +487,20 @@ def componer(plan,notas,protegida):
     for s in plan["secciones"]:
         ini,largo=s["desde"],s["compases"]; fin=ini+largo
         raices=[0]*largo if s["armonia"]=="solo_pad" else raices_de(dict(s,modo=s["armonia"]),largo)
+        mascaras=mascaras_seccion(plan,s)
         if s["bajo"] in FAMILIAS:
             notas["bajo"]=[x for x in notas.get("bajo",[]) if not ini*96<=x[0]<fin*96]
             for b in range(largo):
                 # Célula de bajo por sección, respuesta y remate de frase.
                 familia=s.get("bajo_paginas",[s["bajo"]]*(largo//4))[b//4]
-                mask=celda_familia(familia,estilo,m,s["id"],b,largo,"bajo" in o["secciones"].get(s["id"],{}))
+                mask=mascaras[b]
                 for j,(paso,dur) in enumerate(mask):
                     g=0
                     if "bajo" not in o["secciones"].get(s["id"],{}) and o["armonia_variada"] and s["id"] not in ("descenso","disolucion"):
                         g=grado_bajo(estilo,m,b,j,len(mask))
                         if b%8==7 and j==len(mask)-1: g=0
                     n=ton.nota(root,raices[b]+g,"escala")
-                    vel=(100 if j==0 else 88)+(5 if (paso+(b%2))%6==1 else -5 if j%2 else 0)
+                    vel=101 if paso in anclas(mask) else 86
                     if organic and j%3==1: vel+=4
                     limite=96-paso*6
                     if o["bajo_definido"]: limite=min(limite,(4-paso%4)*6-1)
@@ -518,7 +553,10 @@ def componer(plan,notas,protegida):
                         frase={**mm,"respuesta":local["respuesta"],"hook":local["hook"],"ritmo":local["ritmo"]}
                     if r=="lead": basevel+=10 if s["id"]=="pico2" else 4
                     if r=="eco": basevel-=8
-                    for paso,g,d,acento in frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"]):
+                    figura=frase_motivo(frase,estilo,r,s["id"],b,largo,o["rejilla_recta"])
+                    if not manual and mascaras:
+                        figura=encajar_frase(figura,mascaras[b],r)
+                    for paso,g,d,acento in figura:
                         n=ton.nota(centro+ton.tonica,raices[b]+g,"escala")
                         if r in ("arp","lead","eco"):
                             techo=80 if r!="lead" else 83
@@ -529,14 +567,16 @@ def componer(plan,notas,protegida):
                 if r=="eco" and b%2==0: continue
                 if r=="lead" and b%4 not in (1,3): continue
                 if r=="pulso":
-                    pasos=((2,10),(5,13),(3,9),(7,))[b%4] if organic else ((6,),(3,11),(7,14),(10,))[b%4]
-                    if b%8 in (3,7) and s["id"] not in ("entrada","disolucion"):
-                        pasos=pasos[:1]
-                    elif b%8==5 and s["energia"]>.48: pasos=(2,9,14) if organic else (3,9,14)
+                    acentos=anclas(mascaras[b]) if mascaras else ()
+                    pasos=acentos if organic else acentos[:1]
+                    if not pasos: pasos=(2,10) if organic else (6,)
+                    if b%8==7: pasos=pasos[:1]
                 elif r in ("contra","espiral","arp"):
                     pasos=tuple(j for j in range(16) if ((ini+b)*16+j+fase)%mm["ciclo"]==0 and j%4!=0)
                 elif r=="acido": pasos=(3,9,15) if organic else (3,11)
-                elif r=="stabs": pasos=(5,13) if organic else (11,)
+                elif r=="stabs":
+                    acentos=anclas(mascaras[b]) if mascaras else ()
+                    pasos=tuple(p+2 for p in acentos[-1:] if p+2<16) or (11,)
                 else: pasos=(2,10) if organic else (6,)
                 for j,paso in enumerate(pasos):
                     g=mm["grados"][(j+((ini+b)//8 if organic else 0))%4]
@@ -549,7 +589,7 @@ def componer(plan,notas,protegida):
             notas[pid]=ns
 
 
-def percusion(estilo,compases,seed,D,energia,variacion,grooves=None):
+def percusion(estilo,compases,seed,D,energia,variacion,grooves=None,mascaras=None):
     """Groove de precisión: células y respuestas, microacentos, huecos.
     Funciona en cuatro sonidos Circuit y se abre a un kit multitimbral.
     """
@@ -586,20 +626,28 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None):
         base=familias.get(familia,0)
         if not aire or (org and pagina%2 and frase==3):
             # Síncopa, backbeat o sensación a medio tiempo sobre bombo 4/4.
-            if org and familia in ("offbeat","trote") and frase!=3:
-                caja=(4,12)
-            elif familia in ("zenon","sincopado") and frase%2==0:
-                caja=(8,) if org or pico else ()
-            else: caja=(12,) if pico or tension or frase%2 else ()
+            if org: caja=(4,12)
+            elif familia in ("zenon","sincopado"): caja=(8,)
+            else: caja=(12,)
             for p in caja: hit(b,p,"caja",65 if pico else 59)
             if (pico or tension) and frase==3: hit(b,11,"caja",32,2)
-        idx=(base+(1 if frase==1 else 2 if frase==3 else 0))%len(bancos)
-        hats=bancos[idx]
-        for p in hats:
-            if aire and p not in (2,10,14) and not (frase==3 and p%2): continue
-            hit(b,p,"hat",(68 if p%4==2 else 43)+(3 if pico else 0),2)
+        idx=(base+(1 if frase%2 else 0))%len(bancos)
+        acentos=anclas(mascaras[b]) if mascaras and b<len(mascaras) else ()
+        # Offbeat audible y continuo; los adornos responden al bajo.
+        hats=set((2,10) if aire else (2,6,10,14))
+        if not aire: hats.update(p for p in bancos[idx] if p in acentos or frase%2)
+        elif frase in (1,3):
+            hats.add(6 if frase==1 else 14)
+        for p in sorted(hats):
+            hit(b,p,"hat",(70 if p in (2,10) else 59 if p%4==2 else 37)+(3 if pico else 0),2)
         # Respuesta sincopada en el cuarto compás; no imitar la caja.
-        patron=capas[(base+(1 if frase>=2 else 0))%len(capas)]
+        patron=capas[(base+(1 if frase%2 else 0))%len(capas)]
+        if acentos:
+            # Doble al acento secundario una vez, y contesta después del
+            # primero; sólo dos golpes de capa en los compases normales.
+            respuesta=(acentos[0]+2)%16
+            patron=tuple(sorted(set((respuesta,acentos[-1]))))
+            if fase%2 and frase==3: patron=patron+(15,)
         for j,p in enumerate(patron):
             if aire and (j!=0 or frase not in (1,3)): continue
             if not org and frase==1 and j>0: continue
@@ -608,7 +656,7 @@ def percusion(estilo,compases,seed,D,energia,variacion,grooves=None):
             hit(b,p,"capa",52+(6 if j==0 else 0)+(4 if pico else 0),3)
             if org or pico or frase==3: hit(b,p,"perc",50+(5 if j==0 else 0),2)
         for p in range(1,16,2):
-            if (b*16+p+fase)%5==0 and (org or tension or pico):
+            if p in (3,11) and (org or tension or pico):
                 hit(b,p,"shaker",41+(5 if p%4==1 else 0),2)
         if pico:
             for p in (6,14):hit(b,p,"ride",52 if org else 45,3)

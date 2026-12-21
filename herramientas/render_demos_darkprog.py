@@ -50,9 +50,9 @@ def render(path):
         return sosfilt(butter(2,(lo,hi),btype="bandpass",fs=SR,output="sos"),sig)
     def noise(t,lo,hi):
         return bp(rng.normal(0,1,len(t)),lo,hi)
-    def wet(sig,start,amp,pan,feedback,diffuse=False):
+    def wet(sig,start,amp,pan,feedback,diffuse=False,division=.75):
         filtered=bp(sig,220,5200)
-        delay=60/bpm*.75
+        delay=60/bpm*division
         for j in range(1,7):
             # Diferencia temporal y filtrado estéreo, nunca abre el subgrave.
             place(filtered,start+delay*j+(.016 if j%2 else 0),amp*feedback**j,(-1)**j*.91)
@@ -149,13 +149,17 @@ def render(path):
                 if lead: sig=.83*sig+.17*analogico(phase*1.006,f*1.006,cut*.82,.1)
                 if eco: sig*=.9+.1*np.sin(TAU*7*t)
             sig*=env
+            if bass:
+                beat=60/bpm
+                fase=(start+t)%beat
+                sig*=.25+.75*np.minimum(fase/.065,1)
             amp*=v/100
             if not bass and not pulse: amp*=1.05
             place(sig,start,amp,pan)
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
-                feedback=.44 if texture or fx else (.64 if zen else .53) if arp else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
-                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead or arp)
+                feedback=.44 if texture or fx else (.60 if zen else .52) if arp else .48 if eco or spiral else .34 if lead or acid else .25 if not pulse else .12
+                wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or arp,division=.75 if zen and (arp or eco) else .5)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))
     fade=round(SR*.7);mix[-fade:]*=np.linspace(1,0,fade)[:,None]

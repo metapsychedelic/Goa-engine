@@ -115,6 +115,36 @@ class DarkProg(unittest.TestCase):
             perfiles[estilo]=(b1,frases,[s["compases"] for s in p["secciones"]])
         self.assertTrue(all(x!=y for x,y in zip(perfiles["zenon"],perfiles["dark_minimal"])))
 
+    def test_anclas_compartidas_y_repeticion(self):
+        for estilo,(a,p,d) in self.temas.items():
+            for s in p["secciones"]:
+                if s["bajo"] not in darkprog.FAMILIAS: continue
+                masks=darkprog.mascaras_seccion(p,s)
+                self.assertEqual(len(masks),s["compases"])
+                # A vuelve en el tercer compás y B en el cuarto,
+                # excepto los remates realmente deliberados.
+                for b in range(0,len(masks),4):
+                    self.assertEqual(masks[b],masks[b+2])
+                    if (b+3)%8!=7: self.assertEqual(masks[b+1],masks[b+3])
+                ns=a["clips"][s["id"]+"_bajo"]["notas"]
+                for b,mask in enumerate(masks):
+                    self.assertEqual([t%96//6 for t,n,v,d in ns if t//96==b],[x[0] for x in mask])
+                # Patrón de caja estable y hats que conservan dos apoyos.
+                beat=beats.beat(s["beat"],s["compases"],s["seed_bateria"],recta=True,
+                                grooves=s["bajo_paginas"],mascaras=masks)
+                for b,mask in enumerate(masks):
+                    ts={t%96//6 for t,n,v,d in beat if t//96==b and n==64}
+                    self.assertTrue({2,10}<=ts)
+                    if "pulso" in s["ventanas"][b//4] and mask and b%8!=7:
+                        pulso=a["clips"].get(s["id"]+"_sec0",{}).get("notas",[])
+                        self.assertTrue(set(t%96//6 for t,n,v,d in pulso if t//96==b)<=set(darkprog.anclas(mask)))
+            # Los desvíos de melodía pequeños conservan ritmo interno y duración.
+            f=[(3,0,2,0),(3.5,1,2,0),(6,3,3,0)]
+            g=darkprog.encajar_frase(f,[(2,1),(10,2)],"arp")
+            self.assertEqual(g[0][0],2)
+            self.assertEqual([q[0]-g[0][0] for q in g],[q[0]-f[0][0] for q in f])
+            self.assertEqual([x[1:] for x in f],[x[1:] for x in g])
+
     def test_fondo_aditivo_y_variantes(self):
         for estilo,(a,p,d) in self.temas.items():
             previo=[]

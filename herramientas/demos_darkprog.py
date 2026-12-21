@@ -81,7 +81,7 @@ def generar(carpeta,fragmento=False):
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+("_v9_32c" if fragmento else "_v9"))
+        base=carpeta/(nombre+("_v10_32c" if fragmento else "_v10"))
         if fragmento:
             inicio=next(s["desde"] for s in p["secciones"] if s["id"]=="entrada")
             n=exportar(a,p,base.with_suffix(".mid"),inicio,32)

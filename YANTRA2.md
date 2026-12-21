@@ -616,3 +616,23 @@ El render conserva la relación entre alturas del bajo con una única
 transposición por pista; las paletas de Dark y Zen tienen distinta
 envolvente y filtro, con arpegio corto de tipo cuerda pulsada. Los
 demos v9 tienen semillas, BPM, tonalidades y duraciones diferentes.
+
+## Minimal · beta 0.242.0
+
+Cohesión antes que acumulación. La gramática del bajo usa A–B–A–B'
+por página, con A reconocible y pequeñas cadencias reservadas al final
+de frase. Las máscaras reales de bajo se comparten con la percusión
+y con la orquestación melódica, no sólo su nombre de familia.
+La batería mantiene apoyos de hats constantes y caja estable por
+familia; deja los golpes secundarios para respuestas a los acentos
+del bajo. Pulso y stabs se apoyan en esas mismas anclas. Las ráfagas
+y las frases se pueden desplazar juntas hasta dos pasos para enganchar
+un acento cercano, conservando intervalos, subdivisiones y duraciones.
+El objetivo no es que todas las pistas toquen al unísono.
+
+Sin alterar las cuatro secciones narrativas ni el límite de voces.
+No se añaden capas. El render de referencia atenúa brevemente el bajo
+al comienzo de cada negra, recorta los ecos de ácido y lead, y usa eco
+a corchea o corchea con puntillo según el carácter. No se fuerzan CC
+ni sidechain en sintetizadores físicos. Los demos v10 usan exactamente
+los mismos proyectos y semillas que v9 para facilitar la comparación.
