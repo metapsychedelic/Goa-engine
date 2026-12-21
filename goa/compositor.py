@@ -609,6 +609,7 @@ def _transiciones_musicales(plan):
     o=plan["opciones"]; res=[]
     for i,(a,b) in enumerate(zip(plan["secciones"],plan["secciones"][1:])):
         cfg=o["secciones"].get(a["id"],{}); tipo=cfg.get("transicion","auto")
+        auto_dark=tipo=="auto" and not cfg.get("fill") and o["estilo"] in darkprog.ESTILOS
         if tipo=="auto" and cfg.get("fill"): tipo="redoble_crash"
         if tipo=="none": continue
         fuerza=o["transiciones"]/100
@@ -616,7 +617,11 @@ def _transiciones_musicales(plan):
             if a["id"]=="portal" and plan.get("obertura") and not o["entradas_preparadas"]: continue
             if not fuerza: continue
             if o["estilo"] in darkprog.ESTILOS:
-                if b["tipo"]=="break" or b["id"]=="retorno": tipo="respiro"
+                if b["tipo"]=="break": tipo="corte_seco"
+                elif b["id"]=="retorno": tipo="drop"
+                elif b["tipo"]=="climax": tipo="rise_largo" if o["estilo"]=="zenon" else "redoble_crash"
+                elif a["tipo"]=="climax" or b["id"] in ("entrada","memoria","fragmentos"): tipo="respiro"
+                elif o["remates"] and b["id"] in ("trenza","mantra","contraluz"): tipo="redoble_crash"
                 else: continue
             elif o["estilo"]=="chillgressive":
                 if b["tipo"]=="climax": tipo="respiro"
@@ -641,7 +646,7 @@ def _transiciones_musicales(plan):
         B=b["desde"]*16
         pasos=min(a["compases"]*16,cfg.get("pasos",32 if tipo=="rise_largo" else 4 if tipo in ("drop","corte_seco") else 8 if o["estilo"] in ("chillgressive",*darkprog.ESTILOS) else 16))
         sube=b["energia"]>a["energia"]
-        bombo=cfg.get("bombo",False)
+        bombo=cfg.get("bombo",auto_dark and b["bajo"]!="none")
         golpe=bool(o["impactos"] and (o["estilo"] not in ("chillgressive",*darkprog.ESTILOS) or cfg.get("transicion","auto")!="auto") and (b["tipo"]=="climax" or b["id"] in ("retorno","entrada") or tipo=="redoble_crash"))
         salen=[IDS[ROLES.index(r)] for r in a["ventanas"][-1] if r not in b["ventanas"][0] and r!="pulso"]
         entran=[IDS[ROLES.index(r)] for r in b["ventanas"][0] if r not in a["ventanas"][-1] and r!="pulso"]
@@ -650,6 +655,12 @@ def _transiciones_musicales(plan):
         if o["entradas_preparadas"] and a["id"]=="portal": activos=["pads"]
         fill=cfg.get("fill",("bombo_caja" if b["id"]=="pico1" else "baterista") if tipo=="rise_largo" else "caja")
         if o["entradas_preparadas"] and a["id"]=="portal" and "fill" not in cfg: fill="baterista"
+        if auto_dark:
+            # Fills sobre cuatro sonidos de Circuit, con carácter distinto.
+            fill="bombo_caja" if tipo=="rise_largo" else "caja"
+            if o["estilo"]=="dark_minimal" and tipo=="redoble_crash":
+                pasos=min(pasos,4)
+
         hueco=(["bateria"] if tipo in ("rise_largo","redoble_crash") else ["bajo","bateria",*IDS] if tipo in ("drop","corte_seco") else [])
         if tipo=="rise_largo": hueco.append("bajo")
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
@@ -773,6 +784,7 @@ def planificar(datos):
         sid, nombre, tipo, _, energia, bajo, armonia, beat, ventanas = q
         ajuste = o["secciones"].get(sid, {})
         ss = ajuste.get("seed") or semilla(o["seed"], "seccion", sid)
+        espiral_fondo=[]
         if chill:
             nombre,energia,bajo,armonia,beat,_,_=chillgressive.ESCENAS[sid]
         if dark:
@@ -836,6 +848,10 @@ def planificar(datos):
         if dark and not o["raga"]:
             ventanas_res,dark_anteriores=darkprog.ventanas(o["estilo"],indices[sid],largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES)
             frases=[dict(tipo="microscopia",foco=vs[0],respuesta=vs[1] if len(vs)>1 else "",aliento=False) for vs in ventanas_res]
+            # Mantener el reparto original y sus frases. La espiral de fondo
+            # ocupa sólo huecos de un pasaje, sin modificar los relevos posteriores.
+            if sid==("retorno" if o["estilo"]=="zenon" and o["climax"]==2 else "vacio"):
+                espiral_fondo=darkprog.fondo(ventanas_res,o["estilo"],o["reparto"],ROLES)
         elif o["raga"] and o["raga_narrativa"] and armonia=="solo_pad":
             ventanas_res=raga_narrativa.ventanas(sid,largo,o["complejidad"])
             frases=[]
@@ -892,7 +908,9 @@ def planificar(datos):
                            seed_bajo=semilla(o["seed"],"bajo"), seed_pad=semilla(o["seed"],"pad"),
                            seed_dialogo=semilla(ss,"dialogo"), ventanas=ventanas_res, frases=frases))
         if chill: partes[-1]["acorde"]="menor_add9"
-        if dark: partes[-1]["acorde"]="quintas"
+        if dark:
+            partes[-1]["acorde"]="quintas"
+            if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
         if penumbra and o["color_tonal"]=="auto":
             partes[-1]["escala"]=("menor_armonica" if sid in ("portal","entrada","trenza","mantra","pico1","disolucion","salida")
                                    else "frigio" if sid in ("descenso","vacio","retorno","contraluz") else "menor")
@@ -951,7 +969,7 @@ def planificar(datos):
                 tr["hueco"].append("impacto")
     elif o["reparto"] is not None:
         for tr in plan["transiciones"]:
-            tr["bateria"]["on"]=False
+            if not dark: tr["bateria"]["on"]=False
             tr["fx"]["on"]=False
     if o["rejilla_recta"]:
         for tr in plan["transiciones"]:tr["bateria"]["recta"]=True

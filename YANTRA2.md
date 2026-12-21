@@ -436,3 +436,21 @@ presets JSON. La batería MIDI se traduce de Circuit a General MIDI; asignar
 instrumentos propios en el DAW. La prueba es de eventos, no de audio ni hardware.
 
 Regresión: `python -m unittest pruebas.compositor pruebas.presets_estudio pruebas.chillgressive pruebas.darkprog`.
+
+## Dark progressive · beta 0.234.0
+
+Variación por escena de la célula de bajo (A, B, C y descenso), respuestas
+cada ocho compases, final de frase con hueco y alternancia A/B en el segundo
+clímax. Conserva los motivos, roles y relevos de 0.233.0.
+Transiciones de corte y retorno, redobles breves en Minimal y subidas
+más largas en Organic. El uno de reentrada conserva el bombo.
+La opción Remates añade apoyos a otras fronteras de escena.
+
+En Organic, la reentrada admite una espiral discreta de fondo; en Minimal,
+el breakdown. Organic con un solo clímax usa también el breakdown.
+La célula de dos o tres alturas se repite cada 5, 7 o 9 semicorcheas,
+manteniendo la fase entre compases, acentos suaves y cambios lentos.
+Sólo ocupa páginas interiores con hueco melódico y una ruta disponible;
+no reemplaza otras voces ni modifica los relevos. Si no hay espacio
+(especialmente en arreglos cortos o rutas compartidas) se omite.
+El plan indica la escena que la contiene. No se presupone ningún CC/patch.

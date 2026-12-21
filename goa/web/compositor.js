@@ -277,7 +277,7 @@
       result.append(node("h3",{textContent:plan.secciones.length+" secciones · "+plan.opciones.compases+" compases"}));
       result.append(node("p",{textContent:"Escala: "+plan.opciones.escala+(plan.opciones.raga?" · raga "+plan.opciones.raga:" · sin raga")}));
       if(plan.obertura)result.append(node("p",{textContent:"Obertura: "+plan.obertura.tipo+" · "+plan.obertura.forma+" · "+plan.obertura.compases+" compases"}));
-      if(plan.motivo_dark)result.append(node("p",{textContent:"Microevolución · ciclo de "+plan.motivo_dark.ciclo+" pasos, bajo de notas largas, relevos por frase."}));
+      if(plan.motivo_dark)result.append(node("p",{textContent:"Microevolución · ciclo de "+plan.motivo_dark.ciclo+" pasos, variantes de bajo por sección y relevos por frase. Espiral de fondo en "+(plan.secciones.filter(s=>s.espiral_fondo?.length).map(s=>s.nombre).join(", ")||"sin espacio libre")+"."}));
       if(plan.motivos_chillgressive)result.append(node("p",{textContent:"Chillgressive · motivo A/B con respuesta melódica, groove estable y acordes amplios."}));
       if(plan.motivos_goa)result.append(node("p",{textContent:"Perfil Goa "+(plan.opciones.perfil_goa==="new"?"New Goa":"clásico")+": motivos A/B originales y contrapunto modal."}));
       if(plan.motivos_raga)result.append(node("p",{textContent:"Narrativa modal: dos motivos relacionados, A y B; exposición, desarrollo, clímax y retorno."}));
@@ -418,9 +418,9 @@
         Object.assign(d,{estilo:v,bpm:v==="zenon"?138:140,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
           raga:"",viaje_climax:"",intro_compases:24,obertura_tipo:"motivo",lead_hibrido:false,
           registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
-          fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:false,
+          fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:true,
           impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
-          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:25,variacion_bombo:0,
+          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:55,variacion_bombo:0,
           inspiracion_biblioteca:false,armonia_variada:true});
         delete d.perfil_biblioteca;
         openComposer(d);aviso("Perfil oscuro aplicado. Formación y seed conservadas.");return;

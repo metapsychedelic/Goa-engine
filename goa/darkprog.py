@@ -72,12 +72,76 @@ def ventanas(estilo,i,largo,seed,reparto,anterior,complejidad,roles):
     return res,actual
 
 
+def fondo(ventanas,estilo,reparto,roles):
+    """Añadir fondo a páginas estables sin quitar voces ni cambiar sus entradas.
+    La primera y última página quedan intactas para conservar los relevos.
+    """
+    pid="sec"+str(roles.index("espiral"))
+    if reparto is not None and pid not in reparto: return []
+    max_voces=3 if estilo=="zenon" else 2
+    paginas=[]
+    base=[list(v) for v in ventanas]
+    for i in range(1,len(base)-1):
+        vs=base[i]
+        if not vs or len(vs)>=max_voces or "espiral" in vs: continue
+        # No superponer otro cambio de voz a la entrada/salida de la espiral.
+        if vs!=base[i-1] or vs!=base[i+1]: continue
+        if reparto is not None and any(reparto[pid]==reparto.get("sec"+str(roles.index(r))) for r in vs): continue
+        paginas.append(i)
+        ventanas[i]=[*vs,"espiral"]
+    return paginas
+
+
+
 def motivo(seed,estilo):
     rng=random.Random(seed+"/"+estilo)
     return dict(mascara=[list(x) for x in MASCARAS[estilo][rng.randrange(len(MASCARAS[estilo]))]],
                 ciclo=rng.choice((5,7)) if estilo=="zenon" else rng.choice((7,9)),
                 grados=[0,rng.choice((1,2,4)),0,rng.choice((-1,1,3))],
                 fase=rng.randrange(5))
+
+
+# Relación con el motivo madre por sección: conservar identidad con cambios de groove.
+FASES={"entrada":0,"trenza":1,"mantra":1,"pico1":2,"descenso":3,
+       "retorno":0,"contraluz":3,"memoria":1,"pico2":2,"fragmentos":3,"disolucion":0}
+
+def celda(estilo,m,sid,b,largo):
+    fase=FASES.get(sid,0)
+    banco=MASCARAS[estilo]
+    madre=tuple(tuple(x) for x in m["mascara"])
+    idx=banco.index(madre)
+    # En el segundo clímax, combinar la célula A con una respuesta B.
+    if sid=="pico2" and b%4>=2: fase=1
+    if sid=="entrada" and b<4: return madre[:2]
+    mask=banco[(idx+fase)%len(banco)]
+    if sid in ("descenso","disolucion"): mask=mask[:2]
+    if b%8==7 and sid not in ("entrada","disolucion"):
+        mask=tuple((p,d) for p,d in mask if p<12)+((15,1),)
+    if b==largo-1 and sid in ("memoria","mantra","descenso"):
+        mask=tuple((p,d) for p,d in mask if p<12)
+    return [(p,min(d, (mask[j+1][0]-p) if j+1<len(mask) else 16-p))
+            for j,(p,d) in enumerate(mask)]
+
+
+def espiral(m,estilo,ton,raiz,compas,b,energia):
+    """Ostinato de fondo de 2–3 alturas: fase continua, acento suave, sin CC."""
+    ciclo=m["ciclo"]
+    fase=m["fase"]%ciclo
+    grados=(0,4,0,1) if estilo=="zenon" else (0,0,1,0)
+    # El último grado alterna sólo cada ocho compases, sin alterar el pulso.
+    variacion=(b//8)%2
+    ns=[]
+    for paso in range(16):
+        absoluto=compas*16+paso+fase
+        if absoluto%ciclo: continue
+        k=absoluto//ciclo
+        grado=grados[k%len(grados)]
+        if variacion and k%len(grados)==3: grado=0 if estilo=="dark_minimal" else 2
+        n=ton.nota(72+ton.tonica,raiz+grado,"escala")
+        vel=43+round(energia*12)+(5 if k%4==0 else 0)
+        ns.append([compas*96+paso*6,n,vel,min(5 if k%4==0 else 4,96-paso*6)])
+    return ns
+
 
 
 def componer(plan,notas,protegida):
@@ -95,10 +159,11 @@ def componer(plan,notas,protegida):
         if s["bajo"]=="zenon":
             notas["bajo"]=[x for x in notas.get("bajo",[]) if not ini*96<=x[0]<fin*96]
             for b in range(largo):
-                # El ritmo madre queda estable. Un único desplazamiento final cada 8c.
-                for j,(paso,dur) in enumerate(m["mascara"]):
+                # Célula de bajo por sección, respuesta y remate de frase.
+                mask=celda(estilo,m,s["id"],b,largo)
+                for j,(paso,dur) in enumerate(mask):
                     g=0
-                    if organic and b%8==7 and j==len(m["mascara"])-1: g=m["grados"][1] if s["energia"]>.45 else 0
+                    if (organic or s["id"]=="pico2") and b%8==7 and j==len(mask)-1: g=m["grados"][1] if s["energia"]>.45 else 0
                     n=ton.nota(root,raices[b]+g,"escala")
                     notas["bajo"].append([(ini+b)*96+paso*6,n,101 if j==0 else 93,max(1,min(dur*6-1,96-paso*6))])
         if s["id"]=="portal" and plan.get("obertura"): continue
@@ -120,6 +185,9 @@ def componer(plan,notas,protegida):
             fase=random.Random((manual.get("seed") or o["seed"])+r).randrange(mm["ciclo"])
             for b in range(largo):
                 if r not in s["ventanas"][b//4]: continue
+                if r=="espiral" and b//4 in s.get("espiral_fondo",()):
+                    ns.extend(espiral(mm,estilo,ton,raices[b],ini+b,b,s["energia"]))
+                    continue
                 if r=="eco" and b%2==0: continue
                 if r=="lead" and b%4 not in (1,3): continue
                 if r=="pulso": pasos=(2,10) if organic else (6,14)

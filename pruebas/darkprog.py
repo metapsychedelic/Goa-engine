@@ -2,7 +2,7 @@
 import copy
 import json
 import unittest
-from goa import compositor as c, estudio, presets_estudio, beats
+from goa import compositor as c, estudio, presets_estudio, beats, darkprog
 from pruebas.compositor import virtual
 
 class DarkProg(unittest.TestCase):
@@ -32,6 +32,49 @@ class DarkProg(unittest.TestCase):
                 self.assertTrue(all(t%24 for t,*_ in cl.get("notas",[])))
                 if s["bajo"]=="none": self.assertFalse(cl.get("notas"))
             self.assertNotEqual(c.planificar(dict(self.opts,estilo=estilo,seed="otra"))["motivo_dark"],p["motivo_dark"])
+
+    def test_fondo_aditivo_y_variantes(self):
+        for estilo,(a,p,d) in self.temas.items():
+            previo=[]
+            cambios=[]
+            for s in p["secciones"]:
+                i=next(i for i,x in enumerate(c.BASE) if x[0]==s["id"])
+                base,previo=darkprog.ventanas(estilo,i,s["compases"],s["seed"],None,previo,p["opciones"]["complejidad"],c.ROLES)
+                for k,(original,actual) in enumerate(zip(base,s["ventanas"])):
+                    self.assertEqual(actual,original+["espiral"] if k in s.get("espiral_fondo",[]) else original)
+                if s.get("espiral_fondo"):
+                    cambios.append(s["id"])
+                    ns=a["clips"][s["id"]+"_sec7"]["notas"]
+                    ns=[x for x in ns if x[0]//384 in s["espiral_fondo"]]
+                    self.assertTrue(ns)
+                    self.assertTrue(all(40<=v<=65 for _,_,v,_ in ns))
+                    self.assertTrue(all(t%6==0 for t,*_ in ns))
+            self.assertEqual(cambios,["retorno" if estilo=="zenon" else "vacio"])
+            m=p["motivo_dark"]
+            patrones={tuple(darkprog.celda(estilo,m,sid,4,16)) for sid in ("entrada","trenza","pico1","descenso")}
+            self.assertGreaterEqual(len(patrones),3)
+            for sid in darkprog.FASES:
+                for b in range(16):
+                    ns=darkprog.celda(estilo,m,sid,b,16)
+                    self.assertTrue(all(p%4 and p+dur<=16 for p,dur in ns))
+                    self.assertTrue(all(p+d<=q for (p,d),(q,_) in zip(ns,ns[1:])))
+            tipos={t["receta"] for t in a["transiciones"]}
+            self.assertTrue({"drop","corte_seco","respiro"}<=tipos)
+            self.assertIn("rise_largo" if estilo=="zenon" else "redoble_crash",tipos)
+            # En el drop se conserva el ataque de bombo, en el break no.
+            e=estudio.Estudio(a)
+            for t in a["transiciones"]:
+                if t["receta"] in ("drop","corte_seco"):
+                    kick=any(s=="bateria" and n==60 for s,ch,n,v,d in e.eventos.get(t["hasta"]*6,[]))
+                    self.assertEqual(kick,t["receta"]=="drop")
+
+    def test_fondo_respeta_canal(self):
+        base=[["pulso"] for _ in range(4)]
+        ruta={"salida":"A","canal":1}
+        self.assertEqual(darkprog.fondo(base,"dark_minimal",{"sec0":ruta,"sec7":ruta},c.ROLES),[])
+        self.assertEqual(base,[["pulso"]]*4)
+        self.assertEqual(darkprog.fondo(base,"dark_minimal",None,c.ROLES),[1,2])
+        self.assertEqual(base,[["pulso"],["pulso","espiral"],["pulso","espiral"],["pulso"]])
 
     def test_pitchwheel_exclusivo(self):
         a=copy.deepcopy(self.temas["zenon"][0])
