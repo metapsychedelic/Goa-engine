@@ -70,7 +70,7 @@
       if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
     }
     const lista=(v,fn)=>choice([...new Set(["",...rutas,v])].map(x=>[x,x||"Sin asignar"]),v,fn);
-    const formas=[["auto","Según seed"],["paralaje","Paralaje · dos velocidades"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
+    const formas=[["auto","Según seed"],["umbral","Umbral de Sombra"],["paralaje","Paralaje · dos velocidades"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
     const total=node("p");
     const reparto={};
@@ -226,7 +226,7 @@
         fields(ctl("Desarrollo / último clímax",choice(formas,options.narrativa,v=>put("narrativa",v))),
           ctl("Remates de sintes y bajo",check(options.remates_frase,v=>put("remates_frase",v))),
           ctl("Seed del riff",input(options.seed_riff,{type:"text",maxLength:64,placeholder:"Seed del tema"},v=>put("seed_riff",v)))),
-        node("p",{textContent:"Paralaje reserva el riff para el último clímax, hasta 16 compases. Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
+        node("p",{textContent:"Umbral de Sombra usa un lead con apoyos en negras en el tramo lento. Con color automático pasa de menor a frigio durante Viaje. Paralaje reserva el riff para el último clímax, hasta 16 compases. Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
       sec(node("b",{textContent:"MC-101 · redobles y remates"}),
         fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
           ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),

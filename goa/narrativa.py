@@ -5,7 +5,7 @@ from collections import defaultdict
 from . import desarrollo, fin_frase
 from .escalas import Tonalidad
 
-MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis", "paralaje")
+MODOS = ("anterior", "auto", "trenza", "dialogo", "riff", "hipnosis", "paralaje", "umbral")
 ORDEN = ("acido", "arp", "pulso", "espiral", "contra", "lead", "eco", "stabs")
 
 
@@ -65,6 +65,20 @@ def planificar(plan):
                 tomar(("contra","arp","eco")+ORDEN)
         if not solista and forma in ("riff","dialogo"):
             forma = "hipnosis"
+        if o["narrativa"]=="umbral":
+            voces.clear()
+            ocupadas = {libres[r] for r in fijas}
+            cantan = s["id"] in ("pico1","descenso","retorno","pico2")
+            if s["id"] in ("portal","mantra") and len(set(libres.values())-ocupadas)>1:
+                cantan = True
+            if not cantan or len(set(libres.values())-ocupadas)>1:
+                tomar(("arp","acido","pulso","espiral","contra","eco","stabs","lead"))
+            solista = tomar(("lead","eco","contra")+ORDEN) if cantan else ""
+            if tipo in ("groove","build","rise","climax") and o["complejidad"]>=40:
+                tomar(("acido","contra","espiral","arp","pulso"))
+            s["arco"]=dict(forma="umbral",voces=voces,solista=solista,fijas=fijas,
+                           recurso=("motivo" if tipo=="climax" else "respuesta lenta") if solista else "")
+            continue
         if o["narrativa"]=="paralaje":
             voces.clear()
             ocupadas = {libres[r] for r in fijas}
@@ -193,6 +207,54 @@ def _celula(eventos,ton):
     return res
 
 
+def _umbral(s, b, grados, ton, pid, semilla):
+    """Semicorchea, grado, duración en ticks. Apoyos largos en negras."""
+    local = b-s["desde"]
+    lento = s["tipo"] != "climax"
+    if lento:
+        # La apoyatura del paso 7 se resuelve en la caja del 8.
+        frases = (
+            ((0,11,27),(7,12,4),(8,11,28)),
+            (),
+            ((0,9,21),(6,8,8),(8,7,32)),
+            (),
+        )
+    else:
+        frases = (
+            ((0,11,21),(5,12,4),(6,11,15),(10,8,9),(13,7,12)),
+            ((0,9,12),(5,8,4),(6,7,24),(12,6,14)),
+            ((0,4,24),(6,7,9),(9,8,4),(10,9,9),(13,8,11)),
+            ((0,7,10),(3,6,4),(4,7,23),(12,11,14)),
+            ((0,12,11),(3,11,9),(6,9,10),(9,8,9),(12,7,21)),
+            ((0,4,24),(8,6,9),(11,7,21)),
+            ((0,11,10),(3,12,4),(4,11,4),(5,9,4),(6,8,22),(12,7,9)),
+            ((0,9,20),(8,8,38)),
+        )
+        if s["id"]=="pico2" and local>=s["compases"]//2:
+            frases = (
+                ((0,11,17),(4,12,4),(5,11,4),(6,9,4),(7,8,4),(8,7,17),(12,4,10)),
+                ((0,7,12),(5,8,4),(6,9,9),(9,11,24)),
+                ((0,12,10),(2,11,21),(7,9,4),(8,8,4),(9,7,4),(10,6,21)),
+                ((0,4,28),(8,6,8),(10,7,23)),
+            )
+    var = random.Random(f"{semilla}/{s['seed']}/{local//4}").choice((-1,0,1))
+    raiz = 48+ton.tonica
+    if raiz>55:
+        raiz-=12
+    for j,g,d in frases[local%len(frases)]:
+        if lento and s["id"]=="retorno" and local%4==2 and j==8:
+            g=4
+        if local%4==2 and j==6:
+            g+=var
+        n=ton.nota(raiz,g+grados[local],"escala")
+        if not lento and local%8==3 and j==3 and grados[local]==0:
+            n=raiz+11  # sensible de paso hacia la tónica
+        while n>76: n-=12
+        while n<54: n+=12
+        v=74 if d<6 else (108 if j%4==0 else 89)
+        yield [b*96+j*6,pid,0,n,v,d]
+
+
 def componer(plan,notas):
     from .estudio import raices_de
     o = plan["opciones"]
@@ -210,10 +272,18 @@ def componer(plan,notas):
         inicio = s["desde"]
         fin = inicio+s["compases"]
         forma = arco["forma"]
+        if forma=="umbral":
+            ton = Tonalidad(o["tonica"],s.get("escala",o["escala"]))
         grados = ([0]*s["compases"] if s["armonia"]=="solo_pad" else
                   raices_de(dict(s,modo=s["armonia"]),s["compases"]))
         def armonia(b):
             return ton.tonica,ton.nota(48+ton.tonica,grados[b-inicio],"escala")%12,ton
+        if forma=="umbral" and s["armonia"]=="solo_pad" and s["progresion"]=="pedal_sa":
+            notas["pads"]=[x for x in notas.get("pads",[]) if not inicio*96<=x[0]<fin*96]
+            for b in range(inicio,fin,4):
+                color=(8,3,5,7)[(b//4)%4]
+                for g in (0,4,color):
+                    notas["pads"].append([b*96,ton.nota(48+ton.tonica,g,"escala"),69,min(4,fin-b)*96-6])
         # Los diálogos rápidos del plan anterior no deben competir con el nuevo foco.
         for pid in ("llamada","respuesta"):
             notas[pid] = [x for x in notas.get(pid,[]) if not inicio*96<=x[0]<fin*96]
@@ -238,6 +308,11 @@ def componer(plan,notas):
             giro = random.Random(s["seed"]+rol).choice((-2,-1,1,2))
             emitidas = []
             for b in range(inicio,fin):
+                if forma=="umbral" and solista:
+                    if s["id"] in ("portal","mantra") and (fin-b)%8!=2:
+                        continue
+                    emitidas.extend(_umbral(s,b,grados,ton,pid,o["seed_riff"] or o["seed"]))
+                    continue
                 if forma=="paralaje" and s["id"]=="memoria" and fin-b<=2 and o["usar_transiciones"]:
                     continue
                 if forma!="paralaje" and s["tipo"]=="break" and b-inicio<s["compases"]//2:
@@ -270,7 +345,7 @@ def componer(plan,notas):
                     while n<(42 if bajos else 52):
                         n += 12
                     emitidas.append([b*96+j*6,pid,0,n,v,d])
-            if o["remates_frase"] and emitidas and (solista or s["tipo"] in ("build","rise","climax")):
+            if o["remates_frase"] and emitidas and not (forma=="umbral" and solista) and (solista or s["tipo"] in ("build","rise","climax")):
                 capa = dict(fin_frase.DEFECTO,activo=True,seed=s["seed"],zona=1,
                             resolver="raiz",llegada="abajo",_fines=[fin*96])
                 fin_frase.aplicar(emitidas,inicio*96,fin*96,pid,capa,{},armonia,"",pid,0)
