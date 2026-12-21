@@ -70,7 +70,7 @@
       if(options.kit_fills&&!options.kit_salida)throw Error("Elige la salida del kit MC-101");
     }
     const lista=(v,fn)=>choice([...new Set(["",...rutas,v])].map(x=>[x,x||"Sin asignar"]),v,fn);
-    const formas=[["auto","Según seed"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
+    const formas=[["auto","Según seed"],["paralaje","Paralaje · dos velocidades"],["trenza","Entrelazamiento"],["dialogo","Pregunta y respuesta"],["hipnosis","Hipnosis"],["riff","Riff progresivo"],["anterior","Compositor anterior"]];
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
     const total=node("p");
     const reparto={};
@@ -185,7 +185,7 @@
             field("Bombo en el uno",check(options.secciones[s.id]?.bombo??salida?.bateria?.bombo??false,v=>update("bombo",v))),
             field("Silencio del redoble antes del uno (pasos)",input(options.secciones[s.id]?.respiro_fill??0,{type:"number",min:0,max:4},v=>update("respiro_fill",Number(v))))),
           ...(salida?[node("p",{textContent:"Salida prevista: "+salida.receta+" · "+(salida.hasta-salida.desde)+" pasos"})]:[]),
-            ...(s.arco?[node("p",{textContent:(Object.fromEntries(formas)[s.arco.forma]||"Base y descanso")+" · "+s.arco.voces.concat(s.arco.fijas).join(" + ")+(s.arco.solista?" · Solista "+s.arco.solista:"")})]:[]),
+            ...(s.arco?[node("p",{textContent:(Object.fromEntries(formas)[s.arco.forma]||"Base y descanso")+(s.arco.recurso?" · "+s.arco.recurso:"")+" · "+s.arco.voces.concat(s.arco.fijas).join(" + ")+(s.arco.solista?" · Solista "+s.arco.solista:"")})]:[]),
           ...(!s.arco&&desarrollo?[node("p",{textContent:desarrollo,title:"Desarrollo previsto cada 4 compases"})]:[]),
             ...(!s.arco&&fraseo?[node("p",{textContent:fraseo,title:"Foco y respuesta cada 4 compases"})]:[])));
       }
@@ -223,10 +223,10 @@
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas),
       sec(node("b",{textContent:"Desarrollo en vivo"}),
-        fields(ctl("Último clímax",choice(formas,options.narrativa,v=>put("narrativa",v))),
+        fields(ctl("Desarrollo / último clímax",choice(formas,options.narrativa,v=>put("narrativa",v))),
           ctl("Remates de sintes y bajo",check(options.remates_frase,v=>put("remates_frase",v))),
           ctl("Seed del riff",input(options.seed_riff,{type:"text",maxLength:64,placeholder:"Seed del tema"},v=>put("seed_riff",v)))),
-        node("p",{textContent:"Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
+        node("p",{textContent:"Paralaje reserva el riff para el último clímax, hasta 16 compases. Según seed combina desarrollos distintos. El riff puede quedar fuera del tema. Las ragas conservan su propio desarrollo. Previsualiza para ver el reparto."})),
       sec(node("b",{textContent:"MC-101 · redobles y remates"}),
         fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
           ctl("Salida del kit",lista(options.kit_salida,v=>put("kit_salida",v))),ctl("Canal",n("kit_canal",1,16))),

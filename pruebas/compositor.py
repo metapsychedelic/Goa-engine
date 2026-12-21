@@ -986,4 +986,35 @@ class Compositor(unittest.TestCase):
             if modo=="riff":
                 self.assertIn("pico2_sec3",a["clips"])
 
+    def test_paralaje(self):
+        opciones=dict(OPTS,narrativa="paralaje",seed="ORBITAL-91",compases=176,
+                      rejilla_recta=True,viaje_climax="pico2",usar_transiciones=True)
+        a,p,_=c.generar(self.cfg,opciones)
+        self.assertEqual(p,c.validar_meta(p))
+        secciones={s["id"]:s for s in p["secciones"]}
+        self.assertEqual([s["id"] for s in p["secciones"] if s["arco"]["recurso"]=="riff"],["pico2"])
+        self.assertEqual(secciones["pico1"]["arco"]["recurso"],"espiral")
+        ev=estudio.Estudio(a).eventos
+        inicio=secciones["pico2"]["desde"]*96
+        self.assertFalse(any(r in ("bajo","bateria") for t,l in ev.items() if inicio-192<=t<inicio for r,*_ in l))
+        riff=a["clips"]["pico2_sec3"]["notas"]
+        self.assertGreater(sum(t<96 for t,*_ in riff),8)
+        self.assertTrue(all(t%6==0 and t<16*96 for t,*_ in riff))
+        self.assertTrue(all(x[0]+x[3]<=y[0] for x,y in zip(riff,riff[1:])))
+        for key in ("portal","entrada","trenza","mantra","pico1","descenso"):
+            self.assertEqual(secciones[key]["arco"]["voces"][0],"espiral")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,ev)
+
+    def test_paralaje_canal_compartido(self):
+        rutas={k:dict(salida="Sintetizador",canal=4) for k in ("sec2","sec3","sec4")}
+        a,p,_=c.generar(self.cfg,dict(OPTS,narrativa="paralaje",reparto=rutas,adaptar=True))
+        for s in p["secciones"]:
+            self.assertEqual(len(s["arco"]["voces"]),1)
+        self.assertGreater(max(n[0] for n in a["clips"]["pico2_sec3"]["notas"]),16*96)
+
 if __name__=="__main__": unittest.main()
