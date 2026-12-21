@@ -24,7 +24,7 @@ AUX = ("bajo", "pads", "bateria", "llamada", "respuesta", "fx", "texturas")
 AUX_NOMBRES = ("Bajo", "Pad", "Batería · Circuit", "Diálogo · llamada", "Diálogo · respuesta", "FX", "Texturas")
 ESTILOS = {"goa": ("goa", "menor_armonica", 145), "classic": ("psytrance", "frigio_dominante", 142),
            "modern": ("fullon", "frigio", 148), "chillgressive": ("chillgressive", "menor", 120),
-           "zenon": ("zenon","frigio",138), "dark_minimal": ("zenon","menor",140)}
+           "zenon": ("zenon","dorico",138), "dark_minimal": ("zenon","menor",140)}
 COLORES_TONALES = ("anterior","auto","menor","dorico","frigio","menor_armonica","frigio_dominante","hungara_menor","doble_armonica")
 ESCALAS_RAGA = {"bhairav":"doble_armonica","bhairavi":"frigio","todi":"raga:todi","marwa":"raga:marwa","hijaz":"frigio_dominante"}
 ARMONIAS = ("solo_pad", "pad_guia", "viaje")
@@ -141,7 +141,7 @@ def opciones(datos):
         # El color oriental es una posibilidad, no un supuesto de Goa/Psy.
         pool={"goa":("menor","dorico","frigio"),"classic":("menor","frigio","dorico"),
               "modern":("menor","frigio","menor"),"chillgressive":("menor","dorico","menor"),
-              "zenon":("frigio","menor","frigio"),"dark_minimal":("menor","frigio","menor")}[estilo]
+              "zenon":("dorico","menor","dorico"),"dark_minimal":("menor","frigio","menor")}[estilo]
         escala=random.Random(semilla(seed,"color_tonal")).choice(pool)
     elif color!="anterior": escala=color
     modo_raga=datos.get("raga") if isinstance(datos.get("raga"),str) and datos.get("raga") in ESCALAS_RAGA else ""
@@ -666,11 +666,15 @@ def _transiciones_musicales(plan):
             hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("respiro","rise_largo") else []
             nivel_fill=round(nivel_fill*(.85 if o["estilo"]=="zenon" else .75))
             nivel_caja=min(nivel_caja,100)
+        enlace=auto_dark and o["ambientacion"]>0 and tipo in ("drop","corte_seco","rise_largo","redoble_crash")
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=not (o["estilo"] in ("chillgressive",*darkprog.ESTILOS) and tipo=="respiro" and "fill" not in cfg),pista="bateria",fill=fill,crash=-1,bombo=bombo,
                 respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=nivel_fill,**({"nivel_caja":nivel_caja,"nivel_bombo":o["nivel_bombo"]} if auto_dark else {}),voces=["caja","tom"] if fill in ("baterista","mezcla",*darkprog.FILLS) else ["bombo","caja"]),
-            fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
+            fx=dict(on=bool(golpe or enlace),pista="fx" if enlace else "impacto",
+                    nota=60+nombre_a_clase(o["tonica"]) if enlace else o["impacto_nota"],
+                    cuando="empieza" if enlace else "uno",
+                    nivel=round(22+o["ambientacion"]*.36) if enlace else o["nivel_crash"]),
             sinte=dict(on=bool(not auto_dark and sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
             voces=dict(on=True,sale=[] if auto_dark else salen,entra=[] if auto_dark or golpe else entran,entra_compases=1,puente="pads"),

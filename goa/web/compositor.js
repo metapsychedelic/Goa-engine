@@ -413,8 +413,11 @@
       try{await navigator.clipboard.writeText(seed.value);status.textContent="Semilla copiada.";}
       catch{seed.focus();seed.select();status.textContent="Semilla seleccionada. Usa Copiar en tu dispositivo.";}
     });
+    const esMinimal=()=>["zenon","dark_minimal"].includes(options.estilo);
     function estiloElegido(v){
-      if(v==="zenon"||v==="dark_minimal"){
+      if(v==="minimal" && esMinimal())return;
+      if(v==="minimal"){v="dark_minimal";
+
         const d=snapshot();
         if(Object.keys(d.secciones).length&&confirm("¿Limpiar los overrides de escenas anteriores?"))d.secciones={};
         Object.assign(d,{estilo:v,bpm:v==="zenon"?138:140,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
@@ -422,10 +425,10 @@
           registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
           fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:true,
           impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
-          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:55,variacion_bombo:0,nivel_redoble:80,nivel_caja:75,
+          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:65,transiciones:80,variacion_bombo:0,nivel_redoble:80,nivel_caja:75,
           inspiracion_biblioteca:false,armonia_variada:true});
         delete d.perfil_biblioteca;
-        openComposer(d);aviso("Perfil oscuro aplicado. Formación y seed conservadas.");return;
+        openComposer(d);aviso("Minimal aplicado. Formación y seed conservadas.");return;
       }
       if(v!=="chillgressive"){put("estilo",v);return;}
       const d=snapshot();
@@ -469,7 +472,8 @@
         panel("Base, batería y auxiliares",...baseRows),presetPanel()),
       sec(row(node("b",{textContent:"02   Tema"}),duration,preset),
       fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
-        ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["zenon","Zenonesque Organic"],["dark_minimal","Dark Minimal"]],options.estilo,estiloElegido)),
+        ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["minimal","Minimal"]],esMinimal()?"minimal":options.estilo,estiloElegido)),
+        ctl("Carácter Minimal",choice([["dark_minimal","Dark · oscuro"],["zenon","Zen · luminoso"]],esMinimal()?options.estilo:"dark_minimal",v=>{const d=snapshot();d.estilo=v;openComposer(d);})),
         ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
         ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
@@ -521,6 +525,7 @@
       sec(row(preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})),status),result);
     function refresh(){
       duration.textContent=clock(options.compases)+" · "+options.compases+" compases";
+      byLabel.get("Carácter Minimal").closest("label").hidden=!esMinimal();
       byLabel.get("Perfil Goa").closest("label").hidden=options.estilo!=="goa";
       byLabel.get("Narrativa").closest("label").hidden=["chillgressive","zenon","dark_minimal"].includes(options.estilo);
     }

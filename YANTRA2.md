@@ -494,3 +494,35 @@ de la célula de bajo. Se conservan el pulso, stabs, espirales, las
 familias de bajo, los grooves de batería y los fills suaves anteriores.
 La forma incluye todavía huecos intencionados para el breakdown y la salida.
 Los demos v4 usan semillas y tonalidades independientes.
+
+## Minimal · beta 0.237.0
+
+Un solo estilo visible en Estudio, con carácter Dark (menor, mecánico)
+o Zen (dórico/menor, orgánico y luminoso). Los identificadores históricos
+`dark_minimal` y `zenon` siguen siendo los perfiles internos y se conservan
+en presets y proyectos. Cambiar el carácter conserva la formación, seed y
+ajustes explícitos; el color automático de Zen favorece el modo dórico.
+No se modifican clips ya guardados, pero regenerar aplica la nueva versión.
+
+La batería alterna células de cuatro compases, acentos, contrapuntos,
+ghosts suaves y respuestas de cierre. La capa de la Circuit se usa desde
+la entrada y responde al hat; un kit adicional puede repartir percusión,
+shaker, ride y toms por sus papeles. El bombo se mantiene a negras salvo
+cortes explícitos. La caja no se usa para llenar todos los huecos.
+
+FX y Texturas reciben llamadas sincopadas y nubes tonales en el recorrido,
+controladas por Ambientación; se reservan los enlaces de sección para
+notas sostenidas en el carril FX. La subida al clímax final ocupa hasta dos
+compases, con retiro de bajo y percusión de sombra, sin crash obligatorio.
+Desactivar transiciones elimina sus enlaces y Ambientación a cero desactiva
+las capas espaciales nuevas. No se envían CC ni cambios de patch forzados.
+Las rutas MIDI independientes y los overrides se mantienen.
+
+Para escuchar los demos v5: `python -m herramientas.demos_darkprog carpeta`
+y `python -m herramientas.render_demos_darkprog carpeta/*_v5.mid`.
+El segundo comando requiere NumPy, SciPy y FFmpeg; es la paleta de síntesis
+de referencia, no los patches de hardware. Mantiene kick, bajo y síntesis
+melódica de v4, añade percusión resonante, FX de subida, textura modulada,
+delay ping-pong filtrado y reflexiones estéreo para todas las iteraciones
+futuras. Los delays en sintetizadores reales dependen del patch o de los
+CC que el usuario asigne explícitamente en Estudio.

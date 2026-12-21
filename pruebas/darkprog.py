@@ -89,7 +89,7 @@ class DarkProg(unittest.TestCase):
                     self.assertTrue(all(p+d<=q for (p,d),(q,_) in zip(ns,ns[1:])))
             tipos={t["receta"] for t in a["transiciones"]}
             self.assertTrue({"drop","corte_seco","respiro"}<=tipos)
-            self.assertIn("rise_largo" if estilo=="zenon" else "redoble_crash",tipos)
+            self.assertIn("rise_largo",tipos)
             # En el drop se conserva el ataque de bombo, en el break no.
             e=estudio.Estudio(a)
             for t in a["transiciones"]:
@@ -133,6 +133,31 @@ class DarkProg(unittest.TestCase):
             self.assertEqual(set(mem["bajo_paginas"]),{"offbeat"})
             off=c.planificar(dict(self.opts,estilo=estilo,usar_transiciones=False))
             self.assertFalse(off["transiciones"])
+
+    def test_capas_atmosfera_y_enlaces(self):
+        for estilo,(a,p,d) in self.temas.items():
+            # Con la Circuit de cuatro sonidos la capa debe existir desde el primer groove.
+            for suf in ("_aire","","_tension","_pico"):
+                ns=beats.beat(estilo+suf,16,"x",energia=2,recta=True)
+                self.assertTrue(any(n==65 for t,n,v,d in ns))
+                self.assertTrue(all(v<=68 for t,n,v,d in ns if n==62))
+                formas={tuple(t%96 for t,n,v,d in ns if n==64 and t//96==b) for b in range(16)}
+                self.assertGreaterEqual(len(formas),3)
+                self.assertEqual(len(ns),len({(t,n) for t,n,v,d in ns}))
+            for sid in ("entrada","trenza","mantra","pico1","pico2"):
+                self.assertTrue(a["clips"][sid+"_fx"]["notas"])
+                self.assertTrue(a["clips"][sid+"_texturas"]["notas"])
+            ts=[t for t in a["transiciones"] if t["fx"]["on"]]
+            self.assertGreaterEqual(len(ts),3)
+            self.assertTrue(all(t["fx"]["pista"]=="fx" for t in ts))
+            final=next(t for t in ts if t["receta"]=="rise_largo")
+            self.assertEqual(final["hasta"]-final["desde"],32)
+            e=estudio.Estudio(a)
+            self.assertTrue(any(s=="fx" and d==192 for s,ch,n,v,d in e.eventos[final["desde"]*6]))
+            apagado=c.planificar(dict(self.opts,estilo=estilo,ambientacion=0))
+            self.assertFalse(any(t["fx"]["on"] for t in apagado["transiciones"]))
+        self.assertEqual(c.opciones({"estilo":"zenon"})["escala"],"dorico")
+        self.assertEqual(c.opciones({"estilo":"dark_minimal"})["escala"],"menor")
 
     def test_fill_sombra_niveles(self):
         for tipo in darkprog.FILLS:

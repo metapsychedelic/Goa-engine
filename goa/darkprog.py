@@ -90,15 +90,15 @@ def celda_familia(familia,estilo,m,sid,b,largo):
 def frontera(estilo,a,b,remates,fuerza):
     """Sólo unas fronteras reciben percusión de enlace. El resto respira."""
     sid=b["id"]; cambia=a["bajo"]!=b["bajo"]
-    if b["tipo"]=="break": return "corte_seco",4,"sombra"
-    if sid=="retorno": return "drop",4,"sombra"
+    if b["tipo"]=="break": return "corte_seco",8,"sombra"
+    if sid=="retorno": return "drop",8,"sombra"
     if b["tipo"]=="climax":
-        if estilo=="zenon" and sid=="pico2": return "rise_largo",16,"sombra_larga"
-        return "redoble_crash",8 if estilo=="zenon" else 4,"sombra"
+        if sid=="pico2": return "rise_largo",32,"sombra_larga"
+        return "redoble_crash",16,"sombra"
     if remates and fuerza>=.35 and sid==("contraluz" if estilo=="zenon" else "mantra"):
-        return "redoble_crash",4,"sombra"
+        return "redoble_crash",8,"sombra"
     if cambia or b["tipo"] in ("bajada","outro") or sid=="entrada":
-        return "respiro",2,"sombra"
+        return "respiro",4,"sombra"
     return None
 
 def fill(tipo,pasos,seed,D):
@@ -282,6 +282,40 @@ def frase_motivo(m,estilo,rol,sid,b,largo):
              (6 if j==0 else 0)+(4 if cima and g==h[2] else 0)) for j,(p,g) in enumerate(pares)]
 
 
+def atmosfera(plan,s,notas,ton,raices):
+    """Ambiente respirado: respuestas espaciales y nubes tonales.
+    No supone CC, programa, ni sample. Las colas reales dependen del patch.
+    La pista FX se reserva en las fronteras para el enlace de Estudio.
+    """
+    o=plan["opciones"]; atm=o["ambientacion"]/100
+    if not atm: return
+    sid=s["id"]; ini=s["desde"]; largo=s["compases"]
+    organic=o["estilo"]=="zenon"
+    rng=random.Random(s["seed"]+"/atm")
+    puente=any(t["fx"]["on"] and t["fx"]["pista"]=="fx" and
+               t["hasta"]==(ini+largo)*16 for t in plan["transiciones"])
+    for pid in ("fx","texturas"):
+        notas[pid]=[x for x in notas.get(pid,[]) if not ini*96<=x[0]<(ini+largo)*96]
+    # Pequeña llamada asimétrica cada cuatro compases, con una respuesta más baja.
+    if sid not in ("portal","salida"):
+        for b in range(1,largo,4):
+            if puente and b>=largo-2: continue
+            grado=rng.choice((1,2,4,5) if organic else (-1,0,1,4))
+            paso=rng.choice((5,7,11))
+            n=ton.nota(72+ton.tonica,raices[b]+grado,"escala")
+            v=round(32+atm*34+s["energia"]*7)
+            notas["fx"].append([(ini+b)*96+paso*6,n,v,4+rng.randrange(5)])
+            if (b//4)%2==1 and b+1<largo and not (puente and b+1>=largo-2):
+                notas["fx"].append([(ini+b+1)*96+36,n-12,max(22,v-12),9])
+    # Movimiento lento y huecos entre nubes; los pads existentes no cambian.
+    for b in range(0,largo,4 if sid in ("vacio","memoria","pico2") else 8):
+        if sid in ("entrada","retorno") and b==0: continue
+        grado=(4 if organic else 1) if (b//4)%2==0 else (2 if organic else 0)
+        n=ton.nota(60+ton.tonica,raices[b]+grado,"escala")
+        vel=round(28+atm*28+(8 if sid in ("vacio","memoria","pico2") else 0))
+        notas["texturas"].append([(ini+b)*96+12,n,vel,min(176,(largo-b)*96-12)])
+
+
 def componer(plan,notas,protegida):
     from .escalas import Tonalidad
     from .estudio import raices_de
@@ -309,6 +343,7 @@ def componer(plan,notas,protegida):
                     if o["bajo_definido"]: limite=min(limite,(4-paso%4)*6-1)
                     notas["bajo"].append([(ini+b)*96+paso*6,n,vel,max(1,min(dur*6-1,limite))])
         if s["id"]=="portal" and plan.get("obertura"): continue
+        atmosfera(plan,s,notas,ton,raices)
         # Drones deliberados: cruzar los límites de clip con ataques nuevos,
         # no dejar que el pad nativo de pedal único desaparezca tras la intro.
         notas["pads"]=[x for x in notas.get("pads",[]) if not ini*96<=x[0]<fin*96]
@@ -366,29 +401,59 @@ def componer(plan,notas,protegida):
 
 
 def percusion(estilo,compases,seed,D,energia,variacion):
-    """MIDI de un beat original, no audio ni patrones de referencia."""
+    """Groove de precisión: células y respuestas, microacentos, huecos.
+    Funciona en cuatro sonidos Circuit y se abre a un kit multitimbral.
+    """
     rng=random.Random(str(seed)+"/perc/"+estilo)
     org=estilo.startswith("zenon")
     descanso=estilo.endswith("_break")
     aire=estilo.endswith("_aire"); tension=estilo.endswith("_tension"); pico=estilo.endswith("_pico")
-    fase=rng.randrange(7); ciclo=rng.choice((5,7))
-    hats=rng.choice(((2,6,10,14),(2,7,10,15),(2,6,11,14)))
-    ns=[]
+    fase=rng.randrange(7); giro=rng.randrange(3)
+    bancos=((2,6,10,14),(2,3,6,10,13,14),(2,5,7,10,14),(1,2,6,9,10,14))
+    capas=((3,7,12,15),(1,6,9,14),(3,10,13),(5,8,11,15))
+    ns={}
     def hit(b,p,rol,v,d=3):
-        if rol in D and 0<=p<16: ns.append([b*96+p*6,D[rol],v,d])
+        if rol not in D or not 0<=p<16: return
+        t=b*96+p*6; key=(t,D[rol])
+        n=[t,D[rol],v,d]
+        if key not in ns or ns[key][2]<v: ns[key]=n
     for b in range(compases):
+        pagina=b//4; frase=b%4
         if not descanso:
             for p in (0,4,8,12):hit(b,p,"bombo",110 if p==0 else 105)
-        if not descanso and not aire and (org or pico or b%2==1):
-            for p in ((4,12) if org and not tension else (12,)): hit(b,p,"caja",72 if org else 63)
-        for p in (tuple(dict.fromkeys(hats+(3,11))) if pico else hats):
-            if aire and p not in (hats[0],hats[2]): continue
-            if descanso and (b%2 or p!=hats[0]): continue
-            if org or pico or p in (hats[0],hats[2]) or b%2: hit(b,p,"hat",72 if p%4==2 else 48,2)
-        for p in range(16):
-            if not descanso and not aire and p%4 and (b*16+p+fase)%ciclo==0:
-                if org or b%2: hit(b,p,"capa",61,2);hit(b,p,"perc",64,2)
-                if org and energia>=3: hit(b,p,"shaker",47,2)
-            if not descanso and org and energia>=4 and p in (6,14): hit(b,p,"ride",58,4)
-        if not descanso and not aire and b%8==7: hit(b,15,"perc2",55,2)
-    return sorted(ns)
+        if descanso:
+            # Sin bombo/caja; pequeñas figuras que mantienen la subdivisión.
+            if b%4 in (1,2):
+                hit(b,6,"hat",43,2)
+                hit(b,13,"capa",40,3)
+            if b%4==3: hit(b,14,"hat",48,2)
+            continue
+        if not aire or (org and pagina%2 and frase==3):
+            if org and not tension:
+                for p in (4,12):hit(b,p,"caja",68 if pico else 62)
+            elif pico or tension or frase%2: hit(b,12,"caja",64 if pico else 60)
+            if (pico or tension) and frase==3:
+                hit(b,11,"caja",32,2)
+        idx=(giro+pagina+(1 if frase==3 else 0))%len(bancos)
+        hats=bancos[idx]
+        for p in hats:
+            if aire and p not in (2,10,14) and not (frase==3 and p%2): continue
+            hit(b,p,"hat",(68 if p%4==2 else 43)+(3 if pico else 0),2)
+        # Respuesta sincopada en el cuarto compás; no imitar la caja.
+        patron=capas[(giro+pagina+(1 if frase>=2 else 0))%len(capas)]
+        for j,p in enumerate(patron):
+            if aire and (j!=0 or frase not in (1,3)): continue
+            if not pico and not tension and j>1 and frase!=3: continue
+            if frase==3 and p>=13: continue  # microcorte de anticipación
+            hit(b,p,"capa",52+(6 if j==0 else 0)+(4 if pico else 0),3)
+            if org or pico or frase==3: hit(b,p,"perc",50+(5 if j==0 else 0),2)
+        for p in range(1,16,2):
+            if (b*16+p+fase)%5==0 and (org or tension or pico):
+                hit(b,p,"shaker",41+(5 if p%4==1 else 0),2)
+        if pico:
+            for p in (6,14):hit(b,p,"ride",52 if org else 45,3)
+        if frase==3 and not aire:
+            hit(b,13,"perc2",45,2)
+            hit(b,15,"tom" if "tom" in D else "capa",55,2)
+        if tension and frase==2: hit(b,15,"hat",47,2)
+    return sorted(ns.values())
