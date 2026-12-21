@@ -11,7 +11,7 @@ import secrets
 from statistics import median
 from collections import defaultdict
 
-from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura
+from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa
 from .escalas import nombre_a_clase
 
 VERSION = 11
@@ -235,6 +235,9 @@ def opciones(datos):
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
                 registro_cuidado=bool(datos.get("registro_cuidado",False)),
+                narrativa=datos.get("narrativa") if datos.get("narrativa") in narrativa.MODOS else "anterior",
+                remates_frase=bool(datos.get("remates_frase",True)),
+                seed_riff=str(datos.get("seed_riff") or "").strip()[:64],
                 contexto=bool(datos.get("contexto",False)),
                 lead_hibrido=bool(datos.get("lead_hibrido",False)),
                 rejilla_recta=bool(datos.get("rejilla_recta",False)),
@@ -822,6 +825,7 @@ def planificar(datos):
         plan["obertura"]=intro
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
+    narrativa.planificar(plan)
     plan["transiciones"] = _plan_transiciones(plan)
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
@@ -1205,6 +1209,9 @@ def simular(plan):
                     x[3]=min(x[3],fin-x[0])
     if o["obertura_tipo"]=="motivo" and not o["raga"]:
         _intro_motivo(plan,notas)
+    narrativa.componer(plan,notas)
+    if o["registro_cuidado"] and o["narrativa"]!="anterior" and not o["raga"]:
+        desarrollo.control_agudos(plan,notas)
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
