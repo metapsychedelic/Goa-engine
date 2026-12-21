@@ -26,7 +26,7 @@
   const harmonies = [["solo_pad","Solo cambia el pad"],["pad_guia","Pad guía secuencias"],["viaje","Viaje · bajo guía"]];
   const basses = [["none","Sin bajo"],["rolling","Rolling"],["offbeat","Offbeat"],["fullon","Full-on"],["galope","Galope"],["saltado","Saltado"],["tresillo","Tresillo"],["sincopado","Sincopado"],["trote","Trote 3-3-2"],["chillgressive","Chillgressive · acento móvil"],["zenon","Zenon · notas largas"]];
   const transChoices=[["auto","Automática"],["none","Sin transición"],["redoble_crash","Redoble"],["corte_seco","Corte seco"],["rise_largo","Rise largo"],["drop","Drop / silencio"],["respiro","Respiro"]];
-  const fills=[["","Automático"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
+  const fills=[["","Automático"],["sombra","Sombra suave"],["sombra_larga","Sombra larga"],["caja","Caja"],["baterista","Baterista (caja/toms si están asignados)"],["mezcla","Mezcla caja/toms"],["redoble","Rise"],["bombo_caja","Bombo y caja"],["corte","Corte con hats"]];
   const progresiones=["pedal_sa","i_bII","pedal_iv","pedal_VII","i_bVI_bVII","i_v","drone_modal","i_iv_bII_i","andaluza","i_bVII_bVI_bVII","i_bII_bVII_i","i_bII_bIII_bII","i_bIII_bII_i","i_iv_bVI_bIII","i_v_bVI_iv","i_v_bVI_bVII","i_bVI_bVII_v","i_IV_i_bVII","i_bVI_iv_v"];
   const familias=["auto","pedal","ciclo","acordes","riff","rafaga","octavas","arpegio","espacio","mantra","tresillo","puntillo","descenso","melodia","acido"];
   const check=(v,fn)=>node("input",{type:"checkbox",checked:!!v,onchange:e=>fn(e.target.checked)});
@@ -295,8 +295,10 @@
         const fraseo = (s.frases || []).map(f=>f.foco+(f.respuesta?" → "+f.respuesta:"")+(f.aliento?" · pausa":"")).join(" | ");
         const desarrollo=(s.desarrollo||[]).map(x=>x.arco+" / "+x.operacion+" · "+(x.foco||"—")+(x.respuesta?" → "+x.respuesta:"")).join(" | ");
         const salida=plan.transiciones?.find(t=>t.hasta===(s.desde+s.compases)*16);
+        const tramoBajo=(s.bajo_paginas||[]).map((b,i)=>i===0||b!==s.bajo_paginas[i-1]?((i*4+1)+"c: "+(Object.fromEntries(basses)[b]||b)):"").filter(Boolean).join(" → ");
         const title=clock(s.desde)+" · "+s.nombre+" · "+s.compases+" compases · "+(Object.fromEntries(basses)[s.bajo]||s.bajo)+" · "+Object.fromEntries(harmonies)[s.armonia];
         const scene=panel(title,
+          ...(tramoBajo?[node("p",{textContent:"Bajo · "+tramoBajo})]:[]),
           fields(field("Seed sección",seedControl(input(options.secciones[s.id]?.seed||"",{type:"text",placeholder:s.seed,maxLength:64},v=>update("seed",v)))),
             field("Armonía",choice(harmonies,s.armonia,v=>update("armonia",v))),
             field("Bajo",choice(options.rejilla_recta?basses.filter(x=>x[0]!=="tresillo"):basses,s.bajo,v=>update("bajo",v))),field("Variación de bombo %",input(options.secciones[s.id]?.variacion_bombo??"",{type:"number",min:0,max:100,placeholder:String(options.variacion_bombo)},v=>update("variacion_bombo",v===""?"":Number(v))))),
@@ -420,7 +422,7 @@
           registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
           fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:true,
           impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
-          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:55,variacion_bombo:0,
+          desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:35,transiciones:55,variacion_bombo:0,nivel_redoble:80,nivel_caja:75,
           inspiracion_biblioteca:false,armonia_variada:true});
         delete d.perfil_biblioteca;
         openComposer(d);aviso("Perfil oscuro aplicado. Formación y seed conservadas.");return;
@@ -506,7 +508,7 @@
           ctl("Crash MC-101",choice([["-1","Sin crash"],...filasKit.map(f=>[String(f.nota),f.nombre+" · "+f.nota])],String(options.impacto_nota),v=>put("impacto_nota",Number(v))))),
         fields(range("nivel_ride","Ride MC-101"),ctl("Bombo del fill %",n("nivel_bombo",0,150)),ctl("Caja del fill %",n("nivel_caja",0,150))),
         fields(range("nivel_redoble","Fuerza MIDI de redobles"),range("nivel_crash","Fuerza MIDI del crash")),
-        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Sin kit no se generan fills ni crash."})),
+        reparar,node("p",{textContent:"El bombo del uno es un refuerzo del kit, desactivado por defecto. Los perfiles oscuros también admiten fills suaves en la pista de batería principal."})),
         panel("Armonía, contexto y biblioteca",
         fields(ctl("Armonía variada",check(options.armonia_variada,v=>put("armonia_variada",v))),
         ctl("Fraseo musical y transiciones contextuales",check(options.fraseo_musical,v=>put("fraseo_musical",v))),

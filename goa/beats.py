@@ -27,6 +27,7 @@ ESTILOS = {
     "climax": "Clímax: todo, ride encima y ghost notes",
     "zenon": "Zenonesque: groove oscuro y percusión de ciclos impares",
     "dark_minimal": "Dark minimal: bombo sólido y percusión escasa",
+    **{e+s: f"{e} · {s[1:]}" for e in ("zenon","dark_minimal") for s in ("_aire","_tension","_pico","_break")},
     "chillgressive": "Chillgressive: bombo estable, caja suave, hats sincopados y espacio",
     "minimal": "Minimal: bombo, un hat y la capa euclidiana",
     "breaks": "Breaks híbrido: el break en caja y hats (cortado y reordenado) sobre el bombo psy en negras",
@@ -34,6 +35,8 @@ ESTILOS = {
     "break": "Break puro: el break completo, sin bombo psy (intros, breakdowns)",
 }
 FILLS = {
+    "sombra": "Sombra: uno o dos golpes discretos antes del uno",
+    "sombra_larga": "Sombra larga: enlace suave de percusión sin redoble continuo",
     "bombo": "Redoble de bombo: el bombo calla y entra un redoble que crece",
     "bombo_corrido": "Bombo corrido: el bombo se corre a contratiempo y redobla al final",
     "caja": "Redoble de caja con bombo de remate",
@@ -164,7 +167,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     fuera = {1: ("hat", "shaker", "caja", "perc", "perc2", "capa", "ride"), 2: ("caja", "perc", "perc2", "capa", "ride"),
              3: ("capa", "ride")}.get(int(energia), ())
     D = {k: v for k, v in D.items() if k not in fuera}
-    if estilo in ("zenon","dark_minimal","zenon_break","dark_minimal_break"):
+    if estilo.startswith(("zenon","dark_minimal")) and estilo in ESTILOS:
         from . import darkprog
         return darkprog.percusion(estilo,compases,seed,D,energia,variacion)
     solo_ghosts = caja == "ghosts"
@@ -396,6 +399,11 @@ def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("
         if papel in D:
             t = (inicio + paso) * PASO + (PASO // 2 if medio else 0) + sub
             notas.append([t, D[papel], max(1, min(127, int(vel))), dur])
+
+    if tipo in ("sombra","sombra_larga"):
+        from . import darkprog
+        notas.extend([[t+inicio*PASO,n,v,d] for t,n,v,d in darkprog.fill(tipo,pasos,seed,D)])
+        return sorted(notas)
 
     # Lo que decide la seed (antes casi todos los fills salían iguales con cualquier seed): cómo crece la
     # fuerza, dónde van los acentos, si respira antes del uno, cómo remata y el «dibujo» de cada tipo.

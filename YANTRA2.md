@@ -454,3 +454,27 @@ Sólo ocupa páginas interiores con hueco melódico y una ruta disponible;
 no reemplaza otras voces ni modifica los relevos. Si no hay espacio
 (especialmente en arreglos cortos o rutas compartidas) se omite.
 El plan indica la escena que la contiene. No se presupone ningún CC/patch.
+
+## Dark progressive · beta 0.235.0
+
+Evolución macro con familias de bajo distintas por escena, en lugar de sólo
+variar una máscara zenonesque: offbeat de corchea, trote 3+3+2,
+sincopado y notas largas. No se usa galope en el recorrido automático.
+El mapa del compositor indica los cambios internos de bajo por cuatro
+compases; el bajo de escena elegido manualmente se conserva en todo el tramo.
+El último bloque de Memoria retira el bajo mientras sigue la percusión;
+el clímax final alterna dos grooves contrastantes y vuelve al principal.
+Las escenas de aire, tensión, pico y descanso tienen percusiones propias.
+El breakdown usa otra tensión del pad y Memoria incluye un puente discreto.
+Las melodías y la espiral de 0.234.0 permanecen intactas.
+
+Transiciones por función: respiro/anticipación del bajo, corte breve antes
+del breakdown, retorno y sólo unos pocos fills de sombra (golpes fantasma
+sin incremento extremo de velocidad). Se preserva el bombo de base en
+los fills, no se cortan las secuencias al cambiar de sección y no se hacen
+swells ni crashes automáticos. Los niveles dependen de Controles de
+redoble y caja; nuevos perfiles cargan 80% y 75%. El kit opcional conserva
+los fills suaves y no duplica el bombo de retorno por defecto. La
+edición manual de transiciones sigue disponible, incluso los fills anteriores.
+Los perfiles de otros géneros no cambian. Ver pruebas de eventos en
+`pruebas.darkprog`; los niveles acústicos reales dependen de los patches.

@@ -617,12 +617,9 @@ def _transiciones_musicales(plan):
             if a["id"]=="portal" and plan.get("obertura") and not o["entradas_preparadas"]: continue
             if not fuerza: continue
             if o["estilo"] in darkprog.ESTILOS:
-                if b["tipo"]=="break": tipo="corte_seco"
-                elif b["id"]=="retorno": tipo="drop"
-                elif b["tipo"]=="climax": tipo="rise_largo" if o["estilo"]=="zenon" else "redoble_crash"
-                elif a["tipo"]=="climax" or b["id"] in ("entrada","memoria","fragmentos"): tipo="respiro"
-                elif o["remates"] and b["id"] in ("trenza","mantra","contraluz"): tipo="redoble_crash"
-                else: continue
+                receta=darkprog.frontera(o["estilo"],a,b,o["remates"],fuerza)
+                if receta is None: continue
+                tipo,pasos_dark,fill_dark=receta
             elif o["estilo"]=="chillgressive":
                 if b["tipo"]=="climax": tipo="respiro"
                 elif b["tipo"]=="break": tipo="respiro"
@@ -656,22 +653,28 @@ def _transiciones_musicales(plan):
         fill=cfg.get("fill",("bombo_caja" if b["id"]=="pico1" else "baterista") if tipo=="rise_largo" else "caja")
         if o["entradas_preparadas"] and a["id"]=="portal" and "fill" not in cfg: fill="baterista"
         if auto_dark:
-            # Fills sobre cuatro sonidos de Circuit, con carácter distinto.
-            fill="bombo_caja" if tipo=="rise_largo" else "caja"
-            if o["estilo"]=="dark_minimal" and tipo=="redoble_crash":
-                pasos=min(pasos,4)
+            fill=fill_dark
+            pasos=min(a["compases"]*16,cfg.get("pasos",pasos_dark))
 
         hueco=(["bateria"] if tipo in ("rise_largo","redoble_crash") else ["bajo","bateria",*IDS] if tipo in ("drop","corte_seco") else [])
         if tipo=="rise_largo": hueco.append("bajo")
+        nivel_fill=o["nivel_redoble"]
+        nivel_caja=o["nivel_caja"]
+        if auto_dark:
+            # Anticipación: mantener el ritmo de batería y las voces originales.
+            # Los ghost hits se superponen sin interrumpir el bombo.
+            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("respiro","rise_largo") else []
+            nivel_fill=round(nivel_fill*(.85 if o["estilo"]=="zenon" else .75))
+            nivel_caja=min(nivel_caja,100)
         res.append(dict(id=f"yn{B:x}",desde=B-pasos,hasta=B,receta=tipo,
             seed=int(semilla(a["seed"],"transicion",B)[:4],16),on=True,hueco=hueco,
             bateria=dict(on=not (o["estilo"] in ("chillgressive",*darkprog.ESTILOS) and tipo=="respiro" and "fill" not in cfg),pista="bateria",fill=fill,crash=-1,bombo=bombo,
-                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=o["nivel_redoble"],voces=["caja","tom"] if fill in ("baterista","mezcla") else ["bombo","caja"]),
+                respiro=cfg.get("respiro_fill",2 if tipo=="rise_largo" else 0),nivel=nivel_fill,**({"nivel_caja":nivel_caja,"nivel_bombo":o["nivel_bombo"]} if auto_dark else {}),voces=["caja","tom"] if fill in ("baterista","mezcla",*darkprog.FILLS) else ["bombo","caja"]),
             fx=dict(on=golpe,pista="impacto",nota=o["impacto_nota"],cuando="uno",nivel=o["nivel_crash"]),
-            sinte=dict(on=bool(sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
+            sinte=dict(on=bool(not auto_dark and sube and activos and tipo not in ("drop","corte_seco")),pista=activos[0] if activos else "",modo="swell"),
             filtro=dict(on=False),
-            voces=dict(on=True,sale=salen,entra=[] if golpe else entran,entra_compases=1,puente="pads"),
-            densidad=dict(on=False),pivote=dict(on=tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal"),pista="texturas",de="b")))
+            voces=dict(on=True,sale=[] if auto_dark else salen,entra=[] if auto_dark or golpe else entran,entra_compases=1,puente="pads"),
+            densidad=dict(on=False),pivote=dict(on=not auto_dark and (tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal")),pista="texturas",de="b")))
     if o["estilo"] not in ("chillgressive",*darkprog.ESTILOS) and o["entradas_preparadas"] and o["transiciones"]:
         # Anticipar reapariciones principales dentro de secciones. No cortar
         # las secuencias: un swell o pivote durante el compás anterior.
@@ -910,6 +913,8 @@ def planificar(datos):
         if chill: partes[-1]["acorde"]="menor_add9"
         if dark:
             partes[-1]["acorde"]="quintas"
+            if not o["raga"]:
+                partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste)
             if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
         if penumbra and o["color_tonal"]=="auto":
             partes[-1]["escala"]=("menor_armonica" if sid in ("portal","entrada","trenza","mantra","pico1","disolucion","salida")
@@ -946,7 +951,11 @@ def planificar(datos):
         for tr in plan["transiciones"]:
             cb=tr["bateria"]
             cb.update(pista="impacto",nivel_caja=o["nivel_caja"],nivel_bombo=o["nivel_bombo"])
-            if o["remates"] and cb["on"] and tr["receta"] in ("redoble_crash","rise_largo"):
+            if dark and cb["fill"] in darkprog.FILLS:
+                tramo=next(s for s in partes if s["desde"]*16<tr["hasta"]<=(s["desde"]+s["compases"])*16)
+                ajuste=o["secciones"].get(tramo["id"],{})
+                cb.update(bombo=ajuste.get("bombo",False),nivel_caja=min(cb["nivel_caja"],100))
+            if not (dark and cb["fill"] in darkprog.FILLS) and o["remates"] and cb["on"] and tr["receta"] in ("redoble_crash","rise_largo"):
                 tramo=next(s for s in partes if s["desde"]*16<tr["hasta"]<=(s["desde"]+s["compases"])*16)
                 ajuste=o["secciones"].get(tramo["id"],{})
                 interno=tr["hasta"]!=(tramo["desde"]+tramo["compases"])*16
@@ -1262,7 +1271,7 @@ def simular(plan):
         opts=plan["opciones"]
         args=dict(
                         densidad=.22+.54*sec["energia"],ghost=.2,variacion=plan["opciones"]["secciones"].get(sec["id"],{}).get("variacion_bombo",plan["opciones"]["variacion_bombo"])/100,cada=4,humano=0,recta=plan["opciones"]["rejilla_recta"],
-                        energia=4 if sec["energia"]>=.8 else 3 if sec["energia"]>=.4 else 2)
+                        energia=4 if sec["energia"]>=.8 or (opts["estilo"] in darkprog.ESTILOS and sec["beat"].endswith("_pico")) else 3 if sec["energia"]>=.4 else 2)
         beat=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],**args)
         filas=opts["junto"]["filas"]
         if opts["kit_fills"] and filas and not (sec["id"]=="portal" and plan.get("obertura")):

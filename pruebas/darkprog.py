@@ -68,6 +68,77 @@ class DarkProg(unittest.TestCase):
                     kick=any(s=="bateria" and n==60 for s,ch,n,v,d in e.eventos.get(t["hasta"]*6,[]))
                     self.assertEqual(kick,t["receta"]=="drop")
 
+    def test_familias_pasajes_y_transiciones_suaves(self):
+        for estilo,(a,p,d) in self.temas.items():
+            # Distintos patrones audibles en los clips, no sólo etiquetas.
+            familias={s["bajo"] for s in p["secciones"]}
+            self.assertTrue({"offbeat","trote","zenon","sincopado","none"}<=familias)
+            for s in p["secciones"]:
+                ns=a["clips"].get(s["id"]+"_bajo",{}).get("notas",[])
+                for j,familia in enumerate(s["bajo_paginas"]):
+                    pat=[t%96//6 for t,n,v,d in ns if j*384<=t<j*384+96]
+                    if familia=="none": self.assertEqual(pat,[])
+                    if familia=="offbeat": self.assertEqual(pat,[2,6,10,14])
+                    if familia=="trote": self.assertEqual(pat,[1,3,6,9,11,14])
+                self.assertNotIn("galope",s["bajo_paginas"])
+            self.assertEqual(next(s for s in p["secciones"] if s["id"]=="memoria")["bajo_paginas"][-1],"none")
+            self.assertGreater(len({s["beat"] for s in p["secciones"]}),3)
+            trans=[t for t in a["transiciones"] if t["receta"] in ("redoble_crash","rise_largo")]
+            self.assertTrue(1<=len(trans)<=3)
+            self.assertTrue(all(t["bateria"]["fill"] in darkprog.FILLS and "bateria" not in t["hueco"] for t in trans))
+            original=copy.deepcopy(a); original["transiciones"]=[]
+            e0=estudio.Estudio(original); e1=estudio.Estudio(a)
+            for t in trans:
+                ini,fin=t["desde"]*6,t["hasta"]*6
+                def notas(e):
+                    return {(k,n,v) for k,es in e.eventos.items() if ini<=k<fin for sal,ch,n,v,d in es if sal=="bateria"}
+                orig,actual=notas(e0),notas(e1)
+                self.assertTrue({x for x in orig if x[1]==60}<=actual)
+                nuevos=actual-orig
+                self.assertTrue(nuevos)
+                self.assertTrue(all(n!=60 and v<=60 for k,n,v in nuevos),nuevos)
+            # Ninguna transición automática mutila las secuencias previas.
+            self.assertFalse(any(any(pid.startswith("sec") for pid in t["hueco"]) for t in a["transiciones"]))
+            manual=c.planificar(dict(self.opts,estilo=estilo,secciones={"memoria":{"bajo":"offbeat"}}))
+            mem=next(s for s in manual["secciones"] if s["id"]=="memoria")
+            self.assertEqual(set(mem["bajo_paginas"]),{"offbeat"})
+            off=c.planificar(dict(self.opts,estilo=estilo,usar_transiciones=False))
+            self.assertFalse(off["transiciones"])
+
+    def test_fill_sombra_niveles(self):
+        for tipo in darkprog.FILLS:
+            ns=beats.fill(tipo,16,"x",recta=True)
+            self.assertTrue(ns)
+            self.assertLessEqual(len(ns),4)
+            self.assertTrue(all(n!=60 and 25<=v<=65 and t<96 for t,n,v,d in ns))
+        opts=dict(self.opts,estilo="zenon",nivel_redoble=100,nivel_caja=0)
+        a,p,_=c.generar(self.cfg,opts)
+        e=estudio.Estudio(a)
+        original=copy.deepcopy(a); original["transiciones"]=[]
+        e0=estudio.Estudio(original)
+        for t in a["transiciones"]:
+            if t["receta"] not in ("redoble_crash","rise_largo"): continue
+            for k in range(t["desde"]*6,t["hasta"]*6):
+                self.assertEqual([x for x in e.eventos.get(k,[]) if x[0]=="bateria" and x[2]==62],
+                                 [x for x in e0.eventos.get(k,[]) if x[0]=="bateria" and x[2]==62])
+
+    def test_sombra_kit_no_reemplaza_groove(self):
+        filas=[dict(nombre="Bombo",nota=36,papel="bombo"),dict(nombre="Caja",nota=38,papel="caja"),dict(nombre="Tom",nota=45,papel="tom")]
+        a,p,_=c.generar(self.cfg,dict(self.opts,estilo="zenon",remates=True,kit_fills=True,
+                          kit_salida="kit",kit_canal=10,junto=dict(filas=filas),
+                          nivel_redoble=80,nivel_caja=75))
+        e=estudio.Estudio(a)
+        ts=[t for t in a["transiciones"] if t["receta"] in ("redoble_crash","rise_largo")]
+        for t in ts:
+            self.assertIn(t["bateria"]["fill"],darkprog.FILLS)
+            self.assertEqual(t["bateria"]["pista"],"impacto")
+            self.assertFalse(t["bateria"]["bombo"])
+            inicio,fin=t["desde"]*6,t["hasta"]*6
+            hits=[(n,v) for k,es in e.eventos.items() if inicio<=k<fin for sal,ch,n,v,d in es if sal=="kit" and n in (38,45)]
+            self.assertTrue(hits)
+            self.assertTrue(all(v<=60 for n,v in hits),hits)
+            self.assertTrue(any(s=="bateria" and n==60 for k,es in e.eventos.items() if inicio<=k<fin for s,ch,n,v,d in es))
+
     def test_fondo_respeta_canal(self):
         base=[["pulso"] for _ in range(4)]
         ruta={"salida":"A","canal":1}

@@ -586,6 +586,10 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
                         fuerza=cb.get("nivel",100)
                         if notas_k and n in notas_k:
                             fuerza*=cb.get("nivel_"+papeles[notas_k.index(n)],100)/100
+                        elif tipo in ("sombra","sombra_larga"):
+                            roles=beats._mapa(papeles,None)
+                            rol=next((r for r,nota in roles.items() if nota==n),"")
+                            fuerza*=cb.get("nivel_"+rol,100)/100
                         if not fuerza: continue
                         nota=(*clave,min(127,max(1,round(v*fuerza/100))),min(d,corte-t))
                         # El remate puede coincidir con el golpe base del fill,

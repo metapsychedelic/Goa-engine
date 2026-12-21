@@ -28,12 +28,84 @@ TARGETS=(
  ("pulso","espiral"),("pulso","espiral","acido"),("pulso","acido","stabs"),
  ("pulso","eco"),("pulso",),("eco",))
 ORDEN=("pulso","contra","acido","stabs","espiral","arp","eco","lead")
+# Cada bloque tiene una función rítmica distinta. Las células largas siguen
+# siendo la firma, pero dejan paso al contratiempo y al 3+3+2.
+BAJOS={
+ "zenon": ("none","offbeat","zenon","trote","sincopado","offbeat","none","zenon",
+           "trote","zenon","trote","sincopado","offbeat","none"),
+ "dark_minimal": ("none","zenon","offbeat","zenon","trote","offbeat","none","sincopado",
+                  "zenon","zenon","offbeat","zenon","offbeat","none"),
+}
+BEATS=("break","aire","base","tension","pico","aire","break","base",
+       "tension","aire","pico","base","aire","break")
+ESTILOS_BEAT=tuple(e+s for e in ESTILOS for s in ("","_break","_aire","_tension","_pico"))
+FILLS=("sombra","sombra_larga")
+FAMILIAS=("zenon","offbeat","trote","sincopado")
+CELDAS_FAMILIA={
+ "offbeat": ((2,2),(6,2),(10,2),(14,2)),
+ "trote": ((1,1),(3,1),(6,1),(9,1),(11,1),(14,1)),
+ "sincopado": ((2,1),(3,1),(6,2),(10,1),(11,1),(14,2)),
+}
+
+def bajo_paginas(estilo,sid,largo,bajo,manual=False):
+    """Cambios claros de groove en páginas completas, sin tocar un override."""
+    paginas=[bajo]*(largo//4)
+    if manual or len(paginas)<3: return paginas
+    if sid=="memoria":
+        # Un espacio anticipa el clímax, con la percusión aún en movimiento.
+        paginas[-1]="none"
+    elif sid=="pico2" and len(paginas)>=5:
+        respuesta="zenon" if estilo=="zenon" else "trote"
+        centro=len(paginas)//2
+        paginas[centro-1:centro+1]=[respuesta,respuesta]
+    elif sid=="mantra" and len(paginas)>=4:
+        paginas[-1]="offbeat"
+    return paginas
+
+def celda_familia(familia,estilo,m,sid,b,largo):
+    if familia=="zenon": return celda(estilo,m,sid,b,largo)
+    if familia=="none": return []
+    mask=CELDAS_FAMILIA[familia]
+    if b%8==7 and sid not in ("entrada","disolucion"):
+        # La última respuesta deja medio tiempo de aire, sin galopes.
+        mask=tuple((p,d) for p,d in mask if p<14)
+    return mask
+
+
+def frontera(estilo,a,b,remates,fuerza):
+    """Sólo unas fronteras reciben percusión de enlace. El resto respira."""
+    sid=b["id"]; cambia=a["bajo"]!=b["bajo"]
+    if b["tipo"]=="break": return "corte_seco",4,"sombra"
+    if sid=="retorno": return "drop",4,"sombra"
+    if b["tipo"]=="climax":
+        if estilo=="zenon" and sid=="pico2": return "rise_largo",16,"sombra_larga"
+        return "redoble_crash",8 if estilo=="zenon" else 4,"sombra"
+    if remates and fuerza>=.35 and sid==("contraluz" if estilo=="zenon" else "mantra"):
+        return "redoble_crash",4,"sombra"
+    if cambia or b["tipo"] in ("bajada","outro") or sid=="entrada":
+        return "respiro",2,"sombra"
+    return None
+
+def fill(tipo,pasos,seed,D):
+    """Golpes fantasma espaciados; el kick base permanece a negras."""
+    rng=random.Random(f"sombra:{seed}:{tipo}")
+    largo=tipo=="sombra_larga"
+    posiciones=(12,8,5,3) if largo else ((4,2) if pasos>=4 else (2,))
+    notas=[]
+    for k,restan in enumerate(p for p in posiciones if p<=pasos):
+        rol="tom" if largo and k==0 and "tom" in D else "caja"
+        if rol not in D: rol="hat" if "hat" in D else "tom"
+        if rol in D:
+            vel=(38+6*k if largo else 40+8*k)+rng.randrange(0,5)
+            notas.append([(pasos-restan)*6,D[rol],vel,2])
+    return notas
+
 
 
 def escena(estilo,i,sid,tipo):
-    bajo="none" if sid in ("portal","vacio","salida") else "zenon"
+    bajo=BAJOS[estilo][i]
     energia=ENERGIAS[i] if estilo=="zenon" else min(.77,ENERGIAS[i]*.9)
-    beat=estilo+"_break" if bajo=="none" else estilo
+    beat=estilo if BEATS[i]=="base" else estilo+"_"+BEATS[i]
     # Pedal estable, muy ocasional cambio del pad solo (no mueve el bajo).
     prog="pedal_sa" if estilo=="dark_minimal" or sid not in ("vacio","pico2","fragmentos") else "pedal_iv"
     return NOMBRES[i],energia,bajo,"solo_pad",beat,prog,16
@@ -156,25 +228,33 @@ def componer(plan,notas,protegida):
     for s in plan["secciones"]:
         ini,largo=s["desde"],s["compases"]; fin=ini+largo
         raices=[0]*largo if s["armonia"]=="solo_pad" else raices_de(dict(s,modo=s["armonia"]),largo)
-        if s["bajo"]=="zenon":
+        if s["bajo"] in FAMILIAS:
             notas["bajo"]=[x for x in notas.get("bajo",[]) if not ini*96<=x[0]<fin*96]
             for b in range(largo):
                 # Célula de bajo por sección, respuesta y remate de frase.
-                mask=celda(estilo,m,s["id"],b,largo)
+                familia=s.get("bajo_paginas",[s["bajo"]]*(largo//4))[b//4]
+                mask=celda_familia(familia,estilo,m,s["id"],b,largo)
                 for j,(paso,dur) in enumerate(mask):
                     g=0
                     if (organic or s["id"]=="pico2") and b%8==7 and j==len(mask)-1: g=m["grados"][1] if s["energia"]>.45 else 0
                     n=ton.nota(root,raices[b]+g,"escala")
-                    notas["bajo"].append([(ini+b)*96+paso*6,n,101 if j==0 else 93,max(1,min(dur*6-1,96-paso*6))])
+                    vel=(100 if j==0 else 90) if familia=="zenon" else (96 if familia=="offbeat" else 101 if j%3==0 else 86)
+                    limite=96-paso*6
+                    if o["bajo_definido"]: limite=min(limite,(4-paso%4)*6-1)
+                    notas["bajo"].append([(ini+b)*96+paso*6,n,vel,max(1,min(dur*6-1,limite))])
         if s["id"]=="portal" and plan.get("obertura"): continue
         # Drones deliberados: cruzar los límites de clip con ataques nuevos,
         # no dejar que el pad nativo de pedal único desaparezca tras la intro.
         notas["pads"]=[x for x in notas.get("pads",[]) if not ini*96<=x[0]<fin*96]
         if s["tipo"] in ("intro","break","outro","bajada") or (organic and s["tipo"]=="climax"):
             for b in range(0,largo,8):
-                for g in (0,4) if organic else (0,):
+                for g in ((0,1) if b==0 else (0,4)) if s["id"]=="vacio" else (0,4) if organic else (0,):
                     n=ton.nota(48+ton.tonica,raices[b]+g,"escala")
                     notas["pads"].append([(ini+b)*96,n,54 if organic else 48,min(4,largo-b)*96-8])
+        if s["id"]=="memoria" and s.get("bajo_paginas",[])[-1:]==["none"]:
+            b=largo-4
+            for g in (0,4):
+                notas["pads"].append([(ini+b)*96,ton.nota(60+ton.tonica,raices[b]+g,"escala"),45,4*96-24])
         for pid,r in plan["roles"].items():
             manual=o["secciones"].get(s["id"],{}).get("voces",{}).get(r,{})
             if protegida(plan,s,r) and (not manual.get("seed") or manual.get("familia") not in (None,"","auto") or r==plan.get("voz_biblioteca")): continue
@@ -212,6 +292,7 @@ def percusion(estilo,compases,seed,D,energia,variacion):
     rng=random.Random(str(seed)+"/perc/"+estilo)
     org=estilo.startswith("zenon")
     descanso=estilo.endswith("_break")
+    aire=estilo.endswith("_aire"); tension=estilo.endswith("_tension"); pico=estilo.endswith("_pico")
     fase=rng.randrange(7); ciclo=rng.choice((5,7))
     hats=rng.choice(((2,6,10,14),(2,7,10,15),(2,6,11,14)))
     ns=[]
@@ -220,15 +301,16 @@ def percusion(estilo,compases,seed,D,energia,variacion):
     for b in range(compases):
         if not descanso:
             for p in (0,4,8,12):hit(b,p,"bombo",110 if p==0 else 105)
-        if not descanso and (org or b%2==1):
-            for p in ((4,12) if org else (12,)): hit(b,p,"caja",79 if org else 69)
-        for p in hats:
+        if not descanso and not aire and (org or pico or b%2==1):
+            for p in ((4,12) if org and not tension else (12,)): hit(b,p,"caja",72 if org else 63)
+        for p in (tuple(dict.fromkeys(hats+(3,11))) if pico else hats):
+            if aire and p not in (hats[0],hats[2]): continue
             if descanso and (b%2 or p!=hats[0]): continue
-            if org or p in (hats[0],hats[2]) or b%2: hit(b,p,"hat",76 if p%4==2 else 53,2)
+            if org or pico or p in (hats[0],hats[2]) or b%2: hit(b,p,"hat",72 if p%4==2 else 48,2)
         for p in range(16):
-            if not descanso and p%4 and (b*16+p+fase)%ciclo==0:
+            if not descanso and not aire and p%4 and (b*16+p+fase)%ciclo==0:
                 if org or b%2: hit(b,p,"capa",61,2);hit(b,p,"perc",64,2)
                 if org and energia>=3: hit(b,p,"shaker",47,2)
             if not descanso and org and energia>=4 and p in (6,14): hit(b,p,"ride",58,4)
-        if not descanso and b%8==7: hit(b,15,"perc2",68,2)
+        if not descanso and not aire and b%8==7: hit(b,15,"perc2",55,2)
     return sorted(ns)
