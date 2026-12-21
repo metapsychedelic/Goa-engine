@@ -210,6 +210,8 @@ def opciones(datos):
         cc=_entero(m.get("cc"),-1,-1,127)
         if cc not in desarrollo.CC_PERMITIDOS: continue
         curvas[rol]=dict(cc=cc,min=_entero(m.get("min"),25,0,127),max=_entero(m.get("max"),95,0,127))
+        if m.get("lfo"):
+            curvas[rol].update(lfo=_entero(m.get("lfo"),0,0,100),periodo=_entero(m.get("periodo"),8,1,64))
     return dict(nombre=str(datos.get("nombre") or "Yantra generativo")[:48],
                 estilo=estilo, perfil_goa=datos.get("perfil_goa") if estilo=="goa" and datos.get("perfil_goa") in perfiles_goa.NOMBRES else "",
                 seed=seed,color_tonal=color,bajo_definido=bool(datos.get("bajo_definido",False)),
@@ -222,6 +224,8 @@ def opciones(datos):
                 tonica=tono, escala=escala, bpm=_entero(datos.get("bpm"), bpm, 100, 180),
                 compases=compases, climax=climaxes,
                 psicodelia=_entero(datos.get("psicodelia"), 80, 0, 100),
+                motivo_comun=_entero(datos.get("motivo_comun"),0,0,100),
+                ciclos=_entero(datos.get("ciclos"),0,0,100),
                 fractal=_entero(datos.get("fractal"),0,0,100),
                 hipnosis=_entero(datos.get("hipnosis"), 85, 0, 100),
                 complejidad=_entero(datos.get("complejidad"), 60, 0, 100),
@@ -969,6 +973,7 @@ def simular(plan):
     notas=desarrollo.componer(plan,notas,intervalos,nombre_a_clase(o["tonica"]),evolucion)
     if o["lead_hibrido"] and not o["raga"]:
         notas=perfiles_goa.articular_nativo(plan,notas)
+    desarrollo.tejido(plan,notas)
     if o["contexto"] and not o["raga"]:
         desarrollo.registros(plan,notas)
     if o["registro_cuidado"] and not o["raga"]:
@@ -1024,6 +1029,18 @@ def _pistas(cfg,plan):
                               resolver="",cierre=False,raga=plan["opciones"]["raga"],
                               adornos=plan["opciones"]["ornamentos"]/100,bend=False,zona=4)
         pista["auto"]=desarrollo.automatizacion(plan,plan["roles"].get(pid,pid))
+        rol=plan["roles"].get(pid,pid)
+        m=plan["opciones"]["curvas_desarrollo"].get(rol,{})
+        if m.get("lfo"):
+            # Reservar margen simétrico para que el LFO no exceda el rango del usuario.
+            amplitud=int(abs(m["max"]-m["min"])*m["lfo"]/200)
+            cantidad=int(amplitud*100/63.5)
+            if cantidad:
+                lo,hi=sorted((m["min"],m["max"]))
+                for punto in pista["auto"][str(m["cc"])]:
+                    punto[1]=min(hi-amplitud,max(lo+amplitud,punto[1]))
+                pista["mod"]=dict(maquina="libre",filas=[dict(on=True,fuente="lfo",forma="seno",
+                                  cc=m["cc"],cantidad=cantidad,compases=m["periodo"])])
         pistas.append(pista)
     if plan["opciones"]["fraseo_musical"] and not kit_activo:
         pistas.append(dict(id="impacto",nombre="Impacto · crash (asignar MIDI)",salida="",canal=16,
