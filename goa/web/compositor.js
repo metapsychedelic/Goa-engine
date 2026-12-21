@@ -73,6 +73,9 @@
     const roles=["Pulso","Contrapunto","Arpegio","Lead","Ácido","Eco","Stabs","Espiral"];
     const total=node("p");
     const reparto={};
+    options.adaptar=options.adaptar??true;
+    options.patches_roles={...(options.patches_roles||{})};
+    const programas={};
     const filas=roles.map((nombre,i)=>{
       const id="sec"+i;
       const original=E.arreglo.pistas.find(p=>p.id===id);
@@ -82,11 +85,19 @@
       function refrescar(){
         if(activo.checked&&ruta.salida)reparto[id]=ruta;else delete reparto[id];
         const r=Object.values(reparto);
+        for(const [k,campo] of Object.entries(programas)){
+          const z=reparto[k];
+          campo.disabled=!z||r.filter(y=>y.salida===z.salida&&y.canal===z.canal).length<2;
+        }
         total.textContent=r.length+" roles · "+new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size+(new Set(r.map(x=>JSON.stringify([x.salida,x.canal]))).size===1?" instrumento asignado":" instrumentos asignados");
       }
+      programas[id]=input(options.patches_roles[id]||"",{type:"number",min:1,max:128,placeholder:"Sin cambio"},v=>{
+        if(v==="")delete options.patches_roles[id];else options.patches_roles[id]=Number(v);
+        invalidate();
+      });
       refrescar();
       return fields(ctl(nombre,activo),ctl("Salida",lista(ruta.salida,v=>{ruta.salida=v;activo.checked=!!v;refrescar();invalidate();})),
-        ctl("Canal",input(ruta.canal,{type:"number",min:1,max:16},v=>{ruta.canal=Number(v);refrescar();invalidate();})));
+        ctl("Canal",input(ruta.canal,{type:"number",min:1,max:16},v=>{ruta.canal=Number(v);refrescar();invalidate();})),field("Patch 1–128",programas[id]));
     });
     filas.forEach(f=>f.addEventListener("change",invalidate));
     options.reparto=reparto;
@@ -206,6 +217,8 @@
     generate.disabled=true;
     show(heading("Compositor · Yantra 2",()=>{if(!busy)modal.hidden=true;}),
       sec(node("b",{textContent:"Instrumentos disponibles · antes de componer"}),total,
+        ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
+        node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. Bajo, pad y batería conservan sus rutas propias."}),...filas),
       sec(node("b",{textContent:"MC-101 · redobles y remates"}),
         fields(ctl("MC-101 · beat, redobles y crash",check(options.kit_fills,v=>put("kit_fills",v))),
