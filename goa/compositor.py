@@ -251,7 +251,7 @@ def opciones(datos):
                 evolucion=_entero(datos.get("evolucion"), 75, 0, 100),
                 dialogo=_entero(datos.get("dialogo"), 70, 0, 100),
                 preservar_frases=bool(datos.get("preservar_frases",False)),
-                obertura_tipo=datos.get("obertura_tipo") if datos.get("obertura_tipo") in obertura.TIPOS_ESTUDIO else "anterior",
+                obertura_tipo=datos.get("obertura_tipo") if datos.get("obertura_tipo") in (*obertura.TIPOS_ESTUDIO,"motivo") else "anterior",
                 obertura_forma=datos.get("obertura_forma") if datos.get("obertura_forma") in ("auto",*obertura.FORMAS) else "auto",
                 obertura_seed=str(datos.get("obertura_seed") or "")[:64],
                 obertura_percusion=datos.get("obertura_percusion") if datos.get("obertura_percusion") in ("auto","ninguna","ritual") else "auto",
@@ -274,6 +274,10 @@ def opciones(datos):
                 impacto_nota=_entero(datos.get("impacto_nota"),49,-1 if datos.get("kit_fills") else 0,127),
                 raga=modo_raga, raga_narrativa=bool(datos.get("raga_narrativa",True)), ornamentos=_entero(datos.get("ornamentos"),65,0,100),
                 variacion_bombo=_entero(datos.get("variacion_bombo"),12,0,100),
+                remates=bool(datos.get("remates",False)),
+                nivel_ride=_entero(datos.get("nivel_ride"),100,0,100),
+                nivel_caja=_entero(datos.get("nivel_caja"),100,0,150),
+                nivel_bombo=_entero(datos.get("nivel_bombo"),100,0,150),
                 nivel_redoble=_entero(datos.get("nivel_redoble"),100,0,100),
                 nivel_crash=_entero(datos.get("nivel_crash"),100,0,100),
                 secciones=limpios,
@@ -813,7 +817,7 @@ def planificar(datos):
     if pg and not o["raga"]: plan["motivos_goa"]=perfiles_goa.motivos(o["seed"],pg,o["color_tonal"]!="anterior")
     if o["raga"] and o["raga_narrativa"]:
         plan["motivos_raga"]=raga_narrativa.motivos(o["raga"],o["seed"])
-    intro=obertura.plan_estudio(o,partes[0])
+    intro=None if o["obertura_tipo"]=="motivo" else obertura.plan_estudio(o,partes[0])
     if intro:
         plan["obertura"]=intro
     for sec in partes:
@@ -821,7 +825,21 @@ def planificar(datos):
     plan["transiciones"] = _plan_transiciones(plan)
     if o["kit_fills"]:
         for tr in plan["transiciones"]:
-            tr["bateria"]["pista"]="impacto"
+            cb=tr["bateria"]
+            cb.update(pista="impacto",nivel_caja=o["nivel_caja"],nivel_bombo=o["nivel_bombo"])
+            if o["remates"] and cb["on"] and tr["receta"] in ("redoble_crash","rise_largo"):
+                tramo=next(s for s in partes if s["desde"]*16<tr["hasta"]<=(s["desde"]+s["compases"])*16)
+                ajuste=o["secciones"].get(tramo["id"],{})
+                interno=tr["hasta"]!=(tramo["desde"]+tramo["compases"])*16
+                if interno or "pasos" not in ajuste:
+                    largo=16 if interno else (32 if tr["receta"]=="rise_largo" else 24)
+                    tr["desde"]=max(tramo["desde"]*16,tr["hasta"]-largo)
+                if interno or "fill" not in ajuste:
+                    cb["fill"]="mezcla" if interno else "baterista"
+                    cb["voces"]=["caja","tom"]
+                cb.update(nivel=o["nivel_redoble"],respiro=ajuste.get("respiro_fill",0))
+                if o["impactos"]:
+                    cb.update(crash=o["impacto_nota"],nivel_crash=o["nivel_crash"])
             # También permitir pasar a Mezcla o Baterista desde el editor nativo.
             if any(f["papel"]=="tom" for f in o["junto"]["filas"]):
                 tr["bateria"]["voces"]=["caja","tom"]
@@ -1119,6 +1137,9 @@ def simular(plan):
                 otras=beats.beat(sec["beat"],sec["compases"],sec["seed_bateria"],
                     [f["papel"] for f in con],notas=[f["nota"] for f in con],solo_capas=True,**args)
                 limite=largo-48 if sec["tipo"]=="outro" else largo
+                rides={f["nota"] for f in con if f["papel"]=="ride"}
+                otras=[[t,n,max(1,round(v*opts["nivel_ride"]/100)) if n in rides else v,d]
+                       for t,n,v,d in otras if n not in rides or opts["nivel_ride"]]
                 notas.setdefault("impacto",[]).extend([t+sec["desde"]*96,n,v,d] for t,n,v,d in otras if 0<=t<limite)
         if opts["reparto"] is None and not opts["kit_fills"] and not (sec["id"]=="portal" and plan.get("obertura")) and not plan["opciones"]["transiciones"] and not any(t["hasta"]==(sec["desde"]+sec["compases"])*16 for t in plan["transiciones"]) and i+1<len(plan["secciones"]) and plan["secciones"][i+1]["tipo"]=="climax":
             beat=[n for n in beat if n[0]<largo-48]
@@ -1182,7 +1203,35 @@ def simular(plan):
                     fin=(x[0]//96+1)*96
                     while fin<x[0]+x[3] and fin//96 in permitidas: fin+=96
                     x[3]=min(x[3],fin-x[0])
+    if o["obertura_tipo"]=="motivo" and not o["raga"]:
+        _intro_motivo(plan,notas)
     return {k:sorted(v) for k,v in notas.items()},traza
+
+
+def _intro_motivo(plan,notas):
+    """Anticipar una frase real de la entrada con la misma voz y pulso."""
+    portal,entrada=plan["secciones"][:2]
+    o=plan["opciones"]
+    if portal["bajo"]!="none" or portal["armonia"]!="solo_pad": return
+    fin=entrada["desde"]*96
+    rutas=o["reparto"]
+    for pid in ("sec2","sec0","sec4","sec7","sec1","sec3","sec5","sec6"):
+        if rutas is not None and pid not in rutas: continue
+        if desarrollo._protegida(plan,portal,plan["roles"][pid],False): continue
+        frase=sorted(x for x in notas.get(pid,[]) if fin<=x[0]<fin+384)
+        if len(frase)<3: continue
+        # Respetar canales compartidos y no alterar las entradas manuales.
+        grupo=[k for k in IDS if k==pid or (rutas and rutas.get(k)==rutas[pid])]
+        if any(desarrollo._protegida(plan,portal,plan["roles"][k],False) for k in grupo): continue
+        ciclos=min(3,fin//384)
+        for k in grupo:
+            notas[k]=[x for x in notas.get(k,[]) if x[0]>=fin or x[0]<fin-ciclos*384]
+        for vuelta in range(ciclos,0,-1):
+            for t,n,v,d in frase:
+                # El primer ciclo expone el contorno. El último conserva el dibujo completo.
+                factor=(1-.16*vuelta)*(.78 if vuelta>1 and t%24 else 1)
+                notas[pid].append([t-vuelta*384,n,max(1,round(v*factor)),min(d,fin+384-t)])
+        break
 
 
 def datos_kit(cfg, datos):
