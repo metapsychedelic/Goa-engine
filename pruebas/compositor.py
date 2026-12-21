@@ -744,4 +744,39 @@ class Compositor(unittest.TestCase):
         self.assertEqual([(t,d) for t,n,v,d in ns["sec2"]],[(t,d) for t,n,v,d in original["sec2"]])
         self.assertTrue(all(60<=n<=63 for t,n,v,d in ns["sec2"]))
 
+    def test_reparto_y_kit_ch345(self):
+        cfg=copy.deepcopy(self.cfg)
+        cfg["bateria"].update(salida="drums",canal=10)
+        r=dict(salida="sintetizador",canal=2)
+        o=dict(OPTS,compases=96,fraseo_musical=True,transiciones=90,
+               reparto={"sec2":r,"sec3":r},afinacion={"sec2":-12,"sec3":2},
+               kit_fills=True,kit_salida="CH345",kit_canal=8,kit_caja=44,impacto_nota=55,
+               impactos=True,rejilla_recta=True,perfil_goa="clasico",
+               secciones={"portal":{"transicion":"redoble_crash","fill":"caja","bombo":False}})
+        a,p,d=c.generar(cfg,o)
+        self.assertEqual(c.validar_meta(p),p)
+        for sec in p["secciones"]:
+            for vs in sec["ventanas"]:
+                self.assertLessEqual(len(vs),1)
+                self.assertTrue(set(vs)<={"arp","lead"})
+        for pid in c.IDS:
+            self.assertEqual(bool(d["notas"][pid]),pid in o["reparto"])
+        a=estudio.validar(json.loads(json.dumps(a)))
+        self.assertEqual([x["afinacion"] for x in a["pistas"] if x["id"] in o["reparto"]],[-12,2])
+        e=estudio.Estudio(a)
+        self.assertIn("aviso",[nivel for nivel,msg in exportar.chequeo(a) if "comparte salida" in msg])
+        tr=next(t for t in a["transiciones"] if t["hasta"]==p["secciones"][1]["desde"]*16)
+        b=tr["hasta"]*6
+        self.assertTrue(any(x[:3]==("CH345",7,44) for t,es in e.eventos.items() if tr["desde"]*6<=t<b for x in es))
+        self.assertFalse(any(x[:3]==("drums",9,60) for x in e.eventos.get(b,[])))
+        self.assertTrue(any(x[:3]==("CH345",7,55) for es in e.eventos.values() for x in es))
+        with self.assertRaises(ValueError):
+            c.planificar(dict(o,reparto={}))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,e.eventos)
+
 if __name__=="__main__": unittest.main()
