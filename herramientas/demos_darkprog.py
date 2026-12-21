@@ -77,7 +77,7 @@ def generar(carpeta):
         cfg["bateria"].update(salida="bateria",canal=10)
         a,p,d=compositor.generar(cfg,opts)
         a["tema"]=nombre.replace("_"," ")
-        base=carpeta/(nombre+"_v6")
+        base=carpeta/(nombre+"_v7")
         n=exportar(a,p,base.with_suffix(".mid"))
         base.with_suffix(".json").write_text(json.dumps(dict(version=1,tipo="proyecto",nombre=nombre.replace("_"," "),datos=opts),ensure_ascii=False,indent=2)+"\n")
         print(nombre,p["opciones"]["bpm"],p["opciones"]["escala"],n,d["fraseo"]["voces_por_compas"])

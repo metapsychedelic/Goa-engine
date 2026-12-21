@@ -549,3 +549,27 @@ sintética, nubes de ruido filtrado y delay lateral difuso. Se conserva el
 renderizador reproducible en el repositorio, con longitud tomada del
 proyecto compañero. No es un emulador de los patches de los artistas ni de
 los instrumentos reales; los efectos de hardware dependen de dichos patches.
+
+## Minimal · beta 0.239.0
+
+El contraste ya no depende sólo de cambiar de sección. Cada pasaje de
+groove conserva su célula principal, propone una respuesta de otra familia
+(offbeat, trote, síncopa o célula irregular) y regresa a la primera; el clímax
+admite un tercer contraste. Cada cuatro compases hay respuestas rítmicas y
+cada ocho, pequeñas cadencias tonales si Armonía variada está activa.
+No se cambian las familias elegidas explícitamente en overrides.
+
+El motivo tiene una respuesta B además de A. Lead, contra, arp, ácido y eco
+usan ritmos, duraciones y funciones diferentes. En el interior del clímax
+el pulso cede espacio al diálogo entre protagonistas, según las rutas y
+el límite de voces. Los stabs y la espiral de fondo siguen presentes.
+
+Los cambios de familia pueden llevar un respiro de un tiempo de bajo,
+sin retirar el bombo ni sumar FX; se conservan los enlaces de protagonista.
+Los picos tienen retirada de grave y reentrada, y el gran enlace final
+mantiene sus dos compases. No se alteran clips guardados ni otros estilos.
+
+Demos v7 mantienen las dos semillas diferentes de v6 para comparar el
+cambio compositivo sin cambiar la identidad de los temas. El render conserva
+la síntesis de referencia y la variante limpia: pads y FX tonales, sin
+camas de ruido blanco (el ruido de percusión permanece).

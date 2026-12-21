@@ -1,4 +1,4 @@
-"""Paleta de referencia original Minimal v6. No requiere samples ni patches.
+"""Paleta de referencia original Minimal, ambiente tonal limpio. No requiere samples ni patches.
 Ejecutar: python -m herramientas.render_demos_darkprog archivo.mid [...]
 NumPy, SciPy, FFmpeg; lee el proyecto JSON compañero para largo y carácter.
 """
@@ -108,27 +108,28 @@ def render(path):
                 sig*=.78+.22*np.exp(-t/.04);amp=.43;pan=0
             elif texture or pad:
                 f=plegar(f,110,280);phase=TAU*f*t
-                # Capa orgánica: deriva lenta y ruido respirado, sin brillantez metálica.
+                # Capa tonal orgánica: deriva lenta, sin ruido ni brillantez metálica.
+                # Las llamadas noise con ganancia cero conservan el avance del RNG.
                 slow=.5+.5*np.sin(TAU*(.17 if zen else .11)*t+frac*TAU)
                 cloud=analogico(phase+.30*np.sin(TAU*.21*t),f,420+720*slow,.08)
                 air=noise(t,260,2600)*(.25+.75*slow)
-                sig=.57*cloud+.18*np.sin(phase*1.006)+.6*air
-                amp=.23 if texture else .19;pan=.5 if texture else -.38
+                sig=.57*cloud+.18*np.sin(phase*1.006)+0.0*air
+                amp=.14 if texture else .15;pan=.5 if texture else -.38
             elif fx and dur>.35:
-                # Enlace que cambia de densidad/filtro, no siempre un riser de ruido blanco.
+                # Enlace tonal de densidad/filtro, sin riser de ruido blanco.
                 x=np.clip(t/max(dur,.01),0,1)
                 f=plegar(f,100,240);ph=TAU*f*t
                 curva=(1-x) if n<60 else x
                 sig=.64*analogico(ph+.8*np.sin(TAU*(1.7+frac)*t),f,260+1700*curva,.23)
-                sig+=.52*noise(t,350,3400)*(.24+.76*np.sin(np.pi*x)**2)
+                sig+=0.0*noise(t,350,3400)*(.24+.76*np.sin(np.pi*x)**2)
                 sig*=.30+.70*np.sin(np.pi*x)**.8
-                amp=.26;pan=.32 if n<60 else -.28
+                amp=.19;pan=.32 if n<60 else -.28
             elif fx:
                 f=plegar(f,125,300)
                 ph=TAU*(f*t+(70 if zen else -65)*.05*(1-np.exp(-t/.05)))
                 cut=250+1600*np.exp(-t/.085)
-                sig=.8*analogico(ph,f,cut,.42)+.32*noise(t,650,4700)*np.exp(-t/.065)
-                amp=.23;pan=(-1)**(int(a)//ppq%2)*.50
+                sig=.8*analogico(ph,f,cut,.42)+0.0*noise(t,650,4700)*np.exp(-t/.065)
+                amp=.19;pan=(-1)**(int(a)//ppq%2)*.50
             else:
                 f=plegar(f,120 if not pulse else 90,420 if lead else 330)
                 phase=TAU*f*t
@@ -145,7 +146,7 @@ def render(path):
             place(sig,start,amp,pan)
             if not bass:
                 # El estéreo vive en la capa media. Dejar al bombo y sub en el centro.
-                feedback=.64 if texture or fx else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
+                feedback=.44 if texture or fx else .54 if eco or spiral else .46 if lead or acid else .30 if not pulse else .19
                 wet(sig,start,amp,pan,feedback,diffuse=texture or fx or pad or eco or lead)
     mix=np.tanh(mix*1.12)
     mix*=.94/max(.94,np.max(np.abs(mix)))

@@ -663,7 +663,7 @@ def _transiciones_musicales(plan):
         if auto_dark:
             # Anticipación: mantener el ritmo de batería y las voces originales.
             # Los ghost hits se superponen sin interrumpir el bombo.
-            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo=="rise_largo" or (tipo=="respiro" and pasos<=4 and a["bajo"]!=b["bajo"]) else []
+            hueco=["bajo","bateria"] if tipo in ("corte_seco","drop") else ["bajo"] if tipo in ("rise_largo","redoble_crash") or (tipo=="respiro" and a["bajo"]!=b["bajo"] and pasos<=8) else []
             nivel_fill=round(nivel_fill*(.85 if o["estilo"]=="zenon" else .75))
             nivel_caja=min(nivel_caja,100)
         enlace=auto_dark and o["ambientacion"]>0 and (tipo in ("drop","corte_seco","rise_largo","redoble_crash") or (tipo=="respiro" and pasos>=8))
@@ -679,6 +679,20 @@ def _transiciones_musicales(plan):
             filtro=dict(on=False),
             voces=dict(on=True,sale=[] if auto_dark else salen,entra=[] if auto_dark or golpe else entran,entra_compases=1,puente="pads"),
             densidad=dict(on=False),pivote=dict(on=not auto_dark and (tipo=="rise_largo" or (o["entradas_preparadas"] and a["id"]=="portal")),pista="texturas",de="b")))
+    if o["estilo"] in darkprog.ESTILOS and o["transiciones"]>=35:
+        for sec in plan["secciones"]:
+            cfg=o["secciones"].get(sec["id"],{})
+            if cfg.get("transicion","auto")!="auto" or cfg.get("fill") or "bajo" in cfg: continue
+            paginas=sec.get("bajo_paginas",[])
+            for j,(previo,siguiente) in enumerate(zip(paginas,paginas[1:]),1):
+                if previo==siguiente or j%2==0: continue
+                B=(sec["desde"]+4*j)*16
+                if any(t["desde"]<B and t["hasta"]>B-4 for t in res): continue
+                res.append(dict(id=f"bg{B:x}",desde=B-4,hasta=B,receta="respiro",
+                    seed=int(semilla(sec["seed"],"relevo_bajo",B)[:4],16),on=True,hueco=["bajo"],
+                    bateria=dict(on=False,pista="bateria",fill="sombra",crash=-1,bombo=False,nivel=0,voces=["caja"]),
+                    fx=dict(on=False),sinte=dict(on=False),filtro=dict(on=False),voces=dict(on=False),
+                    densidad=dict(on=False),pivote=dict(on=False)))
     if o["estilo"] in darkprog.ESTILOS and o["ambientacion"] and o["transiciones"]>=35:
         for sec in plan["secciones"]:
             cfg=o["secciones"].get(sec["id"],{})
@@ -866,7 +880,10 @@ def planificar(datos):
             ventanas_res=perfiles_goa.ventanas(pg,sid,largo,o["complejidad"],ss)
         if dark and not o["raga"]:
             ventanas_res,dark_anteriores=darkprog.ventanas(o["estilo"],indices[sid],largo,ss,o["reparto"],dark_anteriores,o["complejidad"],ROLES)
-            frases=[dict(tipo="microscopia",foco=next((v for v in vs if v!="pulso"),vs[0]),respuesta="pulso" if len(vs)>1 and "pulso" in vs else "",aliento=False) for vs in ventanas_res]
+            frases=[]
+            for vs in ventanas_res:
+                foco="lead" if "lead" in vs else next((v for v in vs if v!="pulso"),vs[0])
+                frases.append(dict(tipo="microscopia",foco=foco,respuesta=next((v for v in vs if v!=foco),""),aliento=True))
             # Mantener el reparto original y sus frases. La espiral de fondo
             # ocupa sólo huecos de un pasaje, sin modificar los relevos posteriores.
             if sid==("retorno" if o["estilo"]=="zenon" and o["climax"]==2 else "vacio"):
@@ -930,7 +947,7 @@ def planificar(datos):
         if dark:
             partes[-1]["acorde"]="quintas"
             if not o["raga"]:
-                partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste)
+                partes[-1]["bajo_paginas"]=darkprog.bajo_paginas(o["estilo"],sid,largo,bajo,"bajo" in ajuste,ss)
             if espiral_fondo: partes[-1]["espiral_fondo"]=espiral_fondo
         if penumbra and o["color_tonal"]=="auto":
             partes[-1]["escala"]=("menor_armonica" if sid in ("portal","entrada","trenza","mantra","pico1","disolucion","salida")

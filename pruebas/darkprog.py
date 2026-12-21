@@ -110,7 +110,7 @@ class DarkProg(unittest.TestCase):
                     if familia=="offbeat": self.assertEqual(pat,[2,6,10,14])
                     if familia=="trote": self.assertEqual(pat,[1,3,6,9,11,14])
                 self.assertNotIn("galope",s["bajo_paginas"])
-            self.assertEqual(next(s for s in p["secciones"] if s["id"]=="memoria")["bajo_paginas"][-1],"none")
+            self.assertIn(next(s for s in p["secciones"] if s["id"]=="memoria")["bajo_paginas"][-1],("trote","offbeat"))
             self.assertGreater(len({s["beat"] for s in p["secciones"]}),3)
             trans=[t for t in a["transiciones"] if t["receta"] in ("redoble_crash","rise_largo")]
             self.assertTrue(1<=len(trans)<=3)
@@ -133,6 +133,41 @@ class DarkProg(unittest.TestCase):
             self.assertEqual(set(mem["bajo_paginas"]),{"offbeat"})
             off=c.planificar(dict(self.opts,estilo=estilo,usar_transiciones=False))
             self.assertFalse(off["transiciones"])
+
+    def test_contraste_compositivo_y_respiros_de_bajo(self):
+        for estilo,(a,p,d) in self.temas.items():
+            secciones={s["id"]:s for s in p["secciones"]}
+            for sid in ("trenza","mantra","pico1","contraluz","pico2"):
+                s=secciones[sid]
+                self.assertGreaterEqual(len(set(s["bajo_paginas"])),2)
+                ns=a["clips"][sid+"_bajo"]["notas"]
+                ritmos={tuple((t%96,d) for t,n,v,d in ns if t//96==b) for b in range(s["compases"])}
+                self.assertGreaterEqual(len(ritmos),3)
+                if s["energia"]>.45: self.assertGreaterEqual(len({n for t,n,v,d in ns}),2)
+            self.assertTrue(any("lead" in vs and "pulso" not in vs and len(vs)>=2
+                                for vs in secciones["pico2"]["ventanas"]))
+            m=p["motivo_dark"]
+            frases={r:tuple(tuple(x[0] for x in darkprog.frase_motivo(m,estilo,r,"pico2",b,16))
+                            for b in range(8)) for r in ("lead","contra","arp","acido","eco")}
+            self.assertEqual(len(set(frases.values())),len(frases))
+            self.assertNotEqual(darkprog.frase_motivo(m,estilo,"lead","pico2",0,16),
+                                darkprog.frase_motivo(m,estilo,"lead","pico2",4,16))
+            base=copy.deepcopy(a); base["transiciones"]=[]
+            original=estudio.Estudio(base); actual=estudio.Estudio(a)
+            internos=[t for t in a["transiciones"] if t["id"].startswith("bg")]
+            self.assertGreaterEqual(len(internos),3)
+            retiradas=0
+            for t in internos:
+                self.assertEqual(t["hasta"]-t["desde"],4)
+                self.assertEqual(t["hueco"],["bajo"])
+                self.assertFalse(t["fx"]["on"])
+                ini,fin=t["desde"]*6,t["hasta"]*6
+                for k in range(ini,fin):
+                    previo=original.eventos.get(k,[]); nuevo=actual.eventos.get(k,[])
+                    retiradas+=sum(x[0]=="bajo" for x in previo)
+                    self.assertFalse(any(x[0]=="bajo" for x in nuevo))
+                    self.assertEqual([x for x in previo if x[0]=="bateria"],[x for x in nuevo if x[0]=="bateria"])
+            self.assertGreater(retiradas,0)
 
     def test_capas_atmosfera_y_enlaces(self):
         for estilo,(a,p,d) in self.temas.items():
