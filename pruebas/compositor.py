@@ -901,4 +901,40 @@ class Compositor(unittest.TestCase):
         self.assertEqual(salida["hasta"]-salida["desde"],8)
         self.assertEqual(salida["bateria"]["crash"],-1)
 
+    def test_mixer_drum(self):
+        a,_,_=c.generar(self.cfg,dict(OPTS,compases=96,kit_fills=True,kit_salida="CH345",kit_canal=8,
+            junto=dict(filas=estudio.FILAS_KIT),impacto_nota=49,kit_caja=38,transiciones=90,
+            impactos=True,fraseo_musical=True,rejilla_recta=True,remates=True))
+        base=estudio.Estudio(a)
+        self.assertFalse(base.niveles_drum)
+        for p in a["pistas"]:
+            if p["tipo"]=="kit": p["mezcla_drum"]={"51":50,"49":0,"38":150}
+            if p["tipo"]=="bateria": p["mezcla_drum"]={"60":110,"62":100,"64":70,"65":0}
+        a=estudio.validar(json.loads(json.dumps(a)))
+        e=estudio.Estudio(a)
+        vistos=set()
+        for t,es in base.eventos.items():
+            esperado=[]
+            for sal,ch,n,v,d in es:
+                if (sal,ch)==("CH345",7):
+                    vistos.add(n)
+                    if n==49: continue
+                    if n==51: v=max(1,round(v/2))
+                    if n==38: v=min(127,round(v*1.5))
+                esperado.append((sal,ch,n,v,d))
+            self.assertEqual(e.eventos[t],esperado)
+        self.assertTrue({38,49,51}<=vistos,vistos)
+        e.start()
+        log=[]
+        for _ in range(2): e.tick(lambda *msg:log.append(msg))
+        self.assertCountEqual([m for m in log if m[1]=="control_change" and m[0]=="bateria"],
+            [("bateria","control_change",9,k,v) for k,v in [(12,110),(23,100),(45,70),(53,0)]])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(exportar,"_carpeta",lambda:Path(tmp)):
+            nombre,_=exportar.exportar_vivo(a)
+            v=vivo.Vivo()
+            v.setlist=[{"archivo":nombre}]
+            v.cargar(0)
+            self.assertEqual(v.eventos,e.eventos)
+            self.assertEqual(v.niveles_drum,e.niveles_drum)
+
 if __name__=="__main__": unittest.main()

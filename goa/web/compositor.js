@@ -320,4 +320,52 @@
   }
   $("es-compositor").addEventListener("click",openComposer);
   $("es-afinar").addEventListener("click",openTuning);
+  function openMixer(){
+    const tracks=E.arreglo?.pistas||[], rows=[], edits=new Map();
+    for(const p of tracks){
+      if(!["kit","bateria"].includes(p.tipo))continue;
+      const kit=p.tipo==="kit", levels={...p.mezcla_drum};
+      const title=node("b",{textContent:[p.nombre||p.id,p.salida||"Sin salida","Canal "+p.canal].join(" · ")});
+      const shared=p.salida&&tracks.some(t=>t!==p&&!t.mute&&t.salida===p.salida&&t.canal===p.canal);
+      if(shared&&!p.mute){
+        rows.push(sec(title,"Ruta compartida. Separá las salidas o silenciá la otra pista para mezclar."));
+        continue;
+      }
+      edits.set(p.id,levels);
+      const sounds=kit?p.filas||[]:[60,62,64,65].map((nota,i)=>({nota,nombre:"Drum "+(i+1),cc:[12,23,45,53][i]}));
+      const seen=new Set(), controls=[];
+      for(const {nombre,nota,cc} of sounds){
+        if(seen.has(nota))continue;
+        seen.add(nota);
+        const name=(nombre||"Nota")+" · "+nota+(kit?"":" · CC "+cc);
+        if(!kit&&(p.auto?.[cc]?.length||p.mod?.filas?.some(f=>f.on&&+f.cc===cc))){
+          controls.push(field(name,"Automatizado"));
+          continue;
+        }
+        const out=node("output");
+        const refresh=()=>{out.textContent=kit?(levels[nota]??100)+" %":String(levels[nota]??"Manual")};
+        const slider=input(levels[nota]??100,{type:"range",min:0,max:kit?150:127,step:1,"aria-label":name},v=>{
+          levels[nota]=Number(v);refresh();
+        });
+        refresh();
+        controls.push(field(name,fields(slider,out,button(kit?"100 %":"Manual",()=>{
+          delete levels[nota];slider.value=100;refresh();
+        }))));
+      }
+      rows.push(sec(title,node("p",{textContent:kit?"Velocidad por nota, incluidos fills y crash. 100 % conserva la interpretación. 0 silencia.":"Circuit Tracks · Nivel de 0 a 127. Manual deja de enviar el CC y conserva el último nivel en la máquina."}),fields(...controls)));
+    }
+    if(!rows.length)return aviso("Agregá una pista de batería o kit para mezclar");
+    show(heading("Mixer de batería",()=>modal.hidden=true),...rows,fields(button("Aplicar",()=>{
+      cambio(a=>{
+        for(const p of a.pistas){
+          const levels=edits.get(p.id);
+          if(!levels)continue;
+          if(Object.keys(levels).length)p.mezcla_drum={...levels};
+          else delete p.mezcla_drum;
+        }
+      });
+      modal.hidden=true;aviso("Mezcla aplicada al arreglo");
+    },true)));
+  }
+  $("es-afinar").after(button("Mixer batería",openMixer));
 })();
