@@ -206,18 +206,27 @@ function panelCapa(d, n, nombre) {
 }
 // Puntos de partida: qué sonidos entran, sus controles y el carácter. La idea sale nueva cada vez.
 const TODOS = SONIDOS.map((x) => x[1]);
+// Familias: rectos (bombo parejo, todo cae en el pulso o a contratiempo) y sincopados (las capas juegan en contra).
 const GROOVES = {
-  goa: ["Goa clásico", {estilo: "groove", densidad: 55, sincopa: 35, frase: 55, m: [37, 44], caracter: {bombo: "recto", caja: "ghosts"}}],
-  full: ["Full-on", {estilo: "groove", densidad: 80, sincopa: 25, frase: 75, m: [39, 44, 51, 49], caracter: {bombo: "varia", caja: "ghosts"}}],
-  hipno: ["Hipnótico", {estilo: "groove", densidad: 38, sincopa: 55, frase: 20, m: [37, 44, 45], caracter: {bombo: "recto", caja: "solo"}, control: {cada: 8}}],
-  tribal: ["Tribal", {estilo: "groove", densidad: 65, sincopa: 60, frase: 65, m: [37, 41, 45, 48], caracter: {bombo: "recto", caja: "solo"}}],
-  oscuro: ["Oscuro", {estilo: "groove", densidad: 75, sincopa: 82, frase: 70, m: [37, 39, 44, 41], caracter: {bombo: "varia", caja: "muchas"}}],
-  roto: ["Roto", {estilo: "break", densidad: 50, sincopa: 55, frase: 60, m: [37, 44, 45], caracter: {bombo: "recto", caja: "ghosts"}}]};
+  psy: ["Psy recto", {estilo: "groove", densidad: 50, sincopa: 8, frase: 30, m: [44], caracter: {bombo: "recto", caja: "recta"}}, "recto"],
+  goa: ["Goa clásico", {estilo: "groove", densidad: 55, sincopa: 30, frase: 55, m: [37, 44], caracter: {bombo: "recto", caja: "ghosts"}}, "recto"],
+  progre: ["Progresivo", {estilo: "groove", densidad: 42, sincopa: 18, frase: 35, m: [37, 44], caracter: {bombo: "recto", caja: "ghosts"}, control: {cada: 8, humano: 0.45}}, "recto"],
+  full: ["Full-on", {estilo: "groove", densidad: 78, sincopa: 20, frase: 75, m: [39, 44, 51, 49], caracter: {bombo: "varia", caja: "recta"}}, "recto"],
+  minimal: ["Minimal oscuro", {estilo: "groove", densidad: 32, sincopa: 12, frase: 20, m: [44, 41], caracter: {bombo: "recto", caja: "recta"}, control: {cada: 8}}, "recto"],
+  hipno: ["Hipnótico", {estilo: "groove", densidad: 38, sincopa: 55, frase: 20, m: [37, 44, 45], caracter: {bombo: "recto", caja: "solo"}, control: {cada: 8}}, "sinc"],
+  swing: ["Psy con swing", {estilo: "groove", densidad: 55, sincopa: 50, frase: 45, m: [37, 44], caracter: {bombo: "recto", caja: "ghosts"}, control: {swing: 0.35, humano: 0.4}}, "sinc"],
+  cruzado: ["Rim cruzado", {estilo: "groove", densidad: 60, sincopa: 72, frase: 50, m: [37, 39, 44], caracter: {bombo: "recto", caja: "solo"},
+    capas: {"m:39": {modo: "eucl", densidad: 38, largo: 8, giro: 2, acento: "tres", fuerza: 50}, "m:37": {modo: "eucl", densidad: 31, largo: 16, giro: 3, variar: 25}}}, "sinc"],
+  tribal: ["Tribal", {estilo: "groove", densidad: 65, sincopa: 60, frase: 65, m: [37, 41, 45, 48], caracter: {bombo: "recto", caja: "solo"}}, "sinc"],
+  forest: ["Forest", {estilo: "groove", densidad: 88, sincopa: 88, frase: 80, m: [37, 39, 44, 41, 45, 48], caracter: {bombo: "varia", caja: "muchas"}}, "sinc"],
+  oscuro: ["Oscuro", {estilo: "groove", densidad: 75, sincopa: 82, frase: 70, m: [37, 39, 44, 41], caracter: {bombo: "varia", caja: "muchas"}}, "sinc"],
+  roto: ["Roto", {estilo: "break", densidad: 50, sincopa: 55, frase: 60, m: [37, 44, 45], caracter: {bombo: "recto", caja: "ghosts"}}, "sinc"]};
 function partirDe(id) {
   return hacer(async () => {
     const b = S.beat, g = GROOVES[id][1], antes = foto();
+    if (g.caracter.caja === "recta" && g.estilo === "groove") g.ritmo = "4x4";
     Object.assign(b, {estilo: g.estilo, densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: Object.assign({}, g.control), quiebre: "",
-      capas: {}, partida: id, off: {c: [], m: TODOS.filter((n) => !g.m.includes(n))}});
+      capas: JSON.parse(JSON.stringify(g.capas || {})), partida: id, off: {c: [], m: TODOS.filter((n) => !g.m.includes(n))}});
     await generarBeat(true);
     b.hist.pop(); b.hist.push(antes);   // ↶ vuelve al beat que había, con sus ajustes
   });
@@ -323,7 +332,8 @@ function tarjetaBeat() {
       boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
       boton("Vaciar", () => hacer(async () => { b.hist.push(foto()); b.toques = {}; b.capas = {}; b.vacio = true; }), {title: "Grilla en blanco para armar el groove a mano"}),
       selector(String(S.vista), [["-1", "Editar todos los compases"], ...[...Array(S.compases).keys()].map((i) => [String(i), `Solo el compás ${i + 1}`])], (v) => hacer(async () => { S.vista = +v; }), "Compás que se edita")]),
-    el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Partir de"}), ...Object.entries(GROOVES).map(([k, g]) => boton(g[0], () => partirDe(k)))]),
+    ...[["recto", "Rectos"], ["sinc", "Sincopados"]].map(([f, t]) => el("div", {className: "fila"}, [el("span", {className: "rot", textContent: t}),
+      ...Object.entries(GROOVES).filter(([, g]) => g[2] === f).map(([k, g]) => boton(g[0], () => partirDe(k), {className: S.beat.partida === k ? "sel" : ""}))])),
     el("div", {className: "macros"}, [macro("Densidad", "densidad", "Cuántos golpes suenan"),
       ...(enGroove() ? [macro("Síncopa", "sincopa", "De caer en el pulso a jugar en contra"), macro("Frase", "frase", "De repetirse igual a evolucionar y rematar")] : [])]),
     filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []),
