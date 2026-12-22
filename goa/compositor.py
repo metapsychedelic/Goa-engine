@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive, darkprog, situaciones_minimal
 from .escalas import nombre_a_clase
 
-VERSION = 14
+VERSION = 15
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -233,7 +233,9 @@ def opciones(datos):
                 if not 1<=valor<=128:
                     raise ValueError("Asigna programas 1–128 a todos los roles del instrumento compartido o déjalos todos vacíos")
                 patches[k]=valor
-    return dict(adaptar=bool(datos.get("adaptar",False)),roles_equilibrados=bool(datos.get("roles_equilibrados",True)),patches_roles=patches,
+    return dict(adaptar=bool(datos.get("adaptar",False)),roles_equilibrados=bool(datos.get("roles_equilibrados",True)),
+                direccion_estable=bool(datos.get("direccion_estable",False)),
+                calibracion_midi=bool(datos.get("calibracion_midi",False)),patches_roles=patches,
                 junto=dict(filas=filas,solo_capas=True),reparto=reparto,
                 **({"rutas_base": _rutas_base(datos)} if datos.get("rutas_base") is not None else {}),
                 kit_fills=bool(datos.get("kit_fills")),
@@ -925,6 +927,11 @@ def planificar(datos):
                   "trote" if sid in ("vacio","retorno","contraluz") else "rolling")
             beat={"descenso":"sin_bombo","vacio":"minimal","retorno":"psy","salida":"sin_bombo"}.get(sid,beat)
         if o["viaje_climax"]==sid: armonia="viaje"
+        # Las formas autorales pueden seguir en modo anterior. En dirección
+        # estable el perfil Goa conserva su propio groove salvo decisión manual.
+        if o["direccion_estable"] and pg and not o["raga"]:
+            bajo=perfiles_goa.BASES[pg].get(sid,(bajo,armonia))[0]
+            if pg=="clasico" and tipo in ("groove","build","rise","climax"):beat="goa"
         armonia = ajuste.get("armonia", armonia)
         bajo = ajuste.get("bajo", bajo)
         ventanas_res = []
@@ -1053,6 +1060,11 @@ def planificar(datos):
                                     operacion="relevo" if i==0 or vs!=sec["ventanas"][i-1] else "sostener",
                                     arco="micro",fuerza=0,recuerdo=False) for i,vs in enumerate(sec["ventanas"])]
     if not chill and not dark: narrativa.planificar(plan)
+    from . import direccion_musical
+    direccion_musical.preparar_arcos(plan)
+    for sec in partes:
+        if sec.get("arco",{}).get("material_nativo"):
+            sec["desarrollo"]=desarrollo.paginas(plan,sec)
     plan["transiciones"] = _plan_transiciones(plan)
     if o["estilo"] in darkprog.ESTILOS:
         from . import enlaces_minimal
@@ -1099,7 +1111,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -1132,6 +1144,9 @@ def validar_meta(datos):
         if datos["version"]<12: opciones_guardadas.setdefault("minimal_situaciones",False)
         if datos["version"]<13: opciones_guardadas.setdefault("pads_cohesivos",False)
         if datos["version"]<14: opciones_guardadas.setdefault("roles_equilibrados",False)
+        if datos["version"]<15:
+            opciones_guardadas.setdefault("direccion_estable",False)
+            opciones_guardadas.setdefault("calibracion_midi",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -1499,6 +1514,9 @@ def simular(plan):
         for x,n in fijas: x[1]=n
     if o["reparto"] is not None:
         _cerrar_reparto(plan,notas,respaldo_roles)
+    if o["direccion_estable"]:
+        from . import direccion_musical
+        traza[0]["registro_midi"]=direccion_musical.normalizar(plan,notas)
     return {k:sorted(v) for k,v in notas.items()},traza
 
 
@@ -1580,6 +1598,19 @@ def datos_kit(cfg, datos):
         datos.setdefault("impacto_nota",kit.get("nota_crash",42))
     elif datos.get("usar_kit_impacto",True) and kit.get("activo") and kit.get("salida"):
         datos["impacto_nota"]=_entero(kit.get("nota_crash"),42,0,127)
+    if datos.get("calibracion_midi"):
+        from . import ruteo, estudio
+        ajustes=ruteo.octavas((cfg.get("ruteo") or {}).get("octavas",""))
+        if ajustes:
+            afin=dict(datos.get("afinacion") or {})
+            actuales={m[0]:{"salida":m[2],"canal":m[3]} for m in estudio.motores_de(cfg,True)}
+            actuales.update(datos.get("reparto") or {})
+            actuales.update(datos.get("rutas_base") or {})
+            for pid,m in actuales.items():
+                if pid not in IDS+AUX or pid in ("bateria","fx","texturas") or afin.get(pid):continue
+                n=ajustes.get((m["salida"],int(m["canal"])-1),0)
+                if n:afin[pid]=12*n
+            datos["afinacion"]=afin
     return datos
 
 

@@ -41,8 +41,8 @@
   }
   function openComposer(draft=null) {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
-    const defaults = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
-      minimal_situaciones:true,roles_equilibrados:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{}};
+    const defaults = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:false,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
+      minimal_situaciones:true,roles_equilibrados:true,direccion_estable:true,calibracion_midi:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:0,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:false,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{}};
     const options = {...defaults, ...(draft || E.arreglo.compositor?.opciones || {})};
     if(!draft && E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
     if(!draft && E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
@@ -432,7 +432,7 @@
       for(const k of ["nombre","seed","tonica","compases","climax","reparto","rutas_base","afinacion","patches_roles","adaptar","curvas_desarrollo","junto","kit_salida","kit_canal","kit_fills","kit_caja","kit_tom","impacto_nota","pads_cohesivos","pads_contextuales"])
         if(k in previo)d[k]=previo[k];
       Object.assign(d,{estilo:v,perfil_goa:perfil,narrativa:"auto",
-        registro_cuidado:true,contexto:true,
+        registro_cuidado:true,contexto:false,
         bpm:({goa:145,classic:142,modern:148,chillgressive:120,dark_minimal:140,zenon:138})[v]});
       if(["dark_minimal","zenon"].includes(v)){
         Object.assign(d,{raga:"",viaje_climax:"",intro_compases:0,obertura_tipo:"anterior",minimal_situaciones:true,lead_hibrido:false,
@@ -460,11 +460,29 @@
         for(const k of Object.keys(d))if(!mantener.includes(k))delete d[k];
         for(const [k,v] of Object.entries(defaults))if(!(k in d))d[k]=v;
       }
-      Object.assign(d,{secciones:{},estilo:"goa",perfil_goa:"clasico",narrativa:"penumbra",
+      Object.assign(d,{secciones:{},estilo:"goa",perfil_goa:"clasico",narrativa:"penumbra",direccion_estable:false,
         tonica:"E",bpm:140,compases:240,climax:2,color_tonal:"auto",raga:"",intro_compases:16,
         obertura_tipo:"motivo",viaje_climax:"pico2",seed_riff:"",rejilla_recta:true,usar_transiciones:true,fraseo_musical:true});
       openComposer(d);
       aviso("Estructura Penumbra aplicada. Se conservan la semilla y los instrumentos.");
+    });
+    const caracteres=choice([["","Elegir carácter…"],["equilibrado","Equilibrado · según género"],["hipnotico","Hipnótico"],["misterioso","Misterioso"],["epico","Épico"],["acido","Ácido"],["atmosferico","Atmosférico"]],"",v=>{
+      if(!v)return;
+      const d=snapshot();
+      if(Object.keys(d.secciones).length&&!confirm("¿Aplicar carácter sin los ajustes de escenas personalizados?"))return;
+      const minimal=esMinimal(),chill=options.estilo==="chillgressive";
+      const paletas={
+        equilibrado:[75,85,55,50,45,30],hipnotico:[70,95,45,40,30,35],
+        misterioso:[85,85,55,55,45,35],epico:[80,75,65,70,50,30],
+        acido:[90,85,55,55,35,20],atmosferico:[65,85,40,35,25,55]};
+      const [psicodelia,hipnosis,complejidad,desarrollo,dialogo,ambientacion]=paletas[v];
+      Object.assign(d,{direccion_estable:true,contexto:false,registro_cuidado:true,
+        inspiracion_biblioteca:false,fractal:0,psicodelia,hipnosis,
+        complejidad:minimal?Math.min(complejidad,50):complejidad,
+        desarrollo,dialogo,ambientacion,acompanamiento:minimal?15:chill?35:45,
+        narrativa:minimal||chill?"auto":v==="hipnotico"?"hipnosis":"auto",secciones:{}});
+      openComposer(d);
+      aviso("Carácter aplicado. El género mantiene su lenguaje y se conservan seed e instrumentos.");
     });
     const expand=button("Mostrar todos los ajustes",()=>{
       const open=expand.textContent.startsWith("Mostrar");
@@ -476,6 +494,7 @@
         panel("Roles, rutas y cambios de patch",
         ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
         ctl("Dar espacio a roles seleccionados",check(options.roles_equilibrados,v=>put("roles_equilibrados",v))),
+        ctl("Usar octava por máquina de Conexiones",check(options.calibracion_midi,v=>put("calibracion_midi",v))),
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. La base utiliza canales propios."}),...filas),
         panel("Base, batería y auxiliares",...baseRows)),
@@ -486,13 +505,12 @@
         ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
-        fields(ctl("Narrativa",choice(formas,options.narrativa,v=>put("narrativa",v)))),
+        fields(field("Aplicar carácter",caracteres),ctl("Dirección musical",choice([["true","Coherente · género y registro"],["false","Anterior · compatibilidad"]],String(options.direccion_estable),v=>put("direccion_estable",v==="true")))),
+        panel("Narrativa y controles finos",fields(ctl("Narrativa",choice(formas,options.narrativa,v=>put("narrativa",v)))),fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad"))),
         node("p",{textContent:options.estilo==="chillgressive"?"Forma Chillgressive: dos mareas, descanso armónico y retorno melódico. Planifica para editar cada escena.":""}),
         panel("Solista y remates",fields(
           ctl("Remates de sintes y bajo",check(options.remates_frase,v=>put("remates_frase",v))),
           ctl("Seed del riff",input(options.seed_riff,{type:"text",maxLength:64,placeholder:"Seed del tema"},v=>put("seed_riff",v))))),
-        fields(range("psicodelia","Profundidad psicodélica"),range("hipnosis","Hipnosis"),range("complejidad","Complejidad")),
-
         row(ctl("Semilla",seed),fresh,copy,star,three),variants,recent,favorites),
       sec(row(node("b",{textContent:"03   Ajustes opcionales"}),expand),
         panel("Tonalidad, raga y bombo",

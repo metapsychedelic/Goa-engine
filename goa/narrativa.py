@@ -350,13 +350,27 @@ def componer(plan,notas):
             # El fill de transición del kit sigue disponible al compilar.
             for pid in ("bajo","bateria","impacto"):
                 notas[pid] = [x for x in notas.get(pid,[]) if not (fin-2)*96<=x[0]<fin*96]
+        nativas=set()
+        if arco.get("material_nativo"):
+            nativas={rol for rol in arco["voces"] if any(inicio*96<=x[0]<fin*96 for x in notas.get(ids[rol],[]))}
+            if forma=="dialogo":
+                for index,rol in enumerate(arco["voces"]):
+                    if not index or rol not in nativas:continue
+                    pid=ids[rol];turno=1 if rol==arco["solista"] else 0
+                    conservadas=[x for x in notas[pid] if inicio*96<=x[0]<fin*96 and (x[0]//96-inicio)//2%2==turno]
+                    if conservadas:
+                        notas[pid]=[x for x in notas[pid] if not inicio*96<=x[0]<fin*96]+conservadas
+                        for x in conservadas:
+                            limite=min(fin*96,(inicio+((x[0]//96-inicio)//2+1)*2)*96)
+                            x[3]=min(x[3],limite-x[0])
         for rol,pid in ids.items():
-            if rol not in arco["fijas"]:
+            if rol not in arco["fijas"] and rol not in nativas:
                 notas[pid] = [x for x in notas.get(pid,[]) if not inicio*96<=x[0]<fin*96]
         if forma=="penumbra":
             penumbra.escribir(o,s,ids,notas,ton,grados)
             continue
         for index,rol in enumerate(arco["voces"]):
+            if rol in nativas:continue
             pid = ids[rol]
             solista = rol==arco["solista"]
             bajos = rol in ("acido","pulso","stabs") and not solista

@@ -791,3 +791,9 @@ manuales, ragas, introducciones y descansos. El diagnóstico informa de
 roles seleccionados sin notas. Plan v14: planes anteriores conservan
 el comportamiento anterior al regenerar, salvo activación explícita;
 los clips congelados no se cambian.
+
+### Beta 0.252.0 — Dirección musical estable
+- En nuevas composiciones de Estudio, el perfil Goa conserva su bajo y groove frente a las formas narrativas genéricas. Los arcos genéricos seleccionan material del género, no una melodía genérica sustitutiva.
+- Registro musical por rol, con desplazamientos de octavas por frase; conserva clases de altura, tiempos, duraciones y velocidades. No sustituye la afinación física del sintetizador. La calibración de Conexiones se importa optativamente al generar, si el desplazamiento de pista es cero.
+- Los proyectos previos conservan el modo anterior. Seleccionar Dirección musical → Coherente para generar una nueva versión. Los caracteres son macros nuevas, no reconstrucciones de presets históricos. Ajustes finos siguen disponibles.
+- Demos: `python -m herramientas.demos_direccion carpeta` y `python -m herramientas.render_demos_darkprog carpeta/*.mid --midi-exacto --nivel-fijo`. Son síntesis virtual y no emulación de patches hardware.

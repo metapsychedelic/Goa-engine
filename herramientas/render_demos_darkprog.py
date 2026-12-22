@@ -35,7 +35,7 @@ def tiempos_delay(bpm,division,numero=4):
     """Instantes musicales de las repeticiones, sin desplazamiento por panorama."""
     return tuple(60/bpm*division*j for j in range(1,numero+1))
 
-def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False):
+def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False,midi_exacto=False):
     ppq,tracks=leer_midi(path)
     bpm=next(x["tempo"] for x in tracks if x["tempo"])
     tick=60/bpm/ppq
@@ -72,7 +72,7 @@ def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False):
         # Una sola transposición por pista de bajo; nunca plegar cada
         # nota por separado (un bajo G# grave no debe bajar a 26 Hz).
         pitches=[n for a,b,n,v,ch in track["notas"]]
-        factor_bajo=.5 if pitches and np.median(pitches)>=36 else 1.
+        factor_bajo=.5 if not midi_exacto and pitches and np.median(pitches)>=36 else 1.
         for a,b,n,v,ch in track["notas"]:
             dur=(b-a)*tick; start=a*tick; f=440*2**((n-69)/12)
             if ch==9:
@@ -150,14 +150,14 @@ def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False):
             elif fx and dur>.35:
                 # Enlace tonal de densidad/filtro, sin riser de ruido blanco.
                 x=np.clip(t/max(dur,.01),0,1)
-                f=plegar(f,100,240);ph=TAU*f*t
+                f=f if midi_exacto else plegar(f,100,240);ph=TAU*f*t
                 curva=(1-x) if n<60 else x
                 sig=.64*analogico(ph+.8*np.sin(TAU*(1.7+frac)*t),f,260+1700*curva,.23)
                 sig+=0.0*noise(t,350,3400)*(.24+.76*np.sin(np.pi*x)**2)
                 sig*=.30+.70*np.sin(np.pi*x)**.8
                 amp=.19;pan=.32 if n<60 else -.28
             elif fx:
-                f=plegar(f,125,300)
+                f=f if midi_exacto else plegar(f,125,300)
                 ph=TAU*(f*t+(70 if zen else -65)*.05*(1-np.exp(-t/.05)))
                 cut=250+1600*np.exp(-t/.085)
                 sig=.8*analogico(ph,f,cut,.42)+0.0*noise(t,650,4700)*np.exp(-t/.065)
@@ -165,7 +165,7 @@ def render(path,dry=False,gestos=False,pad_afinado=True,nivel_fijo=False):
             else:
                 # Conservar el registro escrito de los protagonistas melódicos.
                 # Antes el techo de 330/420 Hz destruía el contraste de octavas.
-                if not (arp or lead or eco or spiral): f=plegar(f,90 if pulse else 120,330)
+                if not midi_exacto and not (arp or lead or eco or spiral): f=plegar(f,90 if pulse else 120,330)
                 phase=TAU*f*t
                 # Acento, apertura de filtro y timbre por función, no por campana.
                 base,opening,res,amp,pan=(240,680,.10,.21,.16) if pulse else (380,1550,.24,.21,-.25) if acid else (500,2200,.22,.24,.22) if lead else (320,850,.12,.13,-.48) if spiral else (300,1250,.18,.18,.45) if eco else ((320,1250,.08,.17,.40) if zen else (270,950,.14,.16,.40)) if arp else (360,1550,.22,.20,-.33 if "contra" in name else .35)
@@ -212,5 +212,6 @@ if __name__=="__main__":
     parser.add_argument("--pad-afinado",action="store_true",default=True,help="Pad sin desafinación y con registro MIDI intacto (predeterminado)")
     parser.add_argument("--pad-detune",action="store_false",dest="pad_afinado",help="Render de diagnóstico con el parche antiguo")
     parser.add_argument("--nivel-fijo",action="store_true",help="Misma ganancia de salida para comparar versiones")
+    parser.add_argument("--midi-exacto",action="store_true",help="No plegar registros MIDI (revisión de hardware)")
     args=parser.parse_args()
-    for p in args.midi: render(p,args.dry,args.gestos,args.pad_afinado,args.nivel_fijo)
+    for p in args.midi: render(p,args.dry,args.gestos,args.pad_afinado,args.nivel_fijo,args.midi_exacto)
