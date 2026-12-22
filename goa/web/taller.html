@@ -33,6 +33,10 @@ input[type=range]{accent-color:#f2b866;width:100%}
 .rot{min-width:60px;font-weight:700}
 button.sel{background:#3a3560;border-color:#f2b866}
 .son .paso.aveces{background:rgba(242,184,102,.28)}
+.son button.nom{text-align:left;padding:0 6px;border-color:transparent;white-space:nowrap;overflow:hidden}
+.son button.nom.sel{border-color:#f2b866}
+.capa{border:1px solid #38345a;border-radius:10px;padding:10px;margin:4px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.capa .ctls{width:100%}
 .mut{color:#a7a2c4;font-size:12px}
 </style>
 </head>
@@ -47,6 +51,7 @@ button.sel{background:#3a3560;border-color:#f2b866}
   <button type="button" id="pasar">Pasar a la línea →</button>
 </header>
 <main id="pistas"></main>
+<script src="/app/ritmo.js"></script>
 <script src="/app/taller.js"></script>
 </body>
 </html>

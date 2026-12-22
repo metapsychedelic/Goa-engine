@@ -1,0 +1,66 @@
+// Ritmo por capa (un sonido de la batería): densidad, euclídeo, azar con peso, variación y acentos.
+// Funciones puras: las usa el Taller y las prueba pruebas/ritmo_capas.js con node.
+"use strict";
+(function (raiz) {
+  // Qué pasos (de 16) pide primero cada tipo de sonido: subir la densidad suma en este orden y bajarla quita al revés.
+  const ORDEN = {
+    bombo: [0, 8, 4, 12, 15, 14, 10, 6, 7, 2, 11, 3, 1, 9, 13, 5],
+    caja: [4, 12, 15, 7, 9, 10, 14, 3, 11, 6, 2, 13, 1, 5, 8, 0],
+    hat: [2, 6, 10, 14, 0, 4, 8, 12, 3, 7, 11, 15, 1, 5, 9, 13],
+    capa: [6, 14, 2, 10, 11, 3, 15, 7, 13, 5, 1, 9, 0, 8, 4, 12],
+    perc: [3, 6, 11, 14, 9, 1, 13, 7, 10, 2, 15, 5, 12, 4, 8, 0],
+    tom: [14, 15, 11, 13, 10, 7, 6, 3, 9, 2, 12, 5, 1, 4, 8, 0]};
+  const orden = (papel) => ORDEN[papel] || ORDEN[{shaker: "hat", ride: "capa", perc2: "perc"}[papel]] || ORDEN.perc;
+  const azar = (...claves) => {   // número 0-1 estable para esas claves
+    let h = 2166136261;
+    for (const c of claves.join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  };
+  const euclides = (k, n, giro) => Array.from({length: n}, (_, i) => {
+    const j = (((i - giro) % n) + n) % n;
+    return k > 0 && (j * k) % n < k;
+  });
+  const DEFECTO = {modo: "estilo", densidad: 50, giro: 0, largo: 16, acento: "natural", fuerza: 60, variar: 0, semilla: 1};
+  const ACENTOS = {negras: (p) => p % 4 === 0, contra: (p) => p % 4 === 2, tres: (p) => p % 3 === 0, cinco: (p) => p % 5 === 0};
+
+  function transformar(notas, papel, compases, capa, swing = 0, humano = 0.3) {
+    const c = Object.assign({}, DEFECTO, capa), pri = orden(papel), rango = (i) => pri.indexOf(i);
+    const nota = c.nota, golpes = new Map();   // paso absoluto → [desfase, fuerza, duración]
+    if (c.modo === "estilo") for (const [t, , v, d] of notas) golpes.set(Math.floor(t / 6), [t % 6, v, d]);
+    const nuevo = (paso, fuerza) => golpes.set(paso, [paso % 2 ? Math.round(swing * 3) : 0,
+      Math.max(1, Math.min(127, Math.round(fuerza + (azar(c.semilla, "h", paso) * 2 - 1) * 12 * humano))), 3]);
+    const enCompas = (b) => [...Array(16).keys()].filter((i) => golpes.has(b * 16 + i));
+    if (c.modo === "eucl") {
+      const n = Math.max(2, Math.min(16, c.largo)), patron = euclides(Math.round(c.densidad / 100 * n), n, c.giro);
+      for (let p = 0; p < compases * 16; p++) if (patron[p % n]) nuevo(p, 100);   // un ciclo de n pasos se desfasa y vuelve
+    } else if (c.modo === "azar") {
+      const k = Math.round(c.densidad / 100 * 16);
+      const elegidos = [...Array(16).keys()].sort((a, b) => (rango(a) + azar(c.semilla, a) * 9) - (rango(b) + azar(c.semilla, b) * 9)).slice(0, k);
+      for (let b = 0; b < compases; b++) for (const i of elegidos) nuevo(b * 16 + i, rango(i) < 4 ? 108 : 86);
+    } else if (c.densidad !== 50) {
+      for (let b = 0; b < compases; b++) {
+        const hay = enCompas(b);
+        if (c.densidad > 50) {
+          const libres = [...Array(16).keys()].filter((i) => !hay.includes(i)).sort((x, y) => rango(x) - rango(y));
+          for (const i of libres.slice(0, Math.round((c.densidad - 50) / 50 * libres.length))) nuevo(b * 16 + i, 78);
+        } else {
+          hay.sort((x, y) => rango(x) - rango(y));
+          for (const i of hay.slice(Math.round(hay.length * c.densidad / 50))) golpes.delete(b * 16 + i);
+        }
+      }
+    }
+    // Variación: desde el 2º compás, en los lugares débiles quita golpes o suma ghosts.
+    if (c.variar > 0) for (let b = 1; b < compases; b++) for (let i = 0; i < 16; i++) {
+      if (rango(i) < 4 || azar(c.semilla, "v", b, i) >= c.variar / 100 * 0.25) continue;
+      if (golpes.has(b * 16 + i)) golpes.delete(b * 16 + i); else nuevo(b * 16 + i, 52);
+    }
+    const acento = ACENTOS[c.acento], f = c.fuerza / 100;
+    return [...golpes.entries()].sort((a, b) => a[0] - b[0]).map(([p, [sub, v, d]]) => {
+      const vel = acento ? Math.round(acento(p) ? v + 30 * f : v * (1 - 0.45 * f)) : v;
+      return [p * 6 + sub, nota, Math.max(1, Math.min(127, vel)), d];
+    });
+  }
+  const api = {transformar, euclides, azar, DEFECTO};
+  if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
+})(typeof window !== "undefined" ? window : globalThis);
