@@ -42,7 +42,7 @@
   function openComposer(draft=null) {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
     const defaults = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
-      minimal_situaciones:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{}};
+      minimal_situaciones:true,roles_equilibrados:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{}};
     const options = {...defaults, ...(draft || E.arreglo.compositor?.opciones || {})};
     if(!draft && E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
     if(!draft && E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
@@ -354,6 +354,7 @@
         const m=r.diagnostico.fraseo;
         const info=m ? " Lead en "+m.lead_compases+" compases; "+(100*m.ataques_compartidos/Math.max(1,m.celdas_acompanamiento)).toFixed(1)+"% de celdas de acompañamiento con ataques compartidos. " : "";
         status.textContent=r.diagnostico.clips+" clips generados. "+info+(missing.length?"Asigna salida MIDI a: "+missing.join(", ")+".":"Todas las pistas tienen ruta.");
+        if(r.diagnostico.roles_sin_notas?.length)status.textContent+=" Roles seleccionados sin notas: "+r.diagnostico.roles_sin_notas.join(", ")+". ";
         if(r.diagnostico.huecos_roles?.length)status.textContent+=" Secciones sin voces musicales asignadas: "+r.diagnostico.huecos_roles.join(", ")+". Revisa el reparto.";
         aviso("Tema generado. Revisa las rutas MIDI antes de tocar.");
       }catch(e){status.textContent=e.message;}
@@ -474,6 +475,7 @@
       sec(node("b",{textContent:"01   Instrumentos"}),total,
         panel("Roles, rutas y cambios de patch",
         ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
+        ctl("Dar espacio a roles seleccionados",check(options.roles_equilibrados,v=>put("roles_equilibrados",v))),
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. La base utiliza canales propios."}),...filas),
         panel("Base, batería y auxiliares",...baseRows)),

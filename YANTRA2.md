@@ -774,3 +774,20 @@ automática que deba contener voces pero quede completamente vacía puede
 recuperar una frase nativa de esa misma página. No se rellenan descansos,
 intros, outros, arcos intencionales ni escenas ajustadas a mano. El
 diagnóstico de generación indica secciones activas sin roles audibles.
+
+## Compositor · 0.251.0
+
+Con adaptación a instrumentos y «Dar espacio a roles seleccionados»,
+los arcos genéricos reservan terreno para el lead (al menos una cima
+cuando el reparto lo permite) y contrapunto (una respuesta). El resto
+de roles omitidos puede ocupar escenarios donde otra voz ya se repite.
+No aumenta el número de capas de la escena ni comparte un canal ocupado.
+Las formas autorales Penumbra, Umbral y Paralaje mantienen su reparto.
+En las formas nativas (incluido Minimal/Chillgressive), si lead o
+contrapunto seleccionados no figuraban en ninguna página, se permite
+un relevo de una página de cuatro compases dentro de una sección activa,
+sin aumentar densidad ni cambiar bajo/beat. Se respetan las escenas
+manuales, ragas, introducciones y descansos. El diagnóstico informa de
+roles seleccionados sin notas. Plan v14: planes anteriores conservan
+el comportamiento anterior al regenerar, salvo activación explícita;
+los clips congelados no se cambian.

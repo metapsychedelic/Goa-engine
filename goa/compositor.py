@@ -9,12 +9,12 @@ import json
 import random
 import secrets
 from statistics import median
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from . import beats, config, conjunto, forma, pads, raga, raga_narrativa, desarrollo, perfiles_goa, obertura, narrativa, chillgressive, darkprog, situaciones_minimal
 from .escalas import nombre_a_clase
 
-VERSION = 13
+VERSION = 14
 # No cambiar la derivación v1: una seed conserva forma, identidad y armonía.
 VERSION_SEED = 1
 ROLES = ("pulso", "contra", "arp", "lead", "acido", "eco", "stabs", "espiral")
@@ -233,7 +233,7 @@ def opciones(datos):
                 if not 1<=valor<=128:
                     raise ValueError("Asigna programas 1–128 a todos los roles del instrumento compartido o déjalos todos vacíos")
                 patches[k]=valor
-    return dict(adaptar=bool(datos.get("adaptar",False)),patches_roles=patches,
+    return dict(adaptar=bool(datos.get("adaptar",False)),roles_equilibrados=bool(datos.get("roles_equilibrados",True)),patches_roles=patches,
                 junto=dict(filas=filas,solo_capas=True),reparto=reparto,
                 **({"rutas_base": _rutas_base(datos)} if datos.get("rutas_base") is not None else {}),
                 kit_fills=bool(datos.get("kit_fills")),
@@ -407,6 +407,41 @@ def _repartir(o,ventanas,inicio,tipo,energia):
         offset=(inicio//4+i)%len(elegidas)
         orden=elegidas[offset:]+elegidas[:offset]
         ventanas[i]=sorted(orden,key=lambda r:r not in original)[:len(original)]
+
+
+def _equilibrar_ventanas(plan):
+    """Permitir una respuesta de roles melódicos omitidos por las formas nativas.
+    No añadir capas; sólo ceder una página que tiene material repetido.
+    """
+    o=plan["opciones"]
+    if not o["adaptar"] or not o["roles_equilibrados"] or not o["reparto"] or o["raga"]:return
+    rutas={plan["roles"][pid]:(ruta["salida"],ruta["canal"]) for pid,ruta in o["reparto"].items()}
+    veces=Counter(r for sec in plan["secciones"] for vs in sec["ventanas"] for r in vs)
+    for rol in ("lead","contra"):
+        if rol not in rutas or veces[rol]:continue
+        candidatas=sorted((sec for sec in plan["secciones"] if
+                            sec["tipo"] in ("groove","build","rise","climax") and
+                            not o["secciones"].get(sec["id"])),
+                           key=lambda sec:(sec["tipo"]!="climax" if rol=="lead" else sec["tipo"]=="climax",
+                                           -sec["compases"]))
+        for sec in candidatas:
+            hecho=False
+            for i,vs in reversed(list(enumerate(sec["ventanas"]))):
+                if not vs or i in sec.get("espiral_fondo",[]) or desarrollo._protegida(plan,sec,rol):continue
+                misma=[x for x in vs if rutas.get(x)==rutas[rol]]
+                opciones=[x for x in (misma or list(reversed(vs))) if
+                          (x not in ("lead","contra") or (x=="contra" and rol=="lead") or (x=="lead" and rol=="contra" and sec["tipo"]!="climax"))
+                          and veces[x]>1 and not desarrollo._protegida(plan,sec,x)]
+                if not opciones:continue
+                quitar=opciones[0]
+                vs[vs.index(quitar)]=rol;veces[quitar]-=1;veces[rol]+=1
+                if i<len(sec["frases"]):
+                    f=sec["frases"][i]
+                    for k in ("foco","respuesta"):
+                        if f[k]==quitar:f[k]=rol
+                hecho=True
+                break
+            if hecho:break
 
 
 def _frases(o, sid, tipo, energia, ss, ventanas, limite):
@@ -1010,6 +1045,7 @@ def planificar(datos):
     intro=None if o["obertura_tipo"]=="motivo" else obertura.plan_estudio(o,partes[0])
     if intro:
         plan["obertura"]=intro
+    if chill or dark or o["narrativa"]=="anterior":_equilibrar_ventanas(plan)
     for sec in partes:
         sec["desarrollo"]=desarrollo.paginas(plan,sec)
         if dark and not o["raga"]:
@@ -1063,7 +1099,7 @@ def planificar(datos):
 
 def validar_meta(datos):
     # Metadatos del plan original, no intentan representar las ediciones posteriores de clips.
-    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, VERSION):
+    if not isinstance(datos, dict) or datos.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, VERSION):
         return None
     try:
         if not datos.get("opciones", {}).get("seed"):
@@ -1095,6 +1131,7 @@ def validar_meta(datos):
             opciones_guardadas.setdefault("intro_compases",0)
         if datos["version"]<12: opciones_guardadas.setdefault("minimal_situaciones",False)
         if datos["version"]<13: opciones_guardadas.setdefault("pads_cohesivos",False)
+        if datos["version"]<14: opciones_guardadas.setdefault("roles_equilibrados",False)
         return planificar(opciones_guardadas)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -1704,7 +1741,8 @@ def generar(cfg, datos, anterior=None):
         if s["tipo"] in ("intro","break","outro") or not any(s["ventanas"]):continue
         if not any(s["id"]+"_"+pid in a["clips"] for pid in audibles):
             huecos_roles.append(s["nombre"])
-    diag=dict(huecos_roles=huecos_roles,notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
+    roles_sin_notas=[plan["roles"][pid] for pid in sorted(audibles) if not any(cl["motor"]==pid and cl["notas"] for cl in a["clips"].values())]
+    diag=dict(roles_sin_notas=roles_sin_notas,huecos_roles=huecos_roles,notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"] and (not o["reparto"] or p["id"] not in IDS)],
               clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]),
               desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t],

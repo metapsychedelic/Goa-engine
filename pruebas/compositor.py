@@ -989,6 +989,48 @@ class Compositor(unittest.TestCase):
             v.cargar(0)
             self.assertEqual(v.eventos,estudio.Estudio(a).eventos)
 
+    def test_reparto_nativo_roles_melodicos(self):
+        rutas={pid:dict(salida="S",canal=j+1) for j,pid in enumerate(c.IDS)}
+        for estilo in ("chillgressive","zenon","dark_minimal"):
+            o=dict(OPTS,estilo=estilo,seed="AUDIT-HIP",compases=96,climax=1,
+                   adaptar=True,reparto=rutas,narrativa="anterior")
+            antes=c.planificar(dict(o,roles_equilibrados=False))
+            p=c.planificar(o);notas,_=c.simular(p)
+            self.assertTrue(notas.get("sec1"),estilo)
+            self.assertTrue(notas.get("sec3"),estilo)
+            self.assertEqual([len(v) for s in p["secciones"] for v in s["ventanas"]],
+                             [len(v) for s in antes["secciones"] for v in s["ventanas"]])
+            self.assertEqual([(s["bajo"],s["beat"]) for s in p["secciones"]],
+                             [(s["bajo"],s["beat"]) for s in antes["secciones"]])
+            reducido=dict(o,reparto={pid:dict(salida="S",canal=1) for pid in ("sec1","sec3")})
+            p=c.planificar(reducido);notas,_=c.simular(p)
+            self.assertTrue(notas.get("sec1"),estilo)
+            self.assertTrue(notas.get("sec3"),estilo)
+            self.assertTrue(all(len(v)<=1 for s in p["secciones"] for v in s["ventanas"]))
+
+    def test_hipnosis_roles_melodicos_adaptados(self):
+        for estilo in ("goa","classic","modern"):
+            for compartido in (False,True):
+                rutas={pid:dict(salida="S",canal=1 if compartido else j+1)
+                       for j,pid in enumerate(c.IDS)}
+                o=dict(OPTS,estilo=estilo,perfil_goa="new",seed="AUDIT-HIP",compases=96,
+                       climax=1,narrativa="hipnosis",adaptar=True,reparto=rutas)
+                p=c.planificar(o)
+                notas,_=c.simular(p)
+                for pid in ("sec1","sec3"):
+                    self.assertTrue(notas[pid],(estilo,compartido,pid))
+                cima=next(s for s in p["secciones"] if s["tipo"]=="climax")
+                self.assertTrue(any(cima["desde"]*96<=t<(cima["desde"]+cima["compases"])*96
+                                    for t,*_ in notas["sec3"]))
+                for sec in p["secciones"]:
+                    roles=sec["arco"]["voces"]+sec["arco"]["fijas"]
+                    canales=[rutas[pid]["canal"] for pid,r in p["roles"].items() if r in roles]
+                    self.assertEqual(len(canales),len(set(canales)))
+                viejo=c.planificar(dict(o,roles_equilibrados=False))
+                viejo["version"]=13
+                viejo["opciones"].pop("roles_equilibrados")
+                self.assertFalse(c.validar_meta(viejo)["opciones"]["roles_equilibrados"])
+
     def test_arcos_rutas(self):
         for estilo,modo in zip(c.ESTILOS,("hipnosis","riff","dialogo")):
             reparto={k:dict(salida="X",canal=1 if k!="sec3" or modo=="riff" else 2)

@@ -1,6 +1,6 @@
 """Arcos largos para Estudio. El resultado se congela en clips MIDI normales."""
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from . import desarrollo, fin_frase, penumbra
 from .escalas import Tonalidad
@@ -104,6 +104,62 @@ def planificar(plan):
                              recurso=recurso if solista else "")
             continue
         s["arco"] = dict(forma=forma, voces=voces, solista=solista, fijas=fijas)
+
+    if o["adaptar"] and rutas is not None and o.get("roles_equilibrados",True):
+        _equilibrar(plan,libres)
+
+
+def _equilibrar(plan, libres):
+    """Reparto temático: menos voces simultáneas no significa excluir el solista.
+
+    Sólo las formas genéricas: las formas autorales y sus silencios se preservan.
+    Reasigna una voz existente de una escena completa, nunca añade polifonía.
+    """
+    o=plan["opciones"]
+    if o["narrativa"] in ("penumbra","umbral","paralaje"):return
+    escenas=[s for s in plan["secciones"] if s.get("arco") and
+             s["tipo"] in ("groove","build","rise","climax") and
+             not o["secciones"].get(s["id"])]
+    if not escenas:return
+    veces=Counter(r for s in plan["secciones"] for r in
+                 s.get("arco",{}).get("voces",[])+s.get("arco",{}).get("fijas",[]))
+
+    def asignar(rol, candidatas, protagonista=False):
+        if rol not in libres:return False
+        for s in candidatas:
+            a=s["arco"]; vs=a["voces"]; fijas=a["fijas"]
+            if rol in fijas:return True
+            if rol in vs:
+                if protagonista:a["solista"]=rol
+                return True
+            if any(libres[x]==libres[rol] for x in fijas):continue
+            misma=[x for x in vs if libres[x]==libres[rol]]
+            # Si el canal ya se usa, tiene que ceder exactamente esa voz;
+            # en otro caso sustituir una capa repetida sin perder el ancla global.
+            elegibles=misma or list(reversed(vs))
+            elegibles=[x for x in elegibles if veces[x]>1 and
+                       x!="lead" and (x!="contra" or protagonista) and (x!=a["solista"] or protagonista)]
+            if not elegibles:continue
+            quitar=max(elegibles,key=lambda x:veces[x])
+            i=vs.index(quitar)
+            vs[i]=rol;veces[quitar]-=1;veces[rol]+=1
+            if protagonista:a["solista"]=rol
+            elif a["solista"]==quitar:a["solista"]=""
+            return True
+        return False
+
+    # Reservar una cima melódica incluso en Hipnosis y Trenza.
+    cimas=[s for s in escenas if s["tipo"]=="climax"]
+    if "lead" in libres and not any("lead" in s["arco"]["voces"]+s["arco"]["fijas"] for s in cimas):
+        asignar("lead",list(reversed(cimas)),True)
+    # El contrapunto tiene su pasaje de respuesta, no una capa perpetua.
+    respuestas=sorted(escenas,key=lambda s:(s["tipo"]=="climax",s["id"] not in ("trenza","contraluz","retorno"),-s["compases"]))
+    if not veces["contra"]:asignar("contra",respuestas)
+    # Dar espacio a roles disponibles que la forma hubiera omitido, manteniendo
+    # sólo una voz por canal y la densidad existente de cada escena.
+    for rol in ("lead","contra","arp","acido","pulso","espiral","eco","stabs"):
+        if rol in libres and not veces[rol]:
+            asignar(rol,respuestas,rol=="lead")
 
 
 # Posiciones en semicorcheas. La duración deriva de la distancia al ataque siguiente.
