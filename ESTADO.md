@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.207.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.210.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.210.0 — Taller de escena (Estudio, en el PC).** Página `/taller` (botón «Taller de escena» en el Estudio; `goa/web/taller.html`, `taller.js`, motor de ritmo `goa/web/ritmo.js`). Una escena se arma en loop antes de la línea de tiempo: el beat completo en una grilla (4 Drums de la Circuit + kit 909 de la MC-101, canal 8) que suena en vivo mientras se toca, bajo y un sinte con estilo, densidad, octava y controles plegados; «Pasar a la línea» la suma como una parte con sus clips (`sigue: false`). Beat: modo **Groove** que compone las capas juntas (turnos entre percusiones, motivo de 2 compases, remate de una sola voz al final de la frase, acento común, el abierto corta al cerrado; «Otra idea» prueba 60 seeds y elige entre las mejores), macros densidad / síncopa / frase, 17 puntos de partida (rectos, sincopados, minimal y quirúrgicos: polimetría, condiciones por golpe, sin choques entre percusiones), ritmo 4×4 / break (amen, funky, think, apache, two step) / medio tiempo, carácter de bombo y caja, redobles regulables, rolls a mano (×2, ×3, largo, subida), ⟳ por sonido (seed por voz) y panel por sonido (densidad, euclídeo con ciclo, giro y fase, azar con peso, máscara de probabilidad por paso con sorteo fijo / por frase / por compás, acentos, variación). Mixer por sonido (velocity, `mezcla_drum`) también en la pista de la Circuit. Pruebas: `python3 -m unittest pruebas.taller`, `node pruebas/ritmo_capas.js`. Sin probar todavía con las máquinas.
 
 - **0.207.0 — Densidad de los pads y escalas oscuras.** Tipos de acorde nuevos para el pad (en la armonía del tema o de cada bloque, así se separa groove de break): 1 nota (pedal), 2 notas (quinta, octava, ♭2) y 3 abiertas (quintal, cuartal, menor abierta). Escalas nuevas: locrio y octatónica (semitono-tono). Arreglo: con una escala de color o una raga en un bloque (persa, enigmática, locrio, octatónica, raga:…) generar fallaba; ahora los motores generan en la escala base más parecida (frigio o frigio dominante, guardada en el contexto del clip) y al sonar se llevan a la del bloque.
 
