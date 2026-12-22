@@ -1,0 +1,39 @@
+"""Taller de escena: mixer del kit y escucha de una escena sola.  python3 -m unittest pruebas.taller"""
+import unittest
+
+from goa import estudio
+
+
+def arreglo(mezcla=None):
+    pista = lambda i, canal, tipo="notas": {"id": i, "nombre": i, "salida": "X", "canal": canal, "tipo": tipo}
+    kit = dict(pista("kit", 8, "kit"), filas=estudio.FILAS_KIT, **({"mezcla_drum": mezcla} if mezcla else {}))
+    return estudio.validar({"partes": [{"nombre": "P", "compases": 1}], "pistas": [kit, pista("otra", 2)],
+                            "clips": {"c": {"compases": 1, "notas": [[0, 70, 100, 6]]}},
+                            "regiones": [{"id": "r", "pista": "otra", "clip": "c", "desde": 0, "pasos": 16, "sigue": False}]})
+
+
+def notas(e):
+    return sorted((n, v) for es in e.eventos.values() for _s, _c, n, v, _d in es)
+
+
+class Taller(unittest.TestCase):
+    def compilar(self, a, **escucha):
+        e = estudio.Estudio(a)
+        if escucha:
+            e.escucha = dict({"pista": "kit", "notas": [[0, 36, 100, 6], [6, 38, 100, 6]], "compases": 1, "desde": 0, "pasos": 16,
+                              "loop": True, "junto": []}, **escucha)
+            e.compilar()
+        return notas(e)
+
+    def test_mixer(self):
+        a = arreglo({"36": 50, "38": 0})
+        self.assertEqual(a["pistas"][0]["mezcla_drum"], {"36": 50, "38": 0})
+        self.assertEqual(self.compilar(a, solo=True), [(36, 50)])
+
+    def test_solo_la_escena(self):
+        self.assertEqual(self.compilar(arreglo(), solo=True), [(36, 100), (38, 100)])
+        self.assertIn((70, 100), self.compilar(arreglo(), solo=False))
+
+
+if __name__ == "__main__":
+    unittest.main()

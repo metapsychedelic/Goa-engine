@@ -222,6 +222,11 @@ def _validar(datos, salidas_validas=None):
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
+        mezcla = p.get("mezcla_drum")
+        if p.get("tipo") == "kit" and isinstance(mezcla, dict):
+            niveles = {str(n): _num(mezcla[str(n)], 100, 0, 150) for n in range(128) if str(n) in mezcla}
+            if niveles:
+                pistas[-1]["mezcla_drum"] = niveles
         pistas[-1]["rec"] = bool(p.get("rec"))
         sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
         pistas[-1]["sidechain"] = {"on": bool(sc.get("on", False)), "fuente": str(sc.get("fuente") or "")[:24],
@@ -1105,6 +1110,17 @@ def validar_filas_kit(datos):
     return res or [dict(x) for x in FILAS_KIT]
 
 
+def _mezcla_kit(pistas, eventos):
+    """Mixer del kit (MC-101): escala la fuerza de cada sonido (0-150 %; 0 lo calla). No toca los clips."""
+    ganancia = {(p["salida"], p["canal"] - 1, int(n)): g for p in pistas.values()
+                if p.get("tipo") == "kit" and not p.get("mute") for n, g in (p.get("mezcla_drum") or {}).items()}
+    if not ganancia:
+        return
+    for t, es in eventos.items():
+        eventos[t] = [(s, c, n, min(127, max(1, round(v * ganancia.get((s, c, n), 100) / 100))), d)
+                      for s, c, n, v, d in es if ganancia.get((s, c, n), 100)]
+
+
 def validar_golpes(datos, kit=False):
     """El carril FX de una batería: golpes sueltos en la línea de tiempo, cada uno con su sample.
     [[paso, drum 1-4, sample 0-63, fuerza, deja_sonar (pasos: calla esa Drum después)]]."""
@@ -1664,6 +1680,10 @@ class Estudio:
     def compilar(self):
         a = self.arreglo or {}
         pistas = {p["id"]: p for p in a.get("pistas", [])}
+        esc = self.escucha
+        if esc and esc.get("solo"):     # el Taller: suena solo la escena que se está armando
+            suyas = {esc["pista"]} | {j.get("pista") for j in esc.get("junto") or []}
+            pistas = {i: dict(p, mute=i not in suyas, solo=False) for i, p in pistas.items()}
         hay_solo = any(p.get("solo") for p in pistas.values())
         eventos = {}
         fin_regiones = 0
@@ -1861,6 +1881,7 @@ class Estudio:
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
+        _mezcla_kit(pistas, eventos)
         self.eventos = eventos
         self.mensajes = mensajes
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS

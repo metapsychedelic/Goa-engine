@@ -439,6 +439,10 @@ def crear_servidor(ctx, puerto):
                 html = (PAGINA.parent / "estudio.html").read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/taller", "/taller.html"):
+                html = (PAGINA.parent / "taller.html").read_text(encoding="utf-8")
+                html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
+                self._estatico(html.encode(), "text/html; charset=utf-8", False)
             elif self.path.split("?")[0] == "/api/estudio":
                 with ctx.candado:
                     cfg = ctx.config
@@ -2351,7 +2355,7 @@ def crear_servidor(ctx, puerto):
                             junto.append({"pista": str(j["pista"]), "notas": jn})
                     e.escucha = {"pista": pista, "notas": notas, "compases": compases,
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
-                                 "loop": bool(datos.get("loop")), "junto": junto}
+                                 "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo"))}
                 else:
                     e.escucha = None
                 e.compilar()

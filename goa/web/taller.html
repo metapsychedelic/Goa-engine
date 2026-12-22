@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yantra Estudio · Taller de escena</title>
+<style>
+body{margin:0;background:#0b0a14;color:#eeeaf8;font:14px system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #25223f}
+header .nota{flex:1;color:#a7a2c4;font-size:12px}
+main{max-width:980px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+button,select,a.b{font:inherit;color:inherit;background:none;border:1px solid #38345a;border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+a.b{display:inline-flex;align-items:center;text-decoration:none}
+select{background:#15132a}
+button.p{background:#f2b866;border-color:#f2b866;color:#0b0a14;font-weight:700}
+button:disabled{opacity:.4;cursor:default}
+.pista{background:#15132a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fila b{min-width:130px}
+summary{cursor:pointer;color:#c9c5dd;min-height:28px}
+.son{display:grid;grid-template-columns:44px 120px 1fr 56px;gap:10px;align-items:center;padding:3px 0}
+input[type=range]{accent-color:#f2b866;width:100%}
+.mut{color:#a7a2c4;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <a class="b" href="/estudio">← Línea de tiempo</a>
+  <b>Taller de escena</b>
+  <span class="nota" id="nota">Cargando…</span>
+  <label>Compases <select id="compases"><option>4</option><option selected>8</option><option>16</option></select></label>
+  <button type="button" id="tocar" class="p">▶ Escuchar</button>
+  <button type="button" id="parar">■ Parar</button>
+  <button type="button" id="pasar">Pasar a la línea →</button>
+</header>
+<main id="pistas"></main>
+<script src="/app/taller.js"></script>
+</body>
+</html>
