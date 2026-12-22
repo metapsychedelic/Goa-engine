@@ -33,7 +33,7 @@ log = logging.getLogger("goa.estudio")
 TICKS_POR_COMPAS = 96
 PASOS = 16                 # pasos (semicorcheas) por compás
 TICKS_PASO = 6
-MAX_COMPASES_CLIP = 64
+MAX_COMPASES_CLIP = 256   # una escena del Taller puede durar lo que su parte (hasta 256)
 MAX_REGIONES = 2000
 MAX_CLIPS = 500
 COLORES = ["#b9a6ff", "#8fb8ff", "#f0a46b", "#7fd1c0", "#d9c27a", "#e58fb8", "#a7adc2", "#c7e07f"]
@@ -206,6 +206,8 @@ def _validar(datos, salidas_validas=None):
     for p in (datos.get("partes") or [])[:64]:
         partes.append({"nombre": str(p.get("nombre", ""))[:32], "compases": _num(p.get("compases"), 16, 1, 256),
                        "tipo": str(p.get("tipo", ""))[:16], "energia": _num(p.get("energia"), 0.5, 0.0, 1.0, float)})
+        if p.get("escena"):
+            partes[-1]["escena"] = str(p["escena"])[:24]      # la escena del Taller que arma esta parte
     pistas, ids = [], set()
     for p in (datos.get("pistas") or [])[:32]:
         pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"
@@ -341,7 +343,25 @@ def _validar(datos, salidas_validas=None):
             "banco": str(datos.get("banco") or "")[:60],
             "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
             "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
-            **({"armonia_tema": del_tema} if del_tema else {})}
+            **({"armonia_tema": del_tema} if del_tema else {}),
+            **({"taller": _validar_taller(datos.get("taller"), partes)} if isinstance(datos.get("taller"), dict) else {})}
+
+
+def _validar_taller(taller, partes):
+    """El estado de cada escena del Taller (lo que hace falta para rehacerla): {id: objeto}. Solo las que
+    siguen en alguna parte, y con un tope de tamaño (es configuración, no notas)."""
+    import json
+    vivas = {p.get("escena") for p in partes if p.get("escena")}
+    res = {}
+    for k, v in list(taller.items())[:64]:
+        k = str(k)[:24]
+        if k in vivas and isinstance(v, dict):
+            try:
+                if len(json.dumps(v)) <= 200_000:
+                    res[k] = json.loads(json.dumps(v))
+            except (TypeError, ValueError):
+                continue
+    return res
 
 
 # --- Transiciones: un bloque sobre una zona del tema que abre el hueco (callan el bajo y la batería

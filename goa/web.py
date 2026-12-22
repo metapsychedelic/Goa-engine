@@ -2227,7 +2227,7 @@ def crear_servidor(ctx, puerto):
                         crash = True
                 else:
                     estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
-                    comp = max(1, min(16, int(datos.get("compases", 4))))
+                    comp = max(1, min(32, int(datos.get("compases", 4))))
                     num = lambda k, d, a, b: max(a, min(b, float(datos.get(k, d) if datos.get(k) is not None else d)))
                     notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
                                        caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
@@ -2286,7 +2286,7 @@ def crear_servidor(ctx, puerto):
 
         def _estudio_pincel(self, datos):
             """Un pincel del explorador sobre una frase: {notas, compases, tipo, zona [a, b] en pulsos, seed, params, opciones}."""
-            compases = max(1, min(64, int(datos.get("compases", 1))))
+            compases = max(1, min(estudio.MAX_COMPASES_CLIP, int(datos.get("compases", 1))))
             largo = compases * estudio.TICKS_POR_COMPAS
             notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
             with ctx.candado:

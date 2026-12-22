@@ -283,6 +283,38 @@
     }
     return res.filter((_, k) => !fuera.has(k));
   }
-  const api = {MASCARAS, componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
+  // ---- La escena: un patrón corto repetido a lo largo de la parte, con sus entradas ---------------
+  // `suena`: texto de «1» y «0», un carácter por compás de la escena (vacío = suena todo).
+  const tramos = (suena, largo) => {
+    const t = (suena || "").padEnd(largo, "1").slice(0, largo), res = [];
+    for (let b = 0; b < largo; b++) if (t[b] === "1" && (b === 0 || t[b - 1] !== "1")) res.push([b, b]);
+    for (const r of res) while (r[1] < largo && t[r[1]] === "1") r[1]++;
+    return res;
+  };
+  // Cómo entra cada tramo: directo, creciendo en fuerza 2 o 4 compases, o con una subida (fusas) antes.
+  function extender(notas, largoPatron, largo, suena, entrada, nota) {
+    const L = Math.max(1, largoPatron), res = [];
+    for (const [a, b] of tramos(suena, largo)) {
+      for (let bar = a; bar < b; bar++) for (const [t, n, v, d] of notas) {
+        if (Math.floor(t / 96) !== bar % L) continue;
+        const abs = bar * 96 + (t % 96);
+        const crece = {crece2: 2, crece4: 4}[entrada];
+        const f = crece && abs < (a + crece) * 96 ? 0.35 + 0.65 * (abs - a * 96) / (crece * 96) : 1;
+        res.push([abs, n, Math.max(1, Math.round(v * f)), Math.min(d, b * 96 - abs)]);
+      }
+      if (entrada === "subida" && a > 0 && nota !== undefined) {
+        for (let i = res.length - 1; i >= 0; i--) if (res[i][0] >= a * 96 - 24 && res[i][0] < a * 96) res.splice(i, 1);
+        for (let i = 0; i < 8; i++) res.push([a * 96 - 24 + i * 3, nota, 38 + i * 11, 1]);
+      }
+    }
+    return res.sort((x, y) => x[0] - y[0]);
+  }
+  // Un fill de caja en la segunda mitad del compás anterior a cada entrada (reemplaza la caja de ese tramo).
+  function conFills(notas, entradas, caja) {
+    const res = notas.filter(([t, n]) => n !== caja || !entradas.some((a) => t >= a * 96 - 48 && t < a * 96));
+    for (const a of entradas) [8, 10, 12, 13, 14, 15].forEach((p, i) => res.push([a * 96 - 96 + p * 6, caja, 62 + i * 10, 3]));
+    return res.sort((x, y) => x[0] - y[0]);
+  }
+  const api = {tramos, extender, conFills, MASCARAS, componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
   if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
 })(typeof window !== "undefined" ? window : globalThis);

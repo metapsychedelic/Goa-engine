@@ -44,6 +44,18 @@ button.sel{background:#3a3560;border-color:#f2b866}
 .mascara{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;width:100%;height:46px}
 .mascara .barra{min-height:0;height:100%;padding:0;border-radius:4px;background:linear-gradient(to top,#f2b866 var(--p),#15132a var(--p))}
 .mascara .barra.uno{border-color:#6a648f}
+.carriles{display:flex;flex-direction:column;gap:3px;overflow-x:auto}
+.carril{display:grid;grid-template-columns:150px 150px 150px 1fr;gap:6px;align-items:center;min-width:900px}
+.carril select,.carril button{min-height:30px;font-size:12px;padding:0 6px}
+.nomc{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.franja,.regla{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:1px;height:26px;touch-action:none;user-select:none}
+.franja .c{background:#1d1a35;border-radius:2px;cursor:pointer}
+.franja .c.uno{box-shadow:inset 1px 0 #6a648f}
+.franja .c.on{background:#f2b866}
+.regla .c{font-size:10px;color:#a7a2c4;border-bottom:2px solid #38345a;cursor:pointer;overflow:visible;white-space:nowrap}
+.regla .c.sel{border-bottom-color:#f2b866;background:rgba(242,184,102,.15)}
+.regla .c.ahora{background:#f2b866;color:#0b0a14}
+header label{display:flex;gap:6px;align-items:center}
 .mut{color:#a7a2c4;font-size:12px}
 </style>
 </head>
@@ -52,10 +64,12 @@ button.sel{background:#3a3560;border-color:#f2b866}
   <a class="b" href="/estudio">← Línea de tiempo</a>
   <b>Taller de escena</b>
   <span class="nota" id="nota">Cargando…</span>
-  <label>Compases <select id="compases"><option>4</option><option selected>8</option><option>16</option></select></label>
+  <label>Escena <select id="escena"><option value="">Elige una parte…</option></select></label>
+  <label>Nueva de <select id="largo"><option>8</option><option>16</option><option selected>32</option><option>64</option><option>128</option></select> c</label>
+  <button type="button" id="nueva">+ Nueva escena</button>
+  <label title="Apagado: suenan también las otras pistas del tema en esa parte"><input type="checkbox" id="solo" checked> Solo la escena</label>
   <button type="button" id="tocar" class="p">▶ Escuchar</button>
   <button type="button" id="parar">■ Parar</button>
-  <button type="button" id="pasar">Pasar a la línea →</button>
 </header>
 <main id="pistas"></main>
 <script src="/app/ritmo.js"></script>

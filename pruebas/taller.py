@@ -43,5 +43,25 @@ class Taller(unittest.TestCase):
         self.assertIn((70, 100), self.compilar(arreglo(), solo=False))
 
 
+class EscenaLarga(unittest.TestCase):
+    def test_parte_con_escena_y_estado(self):
+        a = arreglo()
+        a["partes"] = [{"nombre": "Escena", "compases": 64, "escena": "e1"}, {"nombre": "Otra", "compases": 8}]
+        a["taller"] = {"e1": {"beat": {"densidad": 55}}, "huerfana": {"x": 1}}
+        v = estudio.validar(a)
+        self.assertEqual(v["partes"][0]["escena"], "e1")
+        self.assertNotIn("escena", v["partes"][1])
+        self.assertEqual(v["taller"], {"e1": {"beat": {"densidad": 55}}})
+
+    def test_clip_de_escena_larga(self):
+        a = arreglo()
+        a["clips"]["largo"] = {"compases": 128, "notas": [[127 * 96, 36, 100, 6]]}
+        a["regiones"].append({"id": "r2", "pista": "kit", "clip": "largo", "desde": 0, "pasos": 128 * 16, "sigue": False})
+        v = estudio.validar(a)
+        self.assertEqual(v["clips"]["largo"]["notas"], [[127 * 96, 36, 100, 6]])
+        e = estudio.Estudio(v)
+        self.assertIn(36, [n for es in e.eventos.values() for _s, _c, n, _v, _d in es])
+
+
 if __name__ == "__main__":
     unittest.main()
