@@ -46,4 +46,24 @@ const den = (d) => { let n = 0; for (let k = 0; k < 40; k++) { const g = compone
 const ss = [0, 0.3, 0.6, 0.9].map(sinc), dd = [0.1, 0.4, 0.7, 1].map(den);
 console.log("semicorcheas débiles por síncopa", ss.map((x) => x.toFixed(2)), "golpes por compás por densidad", dd.map((x) => x.toFixed(1)), "puntaje medio al azar/elegida", (suma.azar / 60).toFixed(2), (suma.elegida / 60).toFixed(2));
 assert(ss.every((x, k) => !k || x > ss[k - 1])); assert(dd.every((x, k) => !k || x > dd[k - 1]));
+// Fino
+const {componerFino} = require("../goa/web/ritmo.js");
+const finas = new Set(["perc", "perc2", "tom1", "tom2", "tom3", "hats", "shaker", "capa"]);
+for (let k = 0; k < 40; k++) {
+  const o2 = {compases: 8, densidad: 0.35, sincopa: 0.6, frase: 0.6, activos: finas, seeds: semillas(al)}, g = componerFino(o2);
+  assert.deepStrictEqual(g, componerFino(o2));
+  const p = ["perc", "perc2", "tom1", "tom2", "tom3"].flatMap((v) => (g[v] || []).filter((n) => n[0] % 6 === 0).map((n) => n[0]));
+  assert.strictEqual(new Set(p).size, p.length, "dos percusiones en el mismo paso");
+  for (const v of Object.keys(g)) for (const [t] of g[v]) assert(t % 3 === 0, "fuera de la grilla de fusas");
+  assert(!p.some((t) => (t / 6) % 4 === 0 && false));
+}
+
+const {redobles} = require("../goa/web/ritmo.js");
+const roll = [[0, 37, 90, 3], [6, 37, 90, 3], [12, 37, 90, 3], [18, 37, 90, 3], [21, 37, 90, 3], [30, 37, 90, 3]];
+assert.deepStrictEqual(pasos(redobles(roll, "perc", 4, "no", 0)), [0, 2, 3, 5]);
+assert.strictEqual(redobles(roll, "perc", 4, "todos", 0).length, 6);
+const fin = roll.map(([t, ...r]) => [t + 3 * 96 + 48, ...r]);            // en la 2ª mitad del 4º compás: se permite
+assert.strictEqual(redobles(fin, "perc", 4, "final", 0).length, 6);
+assert.strictEqual(redobles([[6 * 3 + 1, 42, 80, 3]], "hat", 4, "no", 0.35).length, 1);   // el swing no es redoble
+assert.strictEqual(redobles(Array.from({length: 16}, (_, i) => [i * 6, 44, 80, 3]), "shaker", 4, "no", 0).length, 16);
 console.log("ritmo por capa: TODO OK");

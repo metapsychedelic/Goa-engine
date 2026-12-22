@@ -127,7 +127,8 @@
       if (fra > 0.35) { const r = sorteo(seeds[voz], voz, "evo"), extra = r.de([3, 7, 11, 14, 15]) + 16; for (let c = 4; c < compases; c += 8) for (let q = 0; q < 4; q += 2) if (r() < fra) poner(voz, (c + q) * 16 + extra, 62); }
     }
     // Hats, shaker y ride.
-    const patron = (voz, texto, base) => { for (let c = 0; c < compases; c++) [...texto].forEach((x, i) => { if (+x) poner(voz, c * 16 + i, base + x * 9.5); }); };
+    const patron = (voz, texto, base) => { const corrido = [...texto].filter((x) => +x).length > 12;
+      for (let c = 0; c < compases; c++) [...texto].forEach((x, i) => { if (+x) poner(voz, c * 16 + i, base + x * 9.5, corrido ? 0 : undefined); }); };
     if (energia >= 2) {
       let r = sorteo(seeds.hats, "hats");
       patron("hats", sin > 0.55 && r() < sin ? r.de(HATS_SINC) : r.de(HATS[den < 0.3 ? 0 : den < 0.62 ? 1 : 2]), 26);
@@ -172,9 +173,58 @@
     return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].filter(([t]) => t < compases * 96).sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 3])]));
   }
 
+  // ---- Fino: minimal inteligente y ritmos quirúrgicos ----------------------------------------------
+  // Pocos golpes, cada uno con su lugar: cada percusión tiene su ciclo (5, 7, 9, 11… pasos: polimetría) que puede
+  // correrse un paso por frase (fase), condiciones por golpe (cada 2, la 2ª de 4…), nunca dos percusiones en el mismo
+  // paso, un compás de silencio por frase para una voz, un solo ratchet exacto (fusa en la grilla) como firma, y
+  // fuerzas diseñadas (acento y ghost), casi sin azar humano.
+  const PUNTUALES = ["perc", "perc2", "tom1", "tom2", "tom3", "fx1", "fx2"];
+  const CONDS = ["siempre", "siempre", "siempre", "1:2", "2:2", "1:4", "3:4"];
+  const vale = (cond, c) => ({siempre: true, "1:2": c % 2 === 0, "2:2": c % 2 === 1, "1:4": c % 4 === 0, "3:4": c % 4 === 2})[cond];
+  function componerFino(o) {
+    const {seeds, compases, cada = 4, energia = 4, humano = 0.1} = o, den = o.densidad, sin = o.sincopa, fra = o.frase, activos = o.activos;
+    const res = {}, ocupado = new Map(), largo = compases * 16;
+    const poner = (voz, t, v) => { if (t >= 0 && t < largo * 6) (res[voz] = res[voz] || new Map()).set(t, Math.max(12, Math.min(127, Math.round(v + (azar(seeds.reparto, voz, t) * 2 - 1) * 8 * humano)))); };
+    const R = sorteo(seeds.reparto, "fino"), voces = PUNTUALES.filter((v) => activos.has(v));
+    const calla = voces.length > 1 ? Object.fromEntries([...Array(Math.ceil(compases / cada)).keys()].map((f) => [f * cada + cada - 2, R.de(voces)])) : {};
+    // Primero las de ciclo más largo: las que más se notan eligen lugar.
+    const planes = voces.map((v) => {
+      const r = sorteo(v.startsWith("tom") ? seeds.tom + v : v.startsWith("fx") ? seeds.reparto + v : seeds[v], v, "fino");
+      const ciclo = v.startsWith("fx") ? r.de([16, 32]) : sin > 0.45 ? r.de([5, 7, 9, 11, 13, 6, 10]) : r.de([16, 16, 8, 12, 6]);
+      const k = Math.max(1, Math.round(ciclo * (0.1 + den * 0.32) * (v.startsWith("fx") ? 0.35 : 1)));
+      const giro = Math.floor(r() * ciclo), patron = euclides(k, ciclo, giro);
+      const golpes = patron.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+      const conds = golpes.map(() => (r() < fra * 0.8 ? r.de(CONDS) : "siempre"));
+      const fuerzas = golpes.map((_, i) => (i === 0 ? 112 : r.de([44, 58, 72, 88, 100])));
+      return {v, r, ciclo, golpes, conds, fuerzas, fase: r() < sin * 0.7 ? 1 : 0, firma: r() < fra ? r.de(golpes) : -1};
+    }).sort((a, b) => b.ciclo - a.ciclo);
+    for (const p of planes) for (let paso = 0; paso < largo; paso++) {
+      const c = Math.floor(paso / 16), j = (((paso - p.fase * Math.floor(c / cada)) % p.ciclo) + p.ciclo) % p.ciclo, i = p.golpes.indexOf(j);
+      if (i < 0 || !vale(p.conds[i], c) || calla[c] === p.v || ocupado.has(paso)) continue;
+      if (sin > 0.3 && paso % 4 === 0 && !p.v.startsWith("tom")) continue;   // el bombo es del bombo
+      ocupado.set(paso, p.v); poner(p.v, paso * 6, p.fuerzas[i]);
+      if (j === p.firma && c % cada === cada - 1 && !ocupado.has(paso + 1)) poner(p.v, paso * 6 + 3, p.fuerzas[i] * 0.62);   // ratchet exacto
+    }
+    // Hats: contratiempo con acento que respira; con densidad, ticks suaves euclidianos. El abierto, contado.
+    const r = sorteo(seeds.hats, "hats", "fino");
+    if (energia >= 2) {
+      const forma = r.de([[92, 70, 84, 66], [88, 88, 70, 96], [80, 64, 80, 100]]);
+      for (let c = 0; c < compases; c++) [2, 6, 10, 14].forEach((t, i) => { if (!(den < 0.3 && i % 2)) poner("hats", (c * 16 + t) * 6, forma[i]); });
+      if (den > 0.45) { const tick = euclides(Math.round(3 + den * 4), 16, Math.floor(r() * 16)); for (let c = 0; c < compases; c++) tick.forEach((x, i) => { if (x && i % 2) poner("hats", (c * 16 + i) * 6, 30 + (i % 4 === 3 ? 10 : 0)); }); }
+      const s = sorteo(seeds.shaker, "shaker", "fino"), acento = s.de([[0, 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]]);
+      if (den > 0.3) for (let p = 0; p < largo; p++) poner("shaker", p * 6, 20 + acento[p % 4] * 16 + (p % 4 === 2 ? 6 : 0));
+    }
+    if (energia >= 4) {
+      const lugar = sorteo(seeds.capa, "capa", "fino").de([[10], [14], [2, 10], [6]]);
+      for (let c = 0; c < compases; c++) if (c % 2 === 1 || den > 0.5) lugar.forEach((t) => { poner("capa", (c * 16 + t) * 6, 78); if (res.hats) res.hats.delete((c * 16 + t) * 6); });
+      if (den > 0.7) for (let c = 0; c < compases; c++) [2, 6, 10, 14].forEach((t) => poner("ride", (c * 16 + t) * 6, 54));
+    }
+    return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 2])]));
+  }
+
   // Qué tan bueno es un reparto: síncopa cerca de la pedida, percusión con aire, agudos sin amontonar y un motivo que cambia.
   function puntaje(o) {
-    const g = componer(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
+    const g = (o.fino ? componerFino : componer)(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
     const percs = ["perc", "perc2", "tom1", "tom2", "tom3"].flatMap(pasos), largo = o.compases * 16;
     const cuenta = Array(largo).fill(0), agudos = Array(largo).fill(0);
     percs.forEach((p) => cuenta[p]++); ["hats", "capa", "shaker", "ride"].flatMap(pasos).forEach((p) => agudos[p]++);
@@ -194,6 +244,25 @@
     const ideas = Array.from({length: cuantas}, () => { const seeds = semillas(al); return {seeds, p: puntaje(Object.assign({}, o, {seeds}))}; }).sort((a, b) => b.p - a.p);
     return ideas[Math.floor(al() * Math.max(1, Math.min(5, cuantas)))].seeds;
   }
-  const api = {transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
+  // Redobles y fusas: «no» deja todo en la grilla y abre las corridas; «final» los permite solo en la
+  // segunda mitad del último compás de cada frase; «todos» no toca nada. El swing (pasos impares) se respeta.
+  const CORRIDOS = ["hat", "shaker", "ride"];   // estos van corridos a propósito
+  function redobles(notas, papel, cada, modo, swing) {
+    if (modo === "todos") return notas;
+    const sw = Math.round((swing || 0) * 3), paso = (t) => Math.floor(t / 6);
+    const libre = (t) => modo === "final" && Math.floor(paso(t) / 16) % cada === cada - 1 && paso(t) % 16 >= 8;
+    let res = notas.filter(([t]) => t % 6 === 0 || (paso(t) % 2 === 1 && t % 6 === sw) || libre(t));
+    if (CORRIDOS.includes(papel)) return res;
+    res.sort((a, b) => a[0] - b[0]);
+    const fuera = new Set();
+    for (let i = 0; i < res.length;) {   // 3 o más pasos seguidos: queda uno sí y uno no
+      let j = i;
+      while (j + 1 < res.length && paso(res[j + 1][0]) - paso(res[j][0]) === 1) j++;
+      if (j - i >= 2) for (let k = i + 1; k <= j; k += 2) if (!libre(res[k][0]) && k !== j) fuera.add(k);
+      i = j + 1;
+    }
+    return res.filter((_, k) => !fuera.has(k));
+  }
+  const api = {componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
   if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
 })(typeof window !== "undefined" ? window : globalThis);
