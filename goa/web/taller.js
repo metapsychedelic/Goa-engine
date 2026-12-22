@@ -63,7 +63,7 @@ async function generarBeat(nueva, voz) {
   const b = S.beat;
   const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel: b.off.m.includes(n) ? "" : papel}));
   const r = await api("/api/estudio/bateria", {modo: "beat", estilo: b.estilo, compases: S.compases, cuantas: 1,
-    densidad: b.densidad / 100, ...b.control, mismas: !nueva && !voz && b.seeds ? [b.seeds] : undefined,
+    densidad: b.densidad / 100, ...ajustesCaracter(), ...b.control, quiebre: b.quiebre || "", mismas: !nueva && !voz && b.seeds ? [b.seeds] : undefined,
     base: voz ? b.seeds : undefined, variar: voz ? [voz] : undefined, junto: {filas, solo_capas: false}});
   const clip = r.candidatas[0].clip;
   if (nueva && b.seeds) b.hist.push({seeds: b.seeds, toques: b.toques, vacio: b.vacio});
@@ -74,7 +74,8 @@ async function generarBeat(nueva, voz) {
 // Lo que suena de un aparato: lo generado, menos lo apagado, más los pasos tocados a mano.
 function notasBeat(d) {
   const b = S.beat, on = APARATOS[d][1].map((x) => x[1]).filter((n) => !b.off[d].includes(n));
-  const res = (b.vacio ? [] : b[d]).filter((n) => on.includes(n[1]) && b.toques[`${d}:${n[1]}:${Math.floor(n[0] / 6)}`] !== 0);
+  const caja = new Set(APARATOS[d][1].filter((x) => x[2] === "caja").map((x) => x[1]));
+  const res = (b.vacio ? [] : b[d]).filter((n) => on.includes(n[1]) && !(ritmoDe() === "4x4" && caracterDe("caja") === "recta" && caja.has(n[1]) && Math.floor(n[0] / 6) % 8 !== 4) && b.toques[`${d}:${n[1]}:${Math.floor(n[0] / 6)}`] !== 0);
   const hay = new Set(res.map((n) => `${d}:${n[1]}:${Math.floor(n[0] / 6)}`));
   for (const [k, v] of Object.entries(b.toques)) {
     const [dk, n, paso] = k.split(":");
@@ -159,7 +160,8 @@ function grilla(d) {
     vol.title = `${mezcla[n] ?? 100}%`;
     const pasos = [...Array(16).keys()].map((i) => {
       const lleno = hay.has(`${n}:${base + i}`);
-      return el("button", {type: "button", className: "paso" + (lleno ? " on" : "") + (i % 4 ? "" : " uno"), ariaLabel: `${titulo} ${nombre} paso ${i + 1}`, ariaPressed: String(lleno),
+      const aveces = !lleno && S.vista < 0 && [...Array(S.compases).keys()].some((c) => hay.has(`${n}:${c * 16 + i}`));
+      return el("button", {type: "button", className: "paso" + (lleno ? " on" : "") + (aveces ? " aveces" : "") + (i % 4 ? "" : " uno"), title: aveces ? "Suena en otros compases" : "", ariaLabel: `${titulo} ${nombre} paso ${i + 1}`, ariaPressed: String(lleno),
         onclick: () => hacer(async () => { const antes = S.beat.off[d].includes(n); tocarPaso(d, n, i, lleno); if (antes) await generarBeat(false); })});
     });
     const otra = VOZ[papel] ? boton("⟳", () => hacer(() => otraVoz(VOZ[papel])), {disabled: !on, title: `Otra idea solo para ${nombre.replace(/^Drum \d · /, "").toLowerCase()}`, ariaLabel: `Otra idea ${titulo} ${nombre}`}) : el("span");
@@ -182,15 +184,47 @@ function control(x, filas, regenerar) {
   return el("details", {open: !!x.abreControl, ontoggle: (ev) => { x.abreControl = ev.target.open; guardarLocal(); }},
     [el("summary", {textContent: "Control"}), el("div", {className: "ctls"}, filas.map(fila))]);
 }
-const CONTROL_BEAT = [["variacion", "Variación de bombo y caja", 0.4], ["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
-  ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3], ["ghost", "Ghost notes", 0.5],
-  ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]], ["caja", "Caja", "firme", [["firme", "Firme en 2 y 4"], ["ghosts", "Solo ghosts"]]]];
+const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
+  ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3],
+  ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
 const largo = ["gate", "Largo de nota", 0.55];
 function controlSinte(t) {
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]])]],
     ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
     ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], largo].filter(Boolean);
+}
+
+// Cómo se tocan el bombo y la caja, a la vista. «Recta» deja la caja solo en 2 y 4.
+const CARACTER = {
+  bombo: ["Bombo", [["recto", "Recto", {variacion: 0}], ["varia", "Con variaciones", {variacion: 0.6}], ["mucho", "Muchas", {variacion: 1}]]],
+  caja: ["Caja", [["recta", "Recta", {ghost: 0, caja: "firme"}], ["ghosts", "Con ghosts", {ghost: 0.5, caja: "firme"}],
+    ["muchas", "Muchas ghosts", {ghost: 1, caja: "firme"}], ["solo", "Solo ghosts", {ghost: 1, caja: "ghosts"}]]]};
+const caracterDe = (voz) => (S.beat.caracter || {})[voz] || (voz === "bombo" ? "varia" : "ghosts");
+const ajustesCaracter = () => Object.assign({}, ...Object.keys(CARACTER).map((v) => CARACTER[v][1].find((o) => o[0] === caracterDe(v))[2]));
+function filaCaracter(voz) {
+  const [rotulo, opciones] = CARACTER[voz], b = S.beat;
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: rotulo}), ...opciones.map(([id, texto]) =>
+    boton(texto, () => hacer(async () => {
+      b.caracter = Object.assign({}, b.caracter, {[voz]: id});
+      // Los pasos tocados a mano de esa voz se sueltan, para que el cambio se oiga.
+      const suyas = ["c", "m"].flatMap((d) => APARATOS[d][1].filter((x) => x[2] === voz).map((x) => `${d}:${x[1]}:`));
+      b.toques = Object.fromEntries(Object.entries(b.toques).filter(([k]) => !suyas.some((p) => k.startsWith(p))));
+      await generarBeat(false);
+    }), {className: caracterDe(voz) === id ? "sel" : "", ariaPressed: String(caracterDe(voz) === id), ariaLabel: `${rotulo}: ${texto}`}))]);
+}
+
+// El ritmo: bombo en las 4 negras (con su estilo) o un break. El compás sigue siendo de 16 pasos.
+const RITMOS = [["4x4", "4 en el suelo"], ["breaks", "Break sobre bombo"], ["break", "Break puro"], ["medio_tiempo", "Medio tiempo"]];
+const BREAKS = [["", "El que salga"], ["amen", "Amen"], ["funky", "Funky"], ["think", "Think"], ["apache", "Apache"], ["two_step", "Two step"]];
+const ritmoDe = () => (RITMOS.some(([id]) => id === S.beat.estilo) ? S.beat.estilo : "4x4");
+function filaRitmo() {
+  const b = S.beat, actual = ritmoDe();
+  const poner = (fn) => hacer(async () => { fn(); b.toques = {}; b.vacio = false; await generarBeat(false); });   // otro ritmo: fuera los pasos a mano
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Ritmo"}), ...RITMOS.map(([id, texto]) =>
+    boton(texto, () => poner(() => { if (actual === "4x4") b.estilo4 = b.estilo; b.estilo = id === "4x4" ? b.estilo4 || "goa" : id; }),
+      {className: actual === id ? "sel" : "", ariaPressed: String(actual === id)})),
+    actual === "breaks" || actual === "break" ? selector(b.quiebre || "", BREAKS, (v) => poner(() => { b.quiebre = v; }), "Qué break") : null]);
 }
 
 function tarjetaBeat() {
@@ -201,12 +235,13 @@ function tarjetaBeat() {
     [el("summary", {textContent: "Grilla y mixer"}), ...grilla("c"), ...grilla("m")]);
   return el("section", {className: "pista"}, [
     el("div", {className: "fila"}, [el("b", {textContent: "Beat"}),
-      selector(b.estilo, Object.keys(E.beats).map((k) => [k, k.replace(/_/g, " ")]), (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat"),
+      ritmoDe() === "4x4" ? selector(b.estilo, Object.keys(E.beats).filter((k) => !RITMOS.some(([id]) => id === k)).map((k) => [k, k.replace(/_/g, " ")]), (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat") : null,
       boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
       boton("Vaciar", () => hacer(async () => { b.hist.push({seeds: b.seeds, toques: b.toques, vacio: b.vacio}); b.toques = {}; b.vacio = true; }), {title: "Grilla en blanco para armar el groove a mano"}),
       selector(String(S.vista), [["-1", "Editar todos los compases"], ...[...Array(S.compases).keys()].map((i) => [String(i), `Solo el compás ${i + 1}`])], (v) => hacer(async () => { S.vista = +v; }), "Compás que se edita")]),
     el("div", {className: "fila"}, [el("span", {textContent: "Densidad"}), el("div", {style: "flex:1"}, [dens]), dv]),
+    filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []),
     control(b, CONTROL_BEAT, () => generarBeat(false)),
     det]);
 }
