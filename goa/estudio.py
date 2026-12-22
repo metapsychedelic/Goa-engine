@@ -2168,4 +2168,5 @@ class Estudio:
                 "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS,
                 "grabando": self.grabando, "modo_toma": self.modo_toma, "aprendiendo": self.aprendiendo,
                 "monitor": self.monitor, "rev": (self.arreglo or {}).get("rev", 0),
-                "toma": sum(len(v) for v in self.toma.values())}
+                "toma": sum(len(v) for v in self.toma.values()),
+                "escuchando": bool(self.escucha), "escucha_solo": bool((self.escucha or {}).get("solo"))}

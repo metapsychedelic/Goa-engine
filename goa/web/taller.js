@@ -1,7 +1,7 @@
 // Taller de escena: una escena es una parte de la línea de tiempo y dura lo mismo. Cada pista genera un patrón
 // corto (1-32 compases) que se repite a lo largo de la escena, con su carril de entradas. Todo cambio queda
 // guardado en esa parte (clips «tl-<escena>-…» y el estado en arreglo.taller) y se escucha en vivo.
-// Cada parte guarda su seed; «Otra idea» pide una nueva y ↶ vuelve. Los pasos tocados a mano van encima. «Pasar a la línea» la suma como una parte.
+// Instrumentos: beat (Circuit + MC-101) y los que sumes (secuencias, bajo, pads…), cada uno con patrón, patch, filtro y candado.
 "use strict";
 const SONIDOS = [["Bombo", 36, "bombo"], ["Rim", 37, "perc"], ["Caja", 38, "caja"], ["Clap", 39, "perc2"],
   ["Hat cerrado", 42, "hat"], ["Hat pedal", 44, "shaker"], ["Hat abierto", 46, "capa"], ["Tom bajo", 41, "tom"],
@@ -19,18 +19,26 @@ async function api(ruta, datos) {
 }
 const nota = (t) => { $("nota").textContent = t; };
 let E = null, arreglo = null, sonando = false, turno = 0;
-const nuevoEstado = () => ({compases: 8, abierto: true, vista: -1, entradas: {}, tipos: {}, soloEscena: true,
-  beat: {estilo: "groove", densidad: 55, sincopa: 40, frase: 60, seeds: null, c: [], m: [], toques: {}, vacio: false, off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 60, 62]}, hist: []},
-  bajo: {pista: "bajo", estilo: "rolling", densidad: 100, octava: 0, compases: 8, seed: null, notas: [], hist: []},
-  sinte: {pista: "sec0", estilo: "clasico", densidad: 100, octava: 0, compases: 8, seed: null, notas: [], hist: []}});
+// Qué tipo de motor es (decide qué estilos y controles tiene).
+const tipoMotor = (pista) => (/^sec/.test(pista) || pista === "llamada" || pista === "respuesta" ? "secuencia" : pista === "bajo" ? "bajo" : pista === "pads" ? "pads" : "otro");
+function estiloInicial(pista) {
+  const k = tipoMotor(pista), o = (E && E.opciones) || {};
+  return k === "secuencia" ? "clasico" : k === "bajo" ? "rolling" : k === "pads" ? ((o.pads || {}).progresion || ["i_bII"])[0] : "";
+}
+const nuevoInst = (uid, pista) => ({uid, pista, estilo: estiloInicial(pista), densidad: 100, octava: 0, compases: 8, seed: null, notas: [], hist: [],
+  control: {}, patch: 0, filtro: null, reso: null, candado: false, abierto: true, edits: {}, motivo: 0, ambito: 0});
+const nuevoEstado = () => ({compases: 8, abierto: true, vista: -1, entradas: {}, tipos: {}, soloEscena: true, firmas: {}, editadas: {},
+  beat: {estilo: "groove", densidad: 55, sincopa: 40, frase: 60, seeds: null, c: [], m: [], toques: {}, vacio: false, off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 60, 62]}, hist: [], candado: false},
+  inst: [nuevoInst("bajo", "bajo"), nuevoInst("sinte", "sec0")]});
 let S = nuevoEstado();
 let escena = null;   // {id, parte (índice), desde (compás donde empieza), largo (compases)}
 let tramoSel = null; // [a, b) en compases de la escena: lo que se escucha en loop (null = toda)
 // El estado de la escena va dentro del tema (arreglo.taller), sin las notas (se rehacen con las seeds).
 function estadoGuardable() {
   const x = JSON.parse(JSON.stringify(S));
-  x.beat.c = []; x.beat.m = []; x.bajo.notas = []; x.sinte.notas = [];
-  for (const t of [x.beat, x.bajo, x.sinte]) t.hist = (t.hist || []).slice(-8);
+  x.beat.c = []; x.beat.m = [];
+  for (const t of x.inst) t.notas = [];
+  for (const t of [x.beat, ...x.inst]) t.hist = (t.hist || []).slice(-8);
   return x;
 }
 let reloj = null;
@@ -52,17 +60,18 @@ async function preparar(refrescar) {
   }
   const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel}));
   if (JSON.stringify(kit.filas) !== JSON.stringify(filas)) { kit.filas = filas; cambia = true; }
-  for (const id of ["bajo", S.sinte.pista]) {
+  for (const id of S.inst.map((t) => t.pista)) {
     if (arreglo.pistas.some((p) => p.id === id)) continue;
     const m = E.motores.find((x) => x.id === id);
     if (!m) continue;
     arreglo.pistas.push({id: m.id, nombre: m.nombre, salida: m.salida, canal: m.canal, tipo: "notas", color: "#8fb8ff", nivel: 100}); cambia = true;
   }
-  if (cambia) await guardarArreglo();
+  if (cambia) { if (escena) await guardarEscena(); else await guardarArreglo(); }
 }
+// Guarda el tema entero tal como está aquí (solo justo después de leerlo fresco: crear o abrir escenas).
 const guardarArreglo = async () => {
   const r = await api("/api/estudio", {arreglo});
-  if (r.recargar) throw new Error("El tema cambió en otra pantalla: recarga esta página.");
+  if (r.recargar) { await preparar(true); throw new Error("El tema cambió en otra pantalla (una toma grabada): vuelve a intentarlo."); }
 };
 const kit = () => arreglo.pistas.find((p) => p.tipo === "kit");
 const circuit = () => arreglo.pistas.find((p) => p.tipo === "bateria");
@@ -143,7 +152,8 @@ async function otraVoz(voz) {
 }
 const FIGURAS = {clasico: "figura_clasico", psytrance: "figura_psy"};
 async function generarPista(t, nueva) {
-  const ajustes = {...t.control, estilo: t.estilo, densidad: t.densidad / 100};
+  const tipo = tipoMotor(t.pista);
+  const ajustes = tipo === "pads" ? {progresion: t.estilo, densidad: t.densidad / 100} : tipo === "otro" ? {densidad: t.densidad / 100} : {...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   if (!FIGURAS[t.estilo]) delete ajustes.figura;
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes, cuantas: 1,
     seeds: !nueva && t.seed ? [t.seed] : undefined});
@@ -151,13 +161,37 @@ async function generarPista(t, nueva) {
   if (nueva && t.seed) t.hist.push(t.seed);
   t.seed = c.seed; t.notas = c.clip.notas;
 }
-const transponer = (t) => t.notas.map(([p, n, v, d]) => [p, Math.max(0, Math.min(127, n + 12 * t.octava)), v, d]);
+// Lo que suena de un instrumento: lo generado, con motivo (repetir los primeros compases), ámbito (plegar por
+// octavas alrededor del centro), octava y las notas puestas o quitadas a mano en el editor.
+function notasInst(t) {
+  const L = t.compases || 8;
+  let ns = t.notas.map((x) => x.slice());
+  if (t.motivo && t.motivo < L) {
+    const base = ns.filter((x) => x[0] < t.motivo * 96);
+    ns = [];
+    for (let b = 0; b < L; b += t.motivo) for (const [p, ...r] of base) if (p + b * 96 < L * 96) ns.push([p + b * 96, ...r]);
+  }
+  if (t.ambito && ns.length) {
+    const alturas = ns.map((x) => x[1]).sort((a, b) => a - b), centro = alturas[Math.floor(alturas.length / 2)], medio = t.ambito / 2;
+    for (const x of ns) { while (x[1] > centro + medio) x[1] -= 12; while (x[1] < centro - medio) x[1] += 12; }
+  }
+  for (const x of ns) x[1] = Math.max(0, Math.min(127, x[1] + 12 * t.octava));
+  const ed = t.edits || {}, clave = (x) => `${Math.floor(x[0] / 6)}:${x[1] - 12 * t.octava}`;
+  ns = ns.filter((x) => ed[clave(x)] !== 0);
+  const hay = new Set(ns.map(clave));
+  for (const [k, v] of Object.entries(ed)) {
+    if (v !== 1 || hay.has(k)) continue;
+    const [paso, alt] = k.split(":").map(Number);
+    if (paso < L * 16) ns.push([paso * 6, Math.max(0, Math.min(127, alt + 12 * t.octava)), 100, 5]);
+  }
+  return ns.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
 
 // Las notas de toda la escena por pista: cada sonido del beat, el bajo y el sinte con su carril de entradas.
 const largo = () => (escena ? escena.largo : S.compases);
 const ENTRADAS = [["directo", "Directo"], ["crece2", "Crece en 2"], ["crece4", "Crece en 4"], ["subida", "Con subida"], ["fill", "Con fill de caja"]];
 function notasEscena() {
-  const L = largo(), res = {c: [], m: [], bajo: [], sinte: []}, fills = new Set();
+  const L = largo(), res = {c: [], m: []}, fills = new Set();
   const entra = (clave) => S.tipos[clave] || "directo";
   for (const d of ["c", "m"]) {
     const todas = notasBeat(d);
@@ -168,9 +202,9 @@ function notasEscena() {
       if (entra(clave) === "fill") Ritmo.tramos(S.entradas[clave], L).forEach(([a]) => a > 0 && fills.add(a));
     }
   }
-  for (const k of ["bajo", "sinte"]) {
-    const t = S[k];
-    res[k] = Ritmo.extender(transponer(t), t.compases || 8, L, S.entradas[k], entra(k) === "subida" ? "directo" : entra(k));
+  for (const t of S.inst) {
+    const k = t.uid;
+    res[k] = Ritmo.extender(notasInst(t), t.compases || 8, L, S.entradas[k], entra(k) === "subida" ? "directo" : entra(k));
     if (entra(k) === "fill") Ritmo.tramos(S.entradas[k], L).forEach(([a]) => a > 0 && fills.add(a));
   }
   if (fills.size) res.c = Ritmo.conFills(res.c, [...fills], 62);
@@ -178,12 +212,16 @@ function notasEscena() {
   return res;
 }
 async function escuchar() {
-  if (!E.estado || !E.estado.activo) E.estado = await api("/api/estudio/modo", {activo: true});
-  const [a, b] = tramoSel || [0, largo()], ns = notasEscena();
+  // El Modo Estudio puede haberse apagado en otra pantalla: se mira siempre antes de escuchar.
+  const est0 = await api("/api/estudio/estado");
+  if (!est0.activo) E.estado = await api("/api/estudio/modo", {activo: true});
+  const [a, b] = tramoSel || [0, largo()], ns = notasEscena(), pre = escena ? prefijo(escena.id) : "";
+  // Una pista que editaste a mano en la línea suena como quedó allá.
+  const de = (k) => (S.editadas[k] && arreglo.clips[pre + k] ? arreglo.clips[pre + k].notas : ns[k] || []);
   const corte = (xs) => xs.filter((x) => x[0] >= a * 96 && x[0] < b * 96).map(([t, ...r]) => [t - a * 96, ...r]);
-  const junto = [{pista: kit().id, notas: corte(ns.m)}, ...[["bajo", S.bajo], ["sinte", S.sinte]].filter(([, t]) => arreglo.pistas.some((p) => p.id === t.pista)).map(([k, t]) => ({pista: t.pista, notas: corte(ns[k])}))];
+  const junto = [{pista: kit().id, notas: corte(de("m"))}, ...S.inst.filter((t) => arreglo.pistas.some((p) => p.id === t.pista)).map((t) => ({pista: t.pista, notas: corte(de(t.uid))}))];
   const desde = ((escena ? escena.desde : 0) + a) * 16;
-  await api("/api/estudio/escuchar", {pista: circuit().id, notas: corte(ns.c), junto, compases: b - a, desde, pasos: (b - a) * 16, loop: true, solo: S.soloEscena !== false});
+  await api("/api/estudio/escuchar", {pista: circuit().id, notas: corte(de("c")), junto, compases: b - a, desde, pasos: (b - a) * 16, loop: true, solo: S.soloEscena !== false});
   sonando = true; seguirCursor();
   const est = await api("/api/estudio/estado");
   nota(est.reloj ? (tramoSel ? `Sonando en loop del compás ${a + 1} al ${b}.` : "Sonando en loop.") : "Listo, pero sin reloj: dale play a la Circuit.");
@@ -194,7 +232,15 @@ function seguirCursor() {
   if (cursor) return;
   cursor = setInterval(async () => {
     if (!sonando) { clearInterval(cursor); cursor = null; marcarCursor(-1); return; }
-    try { const e = await api("/api/estudio/estado"); marcarCursor(Math.floor(e.compas) - (escena ? escena.desde : 0)); } catch (e) { /* sin servidor un momento */ }
+    try {
+      const e = await api("/api/estudio/estado");
+      if (sonando && (!e.escuchando || !e.activo)) {   // otra pantalla cortó la escucha o apagó el Modo Estudio
+        sonando = false; marcarCursor(-1);
+        nota(e.activo ? "La escucha se cortó desde otra pantalla: dale a Escuchar de nuevo." : "Se apagó el Modo Estudio: dale a Escuchar y vuelve a encenderse.");
+        return;
+      }
+      marcarCursor(Math.floor(e.compas) - (escena ? escena.desde : 0));
+    } catch (e) { /* sin servidor un momento */ }
   }, 300);
 }
 function marcarCursor(bar) {
@@ -202,7 +248,10 @@ function marcarCursor(bar) {
   const x = document.querySelector(`.regla .c[data-b="${bar}"]`);
   if (x) x.classList.add("ahora");
 }
-async function parar() { sonando = false; marcarCursor(-1); await api("/api/estudio/escuchar", {}); nota("Prueba detenida."); }
+async function parar() {
+  sonando = false; marcarCursor(-1);
+  try { await api("/api/estudio/escuchar", {}); nota("Detenido."); } catch (e) { nota("No pude parar: " + e.message); }
+}
 
 // Todo cambio pasa por aquí: hace el trabajo, repinta y, si estaba sonando, reemplaza el loop.
 async function hacer(fn) {
@@ -227,7 +276,7 @@ const boton = (textContent, onclick, props) => el("button", Object.assign({type:
 async function volumen(d, n, v) {
   try {
     const t = APARATOS[d][2](); t.mezcla_drum = Object.assign({}, t.mezcla_drum, {[n]: v});
-    await guardarArreglo(); if (sonando) await escuchar();
+    await guardarEscena(); if (sonando) await escuchar();
   } catch (e) { nota(e.message); }
 }
 // Un paso de la grilla: en «todos» cambia ese paso en cada compás.
@@ -427,6 +476,7 @@ function tarjetaBeat() {
       ritmoDe() === "4x4" ? selector(b.estilo, [["groove", "Groove (capas juntas)"], ...Object.keys(E.beats).filter((k) => !RITMOS.some(([id]) => id === k)).map((k) => [k, k.replace(/_/g, " ")])], (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat") : null,
       boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
+      boton(b.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { b.candado = !b.candado; }), {className: b.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no cambian el beat", ariaLabel: "Candado del beat", ariaPressed: String(!!b.candado)}),
       el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(S.compases), PATRONES, (v) => hacer(async () => { S.compases = +v; S.vista = -1; await generarBeat(false); }), "Patrón del beat")]),
       boton("Vaciar", () => hacer(async () => { b.hist.push(foto()); b.toques = {}; b.capas = {}; b.vacio = true; }), {title: "Grilla en blanco para armar el groove a mano"}),
       selector(String(S.vista), [["-1", "Editar todos los compases"], ...[...Array(S.compases).keys()].map((i) => [String(i), `Solo el compás ${i + 1}`])], (v) => hacer(async () => { S.vista = +v; }), "Compás que se edita")]),
@@ -439,27 +489,130 @@ function tarjetaBeat() {
     det]);
 }
 const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compás" : `${x} compases`]);
-function tarjetaPista(t, titulo, estilos, filas, motores) {
-  const [dens, dv] = deslizador(t.densidad, 100, (v) => hacer(async () => { t.densidad = v; await generarPista(t, false); }), "Densidad " + titulo, (v) => v + "%");
-  return el("section", {className: "pista"}, [
-    el("div", {className: "fila"}, [el("b", {textContent: titulo}),
-      motores ? selector(t.pista, motores, (v) => hacer(async () => { t.pista = v; t.seed = null; t.hist = []; await preparar(); await generarPista(t, true); }), "Pista del sinte") : null,
-      selector(t.estilo, estilos, (v) => hacer(async () => { t.estilo = v; await generarPista(t, false); }), "Estilo " + titulo),
-      boton("−", () => hacer(async () => { t.octava = Math.max(-2, t.octava - 1); }), {title: "Bajar octava"}),
-      el("span", {textContent: "Oct " + (t.octava > 0 ? "+" : "") + t.octava}),
-      boton("+", () => hacer(async () => { t.octava = Math.min(2, t.octava + 1); }), {title: "Subir octava"}),
+const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
+  euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
+  marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
+// Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
+const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
+  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Melodía", "psytrance", "melodia"], ["Mantra", "psytrance", "mantra"],
+  ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
+  ["Euclídeo", "euclidiano"], ["Ambient", "ambient"]];
+const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
+const nombreInst = (t) => motorDe(t.pista).nombre;
+const textoEstilo = (t) => (tipoMotor(t.pista) === "pads" ? String(t.estilo).replace(/_/g, "–") : NOMBRES_ESTILO[t.estilo] || t.estilo || "");
+// La máquina de la pista (por su salida) dice qué CC son el filtro y la resonancia.
+function ccFiltro(t) {
+  const sal = motorDe(t.pista).salida || "";
+  const k = /fm-?1|shrub/i.test(sal) ? "shrub" : /microfreak/i.test(sal) ? "microfreak" : /mc-?101/i.test(sal) ? "mc101" : /circuit/i.test(sal) ? "circuit" : "";
+  const m = (((E.opciones || {}).modulacion || {}).maquinas || {})[k], d = (m && m.destinos) || [];
+  const busca = (re, defecto) => { const x = d.find((y) => re.test(Array.isArray(y) ? y[0] : y.nombre)); return x ? (Array.isArray(x) ? x[1] : x.cc) : defecto; };   // destinos: [nombre, cc]
+  return {corte: busca(/cutoff|frecuencia/i, 74), reso: busca(/resonancia/i, 71), maquina: m ? m.nombre : "CC estándar (74 y 71)"};
+}
+async function midi(t, datos) { try { await api("/api/estudio/midi", Object.assign({pista: t.pista}, datos)); } catch (e) { nota(e.message); } }
+function estilosDe(t) {
+  const o = E.opciones || {}, tipo = tipoMotor(t.pista);
+  if (tipo === "secuencia") return ((o.secuencia || {}).estilo || []).filter((e) => e !== "psygoa").map((e) => [e, NOMBRES_ESTILO[e] || e]);
+  if (tipo === "bajo") return ((o.bajo || {}).estilo || []).map((e) => [e, NOMBRES_ESTILO[e] || e]);
+  if (tipo === "pads") return ((o.pads || {}).progresion || []).map((e) => [e, e.replace(/_/g, "–")]);
+  return [];
+}
+const NOMBRE_NOTA = (n) => ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][n % 12] + (Math.floor(n / 12) - 1);
+// Editor de notas: la escala del tema en filas, 16 pasos de un compás del patrón. Tocar pone o quita una nota.
+function editorNotas(t) {
+  const L = t.compases || 8;
+  if ((t.verCompas || 0) >= L) t.verCompas = 0;
+  const c = t.verCompas || 0, ns = notasInst(t), escala = (E.escala || []).filter((n) => n >= 24 && n <= 108);
+  const alts = ns.map((x) => x[1]);
+  const centro = alts.length ? alts.sort((a, b) => a - b)[Math.floor(alts.length / 2)] : 60 + 12 * t.octava;
+  let lo = Math.min(...(alts.length ? alts : [centro])), hi = Math.max(...(alts.length ? alts : [centro]));
+  let filas = escala.filter((n) => n >= lo - 4 && n <= hi + 4);
+  if (filas.length > 22) { const i = filas.findIndex((n) => n >= centro); filas = filas.slice(Math.max(0, i - 11), Math.max(0, i - 11) + 22); }
+  if (!filas.length) filas = escala.filter((n) => Math.abs(n - centro) <= 12);
+  const en = new Set(ns.filter((x) => x[0] >= c * 96 && x[0] < (c + 1) * 96).map((x) => `${Math.floor(x[0] / 6) - c * 16}:${x[1]}`));
+  const tocar = (i, alt, lleno) => hacer(async () => {
+    const k = `${c * 16 + i}:${alt - 12 * t.octava}`;
+    t.edits = Object.assign({}, t.edits);
+    if (lleno) { if (t.edits[k] === 1) delete t.edits[k]; else t.edits[k] = 0; } else { if (t.edits[k] === 0) delete t.edits[k]; else t.edits[k] = 1; }
+  });
+  const rejilla = el("div", {className: "roll"});
+  for (const alt of [...filas].reverse()) {
+    rejilla.append(el("span", {className: "nn", textContent: NOMBRE_NOTA(alt)}));
+    for (let i = 0; i < 16; i++) {
+      const lleno = en.has(`${i}:${alt}`);
+      rejilla.append(el("button", {type: "button", className: "rc" + (lleno ? " on" : "") + (i % 4 ? "" : " uno"), ariaLabel: `${nombreInst(t)} ${NOMBRE_NOTA(alt)} paso ${i + 1}`, ariaPressed: String(lleno), onclick: () => tocar(i, alt, lleno)}));
+    }
+  }
+  const editadas = Object.keys(t.edits || {}).length;
+  return el("details", {open: !!t.abreNotas, ontoggle: (ev) => { t.abreNotas = ev.target.open; }}, [
+    el("summary", {textContent: `Notas (editar a mano)${editadas ? ` · ${editadas} cambio${editadas > 1 ? "s" : ""}` : ""}`}),
+    el("div", {className: "fila"}, [selector(String(c), [...Array(L).keys()].map((i) => [String(i), `Compás ${i + 1} de ${L}`]), (v) => hacer(async () => { t.verCompas = +v; }), `Compás del editor ${nombreInst(t)}`),
+      boton("Quitar mis cambios", () => hacer(async () => { t.edits = {}; }), {disabled: !editadas}),
+      el("span", {className: "mut", textContent: "Toca para poner o quitar una nota. Los cambios siguen aunque cambies la octava; con «Otra idea» se mantienen en los mismos pasos."})]),
+    rejilla]);
+}
+function tarjetaInst(t) {
+  const tipo = tipoMotor(t.pista), usados = new Set(S.inst.map((x) => x.pista)), estilos = estilosDe(t);
+  const motores = E.motores.filter((x) => x.tipo === "notas" && (x.id === t.pista || !usados.has(x.id))).map((x) => [x.id, `${x.nombre} · ${x.salida} ch ${x.canal}`]);
+  const [dens, dv] = deslizador(t.densidad, 100, (v) => hacer(async () => { t.densidad = v; await generarPista(t, false); }), "Densidad " + nombreInst(t), (v) => v + "%");
+  const cc = ccFiltro(t);
+  const barra = (rotulo, clave, ccn) => {
+    const [r, out] = deslizador(t[clave] ?? 64, 127, (v) => hacer(async () => { t[clave] = v; await midi(t, {cc: ccn, valor: v}); }), `${rotulo} ${nombreInst(t)}`, (v) => String(v));
+    r.step = 1;
+    return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
+  };
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA] : [];
+  const editado = S.editadas[t.uid];
+  return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
+    el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
+    editado ? el("div", {className: "fila aviso"}, [el("span", {textContent: "Editaste este clip a mano en la línea de tiempo: el taller no lo pisa y suena como quedó allá."}),
+      boton("Rehacer desde el taller", () => hacer(async () => { delete S.editadas[t.uid]; delete S.firmas[t.uid]; }))]) : null,
+    el("div", {className: "fila"}, [
+      selector(t.pista, motores, (v) => hacer(async () => { t.pista = v; t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
+      estilos.length ? selector(t.estilo, estilos, (v) => hacer(async () => { t.estilo = v; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
       boton("↶", () => hacer(async () => { t.seed = t.hist.pop(); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
-      el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + titulo)])]),
-    el("div", {className: "fila"}, [el("span", {textContent: "Densidad"}), el("div", {style: "flex:1"}, [dens]), dv, el("span", {className: "mut", textContent: t.seed || ""})]),
-    control(t, filas, () => generarPista(t, false))]);
+      boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
+      boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
+    tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura]) =>
+      boton(txt, () => hacer(async () => { t.estilo = estilo; t.control = Object.assign({}, t.control, {figura: figura || "auto"}); await generarPista(t, true); }),
+        {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura) ? "sel" : ""}))]) : null,
+    el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
+      el("span", {textContent: "Densidad"}), el("div", {style: "flex:1;min-width:120px"}, [dens]), dv,
+      boton("−", () => hacer(async () => { t.octava = Math.max(-4, t.octava - 1); }), {title: "Bajar octava", ariaLabel: `Bajar octava ${nombreInst(t)}`}),
+      el("span", {textContent: "Oct " + (t.octava > 0 ? "+" : "") + t.octava}),
+      boton("+", () => hacer(async () => { t.octava = Math.min(4, t.octava + 1); }), {title: "Subir octava", ariaLabel: `Subir octava ${nombreInst(t)}`})]),
+    el("div", {className: "ctls"}, [
+      el("label", {className: "ctl"}, [el("span", {textContent: "Patch"}), selector(String(t.patch || 0), [["0", "Sin cambio"], ...[...Array(128).keys()].map((i) => [String(i + 1), String(i + 1)])],
+        (v) => hacer(async () => { t.patch = +v; if (t.patch) await midi(t, {pc: t.patch}); }), `Patch ${nombreInst(t)}`)]),
+      el("label", {className: "ctl", title: `Máquina: ${cc.maquina}`}, [el("span", {textContent: "Filtro"}), selector(t.filtro == null ? "no" : "si", [["no", "Como esté en la máquina"], ["si", "Fijar para esta escena"]],
+        (v) => hacer(async () => { t.filtro = v === "si" ? 90 : null; t.reso = v === "si" ? 40 : null; if (v === "si") { await midi(t, {cc: cc.corte, valor: 90}); await midi(t, {cc: cc.reso, valor: 40}); } }), `Filtro ${nombreInst(t)}`)]),
+      ...(t.filtro != null ? [barra("Corte", "filtro", cc.corte), barra("Resonancia", "reso", cc.reso)] : []),
+      ...(tipo !== "pads" ? [el("label", {className: "ctl"}, [el("span", {textContent: "Motivo"}), selector(String(t.motivo || 0), [["0", "Todo el patrón"], ["1", "Repetir el 1er compás"], ["2", "Repetir 2 compases"], ["4", "Repetir 4 compases"]],
+          (v) => hacer(async () => { t.motivo = +v; }), `Motivo ${nombreInst(t)}`)]),
+        el("label", {className: "ctl"}, [el("span", {textContent: "Ámbito"}), selector(String(t.ambito || 0), [["0", "Libre"], ["24", "Dos octavas"], ["12", "Una octava"]],
+          (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
+    filas.length ? control(t, filas, () => generarPista(t, false)) : null,
+    tipo !== "pads" ? editorNotas(t) : null])]);
+}
+function cabeceraInst() {
+  const usados = new Set(S.inst.map((x) => x.pista));
+  const libres = E.motores.filter((x) => x.tipo === "notas" && !usados.has(x.id));
+  return el("section", {className: "pista"}, [el("div", {className: "fila"}, [el("b", {textContent: "Instrumentos"}),
+    selector("", [["", libres.length ? "+ Agregar instrumento…" : "No quedan motores libres"], ...libres.map((x) => [x.id, `${x.nombre} · ${x.salida} ch ${x.canal}`])], (v) => v && hacer(async () => {
+      let uid = "i" + Math.floor(Math.random() * 46656).toString(36);
+      while (S.inst.some((x) => x.uid === uid)) uid += "x";
+      const t = nuevoInst(uid, v); S.inst.push(t);
+      await preparar(); await generarPista(t, true);
+    }), "Agregar instrumento"),
+    boton("Otra idea de la escena", () => hacer(async () => {
+      if (!S.beat.candado) await generarBeat(true);
+      for (const t of S.inst) if (!t.candado) await generarPista(t, true);
+    }), {className: "p", title: "Rehace el beat y cada instrumento sin candado"}),
+    el("span", {className: "mut", textContent: "🔒 en un instrumento (o en el beat) lo deja fijo."})])]);
 }
 function pintar() {
-  $("pistas").replaceChildren(tarjetaBeat(),
-    tarjetaPista(S.bajo, "Bajo", [["rolling", "Rolling"], ["offbeat", "Offbeat"], ["galope", "Galope"]], [LARGO_NOTA]),
-    tarjetaPista(S.sinte, "Sinte", [["clasico", "Goa clásico"], ["psytrance", "Psytrance"], ["acido", "Ácido"], ["rolling", "Rolling"], ["arpegio3", "Arpegio"]], controlSinte(S.sinte),
-      E.motores.filter((m) => m.id.startsWith("sec")).map((m) => [m.id, `${m.nombre} · ${m.salida} ch ${m.canal}`])),
-    tarjetaEntradas());
+  $("pistas").replaceChildren(tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
   pintarEscenas();
 }
 
@@ -508,7 +661,7 @@ function filaEntrada(clave, nombre, conSubida) {
 function tarjetaEntradas() {
   const L = largo(), filas = [regla(L)];
   for (const d of ["c", "m"]) for (const [nombre, n] of APARATOS[d][1]) if (!S.beat.off[d].includes(n)) filas.push(filaEntrada(`${d}:${n}`, `${d === "c" ? "Circuit" : "MC"} · ${nombre.replace(/^Drum \d · /, "")}`, true));
-  filas.push(filaEntrada("bajo", "Bajo", false), filaEntrada("sinte", "Sinte", false));
+  for (const t of S.inst) filas.push(filaEntrada(t.uid, nombreInst(t), false));
   return el("section", {className: "pista"}, [el("details", {open: S.abreEntradas !== false, ontoggle: (ev) => { S.abreEntradas = ev.target.open; }}, [
     el("summary", {textContent: `Entradas en la escena · ${L} compases`}),
     el("p", {className: "mut", textContent: "Arrastra en la franja de cada sonido para marcar dónde suena. En la regla: toca un compás para escuchar desde ahí, o arrastra para hacer loop de un tramo."}),
@@ -519,38 +672,78 @@ function tarjetaEntradas() {
 const inicioDe = (i) => arreglo.partes.slice(0, i).reduce((s, p) => s + p.compases, 0);
 const nuevoId = () => "e" + Date.now().toString(36).slice(-6);
 const prefijo = (id) => `tl-${id}-`;
-const pistasTaller = () => [circuit().id, kit().id, S.bajo.pista, S.sinte.pista];
+const pistasTaller = () => [circuit().id, kit().id, ...S.inst.map((t) => t.pista)];
+const orden = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3];
+// Huella de un clip: si en la línea cambian sus notas, el taller lo nota y no lo pisa.
+function firma(ns) {
+  let h = 2166136261;
+  for (const x of ns) for (const v of x) h = Math.imul(h ^ (v & 0xffff), 16777619);
+  return (h >>> 0).toString(36) + ":" + ns.length;
+}
 // Clips de otras cosas en las pistas del taller dentro de la parte: el taller los reemplazaría.
 function ajenas(i, id) {
   const a = inicioDe(i) * 16, b = a + arreglo.partes[i].compases * 16, mias = pistasTaller();
   return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && r.desde < b && r.desde + r.pasos > a);
 }
+// Guarda la escena sobre el tema tal como está ahora en Yantra (lo que hiciste en la línea no se pierde):
+// solo cambian los clips de esta escena, su estado, el mixer del beat y el patch y filtro de sus pistas en este tramo.
 async function guardarEscena() {
   if (!escena) return;
-  const i = (arreglo.partes[escena.parte] || {}).escena === escena.id ? escena.parte : arreglo.partes.findIndex((p) => p.escena === escena.id);
-  if (i < 0) throw new Error("La parte de esta escena ya no está en la línea de tiempo.");
+  const fresco = (await api("/api/estudio")).arreglo, mias = new Set(pistasTaller());
+  for (const p of arreglo.pistas) {
+    if (!mias.has(p.id)) continue;
+    const f = fresco.pistas.find((x) => x.id === p.id);
+    if (!f) fresco.pistas.push(JSON.parse(JSON.stringify(p)));
+    else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
+  }
+  const i = (fresco.partes[escena.parte] || {}).escena === escena.id ? escena.parte : fresco.partes.findIndex((p) => p.escena === escena.id);
+  arreglo = fresco;
+  if (i < 0) { escena = null; pintarEscenas(); throw new Error("La parte de esta escena ya no está en la línea de tiempo: elige otra arriba."); }
   Object.assign(escena, {parte: i, desde: inicioDe(i), largo: arreglo.partes[i].compases});
   const pre = prefijo(escena.id), ns = notasEscena(), nombre = arreglo.partes[i].nombre || `Escena ${i + 1}`;
-  // Solo las regiones de esta parte: una copia de la parte en otro lugar sigue sonando con los mismos clips.
   const a0 = escena.desde * 16, a1 = a0 + escena.largo * 16;
-  arreglo.regiones = arreglo.regiones.filter((r) => !(r.clip.startsWith(pre) && r.desde >= a0 && r.desde < a1));
+  const pistas = {c: [circuit().id, "Beat Circuit", "bateria"], m: [kit().id, "Beat MC-101", "kit"]};
+  for (const t of S.inst) pistas[t.uid] = [t.pista, nombreInst(t), t.pista];
+  // Un clip de esta escena que cambiaste a mano en la línea no se reescribe (hasta «Rehacer desde el taller»).
+  let nuevas = false;
+  for (const k of Object.keys(pistas)) { const cl = arreglo.clips[pre + k]; if (cl && S.firmas[k] && !S.editadas[k] && firma(cl.notas) !== S.firmas[k]) { S.editadas[k] = true; nuevas = true; } }
+  arreglo.regiones = arreglo.regiones.filter((r) => {
+    if (!r.clip.startsWith(pre) || r.desde < a0 || r.desde >= a1) return true;   // otra parte (o una copia): no se toca
+    const k = r.clip.slice(pre.length);
+    return !!(S.editadas[k] && pistas[k]);
+  });
+  for (const [k, [pista, titulo, motor]] of Object.entries(pistas)) {
+    if (S.editadas[k] || !(ns[k] || []).length || !arreglo.pistas.some((p) => p.id === pista)) continue;
+    const notas = ns[k].slice().sort(orden);
+    arreglo.clips[pre + k] = {nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas};
+    arreglo.regiones.push({id: "r" + pre + k, pista, clip: pre + k, desde: a0, pasos: escena.largo * 16, sigue: false});
+    S.firmas[k] = firma(notas);
+  }
   const usados = new Set(arreglo.regiones.map((r) => r.clip));
   for (const k of Object.keys(arreglo.clips)) if (k.startsWith(pre) && !usados.has(k)) delete arreglo.clips[k];
-  const poner = (pista, notas, titulo, motor, k) => {
-    if (!notas.length || !arreglo.pistas.some((p) => p.id === pista)) return;
-    arreglo.clips[pre + k] = {nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas};
-    arreglo.regiones.push({id: "r" + pre + k, pista, clip: pre + k, desde: escena.desde * 16, pasos: escena.largo * 16, sigue: false});
-  };
-  poner(circuit().id, ns.c, "Beat Circuit", "bateria", "c");
-  poner(kit().id, ns.m, "Beat MC-101", "kit", "m");
-  poner(S.bajo.pista, ns.bajo, "Bajo", "bajo", "b");
-  poner(S.sinte.pista, ns.sinte, "Sinte", S.sinte.pista, "s");
+  // Patch y filtro de cada instrumento: al comienzo de la escena (el filtro se mantiene hasta el final).
+  for (const t of S.inst) {
+    const p = arreglo.pistas.find((x) => x.id === t.pista);
+    if (!p) continue;
+    p.patches = (p.patches || []).filter((x) => x[0] < a0 || x[0] >= a1);
+    if (t.patch) p.patches.push([a0, t.patch, ""]);
+    p.patches.sort((x, y) => x[0] - y[0]);
+    const cc = ccFiltro(t);
+    p.auto = p.auto || {};
+    for (const [n, v] of [[cc.corte, t.filtro], [cc.reso, t.reso]]) {
+      const pts = (p.auto[n] || []).filter((x) => x[0] < a0 * 6 || x[0] >= a1 * 6);
+      if (v != null) pts.push([a0 * 6, v], [a1 * 6 - 1, v]);
+      if (pts.length) p.auto[n] = pts.sort((x, y) => x[0] - y[0]); else delete p.auto[n];
+    }
+  }
+  arreglo.partes[i].escena = escena.id;
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable()});
   await guardarArreglo();
   try { localStorage.setItem("taller:escena", escena.id); } catch (e) { /* sin memoria del navegador */ }
+  if (nuevas) { pintar(); nota("Hay clips de esta escena editados a mano en la línea: el taller no los pisa (mira el aviso en cada uno)."); }
 }
-async function abrirEscena(i, reemplazar) {
-  await preparar();
+async function abrirEscena(i, reemplazar, yaFresco) {
+  if (!yaFresco) await preparar(true);   // siempre sobre el tema como está ahora (por si cambió en la línea)
   const parte = arreglo.partes[i];
   if (!parte) return;
   // Una parte duplicada en la línea trae la misma escena: al abrirla aquí pasa a ser una escena propia (copia).
@@ -574,22 +767,29 @@ async function abrirEscena(i, reemplazar) {
   parte.escena = id;
   const guardado = (arreglo.taller || {})[id];
   S = Object.assign(nuevoEstado(), guardado ? JSON.parse(JSON.stringify(guardado)) : {});
+  if (S.bajo || S.sinte) {   // escenas de la 0.211: bajo y sinte fijos pasan a ser instrumentos
+    S.inst = [Object.assign(nuevoInst("bajo", "bajo"), S.bajo || {}), Object.assign(nuevoInst("sinte", "sec0"), S.sinte || {})];
+    delete S.bajo; delete S.sinte;
+  }
+  S.inst = S.inst.map((t) => Object.assign(nuevoInst(t.uid, t.pista), t));
   escena = {id, parte: i, desde: inicioDe(i), largo: parte.compases};
   tramoSel = null; S.vista = -1;
-  await preparar();   // las pistas del bajo y el sinte que use esta escena
+  await guardarArreglo();   // la parte queda marcada como escena (y sin los clips reemplazados) antes de seguir
+  await preparar();   // las pistas de los instrumentos que use esta escena
   arreglo.partes[i].escena = id;
-  await generarBeat(!S.beat.seeds); await generarPista(S.bajo, !S.bajo.seed); await generarPista(S.sinte, !S.sinte.seed);
+  await generarBeat(!S.beat.seeds);
+  for (const t of S.inst) await generarPista(t, !t.seed);
   pintar(); await guardarEscena();
   if (sonando) await escuchar();
   nota(guardado ? `Escena «${parte.nombre}» · ${parte.compases} compases.` : `«${parte.nombre}» es ahora una escena del taller · ${parte.compases} compases.`);
 }
 async function nuevaEscena(compases) {
-  await preparar();
+  await preparar(true);
   const vacio = !arreglo.regiones.length;
   if (vacio) arreglo.partes = [];   // tema vacío: la escena es la primera parte
   const num = arreglo.partes.filter((p) => p.escena).length + 1;
   arreglo.partes.push({nombre: `Escena ${num}`, compases, tipo: "", energia: 0.5, escena: nuevoId()});
-  await abrirEscena(arreglo.partes.length - 1);
+  await abrirEscena(arreglo.partes.length - 1, false, true);
 }
 function pintarEscenas() {
   const sel = $("escena"), partes = (arreglo && arreglo.partes) || [];

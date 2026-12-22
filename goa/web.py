@@ -742,6 +742,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/nota": self._estudio_nota,
+                "/api/estudio/midi": self._estudio_midi,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
                 "/api/vivo/modo": self._vivo_modo,
@@ -2118,6 +2119,20 @@ def crear_servidor(ctx, puerto):
                 enviar(p["salida"], "note_off", p["canal"] - 1, bateria.NOTAS[d], 0)
             self._json({"ok": True})
 
+        def _estudio_midi(self, datos):
+            """El Taller: manda al tiro un cambio de patch o un CC a la máquina de una pista
+            ({pista, pc: 1-128} o {pista, cc: 0-127, valor: 0-127})."""
+            with ctx.candado:
+                p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == datos.get("pista") and x.get("salida")), None)
+                if p is None:
+                    raise ValueError("Esa pista no tiene máquina")
+                salida, canal = p["salida"], int(p["canal"]) - 1
+                if datos.get("pc") is not None:
+                    ctx.motor._enviar_crudo(salida, "program_change", canal, max(1, min(128, int(datos["pc"]))) - 1, 0)
+                if datos.get("cc") is not None:
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, max(0, min(127, int(datos["cc"]))), max(0, min(127, int(datos.get("valor", 64)))))
+            self._json({"ok": True})
+
         def _estudio_nota(self, datos):
             """El editor de clips: suena una nota corta en la máquina de la pista (al ponerla o moverla)."""
             with ctx.candado:
@@ -2351,7 +2366,7 @@ def crear_servidor(ctx, puerto):
                     compases = max(1, min(64, int(datos.get("compases", 1))))
                     notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
                     junto = []
-                    for j in (datos.get("junto") or [])[:3]:
+                    for j in (datos.get("junto") or [])[:12]:   # el Taller escucha la escena entera
                         if isinstance(j, dict) and j.get("pista"):
                             jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
                             junto.append({"pista": str(j["pista"]), "notas": jn})
