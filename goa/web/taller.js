@@ -99,7 +99,7 @@ function notasBeat(d) {
     if (b.off[d].includes(n)) continue;
     const capa = (b.capas || {})[`${d}:${n}`];
     let fila = b.vacio ? [] : b[d].filter((x) => x[1] === n && !(recta && papel === "caja" && Math.floor(x[0] / 6) % 8 !== 4));
-    if (capa) fila = Ritmo.transformar(fila, papel || "perc", S.compases, Object.assign({}, capa, {nota: n}), (b.control || {}).swing || 0, (b.control || {}).humano ?? 0.3);
+    if (capa) fila = Ritmo.transformar(fila, papel || "perc", S.compases, Object.assign({}, capa, {nota: n, cada: Math.min(S.compases, (b.control || {}).cada || 4)}), (b.control || {}).swing || 0, (b.control || {}).humano ?? 0.3);
     fila = Ritmo.redobles(fila, papel, Math.min(S.compases, (b.control || {}).cada || 4), b.redobles || "final", (b.control || {}).swing || 0);
     const tapa = new Set();   // los pasos que ocupa un roll
     for (const [k, v] of Object.entries(b.toques)) if (ROLLS[v] && k.startsWith(`${d}:${n}:`)) { const p0 = +k.split(":")[2]; for (const [t] of ROLLS[v][1]) tapa.add(p0 + Math.floor(t / 6)); }
@@ -190,6 +190,20 @@ function tocarPaso(d, n, i, encendido) {
 }
 // Ajustes de una capa (se abre tocando el nombre del sonido).
 const MODOS = [["estilo", "Del estilo"], ["eucl", "Euclídeo"], ["azar", "Azar con peso"]];
+const PLANTILLAS = [["plana", "Sin máscara"], ["pulso", "Fuertes en el pulso"], ["contra", "Contratiempo"], ["debiles", "Débiles (sincopada)"], ["cola", "Cola del compás"]];
+function filaMascara(c, poner, nombre) {
+  const valores = Array.isArray(c.mascara) ? c.mascara : Ritmo.MASCARAS[c.mascara] || Ritmo.MASCARAS.plana;
+  const nombreDe = Array.isArray(c.mascara) ? "propia" : c.mascara;
+  const barras = valores.map((v, i) => boton("", () => {
+    const nuevos = [...valores]; nuevos[i] = v <= 0 ? 100 : v - 25;   // 100 → 75 → 50 → 25 → 0 → 100
+    poner({mascara: nuevos});
+  }, {className: "barra" + (i % 4 ? "" : " uno"), style: `--p:${v}%`, title: `Paso ${i + 1}: ${v}%`, ariaLabel: `Probabilidad paso ${i + 1} ${nombre}: ${v}%`}));
+  return [el("label", {className: "ctl"}, [el("span", {textContent: "Máscara"}),
+      selector(nombreDe, [...PLANTILLAS, ...(nombreDe === "propia" ? [["propia", "Propia"]] : [])], (v) => v !== "propia" && poner({mascara: v}), `Máscara ${nombre}`)]),
+    ...(nombreDe !== "plana" ? [el("label", {className: "ctl"}, [el("span", {textContent: "Sorteo"}),
+      selector(c.sorteo, [["nunca", "Fijo (el loop se repite)"], ["frase", "Nuevo en cada frase"], ["compas", "Nuevo en cada compás"]], (v) => poner({sorteo: v}), `Sorteo ${nombre}`)])] : []),
+    el("div", {className: "mascara", title: "Toca una barra para bajar su probabilidad"}, barras)];
+}
 const ACENTOS = [["natural", "Como viene"], ["negras", "En las negras"], ["contra", "A contratiempo"], ["tres", "Cada 3 pasos"], ["cinco", "Cada 5 pasos"]];
 const capaDe = (clave) => Object.assign({}, Ritmo.DEFECTO, (S.beat.capas || {})[clave]);
 function cambiarCapa(d, n, cambios) {
@@ -210,11 +224,13 @@ function panelCapa(d, n, nombre) {
     {className: c.modo === id ? "sel" : "", ariaPressed: String(c.modo === id)})));
   const controles = [
     barra(c.modo === "estilo" ? "Menos / más" : "Densidad", "densidad", 100, (v) => c.modo === "estilo" ? (v === 50 ? "igual" : (v > 50 ? "+" : "−") + Math.abs(v - 50) * 2 + "%") : `${Math.round(v / 100 * (c.modo === "eucl" ? c.largo : 16))} golpes`),
-    ...(c.modo === "eucl" ? [barra("Ciclo (pasos)", "largo", 16, (v) => String(v), 1), barra("Giro", "giro", 15, (v) => String(v), 1)] : []),
+    ...(c.modo === "eucl" ? [barra("Ciclo (pasos)", "largo", 16, (v) => String(v), 1), barra("Giro", "giro", 15, (v) => String(v), 1),
+      el("label", {className: "ctl"}, [el("span", {textContent: "Fase"}), selector(String(c.fase), [["0", "Quieta"], ["1", "Avanza un paso"], ["-1", "Retrocede un paso"]], (v) => poner({fase: +v}), `Fase ${nombre}`)]),
+      ...(c.fase ? [el("label", {className: "ctl"}, [el("span", {textContent: "Se corre"}), selector(String(c.faseCada), [1, 2, 4, 8].map((x) => [String(x), x === 1 ? "cada compás" : `cada ${x} compases`]), (v) => poner({faseCada: +v}), `Fase cada ${nombre}`)])] : [])] : []),
     barra("Variación", "variar", 100, (v) => v + "%"),
     el("label", {className: "ctl"}, [el("span", {textContent: "Acentos"}), selector(c.acento, ACENTOS, (v) => poner({acento: v}), `Acentos ${nombre}`)]),
     ...(c.acento !== "natural" ? [barra("Fuerza del acento", "fuerza", 100, (v) => v + "%")] : [])];
-  return el("div", {className: "capa"}, [modo, el("div", {className: "ctls"}, controles),
+  return el("div", {className: "capa"}, [modo, el("div", {className: "ctls"}, controles), ...filaMascara(c, poner, nombre),
     boton("Volver a lo normal", () => hacer(async () => { const x = Object.assign({}, S.beat.capas); delete x[`${d}:${n}`]; S.beat.capas = x; }))]);
 }
 // Puntos de partida: qué sonidos entran, sus controles y el carácter. La idea sale nueva cada vez.

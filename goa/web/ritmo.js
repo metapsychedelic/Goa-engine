@@ -21,7 +21,16 @@
     const j = (((i - giro) % n) + n) % n;
     return k > 0 && (j * k) % n < k;
   });
-  const DEFECTO = {modo: "estilo", densidad: 50, giro: 0, largo: 16, acento: "natural", fuerza: 60, variar: 0, semilla: 1};
+  const DEFECTO = {modo: "estilo", densidad: 50, giro: 0, largo: 16, acento: "natural", fuerza: 60, variar: 0, semilla: 1,
+    mascara: "plana", sorteo: "nunca", fase: 0, faseCada: 4, cada: 4};
+  // Máscaras de probabilidad por paso del compás (0-100): solo quitan golpes, nunca suman.
+  const MASCARAS = {
+    plana: Array(16).fill(100),
+    pulso: [...Array(16).keys()].map((p) => (p % 4 === 0 ? 100 : p % 4 === 2 ? 80 : 45)),
+    contra: [...Array(16).keys()].map((p) => (p % 4 === 2 ? 100 : p % 4 === 0 ? 40 : 60)),
+    debiles: [...Array(16).keys()].map((p) => (p % 2 ? 95 : 40)),
+    cola: [...Array(16).keys()].map((p) => (p < 8 ? 35 : 60 + (p - 8) * 5))};
+  const mascaraDe = (m) => (Array.isArray(m) && m.length === 16 ? m : MASCARAS[m] || MASCARAS.plana);
   const ACENTOS = {negras: (p) => p % 4 === 0, contra: (p) => p % 4 === 2, tres: (p) => p % 3 === 0, cinco: (p) => p % 5 === 0};
 
   function transformar(notas, papel, compases, capa, swing = 0, humano = 0.3) {
@@ -33,7 +42,11 @@
     const enCompas = (b) => [...Array(16).keys()].filter((i) => golpes.has(b * 16 + i));
     if (c.modo === "eucl") {
       const n = Math.max(2, Math.min(16, c.largo)), patron = euclides(Math.round(c.densidad / 100 * n), n, c.giro);
-      for (let p = 0; p < compases * 16; p++) if (patron[p % n]) nuevo(p, 100);   // un ciclo de n pasos se desfasa y vuelve
+      // Rotación de fase: el ciclo se corre un paso (adelante o atrás) cada `faseCada` compases.
+      for (let p = 0; p < compases * 16; p++) {
+        const corre = (c.fase || 0) * Math.floor(Math.floor(p / 16) / Math.max(1, c.faseCada));
+        if (patron[(((p - corre) % n) + n) % n]) nuevo(p, 100);
+      }   // un ciclo de n pasos se desfasa y vuelve
     } else if (c.modo === "azar") {
       const k = Math.round(c.densidad / 100 * 16);
       const elegidos = [...Array(16).keys()].sort((a, b) => (rango(a) + azar(c.semilla, a) * 9) - (rango(b) + azar(c.semilla, b) * 9)).slice(0, k);
@@ -49,6 +62,13 @@
           for (const i of hay.slice(Math.round(hay.length * c.densidad / 50))) golpes.delete(b * 16 + i);
         }
       }
+    }
+    // Máscara: cada golpe sobrevive con la probabilidad de su paso. El sorteo queda fijo por la seed
+    // («nunca»: el loop se repite igual), o cambia en cada frase o en cada compás.
+    const mascara = mascaraDe(c.mascara);
+    if (mascara.some((x) => x < 100)) for (const paso of [...golpes.keys()]) {
+      const b = Math.floor(paso / 16), i = paso % 16, cuando = {nunca: "", frase: Math.floor(b / Math.max(1, c.cada)), compas: b}[c.sorteo] ?? "";
+      if (azar(c.semilla, "m", i, cuando) * 100 >= mascara[i]) golpes.delete(paso);
     }
     // Variación: desde el 2º compás, en los lugares débiles quita golpes o suma ghosts.
     if (c.variar > 0) for (let b = 1; b < compases; b++) for (let i = 0; i < 16; i++) {
@@ -263,6 +283,6 @@
     }
     return res.filter((_, k) => !fuera.has(k));
   }
-  const api = {componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
+  const api = {MASCARAS, componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
   if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
 })(typeof window !== "undefined" ? window : globalThis);
