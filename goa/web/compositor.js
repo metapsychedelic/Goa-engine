@@ -41,9 +41,9 @@
   }
   function openComposer(draft=null) {
     if (!E.arreglo) return aviso("Espera que cargue Estudio",true);
-    const options = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
-      minimal_situaciones:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{},
-      ...(E.arreglo.compositor?.opciones || {}), ...(draft || {})};
+    const defaults = {narrativa:E.arreglo.compositor?"anterior":"auto",seed_riff:"",remates_frase:true,nombre:"Yantra generativo",estilo:"goa",perfil_goa:"clasico",color_tonal:"auto",bajo_definido:true,registro_cuidado:!E.arreglo.compositor,contexto:!E.arreglo.compositor,lead_hibrido:true,rejilla_recta:true,entradas_preparadas:true,intro_compases:24,preservar_frases:true,obertura_tipo:"motivo",obertura_forma:"auto",obertura_seed:"",obertura_percusion:"auto",seed:"",tonica:"D#",bpm:145,compases:240,
+      minimal_situaciones:true,pads_cohesivos:true,pads_contextuales:false,psicodelia:80,hipnosis:85,motivo_comun:0,ciclos:0,fractal:E.arreglo.compositor?0:70,complejidad:60,evolucion:75,dialogo:70,desarrollo:75,memoria_motivos:70,viaje_climax:"",curvas_desarrollo:{},acompanamiento:65,transiciones:75,usar_transiciones:true,ambientacion:35,armonia_variada:true,fraseo_musical:true,inspiracion_biblioteca:true,peso_biblioteca:25,voz_biblioteca:"auto",impactos:true,usar_kit_impacto:true,impacto_nota:49,raga:"",raga_narrativa:true,ornamentos:65,variacion_bombo:12,nivel_redoble:95,nivel_crash:95,nivel_ride:40,nivel_bombo:105,nivel_caja:100,remates:true,climax:2,secciones:{}};
+    const options = {...defaults, ...(draft || E.arreglo.compositor?.opciones || {})};
     if(!draft && E.arreglo.compositor && !("color_tonal" in (E.arreglo.compositor.opciones||{}))){options.color_tonal="anterior";options.bajo_definido=false;}
     if(!draft && E.arreglo.compositor && !("lead_hibrido" in (E.arreglo.compositor.opciones||{}))){options.lead_hibrido=false;options.rejilla_recta=false;options.entradas_preparadas=false;options.intro_compases=0;}
     if(!draft && E.arreglo.compositor && E.arreglo.compositor.version<13 && !("pads_cohesivos" in (E.arreglo.compositor.opciones||{})))options.pads_cohesivos=false;
@@ -145,7 +145,10 @@
         d.afinacion[id]=x.afinacion;
         if(x.patch==null)delete d.patches_roles[id];else d.patches_roles[id]=x.patch;
         if(x.curva)d.curvas_desarrollo[curveId(id)]=x.curva;else delete d.curvas_desarrollo[curveId(id)];
-      }else if(p.tipo==="formacion")Object.assign(d,p.datos);
+      }else if(p.tipo==="formacion"){
+        for(const k of ["adaptar","reparto","rutas_base","patches_roles","afinacion","curvas_desarrollo","junto","kit_fills","kit_salida","kit_canal","kit_caja","kit_tom","impacto_nota","usar_kit_impacto","nivel_ride","nivel_caja","nivel_bombo","nivel_redoble","nivel_crash"])
+          if(k in p.datos)d[k]=p.datos[k];
+      }
       else Object.assign(d,p.datos);
       openComposer(d);
       aviso("Preset «"+p.nombre+"» cargado en el borrador. Planifica antes de generar.");
@@ -154,7 +157,7 @@
       let items=[],working=false;
       const message=node("p",{textContent:"Cargando presets…"});
       const select=node("select",{"aria-label":"Preset guardado"});
-      const category=choice([["formacion","Formación completa"],["instrumento","Instrumento / rol"],["proyecto","Proyecto de composición"]],"formacion",render);
+      const category=choice([["formacion","Formación completa"],["instrumento","Instrumento / rol"],["proyecto","Proyecto de composición"]],"proyecto",render);
       const role=choice(Object.entries(roleNames),"sec0",render);
       category.setAttribute("aria-label","Tipo de preset");role.setAttribute("aria-label","Rol del instrumento");
       const name=input("",{type:"text",maxLength:64,placeholder:"Nombre personalizado","aria-label":"Nombre del preset"},()=>{});
@@ -170,7 +173,7 @@
       select.onchange=()=>{name.value=chosen()?.nombre||"";};
       const call=async d=>{
         const r=await api("/api/estudio/presets",d);
-        items=r.presets;render();message.textContent=items.length+" presets guardados en Yantra.";
+        items=r.presets;render();message.textContent=["proyecto","formacion","instrumento"].map((tipo,i)=>items.filter(p=>p.tipo===tipo).length+" "+["proyectos","formaciones","instrumentos"][i]).join(" · ");
       };
       async function run(fn){
         if(working||busy)return;
@@ -351,6 +354,7 @@
         const m=r.diagnostico.fraseo;
         const info=m ? " Lead en "+m.lead_compases+" compases; "+(100*m.ataques_compartidos/Math.max(1,m.celdas_acompanamiento)).toFixed(1)+"% de celdas de acompañamiento con ataques compartidos. " : "";
         status.textContent=r.diagnostico.clips+" clips generados. "+info+(missing.length?"Asigna salida MIDI a: "+missing.join(", ")+".":"Todas las pistas tienen ruta.");
+        if(r.diagnostico.huecos_roles?.length)status.textContent+=" Secciones sin voces musicales asignadas: "+r.diagnostico.huecos_roles.join(", ")+". Revisa el reparto.";
         aviso("Tema generado. Revisa las rutas MIDI antes de tocar.");
       }catch(e){status.textContent=e.message;}
       finally{locked(false);}
@@ -416,49 +420,50 @@
       catch{seed.focus();seed.select();status.textContent="Semilla seleccionada. Usa Copiar en tu dispositivo.";}
     });
     const esMinimal=()=>["zenon","dark_minimal"].includes(options.estilo);
+    const generoElegido=()=>options.estilo==="goa"?(options.perfil_goa==="new"?"new_goa":options.perfil_goa==="clasico"?"goa":"goa_anterior"):options.estilo;
     function estiloElegido(v){
-      if(v==="minimal" && esMinimal())return;
-      if(v==="minimal"){v="dark_minimal";
-
-        const d=snapshot();
-        if(Object.keys(d.secciones).length&&confirm("¿Limpiar los overrides de escenas anteriores?"))d.secciones={};
-        Object.assign(d,{estilo:v,bpm:v==="zenon"?138:140,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
-          raga:"",viaje_climax:"",intro_compases:0,obertura_tipo:"anterior",minimal_situaciones:true,lead_hibrido:false,
+      if(v===generoElegido())return;
+      const perfil=v==="new_goa"?"new":v==="goa_anterior"?"":v==="goa"?"clasico":"";
+      if(v==="new_goa"||v==="goa_anterior")v="goa";
+      const previo=snapshot();
+      if(Object.keys(previo.secciones).length&&!confirm("¿Cambiar estilo y limpiar los ajustes particulares de escenas?"))return;
+      const d={...defaults};
+      for(const k of ["nombre","seed","tonica","compases","climax","reparto","rutas_base","afinacion","patches_roles","adaptar","curvas_desarrollo","junto","kit_salida","kit_canal","kit_fills","kit_caja","kit_tom","impacto_nota","pads_cohesivos","pads_contextuales"])
+        if(k in previo)d[k]=previo[k];
+      Object.assign(d,{estilo:v,perfil_goa:perfil,narrativa:"auto",
+        registro_cuidado:true,contexto:true,
+        bpm:({goa:145,classic:142,modern:148,chillgressive:120,dark_minimal:140,zenon:138})[v]});
+      if(["dark_minimal","zenon"].includes(v)){
+        Object.assign(d,{raga:"",viaje_climax:"",intro_compases:0,obertura_tipo:"anterior",minimal_situaciones:true,lead_hibrido:false,
           registro_cuidado:false,contexto:false,preservar_frases:true,rejilla_recta:true,
           fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,remates:true,
           impactos:false,ornamentos:0,fractal:0,psicodelia:70,hipnosis:90,complejidad:v==="zenon"?65:30,
           desarrollo:40,dialogo:30,acompanamiento:15,ambientacion:65,transiciones:80,variacion_bombo:0,nivel_redoble:80,nivel_caja:75,
           inspiracion_biblioteca:false,armonia_variada:true});
-        delete d.perfil_biblioteca;
-        openComposer(d);aviso("Minimal aplicado. Formación y seed conservadas.");return;
+      }else if(v==="chillgressive"){
+        Object.assign(d,{raga:"",viaje_climax:"",intro_compases:24,obertura_tipo:"motivo",
+          lead_hibrido:false,registro_cuidado:true,contexto:false,preservar_frases:true,
+          rejilla_recta:true,fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,
+          remates:false,impactos:false,ornamentos:0,fractal:0,psicodelia:65,hipnosis:80,
+          complejidad:50,desarrollo:45,dialogo:55,acompanamiento:35,ambientacion:60,
+          transiciones:45,variacion_bombo:5,inspiracion_biblioteca:false,armonia_variada:true});
       }
-      if(v!=="chillgressive"){put("estilo",v);return;}
-      const d=snapshot();
-      if(Object.keys(d.secciones).length && confirm("¿Limpiar los overrides de escenas anteriores para aplicar la nueva forma?"))d.secciones={};
-      Object.assign(d,{estilo:v,bpm:120,perfil_goa:"",narrativa:"auto",color_tonal:"auto",
-        raga:"",viaje_climax:"",intro_compases:24,obertura_tipo:"motivo",
-        lead_hibrido:false,registro_cuidado:true,contexto:false,preservar_frases:true,
-        rejilla_recta:true,fraseo_musical:true,usar_transiciones:true,entradas_preparadas:false,
-        remates:false,impactos:false,ornamentos:0,fractal:0,psicodelia:65,hipnosis:80,
-        complejidad:50,desarrollo:45,dialogo:55,acompanamiento:35,ambientacion:60,
-        transiciones:45,variacion_bombo:5,inspiracion_biblioteca:false,armonia_variada:true});
-      delete d.perfil_biblioteca;
       openComposer(d);
-      aviso("Chillgressive · 120 BPM. Formación y seed conservadas; ajusta el tempo si quieres.");
+      aviso("Estilo aplicado. Formación y seed conservadas.");
     }
     const preset=button("Penumbra · 140 BPM · Mi",()=>{
       if(Object.keys(options.secciones).length && !confirm("¿Restablecer los ajustes de escenas del borrador para usar Penumbra?"))return;
-      options.secciones={};
-      for(const [label,value] of Object.entries({
-        Estilo:"goa","Perfil Goa":"clasico",Narrativa:"penumbra","Tónica":"E",BPM:140,Compases:240,
-        "Clímax":2,"Color tonal (sin raga)":"auto","Raga / color modal":"","Intro (compases; 0 automática)":16,
-        Obertura:"motivo","Viaje automático":"pico2","Seed del riff":""
-      }))changeValue(byLabel.get(label),value);
-      for(const label of ["Rejilla 1/16 sin tresillos","Generar transiciones","Fraseo musical y transiciones contextuales"]){
-        const i=byLabel.get(label);
-        if(!i.checked)i.click();
+      const d=snapshot();
+      if(options.estilo!=="goa"){
+        const mantener=["nombre","seed","reparto","rutas_base","afinacion","patches_roles","adaptar","curvas_desarrollo","junto","kit_salida","kit_canal","kit_fills","kit_caja","kit_tom","impacto_nota","pads_cohesivos","pads_contextuales"];
+        for(const k of Object.keys(d))if(!mantener.includes(k))delete d[k];
+        for(const [k,v] of Object.entries(defaults))if(!(k in d))d[k]=v;
       }
-      status.textContent="Estructura Penumbra aplicada. Se conservan la semilla y los instrumentos.";
+      Object.assign(d,{secciones:{},estilo:"goa",perfil_goa:"clasico",narrativa:"penumbra",
+        tonica:"E",bpm:140,compases:240,climax:2,color_tonal:"auto",raga:"",intro_compases:16,
+        obertura_tipo:"motivo",viaje_climax:"pico2",seed_riff:"",rejilla_recta:true,usar_transiciones:true,fraseo_musical:true});
+      openComposer(d);
+      aviso("Estructura Penumbra aplicada. Se conservan la semilla y los instrumentos.");
     });
     const expand=button("Mostrar todos los ajustes",()=>{
       const open=expand.textContent.startsWith("Mostrar");
@@ -471,13 +476,11 @@
         ctl("Adaptar composición al número de instrumentos",check(options.adaptar,v=>put("adaptar",v))),
         node("p",{textContent:"Patch opcional por rol compartido. Deja todos vacíos para mantener el sonido o indica un programa por cada rol del canal. Se puede editar después en el carril de patches."}),
         node("p",{textContent:"Las voces en una misma salida y canal se alternan. La base utiliza canales propios."}),...filas),
-        panel("Base, batería y auxiliares",...baseRows),presetPanel()),
-      sec(row(node("b",{textContent:"02   Tema"}),duration,preset),
+        panel("Base, batería y auxiliares",...baseRows)),
+      sec(row(node("b",{textContent:"02   Tema"}),duration),presetPanel(),row(node("b",{textContent:"Preset compositivo"}),preset),
       fields(ctl("Nombre",input(options.nombre,{type:"text",maxLength:48},v=>put("nombre",v))),
-        ctl("Estilo",choice([["goa","Goa"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["minimal","Minimal"]],esMinimal()?"minimal":options.estilo,estiloElegido)),
-        ctl("Carácter Minimal",choice([["dark_minimal","Dark · oscuro"],["zenon","Zen · luminoso"]],esMinimal()?options.estilo:"dark_minimal",v=>{const d=snapshot();d.estilo=v;openComposer(d);})),
+        ctl("Estilo",choice([["goa","Goa clásico"],["new_goa","New Goa"],["goa_anterior","Goa anterior"],["classic","Psytrance clásico"],["modern","Psytrance moderno"],["chillgressive","Chillgressive"],["dark_minimal","Minimal Dark"],["zenon","Minimal Zen"]],generoElegido(),estiloElegido)),
         ctl("Forma Minimal",choice([["true","Situaciones sostenidas"],["false","Anterior · relevos cortos"]],String(options.minimal_situaciones),v=>put("minimal_situaciones",v==="true"))),
-        ctl("Perfil Goa",choice([["","Anterior (0.216)"],["clasico","Goa clásico"],["new","New Goa"]],options.perfil_goa,v=>put("perfil_goa",v))),
         ctl("Tónica",choice(["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].map(v=>[v,v]),options.tonica,v=>put("tonica",v))),
         ctl("BPM",n("bpm",100,180)),ctl("Compases",n("compases",64,384,4)),
         ctl("Clímax",choice([["1","1"],["2","2"]],String(options.climax),v=>put("climax",Number(v))))),
@@ -529,9 +532,7 @@
       sec(row(preview,generate,button("Regenerar sección / voz",()=>{if(!busy)openRegenerar();})),status),result);
     function refresh(){
       duration.textContent=clock(options.compases)+" · "+options.compases+" compases";
-      byLabel.get("Carácter Minimal").closest("label").hidden=!esMinimal();
       byLabel.get("Forma Minimal").closest("label").hidden=!esMinimal();
-      byLabel.get("Perfil Goa").closest("label").hidden=options.estilo!=="goa";
       byLabel.get("Narrativa").closest("label").hidden=["chillgressive","zenon","dark_minimal"].includes(options.estilo);
     }
     modal.firstElementChild.addEventListener("input",refresh);

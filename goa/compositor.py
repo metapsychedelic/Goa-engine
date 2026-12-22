@@ -363,6 +363,9 @@ def _grupos(rutas):
 def _repartir(o,ventanas,inicio,tipo,energia):
     if o["reparto"] is None: return
     grupos=_grupos(o["reparto"])
+    if not grupos:
+        ventanas[:]=[[] for _ in ventanas]
+        return
     base=("arp","pulso","acido","espiral")
     ancla=next((r for r in base if any(r in g for g in grupos.values())),None)
     ultimo={}
@@ -1393,6 +1396,7 @@ def simular(plan):
     # Medición de integridad de esta capa, antes de sustituciones temáticas.
     base_counts={pid:len(notas.get(pid,[])) for pid in IDS}
     notas = _orquestar(plan, notas)
+    respaldo_roles = {pid:copy.deepcopy(notas.get(pid,[])) for pid in IDS} if o["adaptar"] and o["reparto"] is not None and 0<len(_grupos(o["reparto"]))<8 else {}
     traza[0]["integridad_frases"]={pid:[base_counts[pid],len(notas.get(pid,[]))] for pid in IDS}
     if o["raga"] and o["raga_narrativa"]:
         notas=raga_narrativa.componer(plan,notas,nombre_a_clase(o["tonica"]))
@@ -1456,7 +1460,49 @@ def simular(plan):
                 fijas.extend((x,x[1]) for x in notas[pid] if ini<=x[0]<fin)
         desarrollo.control_agudos(plan,notas)
         for x,n in fijas: x[1]=n
+    if o["reparto"] is not None:
+        _cerrar_reparto(plan,notas,respaldo_roles)
     return {k:sorted(v) for k,v in notas.items()},traza
+
+
+def _cerrar_reparto(plan, notas, respaldo):
+    """Revalidar el reparto después de los compositores especializados."""
+    o=plan["opciones"]
+    rutas=o["reparto"]
+    for pid,rol in zip(IDS,ROLES):
+        if pid not in rutas:
+            if notas.get(pid): notas[pid]=[]
+            continue
+        if list(rutas.values()).count(rutas[pid])>1:
+            permitidas=set()
+            for s in plan["secciones"]:
+                arco=s.get("arco")
+                if arco:
+                    if rol in arco["voces"]+arco["fijas"]:
+                        permitidas.update(range(s["desde"],s["desde"]+s["compases"]))
+                else:
+                    permitidas.update(s["desde"]+4*i+j for i,vs in enumerate(s["ventanas"]) if rol in vs for j in range(4))
+            notas[pid]=[x for x in notas.get(pid,[]) if x[0]//96 in permitidas]
+            for x in notas[pid]:
+                fin=(x[0]//96+1)*96
+                while fin<x[0]+x[3] and fin//96 in permitidas: fin+=96
+                x[3]=min(x[3],fin-x[0])
+    # Sólo recuperar una frase nativa de la misma página si TODAS las voces
+    # previstas quedaron mudas. No rellenar silencios de intro/break/outro,
+    # páginas sin voces ni edición manual. No inventar notas ni nuevas capas.
+    if not respaldo:return
+    for s in plan["secciones"]:
+        if s["tipo"] in ("intro","break","outro") or o["secciones"].get(s["id"]) or s.get("arco"):continue
+        for i,vs in enumerate(s["ventanas"]):
+            a=(s["desde"]+4*i)*96;b=min(a+384,(s["desde"]+s["compases"])*96)
+            if not vs or any(t<b and t+d>a for pid in rutas for t,n,v,d in notas.get(pid,[])):continue
+            for rol in vs:
+                pid=IDS[ROLES.index(rol)]
+                if pid not in rutas:continue
+                frase=[[t,n,v,min(d,b-t)] for t,n,v,d in respaldo.get(pid,[]) if a<=t<b]
+                if frase:
+                    notas.setdefault(pid,[]).extend(frase)
+                    break
 
 
 def _intro_motivo(plan,notas):
@@ -1652,7 +1698,13 @@ def generar(cfg, datos, anterior=None):
                                             pasos=sec["compases"]*16,sigue=False))
     _programar_roles(arreglo)
     a=estudio.validar(arreglo)
-    diag=dict(notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
+    audibles={p["id"] for p in a["pistas"] if p["salida"] and not p["mute"] and p["id"] in IDS}
+    huecos_roles=[]
+    for s in plan["secciones"]:
+        if s["tipo"] in ("intro","break","outro") or not any(s["ventanas"]):continue
+        if not any(s["id"]+"_"+pid in a["clips"] for pid in audibles):
+            huecos_roles.append(s["nombre"])
+    diag=dict(huecos_roles=huecos_roles,notas={pid:sum(len(c["notas"]) for c in a["clips"].values() if c["motor"]==pid) for pid in IDS+AUX},
               sin_ruta=[p["nombre"] for p in a["pistas"] if not p["salida"] and (not o["reparto"] or p["id"] not in IDS)],
               clips=len(a["clips"]),regiones=len(a["regiones"]),cortes_limite=cortes,traza=traza,fraseo=medir_fraseo(a),transiciones=len(a["transiciones"]),
               desarrollo=[t["desarrollo"] for t in traza if "desarrollo" in t],

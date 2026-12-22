@@ -41,7 +41,7 @@ def ventanas(estilo,sid,largo,seed,reparto,anterior,complejidad,roles):
     vs=list(VOCES[sid]); n=largo//4
     rutas={r:(reparto[pid]["salida"],reparto[pid]["canal"]) if reparto is not None else pid
            for pid,r in zip(("sec"+str(i) for i in range(len(roles))),roles) if reparto is None or pid in reparto}
-    if not rutas:return [],[]
+    if not rutas:return [[] for _ in range(n)],[]
     res=[]
     for j in range(n):
         v=list(vs)

@@ -866,6 +866,21 @@ class Compositor(unittest.TestCase):
             v.cargar(0)
             self.assertEqual(v.mensajes,e.mensajes)
 
+    def test_cierre_reparto_recupera_solo_hueco_accidental(self):
+        rutas={"sec0":{"salida":"A","canal":1},"sec1":{"salida":"A","canal":1}}
+        o=dict(adaptar=True,reparto=rutas,secciones={})
+        s=dict(id="entrada",tipo="groove",desde=0,compases=12,
+               ventanas=[["pulso"],["contra"],[]])
+        p=dict(opciones=o,secciones=[s])
+        notas={"sec0":[[2,60,90,400]],"sec2":[[100,70,90,4]]}
+        respaldo={"sec1":[[400,64,80,12],[800,65,80,12]]}
+        c._cerrar_reparto(p,notas,respaldo)
+        self.assertEqual(notas["sec0"],[[2,60,90,382]])
+        self.assertEqual(notas["sec1"],[[400,64,80,12]])
+        self.assertEqual(notas["sec2"],[])
+        self.assertFalse(any(t>=768 for ns in notas.values() for t,*_ in ns))
+        self.assertEqual(respaldo["sec1"][0],[400,64,80,12])
+
     def test_adaptacion_instrumentos(self):
         for n in (1,2,3,5,8):
             o=dict(OPTS,compases=96,adaptar=True,reparto={k:dict(salida="A",canal=i+1) for i,k in enumerate(c.IDS[:n])})

@@ -754,3 +754,23 @@ cuando se activa la opción. El render virtual utiliza afinación MIDI
 exacta por defecto, con registro real y RNG por pista. Para una comparación
 A/B usar --nivel-fijo; --pad-detune recupera el parche de diagnóstico
 anterior. No se cambian patches ni afinación física de los sintetizadores.
+
+## Compositor · 0.250.0
+
+El selector contiene estilos efectivos: Goa clásico, New Goa, Goa anterior,
+Psytrance clásico/moderno, Chillgressive y Minimal Dark/Zen. Cambiar de
+estilo inicia sus valores musicales, conservando seed, formación, afinación,
+patches y duración; las curvas de instrumentos se conservan. Los overrides
+de escenas se limpian sólo tras confirmar. Los proyectos guardados se
+muestran primero; Penumbra conserva su configuración conocida. El preset
+Goa épico de Circuit no es equivalente a un preset del compositor.
+
+Una formación sólo carga ajustes de instrumentos, rutas, curvas y mezcla
+del kit; los antiguos ajustes musicales del JSON no se borran. Un proyecto
+completo sigue recuperando sus opciones. Los compositores especializados
+revalidan el reparto al terminar, respetando los arcos y las ventanas
+del plan. Con formación reducida y adaptación activada, una página
+automática que deba contener voces pero quede completamente vacía puede
+recuperar una frase nativa de esa misma página. No se rellenan descansos,
+intros, outros, arcos intencionales ni escenas ajustadas a mano. El
+diagnóstico de generación indica secciones activas sin roles audibles.
