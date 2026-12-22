@@ -22,7 +22,7 @@ summary{cursor:pointer;color:#c9c5dd;min-height:28px}
 .son button{min-height:30px;padding:0;border-radius:6px}
 .son.apagado{opacity:.45}
 .son .paso.uno{border-color:#6a648f}
-.son .paso.on{background:#f2b866;border-color:#f2b866}
+.son .paso.on{background:color-mix(in srgb,#f2b866 var(--f,100%),#15132a);border-color:#f2b866}
 .aparato{color:#f2b866;font-weight:700;margin:10px 0 4px}
 @media (max-width:760px){.son{grid-template-columns:30px 90px 28px repeat(16,minmax(10px,1fr))}.son input{display:none}}
 input[type=range]{accent-color:#f2b866;width:100%}
@@ -32,7 +32,9 @@ input[type=range]{accent-color:#f2b866;width:100%}
 .ctl select{flex:1}
 .rot{min-width:60px;font-weight:700}
 button.sel{background:#3a3560;border-color:#f2b866}
-.son .paso.aveces{background:rgba(242,184,102,.28)}
+.son .paso.aveces{border-bottom:3px solid #f2b866}
+.macros{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px}
+.macros .ctl>span:first-child{min-width:64px;font-size:14px;color:inherit}
 .son button.nom{text-align:left;padding:0 6px;border-color:transparent;white-space:nowrap;overflow:hidden}
 .son button.nom.sel{border-color:#f2b866}
 .capa{border:1px solid #38345a;border-radius:10px;padding:10px;margin:4px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
