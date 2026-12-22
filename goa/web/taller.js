@@ -15,7 +15,7 @@ async function api(ruta, datos) {
 }
 const nota = (t) => { $("nota").textContent = t; };
 let E = null, arreglo = null, sonando = false, turno = 0;
-const S = {compases: 8, apagados: [60, 62], abierto: false,
+const S = {compases: 8, apagados: [37, 39, 44, 41, 45, 48, 49, 51, 60, 62], abierto: false,
   beat: {estilo: "goa", densidad: 60, seeds: null, notas: [], hist: []},
   bajo: {pista: "bajo", estilo: "rolling", densidad: 100, octava: 0, seed: null, notas: [], hist: []},
   sinte: {pista: "sec0", estilo: "clasico", densidad: 100, octava: 0, seed: null, notas: [], hist: []}};
