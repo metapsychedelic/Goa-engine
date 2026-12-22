@@ -1,0 +1,134 @@
+// Operaciones sobre las partes del tema (como las de la línea de tiempo, estudio.js): insertar compases, mover
+// una parte con todo lo que suena, la armonía por parte y la transición de entrada. Funciones puras sobre el
+// arreglo; las usa el Taller (vista de escenas, derivar) y las prueba pruebas/partes.js con node.
+"use strict";
+(function (raiz) {
+  let nid = 0;
+  const idNuevo = (p) => p + Date.now().toString(36).slice(-4) + (nid++).toString(36);
+  const inicio = (a, i) => a.partes.slice(0, i).reduce((s, p) => s + p.compases, 0);
+  const total = (a) => a.partes.reduce((s, p) => s + p.compases, 0);
+
+  // El trozo de una región entre los pasos [x, y) (recortado por los dos lados), o null.
+  function trozo(a, r, x, y) {
+    const ini = Math.max(x, r.desde), fin = Math.min(y, r.desde + r.pasos);
+    if (fin <= ini) return null;
+    const corrido = ini - r.desde, L = r.clip && a.clips[r.clip] ? a.clips[r.clip].compases * 16 : 1e9;
+    return Object.assign({}, r, {id: idNuevo("r"), desde: ini, pasos: fin - ini, recorte: r.clip ? ((r.recorte || 0) + corrido) % L : 0,
+      calla_fin: r.desde + r.pasos === fin ? r.calla_fin || 0 : 0,
+      silencios: (r.silencios || []).map(([u, v]) => [Math.max(u, corrido) - corrido, Math.min(v, corrido + fin - ini) - corrido]).filter(([u, v]) => v > u)});
+  }
+  // Corre todo lo que hay desde el compás `c` en `n` compases (n > 0): regiones, armonía, transiciones,
+  // patches, automatización y golpes de las pistas, loop.
+  function insertarCompases(a, c, n) {
+    const P = c * 16, N = n * 16, res = [];
+    for (const r of a.regiones) {
+      if (r.desde + r.pasos <= P) { res.push(r); continue; }
+      if (r.desde >= P) { r.desde += N; res.push(r); continue; }
+      const izq = trozo(a, r, r.desde, P), der = trozo(a, r, P, r.desde + r.pasos);
+      res.push(Object.assign(izq, {id: r.id})); der.desde += N; res.push(der);
+    }
+    a.regiones = res;
+    for (const b of a.armonia || []) { if (b.desde >= c) b.desde += n; else if (b.desde + b.compases > c) b.compases += n; }
+    for (const t of a.transiciones || []) if (t.desde >= P) { t.desde += N; t.hasta += N; }
+    for (const p of a.pistas) {
+      for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
+      for (const g of p.golpes || []) if (g[0] >= P) g[0] += N;
+      for (const pts of Object.values(p.auto || {})) for (const x of pts) if (x[0] >= P * 6) x[0] += N * 6;
+    }
+    if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] += n;
+  }
+  // Una parte nueva justo después de la `i`, del mismo largo y con su misma armonía (lo demás se corre).
+  function insertarDespues(a, i, parte) {
+    const c0 = inicio(a, i), L = a.partes[i].compases, fin = c0 + L, propia = armoniaEntre(a, c0, fin);
+    insertarCompases(a, fin, parte.compases || L);
+    a.partes.splice(i + 1, 0, Object.assign({compases: L}, parte));
+    reemplazarArmonia(a, fin, fin + (parte.compases || L), propia.map((b) => Object.assign({}, b, {desde: b.desde + L})));
+    ajustarArmonia(a);
+  }
+  const bloqueBase = (a) => ({tonica: a.tema.tonica, escala: a.tema.escala, modo: "progresion", progresion: "i_bII", cada: 2, viaje: "0 2 3 4", tono: 0});
+  // La armonía cubre justo el tema, sin huecos ni encimas.
+  function ajustarArmonia(a) {
+    const T = total(a);
+    a.armonia = (a.armonia || []).filter((b) => b.compases > 0).sort((x, y) => x.desde - y.desde);
+    let x = 0;
+    for (const b of a.armonia) { b.desde = x; x += b.compases; }
+    if (!a.armonia.length) a.armonia.push(Object.assign(bloqueBase(a), {desde: 0, compases: T}));
+    if (x < T) a.armonia[a.armonia.length - 1].compases += T - x;
+    while (a.armonia.length && x > T) {
+      const u = a.armonia[a.armonia.length - 1], sobra = x - T;
+      if (u.compases > sobra) { u.compases -= sobra; x = T; } else { a.armonia.pop(); x -= u.compases; }
+    }
+  }
+  const armoniaEntre = (a, ini, fin) => (a.armonia || []).map((b) => { const x = Math.max(ini, b.desde), y = Math.min(fin, b.desde + b.compases); return y > x ? Object.assign({}, b, {desde: x, compases: y - x}) : null; }).filter(Boolean);
+  function reemplazarArmonia(a, ini, fin, bloques) {
+    a.armonia = [...armoniaEntre(a, 0, ini), ...bloques, ...armoniaEntre(a, fin, 1e9)].sort((x, y) => x.desde - y.desde);
+  }
+  // Cambia de lugar dos partes seguidas con todo lo que suena en ellas (regiones, armonía, patches, automatización).
+  function moverParte(a, i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= a.partes.length) return false;
+    const [x, y] = dir > 0 ? [i, j] : [j, i];
+    const A0 = inicio(a, x), A1 = A0 + a.partes[x].compases, B1 = A1 + a.partes[y].compases;
+    const lugar = (u) => (u >= A0 && u < A1 ? u + (B1 - A1) : u >= A1 && u < B1 ? u - (A1 - A0) : u);   // en compases
+    const res = [];
+    for (const r of a.regiones) {
+      const trozos = [[0, A0], [A0, A1], [A1, B1], [B1, 1e6]].map(([u, v]) => trozo(a, r, u * 16, v * 16)).filter(Boolean);
+      if (trozos.length) trozos[0].id = r.id;
+      for (const t of trozos) { t.desde = Math.round(lugar(t.desde / 16) * 16 + (t.desde % 16)); res.push(t); }
+    }
+    a.regiones = res;
+    const bs = [];
+    for (const b of a.armonia || []) for (const [u, v] of [[0, A0], [A0, A1], [A1, B1], [B1, 1e6]]) {
+      const ini = Math.max(u, b.desde), fin = Math.min(v, b.desde + b.compases);
+      if (fin > ini) bs.push(Object.assign({}, b, {desde: lugar(ini), compases: fin - ini}));
+    }
+    a.armonia = bs.sort((p, q) => p.desde - q.desde);
+    const enPasos = (u) => { const c = Math.floor(u / 16); return lugar(c) * 16 + (u - c * 16); };
+    for (const p of a.pistas) {
+      for (const z of p.patches || []) z[0] = enPasos(z[0]);
+      (p.patches || []).sort((u, v) => u[0] - v[0]);
+      for (const k of Object.keys(p.auto || {})) { for (const z of p.auto[k]) z[0] = enPasos(z[0] / 6) * 6; p.auto[k].sort((u, v) => u[0] - v[0]); }
+    }
+    const tmp = a.partes[x]; a.partes[x] = a.partes[y]; a.partes[y] = tmp;
+    ajustarArmonia(a);
+    return true;
+  }
+  // La transición que entra a la parte `i` (la que termina justo donde empieza).
+  const entradaDe = (a, i) => (a.transiciones || []).find((t) => t.hasta === inicio(a, i) * 16) || null;
+  const RECETAS = [["redoble_crash", "Redoble y crash"], ["rise_largo", "Rise largo"], ["corte_seco", "Corte seco"], ["drop", "Drop"], ["respiro", "Respiro (break)"]];
+  // «Auto»: la receta según cuánto sube o baja la energía entre las dos partes.
+  function recetaAuto(antes, ahora) {
+    const d = (ahora ?? 0.5) - (antes ?? 0.5);
+    return d >= 0.3 && ahora >= 0.8 ? "drop" : d >= 0.15 ? "rise_largo" : d <= -0.25 ? "respiro" : d <= -0.1 ? "corte_seco" : "redoble_crash";
+  }
+  function defectosReceta(a, t, receta) {
+    const ps = a.pistas, de = (f) => ps.find(f);
+    const kit = de((p) => p.tipo === "kit"), circuit = de((p) => p.tipo === "bateria");
+    const bajo = de((p) => p.id === "bajo"), sinte = de((p) => p.tipo === "notas" && p.id !== "bajo" && p.id !== "pads"), pad = de((p) => p.id === "pads");
+    const filasK = kit ? kit.filas || [] : [];
+    const crash = (filasK.find((f) => /crash/i.test(f.nombre)) || {nota: -1}).nota;
+    const fxNota = (filasK.find((f) => /fx|riser|swell/i.test(f.nombre)) || {nota: 60}).nota;
+    const principales = [bajo, circuit].filter(Boolean).map((p) => p.id);
+    const todas = ps.filter((p) => p !== kit && (p.tipo === "notas" || p.tipo === "bateria" || p.tipo === "looper")).map((p) => p.id);
+    return Object.assign(t, {receta,
+      hueco: receta === "drop" || receta === "corte_seco" ? todas : receta === "respiro" ? [circuit && circuit.id].filter(Boolean) : principales,
+      bateria: {on: receta !== "respiro", pista: (kit || circuit || {}).id || "", fill: "", crash, bombo: true},
+      fx: {on: receta === "rise_largo" || receta === "respiro", pista: kit ? kit.id : "", nota: fxNota, cuando: receta === "rise_largo" ? "empieza" : "ultimo"},
+      sinte: {on: receta === "rise_largo" || receta === "respiro", pista: ((receta === "respiro" ? pad : sinte) || sinte || {}).id || "", modo: "swell"},
+      filtro: {on: receta === "rise_largo", pista: (sinte || {}).id || "", cc: 74, forma: "sube"}});
+  }
+  // Pone (o quita con "") la transición de entrada a la parte `i`. El rise dura 4 compases; las demás, 1.
+  function ponerEntrada(a, i, receta) {
+    const b = inicio(a, i) * 16, previa = entradaDe(a, i);
+    a.transiciones = (a.transiciones || []).filter((t) => t !== previa);
+    if (!receta || i === 0) return null;
+    const largo = Math.min(receta === "rise_largo" ? 64 : 16, a.partes[i - 1].compases * 16);
+    const t = defectosReceta(a, {id: idNuevo("x"), desde: b - largo, hasta: b, seed: Math.floor(Math.random() * 65536), on: true}, receta);
+    if (previa) t.seed = previa.seed;
+    a.transiciones.push(t);
+    return t;
+  }
+  const api = {insertarDespues, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+    entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
+  if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
+})(typeof window !== "undefined" ? window : globalThis);

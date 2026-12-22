@@ -208,6 +208,16 @@ function notasEscena() {
     if (entra(k) === "fill") Ritmo.tramos(S.entradas[k], L).forEach(([a]) => a > 0 && fills.add(a));
   }
   if (fills.size) res.c = Ritmo.conFills(res.c, [...fills], 62);
+  const fl = S.beat.fills || {};
+  if (fl.cada && (fl.notas || []).length) {
+    const choca = transicionAlFinal() && (S.choque || "transicion") === "transicion";
+    for (let b = fl.cada - 1, k = 0; b < L; b += fl.cada, k++) {
+      if (choca && b === L - 1) continue;   // gana la transición: el último fill no va
+      const fin = (b + 1) * 96, ini = fin - fl.largo * 6, f = fl.notas[k % fl.notas.length];
+      res.c = res.c.filter(([t, n]) => !(t >= ini && t < fin && (n === 60 || n === 62)));
+      for (const [t, n, v, d] of f) res.c.push([ini + t, n, v, d]);
+    }
+  }
   res.c.sort((x, y) => x[0] - y[0]); res.m.sort((x, y) => x[0] - y[0]);
   return res;
 }
@@ -471,8 +481,12 @@ function tarjetaBeat() {
       el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Al tocar"}), ...[["golpe", "Golpe"], ...Object.entries(ROLLS).map(([k, r]) => [k, r[0]])].map(([k, t]) =>
         boton(t, () => hacer(async () => { S.herr = k; }), {className: (S.herr || "golpe") === k ? "sel" : "", ariaPressed: String((S.herr || "golpe") === k)}))]),
       ...grilla("c"), ...grilla("m")]);
-  return el("section", {className: "pista"}, [
-    el("div", {className: "fila"}, [el("b", {textContent: "Beat"}),
+  const fl = b.fills || {};
+  return el("section", {className: "pista"}, [el("details", {open: S.abreBeat !== false, ontoggle: (ev) => { S.abreBeat = ev.target.open; }}, [
+    el("summary", {}, [el("b", {textContent: "Beat"}), el("span", {className: "mut", textContent: ` · Circuit + MC-101 · patrón de ${S.compases} c${fl.cada ? ` · fill cada ${fl.cada}` : ""}${b.candado ? " · 🔒" : ""}${S.editadas.c || S.editadas.m ? " · editado en la línea" : ""}`})]),
+    S.editadas.c || S.editadas.m ? el("div", {className: "fila aviso"}, [el("span", {textContent: "Editaste el beat a mano en la línea de tiempo: el taller no lo pisa y suena como quedó allá."}),
+      boton("Rehacer desde el taller", () => hacer(async () => { for (const k of ["c", "m"]) { delete S.editadas[k]; delete S.firmas[k]; } }))]) : null,
+    el("div", {className: "fila"}, [
       ritmoDe() === "4x4" ? selector(b.estilo, [["groove", "Groove (capas juntas)"], ...Object.keys(E.beats).filter((k) => !RITMOS.some(([id]) => id === k)).map((k) => [k, k.replace(/_/g, " ")])], (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat") : null,
       boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
@@ -484,9 +498,32 @@ function tarjetaBeat() {
       ...Object.entries(GROOVES).filter(([, g]) => g[2] === f).map(([k, g]) => boton(g[0], () => partirDe(k), {className: S.beat.partida === k ? "sel" : ""}))])),
     el("div", {className: "macros"}, [macro("Densidad", "densidad", "Cuántos golpes suenan"),
       ...(enGroove() ? [macro("Síncopa", "sincopa", "De caer en el pulso a jugar en contra"), macro("Frase", "frase", "De repetirse igual a evolucionar y rematar")] : [])]),
-    filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []), filaRedobles(),
+    filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []), filaRedobles(), filaFills(),
     control(b, CONTROL_BEAT, () => generarBeat(false)),
-    det]);
+    det])]);
+}
+// Fills de la batería al final de cada frase de la escena (en la Circuit: bombo y caja).
+const TIPOS_FILL = [["", "Variados"], ["redoble", "Redoble"], ["baterista", "Baterista"], ["mezcla", "Mezcla"], ["caja", "Caja"], ["bombo", "Bombo"],
+  ["bombo_corrido", "Bombo corrido"], ["bombo_caja", "Bombo y caja"], ["corte", "Corte"]];
+async function generarFills() {
+  const fl = S.beat.fills = Object.assign({cada: 0, tipo: "", largo: 8, notas: []}, S.beat.fills);
+  if (!fl.cada) { fl.notas = []; return; }
+  const r = await api("/api/estudio/bateria", {modo: "fill", estilo: fl.tipo || undefined, pasos: fl.largo, cuantas: 4});
+  fl.notas = r.candidatas.map((x) => x.clip.notas);
+}
+function filaFills() {
+  const fl = Object.assign({cada: 0, tipo: "", largo: 8}, S.beat.fills), poner = (cambios) => hacer(async () => { S.beat.fills = Object.assign(fl, cambios); await generarFills(); });
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Fills"}),
+    selector(String(fl.cada), [["0", "Sin fills"], ["4", "Al final de cada 4 compases"], ["8", "Cada 8 compases"], ["16", "Cada 16 compases"]], (v) => poner({cada: +v}), "Fills cada"),
+    ...(fl.cada ? [selector(fl.tipo, TIPOS_FILL, (v) => poner({tipo: v}), "Tipo de fill"),
+      selector(String(fl.largo), [["8", "Medio compás"], ["16", "Un compás"], ["4", "Un tiempo"]], (v) => poner({largo: +v}), "Largo del fill"),
+      boton("Otros fills", () => poner({}))] : [])]);
+}
+// ¿Hay una transición justo al final de esta escena? (la vista de escenas decide quién gana si chocan)
+function transicionAlFinal() {
+  if (!escena) return null;
+  const fin = (escena.desde + escena.largo) * 16;
+  return (arreglo.transiciones || []).find((t) => t.on !== false && t.hasta === fin) || null;
 }
 const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compás" : `${x} compases`]);
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
@@ -578,6 +615,8 @@ function tarjetaInst(t) {
       boton(txt, () => hacer(async () => { t.estilo = estilo; t.control = Object.assign({}, t.control, {figura: figura || "auto"}); await generarPista(t, true); }),
         {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura) ? "sel" : ""}))]) : null,
     el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
+      el("label", {className: "ctl"}, [el("span", {textContent: "Seed"}), el("input", {type: "text", value: t.seed || "", maxLength: 20, size: 11, ariaLabel: `Seed ${nombreInst(t)}`,
+        onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== t.seed) hacer(async () => { if (t.seed) t.hist.push(t.seed); t.seed = v; await generarPista(t, false); }); }})]),
       el("span", {textContent: "Densidad"}), el("div", {style: "flex:1;min-width:120px"}, [dens]), dv,
       boton("−", () => hacer(async () => { t.octava = Math.max(-4, t.octava - 1); }), {title: "Bajar octava", ariaLabel: `Bajar octava ${nombreInst(t)}`}),
       el("span", {textContent: "Oct " + (t.octava > 0 ? "+" : "") + t.octava}),
@@ -595,6 +634,15 @@ function tarjetaInst(t) {
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
     tipo !== "pads" ? editorNotas(t) : null])]);
 }
+// Seeds: la de la escena decide en conjunto todo lo que no tiene candado (beat e instrumentos); cada instrumento
+// muestra la suya y se puede escribir para volver a una idea.
+function semillasDe(texto) { let i = 0; return Ritmo.semillas(() => Ritmo.azar("escena", texto, i++)); }
+async function aplicarSeedEscena(texto) {
+  S.seedEscena = texto;
+  if (!S.beat.candado) { S.beat.hist.push(foto()); S.beat.seeds = semillasDe(texto); S.beat.toques = {}; S.beat.vacio = false; await generarBeat(false); }
+  for (const t of S.inst) if (!t.candado) { if (t.seed) t.hist.push(t.seed); t.seed = `${texto}-${t.uid}`.slice(0, 20); await generarPista(t, false); }
+}
+const seedNueva = () => Math.floor(Math.random() * 0xfffff).toString(16).toUpperCase().padStart(5, "0");
 function cabeceraInst() {
   const usados = new Set(S.inst.map((x) => x.pista));
   const libres = E.motores.filter((x) => x.tipo === "notas" && !usados.has(x.id));
@@ -605,15 +653,136 @@ function cabeceraInst() {
       const t = nuevoInst(uid, v); S.inst.push(t);
       await preparar(); await generarPista(t, true);
     }), "Agregar instrumento"),
-    boton("Otra idea de la escena", () => hacer(async () => {
-      if (!S.beat.candado) await generarBeat(true);
-      for (const t of S.inst) if (!t.candado) await generarPista(t, true);
-    }), {className: "p", title: "Rehace el beat y cada instrumento sin candado"}),
+    boton("Otra idea de la escena", () => hacer(() => aplicarSeedEscena(seedNueva())), {className: "p", title: "Una seed nueva para el beat y cada instrumento sin candado"}),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Seed de la escena"}),
+      el("input", {type: "text", value: S.seedEscena || "", maxLength: 12, size: 8, ariaLabel: "Seed de la escena", placeholder: "—",
+        onchange: (ev) => { const v = ev.target.value.trim().toUpperCase(); if (v) hacer(() => aplicarSeedEscena(v)); }})]),
     el("span", {className: "mut", textContent: "🔒 en un instrumento (o en el beat) lo deja fijo."})])]);
 }
+let vista = "taller";   // "taller" (la escena abierta) o "tema" (todas las escenas en fila)
 function pintar() {
+  document.body.dataset.vista = vista;
+  $("ver-taller").classList.toggle("sel", vista === "taller"); $("ver-tema").classList.toggle("sel", vista === "tema");
+  if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }
+  if (!escena) { $("pistas").replaceChildren(el("section", {className: "pista"}, [el("p", {textContent: "Elige arriba una parte de la línea de tiempo para armarla aquí, o crea una escena nueva con el largo que quieras."})])); pintarEscenas(); return; }
   $("pistas").replaceChildren(tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
   pintarEscenas();
+}
+
+// ---- Derivar: la escena siguiente, justo después de esta, con más o menos energía o como variación ----
+const tope = (x, a, b) => Math.max(a, Math.min(b, x));
+function mutarEstado(x, modo) {
+  const d = modo === "mas" ? 1 : modo === "menos" ? -1 : 0, b = x.beat;
+  if (!b.candado) {
+    b.densidad = tope(b.densidad + 15 * d, 10, 100); b.sincopa = tope(b.sincopa + 8 * d, 0, 100); b.frase = tope(b.frase + 10 * d, 0, 100);
+    b.control = Object.assign({}, b.control, {energia: tope(((b.control || {}).energia || 4) + d, 1, 4)});
+    // Variación: otras voces encima del mismo bombo y caja (el pulso se reconoce).
+    if (modo === "igual" && b.seeds) { const nuevas = Ritmo.semillas(); b.seeds = Object.assign({}, nuevas, {bombo: b.seeds.bombo, caja: b.seeds.caja}); }
+    b.hist = []; b.toques = d < 0 ? b.toques : b.toques;
+  }
+  for (const t of x.inst) {
+    if (t.candado) continue;
+    t.densidad = tope(t.densidad + 15 * d, 10, 100);
+    if (t.filtro != null) t.filtro = tope(t.filtro + 20 * d, 0, 127);
+    if (modo === "igual") { t.seed = null; t.edits = {}; }
+    t.hist = [];
+  }
+  x.firmas = {}; x.editadas = {};
+  return x;
+}
+async function derivar(modo) {
+  if (!escena) return;
+  const estado = mutarEstado(estadoGuardable(), modo);
+  await preparar(true);
+  const i = arreglo.partes.findIndex((p) => p.escena === escena.id);
+  if (i < 0) throw new Error("La parte de esta escena ya no está en la línea de tiempo.");
+  const base = arreglo.partes[i], id = nuevoId();
+  Partes.insertarDespues(arreglo, i, {nombre: `${base.nombre} ${{mas: "+", menos: "−", igual: "var"}[modo]}`, compases: base.compases, tipo: base.tipo || "",
+    energia: tope((base.energia ?? 0.5) + 0.2 * (modo === "mas" ? 1 : modo === "menos" ? -1 : 0), 0, 1), escena: id});
+  arreglo.taller = Object.assign({}, arreglo.taller, {[id]: estado});
+  await abrirEscena(i + 1, false, true);
+  nota(`«${arreglo.partes[i + 1].nombre}» quedó justo después de «${base.nombre}» (lo que venía después se corrió).`);
+}
+
+// ---- Vista de escenas del tema: las partes en fila y lo global (entrada, energía, armonía, viaje, fills) ----
+const PROGS = () => (((E.opciones || {}).pads || {}).progresion || []);
+const VIAJES = [["0 2 3 4", "Viaje i → iii → iv → v"], ["0 3 4 0", "Viaje i → iv → v → i"], ["0 5 3 4", "Viaje i → vi → iv → v"], ["0 1 0 6", "Viaje i → ♭II → i → ♭VII"]];
+const GIROS = [["", "Sin giro"], ["bII", "Giro ♭II"], ["bVI_bII", "Giro ♭VI→♭II"], ["bVII_bII", "Giro ♭VII→♭II"], ["tritono", "Giro tritono"]];
+// Cada cambio de la vista: sobre el tema fresco, y se guarda entero (son cambios de estructura).
+async function cambiarTema(fn) {
+  try {
+    await preparar(true);
+    if (fn(arreglo) === false) return;
+    await guardarArreglo();
+    if (escena) { const i = arreglo.partes.findIndex((p) => p.escena === escena.id); if (i >= 0) Object.assign(escena, {parte: i, desde: Partes.inicio(arreglo, i), largo: arreglo.partes[i].compases}); }
+    pintar();
+  } catch (e) { nota(e.message); }
+}
+function bloqueDe(a, i) {
+  const c0 = Partes.inicio(a, i);
+  return (a.armonia || []).find((b) => b.desde <= c0 && b.desde + b.compases > c0) || null;
+}
+function ponerArmonia(a, i, cambios) {
+  const c0 = Partes.inicio(a, i), L = a.partes[i].compases, previo = bloqueDe(a, i) || Partes.bloqueBase(a);
+  Partes.reemplazarArmonia(a, c0, c0 + L, [Object.assign({}, previo, {desde: c0, compases: L, propia: true}, cambios)]);
+  Partes.ajustarArmonia(a);
+}
+function vistaTema() {
+  const a = arreglo, n = a.partes.length;
+  const cols = `150px ${a.partes.map((p) => `minmax(90px, ${p.compases}fr)`).join(" ")}`;
+  const fila = (rotulo, celdas) => [el("div", {className: "vt-rot", textContent: rotulo}), ...celdas];
+  const celdas = [];
+  // Escenas
+  celdas.push(...fila("Escenas", a.partes.map((p, i) => el("div", {className: "vt-escena" + (p.escena ? " taller" : "") + (escena && escena.parte === i ? " abierta" : "")}, [
+    el("button", {type: "button", className: "vt-abrir", onclick: () => { vista = "taller"; abrirEscena(i).catch((e) => nota(e.message)); }, title: "Abrir en el taller"}, [
+      el("b", {textContent: p.nombre || `Parte ${i + 1}`}), el("span", {textContent: `${p.compases} comp. · E${Math.round((p.energia ?? 0.5) * 100)}${p.escena ? " · taller" : ""}`})]),
+    el("div", {className: "vt-mover"}, [boton("←", () => cambiarTema((x) => Partes.moverParte(x, i, -1)), {disabled: i === 0, ariaLabel: `Mover ${p.nombre} antes`}),
+      boton("→", () => cambiarTema((x) => Partes.moverParte(x, i, 1)), {disabled: i === n - 1, ariaLabel: `Mover ${p.nombre} después`})])]))));
+  // Entrada
+  celdas.push(...fila("Entrada", a.partes.map((p, i) => {
+    if (i === 0) return el("div", {className: "vt-celda mut", textContent: "Inicio"});
+    const t = Partes.entradaDe(a, i);
+    return selector(t ? t.receta : "", [["", "Directa (sin transición)"], ["auto", "Auto: según la energía"], ...Partes.RECETAS],
+      (v) => cambiarTema((x) => { const r = v === "auto" ? Partes.recetaAuto(x.partes[i - 1].energia, x.partes[i].energia) : v; Partes.ponerEntrada(x, i, r); aplicarChoques(x); }), `Entrada a ${p.nombre}`);
+  })));
+  // Energía
+  celdas.push(...fila("Energía", a.partes.map((p, i) => {
+    const e = p.energia ?? 0.5;
+    return el("div", {className: "vt-energia", title: "Toca a la altura que quieras", ariaLabel: `Energía ${p.nombre}: ${Math.round(e * 100)}%`,
+      onclick: (ev) => { const r = ev.currentTarget.getBoundingClientRect(), v = Math.round(tope(1 - (ev.clientY - r.top) / r.height, 0, 1) * 20) / 20; cambiarTema((x) => { x.partes[i].energia = v; }); }},
+      [el("div", {className: "vt-barra", style: `height:${Math.round(e * 100)}%`})]);
+  })));
+  // Armonía
+  celdas.push(...fila("Armonía", a.partes.map((p, i) => {
+    const b = bloqueDe(a, i), valor = !b || b.propia === false ? "tema" : b.modo === "viaje" ? "viaje" : b.progresion;
+    return el("div", {className: "vt-pila"}, [
+      selector(valor, [["tema", "La del tema"], ...(valor === "viaje" ? [["viaje", "Viaje (abajo)"]] : []), ["drone_modal", "Fija (drone)"], ...PROGS().map((x) => [x, x.replace(/_/g, "–")])],
+        (v) => v !== "viaje" && cambiarTema((x) => ponerArmonia(x, i, v === "tema" ? {propia: false} : {modo: "progresion", progresion: v})), `Armonía de ${p.nombre}`),
+      selector((b && b.giro) || "", GIROS, (v) => cambiarTema((x) => ponerArmonia(x, i, {giro: v})), `Giro de ${p.nombre}`)]);
+  })));
+  // Viaje
+  celdas.push(...fila("Viaje", a.partes.map((p, i) => {
+    const b = bloqueDe(a, i), activo = b && b.modo === "viaje" && b.propia !== false;
+    return selector(activo ? b.viaje : "", [["", "—"], ...VIAJES], (v) => cambiarTema((x) => ponerArmonia(x, i, v ? {modo: "viaje", viaje: v, forma: (b && b.forma) || "quintas"} : {modo: "progresion"})), `Viaje de ${p.nombre}`);
+  })));
+  // Si chocan fills (el fill de la escena al final y la transición que entra a la siguiente)
+  celdas.push(...fila("Si chocan fills", a.partes.map((p, i) => {
+    const t = i + 1 < n ? Partes.entradaDe(a, i + 1) : null;
+    if (!p.escena || !t) return el("div", {className: "vt-celda mut", textContent: !t ? "Sin transición al final" : "Solo en escenas del taller"});
+    const est = (a.taller || {})[p.escena] || {};
+    return selector(est.choque || "transicion", [["transicion", "Gana la transición"], ["escena", "Gana el fill de la escena"], ["ambos", "Suenan los dos"]],
+      (v) => cambiarTema((x) => { x.taller[p.escena] = Object.assign({}, x.taller[p.escena], {choque: v}); if (escena && escena.id === p.escena) S.choque = v; aplicarChoques(x); }), `Si chocan fills en ${p.nombre}`);
+  })));
+  return el("section", {className: "pista"}, [
+    el("p", {className: "mut", textContent: `Toca una escena para abrirla en el taller. Las filas de abajo son de todo el tema: no tocan las notas de las escenas. ${Partes.total(a)} compases.`}),
+    el("div", {className: "vt", style: `grid-template-columns:${cols}`}, celdas)]);
+}
+// «Gana el fill de la escena»: la transición que viene no trae batería (y al revés).
+function aplicarChoques(a) {
+  a.partes.forEach((p, i) => {
+    const t = i + 1 < a.partes.length ? Partes.entradaDe(a, i + 1) : null, est = p.escena && (a.taller || {})[p.escena];
+    if (t && est && ((est.beat || {}).fills || {}).cada && t.receta !== "respiro") t.bateria = Object.assign({}, t.bateria, {on: (est.choque || "transicion") !== "escena"});
+  });
 }
 
 // ---- Entradas en la escena: dónde suena cada sonido y cómo entra; la regla elige qué se escucha ----
@@ -778,6 +947,7 @@ async function abrirEscena(i, reemplazar, yaFresco) {
   await preparar();   // las pistas de los instrumentos que use esta escena
   arreglo.partes[i].escena = id;
   await generarBeat(!S.beat.seeds);
+  if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
   for (const t of S.inst) await generarPista(t, !t.seed);
   pintar(); await guardarEscena();
   if (sonando) await escuchar();
@@ -797,6 +967,9 @@ function pintarEscenas() {
     el("option", {value: String(i), textContent: `${i + 1} · ${p.nombre || "Parte"} · ${p.compases} c${p.escena ? " ●" : ""}`})));
   sel.value = escena ? String(escena.parte) : "";
 }
+$("ver-taller").onclick = () => { vista = "taller"; pintar(); };
+$("ver-tema").onclick = () => { vista = "tema"; preparar(true).then(pintar).catch((e) => nota(e.message)); };
+$("derivar").onchange = (ev) => { const v = ev.target.value; ev.target.value = ""; if (v) hacer(() => derivar(v)); };
 $("escena").onchange = (ev) => ev.target.value !== "" && abrirEscena(+ev.target.value).catch((e) => nota(e.message));
 $("nueva").onclick = () => nuevaEscena(+$("largo").value).catch((e) => nota(e.message));
 $("solo").onchange = (ev) => hacer(async () => { S.soloEscena = ev.target.checked; });
