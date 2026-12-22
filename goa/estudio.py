@@ -223,7 +223,7 @@ def _validar(datos, salidas_validas=None):
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
         mezcla = p.get("mezcla_drum")
-        if p.get("tipo") == "kit" and isinstance(mezcla, dict):
+        if p.get("tipo") in ("kit", "bateria") and isinstance(mezcla, dict):
             niveles = {str(n): _num(mezcla[str(n)], 100, 0, 150) for n in range(128) if str(n) in mezcla}
             if niveles:
                 pistas[-1]["mezcla_drum"] = niveles
@@ -1111,9 +1111,9 @@ def validar_filas_kit(datos):
 
 
 def _mezcla_kit(pistas, eventos):
-    """Mixer del kit (MC-101): escala la fuerza de cada sonido (0-150 %; 0 lo calla). No toca los clips."""
+    """Mixer de las baterías (Circuit y kit de la MC-101): escala la fuerza de cada sonido (0-150 %; 0 lo calla). No toca los clips."""
     ganancia = {(p["salida"], p["canal"] - 1, int(n)): g for p in pistas.values()
-                if p.get("tipo") == "kit" and not p.get("mute") for n, g in (p.get("mezcla_drum") or {}).items()}
+                if p.get("tipo") in ("kit", "bateria") and not p.get("mute") for n, g in (p.get("mezcla_drum") or {}).items()}
     if not ganancia:
         return
     for t, es in eventos.items():

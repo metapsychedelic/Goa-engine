@@ -30,6 +30,14 @@ class Taller(unittest.TestCase):
         self.assertEqual(a["pistas"][0]["mezcla_drum"], {"36": 50, "38": 0})
         self.assertEqual(self.compilar(a, solo=True), [(36, 50)])
 
+    def test_mixer_circuit(self):
+        a = estudio.validar({"pistas": [{"id": "b", "nombre": "b", "salida": "X", "canal": 10, "tipo": "bateria", "mezcla_drum": {"60": 50}}]})
+        self.assertEqual(a["pistas"][0]["mezcla_drum"], {"60": 50})
+        e = estudio.Estudio(a)
+        e.escucha = {"pista": "b", "notas": [[0, 60, 100, 6]], "compases": 1, "desde": 0, "pasos": 16, "loop": True, "junto": [], "solo": True}
+        e.compilar()
+        self.assertEqual(notas(e), [(60, 50)])
+
     def test_solo_la_escena(self):
         self.assertEqual(self.compilar(arreglo(), solo=True), [(36, 100), (38, 100)])
         self.assertIn((70, 100), self.compilar(arreglo(), solo=False))

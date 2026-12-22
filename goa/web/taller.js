@@ -1,10 +1,12 @@
-// Taller de escena (paso 1): beat en el kit de la MC-101, bajo y un sinte, en loop.
-// Cada pista guarda su seed; «Otra idea» pide una nueva y ↶ vuelve. «Pasar a la línea» la suma como una parte.
+// Taller de escena (paso 1): el beat (Circuit + kit de la MC-101) en una grilla, bajo y un sinte, en loop.
+// Cada parte guarda su seed; «Otra idea» pide una nueva y ↶ vuelve. Los pasos tocados a mano van encima. «Pasar a la línea» la suma como una parte.
 "use strict";
 const SONIDOS = [["Bombo", 36, "bombo"], ["Rim", 37, "perc"], ["Caja", 38, "caja"], ["Clap", 39, "perc2"],
   ["Hat cerrado", 42, "hat"], ["Hat pedal", 44, "shaker"], ["Hat abierto", 46, "capa"], ["Tom bajo", 41, "tom"],
   ["Tom medio", 45, "tom"], ["Tom alto", 48, "tom"], ["Crash", 49, ""], ["Ride", 51, "ride"],
   ["FX 1", 60, ""], ["FX 2", 62, ""]];
+// Las 4 Drums de la Circuit (canal 10): el beat principal.
+const CIRCUIT = [["Drum 1 · Bombo", 60, "bombo"], ["Drum 2 · Caja", 62, "caja"], ["Drum 3 · Hat", 64, "hat"], ["Drum 4 · Capa", 65, "capa"]];
 const $ = (i) => document.getElementById(i);
 const el = (tag, props, hijos) => { const e = Object.assign(document.createElement(tag), props || {}); (hijos || []).forEach((h) => h && e.append(h)); return e; };
 async function api(ruta, datos) {
@@ -15,11 +17,11 @@ async function api(ruta, datos) {
 }
 const nota = (t) => { $("nota").textContent = t; };
 let E = null, arreglo = null, sonando = false, turno = 0;
-const S = {compases: 8, apagados: [37, 39, 44, 41, 45, 48, 49, 51, 60, 62], abierto: false,
-  beat: {estilo: "goa", densidad: 60, seeds: null, notas: [], hist: []},
+const S = {compases: 8, abierto: true, vista: -1,
+  beat: {estilo: "goa", densidad: 60, seeds: null, c: [], m: [], toques: {}, vacio: false, off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 60, 62]}, hist: []},
   bajo: {pista: "bajo", estilo: "rolling", densidad: 100, octava: 0, seed: null, notas: [], hist: []},
   sinte: {pista: "sec0", estilo: "clasico", densidad: 100, octava: 0, seed: null, notas: [], hist: []}};
-const guardarLocal = () => { try { localStorage.setItem("taller:1", JSON.stringify(S)); } catch (e) { /* sin memoria del navegador */ } };
+const guardarLocal = () => { try { localStorage.setItem("taller:2", JSON.stringify(S)); } catch (e) { /* sin memoria del navegador */ } };
 
 // Las pistas del arreglo que usa el taller (se crean si faltan).
 async function preparar() {
@@ -31,6 +33,10 @@ async function preparar() {
     const salida = (arreglo.pistas.find((p) => p.tipo === "looper") || {}).salida || E.salidas.find((x) => /mc-?101|ch345/i.test(x)) || E.salidas[0];
     kit = {id: "kit-taller", nombre: "Batería MC-101", salida, canal: 8, tipo: "kit", color: "#f0a46b", nivel: 100};
     arreglo.pistas.push(kit); cambia = true;
+  }
+  if (!arreglo.pistas.some((p) => p.tipo === "bateria")) {
+    const salida = E.salidas.find((x) => /circuit/i.test(x)) || E.salidas[0];
+    arreglo.pistas.push({id: "bateria", nombre: "Batería (Circuit)", salida, canal: 10, tipo: "bateria", color: "#f2b866", nivel: 100}); cambia = true;
   }
   const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel}));
   if (JSON.stringify(kit.filas) !== JSON.stringify(filas)) { kit.filas = filas; cambia = true; }
@@ -47,18 +53,52 @@ const guardarArreglo = async () => {
   if (r.recargar) throw new Error("El tema cambió en otra pantalla: recarga esta página.");
 };
 const kit = () => arreglo.pistas.find((p) => p.tipo === "kit");
+const circuit = () => arreglo.pistas.find((p) => p.tipo === "bateria");
+const APARATOS = {c: ["Circuit", CIRCUIT, circuit], m: ["MC-101", SONIDOS, kit]};
 
-async function generarBeat(nueva) {
+// Circuit y MC-101 se generan juntas con las mismas seeds, para que se acompañen.
+// Qué seed mueve cada papel (las mismas voces en la Circuit y en la MC-101).
+const VOZ = {bombo: "bombo", caja: "caja", hat: "hats", capa: "capa", shaker: "shaker", ride: "ride", perc: "perc", perc2: "perc"};
+async function generarBeat(nueva, voz) {
   const b = S.beat;
-  const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel: S.apagados.includes(n) ? "" : papel}));
-  const r = await api("/api/estudio/bateria", {modo: "beat", kit: true, filas, estilo: b.estilo, compases: S.compases, cuantas: 1,
-    densidad: b.densidad / 100, mismas: !nueva && b.seeds ? [b.seeds] : undefined});
+  const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel: b.off.m.includes(n) ? "" : papel}));
+  const r = await api("/api/estudio/bateria", {modo: "beat", estilo: b.estilo, compases: S.compases, cuantas: 1,
+    densidad: b.densidad / 100, ...b.control, mismas: !nueva && !voz && b.seeds ? [b.seeds] : undefined,
+    base: voz ? b.seeds : undefined, variar: voz ? [voz] : undefined, junto: {filas, solo_capas: false}});
   const clip = r.candidatas[0].clip;
-  if (nueva && b.seeds) b.hist.push(b.seeds);
-  b.seeds = clip.seeds; b.notas = clip.notas;
+  if (nueva && b.seeds) b.hist.push({seeds: b.seeds, toques: b.toques, vacio: b.vacio});
+  if (nueva) { b.toques = {}; b.vacio = false; }
+  b.seeds = clip.seeds; b.c = clip.notas;
+  b.m = filas.some((f) => ["bombo", "caja", "hat", "capa", "shaker", "ride", "perc", "perc2"].includes(f.papel)) ? clip.junto.notas : [];
 }
+// Lo que suena de un aparato: lo generado, menos lo apagado, más los pasos tocados a mano.
+function notasBeat(d) {
+  const b = S.beat, on = APARATOS[d][1].map((x) => x[1]).filter((n) => !b.off[d].includes(n));
+  const res = (b.vacio ? [] : b[d]).filter((n) => on.includes(n[1]) && b.toques[`${d}:${n[1]}:${Math.floor(n[0] / 6)}`] !== 0);
+  const hay = new Set(res.map((n) => `${d}:${n[1]}:${Math.floor(n[0] / 6)}`));
+  for (const [k, v] of Object.entries(b.toques)) {
+    const [dk, n, paso] = k.split(":");
+    if (v && dk === d && on.includes(+n) && +paso < S.compases * 16 && !hay.has(k)) res.push([paso * 6, +n, 108, 3]);
+  }
+  return res.sort((x, y) => x[0] - y[0]);
+}
+// Otra idea para una sola voz (otro hat, otra caja): el resto del beat no se mueve.
+async function otraVoz(voz) {
+  const b = S.beat, antes = {seeds: b.seeds, toques: b.toques, vacio: b.vacio};
+  const suyas = ["c", "m"].flatMap((d) => APARATOS[d][1].filter((x) => VOZ[x[2]] === voz).map((x) => `${d}:${x[1]}:`));
+  const firma = () => JSON.stringify([...b.c, ...b.m].filter((n) => [...APARATOS.c[1], ...APARATOS.m[1]].some((x) => x[1] === n[1] && VOZ[x[2]] === voz)).map((n) => [n[0], n[1]]));
+  const vieja = firma();
+  for (let k = 0; k < 8 && firma() === vieja; k++) await generarBeat(false, voz);   // si sale igual, otra vez
+  b.hist.push(antes);
+  b.toques = Object.fromEntries(Object.entries(b.toques).filter(([k]) => !suyas.some((p) => k.startsWith(p))));
+  if (b.vacio) { b.vacio = false; for (const d of ["c", "m"]) for (const x of APARATOS[d][1]) if (VOZ[x[2]] !== voz) for (const n of b[d]) if (n[1] === x[1]) b.toques[`${d}:${x[1]}:${Math.floor(n[0] / 6)}`] ??= 0; }
+  if (firma() === vieja) nota("Esa voz casi no tiene variantes en este estilo.");
+}
+
+const FIGURAS = {clasico: "figura_clasico", psytrance: "figura_psy"};
 async function generarPista(t, nueva) {
-  const ajustes = {estilo: t.estilo, densidad: t.densidad / 100};
+  const ajustes = {...t.control, estilo: t.estilo, densidad: t.densidad / 100};
+  if (!FIGURAS[t.estilo]) delete ajustes.figura;
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: S.compases, ajustes, cuantas: 1,
     seeds: !nueva && t.seed ? [t.seed] : undefined});
   const c = r.candidatas[0];
@@ -66,12 +106,11 @@ async function generarPista(t, nueva) {
   t.seed = c.seed; t.notas = c.clip.notas;
 }
 const transponer = (t) => t.notas.map(([p, n, v, d]) => [p, Math.max(0, Math.min(127, n + 12 * t.octava)), v, d]);
-const activos = () => S.beat.notas.filter((n) => !S.apagados.includes(n[1]));
 
 async function escuchar() {
   if (!E.estado || !E.estado.activo) E.estado = await api("/api/estudio/modo", {activo: true});
-  const junto = [S.bajo, S.sinte].filter((t) => arreglo.pistas.some((p) => p.id === t.pista)).map((t) => ({pista: t.pista, notas: transponer(t)}));
-  await api("/api/estudio/escuchar", {pista: kit().id, notas: activos(), junto, compases: S.compases, desde: 0, pasos: S.compases * 16, loop: true, solo: true});
+  const junto = [{pista: kit().id, notas: notasBeat("m")}, ...[S.bajo, S.sinte].filter((t) => arreglo.pistas.some((p) => p.id === t.pista)).map((t) => ({pista: t.pista, notas: transponer(t)}))];
+  await api("/api/estudio/escuchar", {pista: circuit().id, notas: notasBeat("c"), junto, compases: S.compases, desde: 0, pasos: S.compases * 16, loop: true, solo: true});
   sonando = true;
   const est = await api("/api/estudio/estado");
   nota(est.reloj ? "Sonando en loop." : "Listo, pero sin reloj: dale play a la Circuit.");
@@ -98,32 +137,80 @@ function deslizador(valor, max, alCambiar, rotulo, ver) {
 }
 const boton = (textContent, onclick, props) => el("button", Object.assign({type: "button", textContent, onclick}, props));
 
+async function volumen(d, n, v) {
+  try {
+    const t = APARATOS[d][2](); t.mezcla_drum = Object.assign({}, t.mezcla_drum, {[n]: v});
+    await guardarArreglo(); if (sonando) await escuchar();
+  } catch (e) { nota(e.message); }
+}
+// Un paso de la grilla: en «todos» cambia ese paso en cada compás.
+function tocarPaso(d, n, i, encendido) {
+  const b = S.beat;
+  if (b.off[d].includes(n)) b.off[d] = b.off[d].filter((x) => x !== n);
+  const compases = S.vista < 0 ? [...Array(S.compases).keys()] : [S.vista];
+  for (const c of compases) b.toques[`${d}:${n}:${c * 16 + i}`] = encendido ? 0 : 1;
+}
+function grilla(d) {
+  const [titulo, sonidos, pista] = APARATOS[d], mezcla = pista().mezcla_drum || {};
+  const base = Math.max(0, S.vista) * 16, hay = new Set(notasBeat(d).map((n) => `${n[1]}:${Math.floor(n[0] / 6)}`));
+  const filas = sonidos.map(([nombre, n, papel]) => {
+    const on = !S.beat.off[d].includes(n);
+    const [vol] = deslizador(mezcla[n] ?? 100, 150, (v) => volumen(d, n, v), `Volumen ${titulo} ${nombre}`, (v) => v + "%");
+    vol.title = `${mezcla[n] ?? 100}%`;
+    const pasos = [...Array(16).keys()].map((i) => {
+      const lleno = hay.has(`${n}:${base + i}`);
+      return el("button", {type: "button", className: "paso" + (lleno ? " on" : "") + (i % 4 ? "" : " uno"), ariaLabel: `${titulo} ${nombre} paso ${i + 1}`, ariaPressed: String(lleno),
+        onclick: () => hacer(async () => { const antes = S.beat.off[d].includes(n); tocarPaso(d, n, i, lleno); if (antes) await generarBeat(false); })});
+    });
+    const otra = VOZ[papel] ? boton("⟳", () => hacer(() => otraVoz(VOZ[papel])), {disabled: !on, title: `Otra idea solo para ${nombre.replace(/^Drum \d · /, "").toLowerCase()}`, ariaLabel: `Otra idea ${titulo} ${nombre}`}) : el("span");
+    return el("div", {className: "son" + (on ? "" : " apagado")}, [boton(on ? "●" : "○", () => hacer(async () => {
+      S.beat.off[d] = on ? [...S.beat.off[d], n] : S.beat.off[d].filter((x) => x !== n); await generarBeat(false);
+    }), {title: on ? "Actúa" : "No actúa"}), el("span", {textContent: nombre}), otra, vol, ...pasos]);
+  });
+  return [el("div", {className: "aparato", textContent: titulo}), ...filas];
+}
+// Los controles finos, plegados: valen sobre la misma idea (misma seed).
+function control(x, filas, regenerar) {
+  x.control = x.control || {};
+  const fila = ([clave, rotulo, defecto, opciones, max]) => {
+    const poner = (v) => hacer(async () => { x.control[clave] = v; await regenerar(); });
+    const valor = x.control[clave] ?? defecto;
+    if (opciones) return el("label", {className: "ctl"}, [el("span", {textContent: rotulo}), selector(String(valor), opciones.map(([v, t]) => [String(v), t]), (v) => poner(opciones.find((o) => String(o[0]) === v)[0]), rotulo)]);
+    const [r, out] = deslizador(Math.round(valor * 100), max || 100, (v) => poner(v / 100), rotulo, (v) => v + "%");
+    return el("label", {className: "ctl"}, [el("span", {textContent: rotulo}), r, out]);
+  };
+  return el("details", {open: !!x.abreControl, ontoggle: (ev) => { x.abreControl = ev.target.open; guardarLocal(); }},
+    [el("summary", {textContent: "Control"}), el("div", {className: "ctls"}, filas.map(fila))]);
+}
+const CONTROL_BEAT = [["variacion", "Variación de bombo y caja", 0.4], ["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
+  ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3], ["ghost", "Ghost notes", 0.5],
+  ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]], ["caja", "Caja", "firme", [["firme", "Firme en 2 y 4"], ["ghosts", "Solo ghosts"]]]];
+const largo = ["gate", "Largo de nota", 0.55];
+function controlSinte(t) {
+  const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
+  return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]])]],
+    ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
+    ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], largo].filter(Boolean);
+}
+
 function tarjetaBeat() {
-  const b = S.beat, mezcla = kit().mezcla_drum || {};
+  const b = S.beat;
   const [dens, dv] = deslizador(b.densidad, 100, (v) => hacer(async () => { b.densidad = v; await generarBeat(false); }), "Densidad del beat", (v) => v + "%");
+  if (S.vista >= S.compases) S.vista = -1;
   const det = el("details", {open: S.abierto, ontoggle: (ev) => { S.abierto = ev.target.open; guardarLocal(); }},
-    [el("summary", {textContent: "Sonidos y mixer del kit"}), el("p", {className: "mut", textContent: "● actúa en el beat · ○ no. El volumen cambia la fuerza de cada nota y vale para todo el tema. Toms, crash y FX todavía no entran en el beat: llegan con los fills."})]);
-  for (const [nombre, n] of SONIDOS) {
-    const on = !S.apagados.includes(n);
-    const [vol, vv] = deslizador(mezcla[n] ?? 100, 150, async (v) => {
-      try {
-        const k = kit(); k.mezcla_drum = Object.assign({}, k.mezcla_drum, {[n]: v});
-        await guardarArreglo(); if (sonando) await escuchar();
-      } catch (e) { nota(e.message); }
-    }, "Volumen " + nombre, (v) => v + "%");
-    det.append(el("div", {className: "son"}, [boton(on ? "●" : "○", () => hacer(async () => {
-      S.apagados = on ? [...S.apagados, n] : S.apagados.filter((x) => x !== n); await generarBeat(false);
-    }), {title: on ? "Actúa" : "No actúa"}), el("span", {textContent: nombre}), vol, vv]));
-  }
+    [el("summary", {textContent: "Grilla y mixer"}), ...grilla("c"), ...grilla("m")]);
   return el("section", {className: "pista"}, [
-    el("div", {className: "fila"}, [el("b", {textContent: "Beat · MC-101"}),
+    el("div", {className: "fila"}, [el("b", {textContent: "Beat"}),
       selector(b.estilo, Object.keys(E.beats).map((k) => [k, k.replace(/_/g, " ")]), (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat"),
-      boton("↶", () => hacer(async () => { b.seeds = b.hist.pop(); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
-      boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"})]),
+      boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
+      boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
+      boton("Vaciar", () => hacer(async () => { b.hist.push({seeds: b.seeds, toques: b.toques, vacio: b.vacio}); b.toques = {}; b.vacio = true; }), {title: "Grilla en blanco para armar el groove a mano"}),
+      selector(String(S.vista), [["-1", "Editar todos los compases"], ...[...Array(S.compases).keys()].map((i) => [String(i), `Solo el compás ${i + 1}`])], (v) => hacer(async () => { S.vista = +v; }), "Compás que se edita")]),
     el("div", {className: "fila"}, [el("span", {textContent: "Densidad"}), el("div", {style: "flex:1"}, [dens]), dv]),
+    control(b, CONTROL_BEAT, () => generarBeat(false)),
     det]);
 }
-function tarjetaPista(t, titulo, estilos, motores) {
+function tarjetaPista(t, titulo, estilos, filas, motores) {
   const [dens, dv] = deslizador(t.densidad, 100, (v) => hacer(async () => { t.densidad = v; await generarPista(t, false); }), "Densidad " + titulo, (v) => v + "%");
   return el("section", {className: "pista"}, [
     el("div", {className: "fila"}, [el("b", {textContent: titulo}),
@@ -134,12 +221,13 @@ function tarjetaPista(t, titulo, estilos, motores) {
       boton("+", () => hacer(async () => { t.octava = Math.min(2, t.octava + 1); }), {title: "Subir octava"}),
       boton("↶", () => hacer(async () => { t.seed = t.hist.pop(); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"})]),
-    el("div", {className: "fila"}, [el("span", {textContent: "Densidad"}), el("div", {style: "flex:1"}, [dens]), dv, el("span", {className: "mut", textContent: t.seed || ""})])]);
+    el("div", {className: "fila"}, [el("span", {textContent: "Densidad"}), el("div", {style: "flex:1"}, [dens]), dv, el("span", {className: "mut", textContent: t.seed || ""})]),
+    control(t, filas, () => generarPista(t, false))]);
 }
 function pintar() {
   $("pistas").replaceChildren(tarjetaBeat(),
-    tarjetaPista(S.bajo, "Bajo", [["rolling", "Rolling"], ["offbeat", "Offbeat"], ["galope", "Galope"]]),
-    tarjetaPista(S.sinte, "Sinte", [["clasico", "Goa clásico"], ["psytrance", "Psytrance"], ["acido", "Ácido"], ["rolling", "Rolling"], ["arpegio3", "Arpegio"]],
+    tarjetaPista(S.bajo, "Bajo", [["rolling", "Rolling"], ["offbeat", "Offbeat"], ["galope", "Galope"]], [largo]),
+    tarjetaPista(S.sinte, "Sinte", [["clasico", "Goa clásico"], ["psytrance", "Psytrance"], ["acido", "Ácido"], ["rolling", "Rolling"], ["arpegio3", "Arpegio"]], controlSinte(S.sinte),
       E.motores.filter((m) => m.id.startsWith("sec")).map((m) => [m.id, `${m.nombre} · ${m.salida} ch ${m.canal}`])));
 }
 
@@ -157,7 +245,8 @@ async function pasar() {
     arreglo.clips[cid] = {nombre: `${nombre} · Escena ${num}`, motor, seed: String(seed || ""), compases: S.compases, notas};
     arreglo.regiones.push({id: `r${marca}${k}`, pista, clip: cid, desde: antes * 16, pasos: S.compases * 16, sigue: false});   // suena igual que en el taller
   };
-  poner(kit().id, activos(), "Beat", "kit", S.beat.seeds && S.beat.seeds.bombo, 0);
+  poner(circuit().id, notasBeat("c"), "Beat Circuit", "bateria", S.beat.seeds && S.beat.seeds.bombo, 0);
+  poner(kit().id, notasBeat("m"), "Beat MC-101", "kit", S.beat.seeds && S.beat.seeds.bombo, 3);
   poner(S.bajo.pista, transponer(S.bajo), "Bajo", "bajo", S.bajo.seed, 1);
   poner(S.sinte.pista, transponer(S.sinte), "Sinte", S.sinte.pista, S.sinte.seed, 2);
   await guardarArreglo();
@@ -175,7 +264,7 @@ window.addEventListener("pagehide", () => { if (sonando) navigator.sendBeacon("/
 
 (async () => {
   try {
-    const g = JSON.parse(localStorage.getItem("taller:1") || "null");
+    const g = JSON.parse(localStorage.getItem("taller:2") || "null");
     if (g) Object.assign(S, g);
   } catch (e) { /* sin memoria del navegador */ }
   try {
