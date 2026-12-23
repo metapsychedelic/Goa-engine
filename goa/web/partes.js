@@ -93,6 +93,40 @@
     reemplazarArmonia(a, fin, fin + (parte.compases || L), propia.map((b) => Object.assign({}, b, {desde: b.desde + L})));
     ajustarArmonia(a);
   }
+  // Un conector (una transición entre dos partes) justo después de la `i`: la armonía NO se copia; el bloque que
+  // suena al final de la parte `i` se estira y cubre la transición (un viaje sigue de corrido, no vuelve a empezar).
+  function insertarConector(a, i, parte) {
+    const c0 = inicio(a, i), fin = c0 + a.partes[i].compases, n = parte.compases || 8;
+    const termina = (a.armonia || []).find((b) => b.desde < fin && b.desde + b.compases === fin);
+    insertarCompases(a, fin, n);
+    if (termina) termina.compases += n;   // (el que cruzaba el límite ya se estiró en insertarCompases)
+    a.partes.splice(i + 1, 0, Object.assign({}, parte, {compases: n}));
+    ajustarArmonia(a);
+  }
+  // Los bloques de armonía seguidos que son iguales (misma tónica, escala, modo, progresión o viaje…) pasan a
+  // ser uno solo: el viaje o la progresión siguen de corrido en vez de volver a empezar en cada trozo.
+  const firmaBloque = (b) => JSON.stringify(Object.keys(b).filter((k) => k !== "desde" && k !== "compases").sort().map((k) => [k, b[k]]));
+  function juntarIguales(a) {
+    const res = [];
+    for (const b of (a.armonia || []).slice().sort((x, y) => x.desde - y.desde)) {
+      const u = res[res.length - 1];
+      if (u && u.desde + u.compases === b.desde && firmaBloque(u) === firmaBloque(b)) u.compases += b.compases;
+      else res.push(Object.assign({}, b));
+    }
+    const antes = (a.armonia || []).length;
+    a.armonia = res;
+    return antes - res.length;
+  }
+  // Quita el bloque `i`: sus compases los cubre el anterior (o el siguiente, si es el primero).
+  function quitarBloque(a, i) {
+    const bs = a.armonia || [];
+    if (bs.length < 2 || !bs[i]) return false;
+    const b = bs[i];
+    if (i > 0) bs[i - 1].compases += b.compases;
+    else { bs[1].desde = b.desde; bs[1].compases += b.compases; }
+    bs.splice(i, 1);
+    return true;
+  }
   const bloqueBase = (a) => ({tonica: a.tema.tonica, escala: a.tema.escala, modo: "progresion", progresion: "i_bII", cada: 2, viaje: "0 2 3 4", tono: 0});
   // La armonía cubre justo el tema, sin huecos ni encimas.
   function ajustarArmonia(a) {
@@ -187,7 +221,7 @@
     a.transiciones.push(t);
     return t;
   }
-  const api = {correrMarcas, quitarMarcas, insertarDespues, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  const api = {correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

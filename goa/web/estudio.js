@@ -4399,6 +4399,61 @@ function partirBloque(i, compas) {
   });
   E.armSel = i + 1; pintar();
 }
+function quitarBloque(i) {
+  if (E.arreglo.armonia.length < 2) return aviso("Es el único bloque: la armonía tiene que cubrir el tema", true);
+  cambio((a) => { Partes.quitarBloque(a, i); });
+  E.armSel = Math.max(0, i - 1); aviso("Bloque quitado: sus compases los cubre el de al lado"); pintar();
+}
+// Copiar, cortar y pegar la armonía de un bloque (como un clip). Lo copiado es la armonía (tónica, escala, modo,
+// progresión o viaje…), no el lugar: al pegar toma el lugar donde la pegas.
+const sinLugar = (b) => { const x = JSON.parse(JSON.stringify(b)); delete x.desde; delete x.compases; return x; };
+function copiarBloque(i) {
+  const b = E.arreglo.armonia[i];
+  if (!b) return;
+  E.copiaArm = sinLugar(b);
+  aviso(`Armonía copiada (${textoBloque(b)}): elige un bloque o haz clic dentro de uno y Ctrl+V`);
+}
+function cortarBloque(i) {
+  if (E.arreglo.armonia.length < 2) return aviso("Es el único bloque: cópialo (Ctrl+C) en vez de cortarlo", true);
+  copiarBloque(i); quitarBloque(i);
+  aviso("Armonía cortada: sus compases los cubre el bloque de al lado; pégala donde quieras (Ctrl+V)");
+}
+// Pegar: con un clic dentro del bloque (no en su comienzo), lo parte ahí y la armonía copiada va desde ese punto
+// hasta el final del bloque; si no, reemplaza la armonía del bloque entero.
+function pegarBloque(i) {
+  const b = E.arreglo.armonia[i];
+  if (!E.copiaArm) return aviso("Primero copia o corta un bloque de armonía (Ctrl+C / Ctrl+X)", true);
+  if (!b) return;
+  const c = E.punto ? Math.round(E.punto.paso / 16) : b.desde;
+  if (c > b.desde && c < b.desde + b.compases) {
+    cambio((a) => {
+      const x = a.armonia[i], nb = Object.assign({}, E.copiaArm, {desde: c, compases: x.desde + x.compases - c});
+      x.compases = c - x.desde;
+      a.armonia.splice(i + 1, 0, nb);
+    });
+    E.armSel = i + 1;
+  } else cambio((a) => { Object.assign(a.armonia[i], E.copiaArm); });
+  aviso("Armonía pegada"); pintar();
+}
+// Las teclas de la franja de armonía (cuando lo último que tocaste fue ella): como con los clips.
+function teclaArmonia(ev) {
+  const i = Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1), ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+  if (!E.focoArm || E.tab !== "armonia" || !E.arreglo.armonia[i] || ev.altKey) return false;
+  if (ctrl && k === "c") copiarBloque(i);
+  else if (ctrl && k === "x") cortarBloque(i);
+  else if (ctrl && k === "v") pegarBloque(i);
+  else if ((ctrl && k === "e") || (!ctrl && k === "s")) partirBloque(i, E.punto ? Math.round(E.punto.paso / 16) : E.arreglo.armonia[i].desde + Math.floor(E.arreglo.armonia[i].compases / 2));
+  else if (ev.key === "Delete" || ev.key === "Backspace") quitarBloque(i);
+  else return false;
+  ev.preventDefault();
+  return true;
+}
+function juntarIguales() {
+  let n = 0;
+  cambio((a) => { n = Partes.juntarIguales(a); });
+  E.armSel = Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1);
+  aviso(n ? `Se juntaron ${n} trozo${n > 1 ? "s" : ""} con la misma armonía: ahora siguen de corrido` : "No hay bloques iguales seguidos"); pintar();
+}
 function unirBloque(i) {
   if (i + 1 >= E.arreglo.armonia.length) return;
   cambio((a) => { a.armonia[i].compases += a.armonia[i + 1].compases; a.armonia.splice(i + 1, 1); });
@@ -4829,8 +4884,14 @@ function pintarTabArmonia(cuerpo) {
       b.propia === false ? el("p", {className: "es-ayuda", textContent: `Suena la del tema: ${textoBloque(b)}.`})
         : el("div", {className: "ed-campos ancho"}, controlesArmonia(b, setBloque, i)),
       el("div", {className: "x-chips"}, [
-        boton("Partir en el punto", () => partirBloque(i, E.punto ? Math.round(E.punto.paso / 16) : b.desde + Math.floor(b.compases / 2))),
+        boton("Copiar  Ctrl+C", () => copiarBloque(i)),
+        boton("Cortar  Ctrl+X", () => cortarBloque(i), {disabled: bs.length < 2}),
+        boton("Pegar  Ctrl+V", () => pegarBloque(i), {disabled: !E.copiaArm, title: "Con un clic dentro del bloque: lo parte ahí y pega desde ese punto; si no, reemplaza el bloque entero"}),
+        boton("Partir en el punto  S", () => partirBloque(i, E.punto ? Math.round(E.punto.paso / 16) : b.desde + Math.floor(b.compases / 2))),
+        boton("Unir con el anterior", () => { E.armSel = i - 1; unirBloque(i - 1); }, {disabled: i === 0}),
         boton("Unir con el siguiente", () => unirBloque(i), {disabled: i === bs.length - 1}),
+        boton("Quitar este bloque  Supr", () => quitarBloque(i), {disabled: bs.length < 2, title: "Sus compases los cubre el bloque de al lado"}),
+        boton("Juntar los iguales seguidos", juntarIguales, {title: "Los trozos seguidos con la misma armonía (por ejemplo un viaje partido por una transición) pasan a ser uno solo, de corrido"}),
         boton("Uno por parte", armoniaPorPartes),
         boton("Proponer progresiones  G", () => proponerArmonia(i)),
         pad ? boton("Congelar el pad en un clip", () => congelarPad(i), {title: "El pad en vivo de este bloque pasa a ser un clip en la pista del pad (para editarlo a mano)"}) : null]),
@@ -5168,6 +5229,8 @@ async function iniciar() {
   verBanco(localStorage.getItem("estudio:banco") !== "0");
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
+  // Supr quita un bloque de armonía solo si lo último que tocaste fue la franja de armonía (o el pad en vivo).
+  document.addEventListener("pointerdown", (ev) => { E.focoArm = !!(ev.target.closest && ev.target.closest("#es-arm, .es-padvivo, .arm-col")); }, true);
   $("es-zmas").onclick = () => zoomEn(1.4);
   $("es-zmenos").onclick = () => zoomEn(1 / 1.4);
   $("es-scroll").addEventListener("wheel", (ev) => {
@@ -5213,6 +5276,7 @@ async function iniciar() {
       if (ev.key === "Enter") { ev.preventDefault(); aceptarPropuesta(); return; }
       if (ev.key === "Escape") { ev.preventDefault(); terminarPropuesta(); return; }
     }
+    if (!P && teclaArmonia(ev)) return;
     if (!P && transSel()) {   // con una transición elegida: las teclas van a ella
       const hecho = () => { ev.preventDefault(); return true; };
       if (ev.key === "ArrowRight" && hecho()) return seedTrans(1);
@@ -5247,7 +5311,10 @@ async function iniciar() {
     else if (ctrl && k === "x") { ev.preventDefault(); cortar(); }
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
-    else if (ev.key === "Delete" || ev.key === "Backspace") { if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); } }
+    else if (ev.key === "Delete" || ev.key === "Backspace") {
+      if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); }
+      else if (E.focoArm && E.tab === "armonia" && E.arreglo.armonia[E.armSel ?? -1]) { ev.preventDefault(); quitarBloque(E.armSel); }
+    }
     else if (k === "s" && !ctrl && E.sels.size) { ev.preventDefault(); dividir(); }
     else if (ctrl && k === "a") { ev.preventDefault(); elegir(E.arreglo.regiones.map((r) => r.id)); E.rango = null; pintar(); }
     else if (ev.key === "Escape") { E.rango = null; elegir([]); pintar(); }

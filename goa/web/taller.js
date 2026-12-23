@@ -1448,7 +1448,8 @@ async function crearConector(i, tipo) {
   if (!A || !B) throw new Error("Para conectar hace falta una escena siguiente.");
   if (!A.escena || !B.escena) throw new Error("Conecta dos escenas del taller (las dos tienen que estar armadas aquí).");
   const L = LARGO_CONECTOR[tipo] || 8, id = nuevoId();
-  Partes.insertarDespues(arreglo, i, {nombre: `${A.nombre} ⇢ ${B.nombre}`, compases: L, tipo: "conector", energia: B.energia ?? 0.5, escena: id});
+  // La armonía no se copia: la de A se estira y cubre el conector (un viaje sigue de corrido).
+  Partes.insertarConector(arreglo, i, {nombre: `${A.nombre} ⇢ ${B.nombre}`, compases: L, tipo: "conector", energia: B.energia ?? 0.5, escena: id});
   arreglo.taller = Object.assign({}, arreglo.taller, {[id]: Object.assign(nuevoEstado(), {inst: [], compases: L,
     conector: {tipo, de: A.escena, a: B.escena, break: Math.round(L / 2), corte: tipo === "suave" ? 0 : 4, bomboBuild: false, seed: Math.floor(Math.random() * 1e6)}})});
   vista = "taller";

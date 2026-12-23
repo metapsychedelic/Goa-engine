@@ -194,4 +194,27 @@ assert.strictEqual(JSON.stringify(B), Bc, "B no se toca");
   assert.deepStrictEqual([b.pistas[0].patches, b.pistas[0].auto, b.transiciones, b.loop], [a.pistas[0].patches, a.pistas[0].auto, a.transiciones, a.loop], "patches, automatización, transiciones y loop vuelven a su lugar");
   assert.strictEqual(P.total(b), 16);
 }
+// La armonía y los conectores: no se copia, se estira (un viaje sigue de corrido a través de la transición)
+{
+  const viaje = {tonica: "F", escala: "frigio", modo: "viaje", viaje: "0 2 3 4", cada: 2, progresion: "i_bII", tono: 0};
+  const tema = () => ({tema: {tonica: "F", escala: "frigio"}, partes: [{nombre: "A", compases: 8}, {nombre: "B", compases: 8}], regiones: [], clips: {},
+    armonia: [Object.assign({desde: 0, compases: 16}, viaje)], transiciones: [], pistas: []});
+  const a = tema();
+  P.insertarConector(a, 0, {nombre: "A ⇢ B", compases: 4, tipo: "conector"});
+  assert.deepStrictEqual(a.armonia.map((b) => [b.desde, b.compases, b.modo]), [[0, 20, "viaje"]], "un viaje que cruzaba A y B sigue siendo uno solo, más largo");
+  const b = tema(); b.armonia = [Object.assign({desde: 0, compases: 8}, viaje), Object.assign({}, viaje, {desde: 8, compases: 8, tonica: "A"})];
+  P.insertarConector(b, 0, {nombre: "A ⇢ B", compases: 4, tipo: "conector"});
+  assert.deepStrictEqual(b.armonia.map((x) => [x.desde, x.compases, x.tonica]), [[0, 12, "F"], [12, 8, "A"]], "con armonías distintas, la de A cubre el conector y B queda igual");
+  P.quitarParte(b, 1);
+  assert.deepStrictEqual(b.armonia.map((x) => [x.desde, x.compases, x.tonica]), [[0, 8, "F"], [8, 8, "A"]], "al quitar el conector, todo vuelve");
+  // Lo que dejaba la versión anterior (A, la copia y el resto de B): se junta en uno
+  const c = tema(); c.armonia = [Object.assign({desde: 0, compases: 8}, viaje), Object.assign({desde: 8, compases: 4}, viaje), Object.assign({desde: 12, compases: 8}, viaje)];
+  assert.strictEqual(P.juntarIguales(c), 2);
+  assert.deepStrictEqual(c.armonia.map((x) => [x.desde, x.compases]), [[0, 20]], "los trozos iguales seguidos pasan a ser uno");
+  const d = tema(); d.armonia = [Object.assign({desde: 0, compases: 8}, viaje), Object.assign({}, viaje, {desde: 8, compases: 8, tonica: "A"})];
+  assert(P.quitarBloque(d, 1) && d.armonia.length === 1 && d.armonia[0].compases === 16, "quitar un bloque: lo cubre el anterior");
+  const e = tema(); e.armonia = [Object.assign({desde: 0, compases: 8}, viaje), Object.assign({}, viaje, {desde: 8, compases: 8, tonica: "A"})];
+  assert(P.quitarBloque(e, 0) && e.armonia[0].desde === 0 && e.armonia[0].compases === 16 && e.armonia[0].tonica === "A", "el primero: lo cubre el siguiente");
+  assert(!P.quitarBloque(e, 0), "el único bloque no se quita");
+}
 console.log("conectores: TODO OK");
