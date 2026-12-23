@@ -30,7 +30,7 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   assert(r.inst.pads && porCompas(r.inst.pads, 16).every((n) => n > 0), "el pad sostiene todo el puente");
   const sec0 = porCompas(r.inst.sec0 || [], 16), sec1 = porCompas(r.inst.sec1, 16);
   assert(sec0.slice(2).every((n) => n === 0), "las secuencias de A se despiden en 2 compases");
-  assert(sec1.slice(2, 8).every((n) => n > 0) && sec1[14] > sec1[3], "el lead de B se anuncia en el break e insiste más en el build");
+  assert(sec1.slice(2, 8).some((n) => n > 0) && sec1[7] > 0 && sec1[14] > Math.max(...sec1.slice(2, 8)), "el lead de B se anuncia en el break (con respiros) e insiste más en el build");
   assert(r.filtro.sec1 && r.filtro.sec1[r.filtro.sec1.length - 1][1] === 127, "el filtro del lead abre hasta arriba en el build");
   assert(todas(r).every((x) => x[0] + x[3] <= 16 * 96 - 24), "el último tiempo queda en silencio (y nada se pasa del puente)");
   assert.deepStrictEqual(C.construir(A, B, {tipo: "drop", largo: 16, break: 8, corte: 4, seed: 3}), r, "misma seed, mismo conector");
@@ -55,6 +55,21 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   assert(ult.length >= 5 && ult[ult.length - 1][2] > ult[0][2], "fill de caja en el último compás, en crescendo");
   assert(r.inst.sec0.every((x) => x[0] < 96 + 48), "la melodía calla antes del fill y del silencio");
   assert(todas(r).every((x) => x[0] + x[3] <= 2 * 96 - 24), "y un silencio antes de B");
+}
+// Un sinte no toca dos líneas a la vez: notas cortadas en su tramo, A cede a B en un punto, una voz por sinte
+{
+  const larga = (L, n) => mk(L, (p) => (p % 4 === 0 ? [n + (p % 3), 100, 30] : null));   // notas largas que se pisan
+  const A2 = Object.assign({}, A, {inst: [{pista: "sec0", notas: larga(8, 62)}, {pista: "pads", notas: A.inst[1].notas}]});
+  const B2 = Object.assign({}, B, {inst: [{pista: "sec0", notas: larga(8, 70)}, {pista: "sec1", notas: B.inst[1].notas}]});
+  const sinPisarse = (ns) => ns.slice().sort((x, y) => x[0] - y[0]).every((x, i, o) => i === 0 || (o[i - 1][0] < x[0] && o[i - 1][0] + o[i - 1][3] <= x[0]));
+  for (const tipo of ["drop", "suave", "corte"]) for (let seed = 1; seed < 6; seed++) {
+    const r = C.construir(A2, B2, {tipo, largo: 8, seed, destinos: {sec0: "MF:1", sec1: "MF:1", pads: "FM:2"}});
+    const mf = [...(r.inst.sec0 || []), ...(r.inst.sec1 || [])];
+    assert(sinPisarse(mf), `${tipo}/${seed}: dos pistas al mismo sinte no se pisan`);
+    assert(Object.values(r.inst).flat().every((x) => x.length === 4), "las notas salen sin la marca de origen");
+  }
+  const s = C.construir(A2, B2, {tipo: "suave", largo: 8, seed: 2});
+  assert(sinPisarse(s.inst.sec0), "en la misma pista, A cede a B sin superponerse");
 }
 // Lo de A sigue donde A quedó, y lo de B llega a su compás 1
 {

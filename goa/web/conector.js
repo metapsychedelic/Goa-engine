@@ -25,23 +25,47 @@
   const rol = (pista) => (pista === "bajo" ? "bajo" : pista === "pads" ? "pad" : "melodia");
   // Las notas de una fuente (que dura `L` compases y se repite) puestas en [desde, desde + n) compases del puente,
   // tomando su compás `origen` como primero (así lo de A sigue donde A quedó y lo de B llega justo a su compás 1).
-  function trozo(notas, L, desde, n, origen) {
-    const res = [], T = L * TC;
+  // Ninguna nota se pasa del final de su tramo (si no, lo de A seguiría sonando encima de lo de B).
+  // `de` marca el origen ("A"/"B") en un quinto campo que se quita al final.
+  function trozo(notas, L, desde, n, origen, de) {
+    const res = [], fin = (desde + n) * TC;
     if (!notas.length || L <= 0) return res;
     for (let k = 0; k < n; k++) {
       const src = (((origen + k) % L) + L) % L;
-      for (const [t, nota, v, d] of notas) if (t >= src * TC && t < (src + 1) * TC) res.push([(desde + k) * TC + (t - src * TC), nota, v, Math.min(d, T)]);
+      for (const [t, nota, v, d] of notas) if (t >= src * TC && t < (src + 1) * TC) {
+        const abs = (desde + k) * TC + (t - src * TC);
+        const x = [abs, nota, v, Math.max(1, Math.min(d, fin - abs))];
+        if (de) x.push(de);
+        res.push(x);
+      }
     }
     return res;
   }
   const corta = (ns, fin) => ns.filter((x) => x[0] < fin).map(([t, n, v, d]) => [t, n, v, Math.max(1, Math.min(d, fin - t))]);
   const sin = (ns, set) => ns.filter((x) => !set.includes(x[1]));
   const solo = (ns, set) => ns.filter((x) => set.includes(x[1]));
-  // Menos notas sin perder el dibujo: quedan las fuertes y las de los tiempos; `cuanto` 0..1 (1 = todas).
-  function aire(ns, cuanto, r) {
-    if (cuanto >= 1) return ns.slice();
-    const vs = ns.map((x) => x[2]).sort((a, b) => a - b), med = vs[Math.floor(vs.length / 2)] || 0;
-    return ns.filter((x) => x[2] >= med && (x[0] / TP) % 2 === 0 ? r() < 0.4 + 0.6 * cuanto : r() < cuanto * 0.7);
+  // A se despide: su figura entera (sin sacar notas, así no pierde el groove), bajando de fuerza, y el último
+  // compás solo hasta la mitad (remata en el tiempo 3).
+  function despedida(ns, desde, n) {
+    const a = desde * TC, b = (desde + n) * TC, hasta = b - TC / 2;
+    return ns.filter((x) => x[0] < hasta).map((x) => {
+      const y = x.slice();
+      y[2] = Math.max(30, Math.round(x[2] * (1 - 0.45 * (x[0] - a) / Math.max(1, b - a))));
+      y[3] = Math.max(1, Math.min(x[3], hasta - x[0]));
+      return y;
+    });
+  }
+  // B se anuncia en frases enteras con respiros (sin sacar notas sueltas: la figura mantiene su groove). La
+  // forma la elige la seed: un compás sí y uno no, la primera mitad de cada compás (pregunta sin respuesta) o
+  // dos sí y dos no. El último compás antes del build siempre suena.
+  const RESPIROS = [
+    (k, n, t) => (n - 1 - k) % 2 === 0,
+    (k, n, t) => k === n - 1 || t < TC / 2,
+    (k, n, t) => Math.floor((n - 1 - k) / 2) % 2 === 0,
+  ];
+  function anuncio(ns, desde, n, r) {
+    const f = r.de(RESPIROS);
+    return ns.filter((x) => f(Math.floor(x[0] / TC) - desde, n, x[0] % TC));
   }
   // La nota que más suena (el centro del lead): la que insiste en el build.
   function centro(ns) {
@@ -71,29 +95,29 @@
     const res = {c: [], m: [], inst: {}, filtro: {}, tramos: {}};
     const pistas = [...new Set([...A.inst.map((x) => x.pista), ...B.inst.map((x) => x.pista)])];
     const de = (F, pista) => F.inst.find((x) => x.pista === pista);
-    const sigueA = (ns, desde, n) => trozo(ns, A.largo, desde, n, A.largo + desde);   // A continúa donde quedó
-    const llegaB = (ns, desde, n) => trozo(ns, B.largo, desde, n, desde - L);          // B llega a su compás 1
+    const sigueA = (ns, desde, n) => trozo(ns, A.largo, desde, n, A.largo + desde, "A");   // A continúa donde quedó
+    const llegaB = (ns, desde, n) => trozo(ns, B.largo, desde, n, desde - L, "B");          // B llega a su compás 1
     if (op.tipo === "drop") {
       const nb = Math.max(1, Math.min(L - 1, Math.round(op.break ?? L / 2))), nbu = L - nb;
       res.tramos = {break: [0, nb], build: [nb, L], corte: corte / TP};
       // Break: sin bombo ni percusión; el pad sigue, el bajo calla, las secuencias de A se van y B se anuncia.
       for (const d of ["c", "m"]) {
-        const agudosA = solo(sigueA(A[d], nb, 0), AGUDOS[d]);
+        const agudosA = solo(sigueA(A[d], 0, nb), AGUDOS[d]);
         res[d].push(...agudosA);
       }
       for (const pista of pistas) {
         const a = de(A, pista), b = de(B, pista), papel = rol(pista), ns = [];
         if (papel === "pad") ns.push(...(a ? sigueA(a.notas, 0, L) : llegaB(b.notas, 0, L)));
         if (papel === "melodia") {
-          if (a) ns.push(...aire(sigueA(a.notas, 0, Math.min(2, nb)), 0.5, r));            // A se despide en 2 compases
+          const adios = Math.min(2, nb);
+          if (a) ns.push(...despedida(sigueA(a.notas, 0, adios), 0, adios));               // A se despide en 2 compases
           if (b) {
-            const anuncio = aire(llegaB(b.notas, Math.min(2, nb), nb - Math.min(2, nb)), 0.55, r);
-            ns.push(...anuncio);                                                           // el lead de B casi solo
+            ns.push(...anuncio(llegaB(b.notas, adios, nb - adios), adios, nb - adios, r));    // el lead de B casi solo
             // Build: insiste en su centro, cada vez más denso (corcheas → semicorcheas), y su dibujo encima.
             const c = centro(b.notas);
             for (let k = 0; k < nbu; k++) {
               const paso = k < nbu / 2 ? 12 : 6;
-              for (let t = 0; t < TC; t += paso) ns.push([(nb + k) * TC + t, c, Math.round(70 + 50 * (k / Math.max(1, nbu))), 3]);
+              for (let t = 0; t < TC; t += paso) ns.push([(nb + k) * TC + t, c, Math.round(70 + 50 * (k / Math.max(1, nbu))), 3, "B"]);
             }
             res.filtro[pista] = [[0, 50], [nb * TC, 50], [fin - corte - 1, 127]];
           }
@@ -146,6 +170,7 @@
       for (const pista of Object.keys(res.inst)) if (rol(pista) !== "pad") res.inst[pista] = res.inst[pista].filter((x) => x[0] < ult + (12 - corre) * TP);
       res.tramos = {fill: L - 1};
     }
+    unaVozPorSinte(res.inst, op.destinos || {});
     // El silencio del final (todo calla) y nada se pasa del puente.
     const tope = fin - corte;
     res.c = corta(res.c, tope).sort((x, y) => x[0] - y[0]); res.m = corta(res.m, tope).sort((x, y) => x[0] - y[0]);
@@ -153,6 +178,50 @@
     return res;
   }
 
-  const api = {construir, TIPOS, CORTES, rol, trozo, azar, redoble};
+  // Un sinte (máquina + canal) no puede tocar dos líneas a la vez: si a un mismo sinte le llegan notas de A y
+  // de B (de la misma pista o de dos pistas que van a él), A le cede a B en un solo punto (la primera nota de
+  // B), sin superponerse. Las secuencias y el bajo quedan a una voz: cada nota termina donde empieza la
+  // siguiente y no se repite la misma nota encima de sí misma. Los pads guardan sus acordes.
+  function unaVozPorSinte(inst, destinos) {
+    const grupos = {};
+    for (const p of Object.keys(inst)) (grupos[destinos[p] || p] = grupos[destinos[p] || p] || []).push(p);
+    for (const ps of Object.values(grupos)) {
+      const todas = ps.flatMap((p) => inst[p]);
+      const b0 = Math.min(...todas.filter((x) => x[4] === "B").map((x) => x[0]));
+      if (Number.isFinite(b0)) for (const p of ps) {
+        if (rol(p) === "pad" && ps.length === 1) continue;   // el pad de A y el de B en su propia pista: ya cambian solos
+        inst[p] = inst[p].filter((x) => x[4] !== "A" || x[0] < b0).map((x) => x[4] === "A" ? [x[0], x[1], x[2], Math.max(1, Math.min(x[3], b0 - x[0])), x[4]] : x);
+      }
+      for (const p of ps) inst[p] = rol(p) === "pad" ? sinRepetidas(inst[p]) : aUnaVoz(inst[p]);
+      if (ps.length > 1 && ps.some((p) => rol(p) !== "pad")) {   // dos pistas al mismo sinte: tampoco se pisan entre ellas
+        const junt = ps.flatMap((p) => inst[p].map((x) => [x, p])).sort((u, v) => u[0][0] - v[0][0]);
+        const ok = new Set(aUnaVoz(junt.map(([x]) => x)));
+        for (const p of ps) inst[p] = inst[p].filter((x) => ok.has(x));
+      }
+    }
+    for (const p of Object.keys(inst)) inst[p] = inst[p].map((x) => x.slice(0, 4));
+  }
+  function aUnaVoz(ns) {
+    const o = ns.slice().sort((x, y) => x[0] - y[0] || y[2] - x[2]), res = [];
+    for (const x of o) {
+      const prev = res[res.length - 1];
+      if (prev && prev[0] === x[0]) continue;                       // dos notas a la vez: queda la más fuerte
+      if (prev && prev[0] + prev[3] > x[0]) prev[3] = Math.max(1, x[0] - prev[0]);
+      res.push(x);
+    }
+    return res;
+  }
+  function sinRepetidas(ns) {
+    const o = ns.slice().sort((x, y) => x[0] - y[0]), ult = {}, res = [];
+    for (const x of o) {
+      const p = ult[x[1]];
+      if (p && p[0] === x[0]) continue;
+      if (p && p[0] + p[3] > x[0]) p[3] = Math.max(1, x[0] - p[0]);
+      ult[x[1]] = x; res.push(x);
+    }
+    return res;
+  }
+
+  const api = {construir, unaVozPorSinte, aUnaVoz, TIPOS, CORTES, rol, trozo, azar, redoble};
   if (typeof module !== "undefined") module.exports = api; else raiz.Conector = api;
 })(typeof window !== "undefined" ? window : globalThis);

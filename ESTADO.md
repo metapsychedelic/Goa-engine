@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.224.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.224.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -32,6 +32,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.224.1 — Conectores sin notas encimadas.** En el break y el puente las secuencias de A y B se juntaban: las notas de A no se cortaban al final de su tramo (seguían sonando sobre B), dos pistas al mismo sinte sonaban a la vez y el «aire» sacaba notas al azar (la figura perdía el groove y sonaba desfasada del beat). Ahora: cada nota termina donde termina su tramo; por sinte (máquina + canal, `destinos`) A le cede a B en un solo punto (la primera nota de B) sin superponerse; secuencias y bajo a una voz (cada nota termina donde empieza la siguiente; dos a la vez: la más fuerte) y en los pads no se repite una nota encima de sí misma (`Conector.unaVozPorSinte`). A se despide con su figura entera bajando de fuerza y remata en el tiempo 3; B se anuncia en frases enteras con respiros que elige la seed (un compás sí y uno no, la primera mitad de cada compás, o dos sí y dos no; el último antes del build siempre suena). Arreglado: en el break no sonaban los hats de A. Pruebas en `node pruebas/conector.js`.
 
 - **0.224.0 — Taller: patch con las flechas e instrumentos nuevos.** En el selector Patch, ↓/→ pasa al siguiente y ↑/← al anterior (sin abrir la lista) y el patch se manda al tiro; `pintar()` conserva el foco al redibujar. «+ Nuevo…» crea un instrumento con nombre, destino y canal: es una secuencia de Yantra nueva, apagada (`/api/estudio/instrumento`, máximo 8). Probado en la app simulada con un navegador; sin probar con las máquinas.
 - **0.223.0 — Generar ya no frena el reloj.** El usuario oía micro paradas y cortes al generar en el Estudio. Generar, mutar, formación e ideas del Taller van a procesos aparte de baja prioridad (`goa/calculo.py`: núcleos menos uno, a lo más 3; `GOA_CALCULO=0` los apaga; si fallan, se calcula como antes). Guardar el tema ya no apaga todo lo que suena: solo lo borrado, movido o callado (`Estudio.soltar_lo_quitado`). Las baterías y pinceles siguen en el proceso principal. Pruebas en `python3 -m pruebas.calculo`. Medido solo en simulación (atraso mediano del reloj al generar: 0,9 → 0,3 ms en 2 núcleos). Sin probar en la Raspberry.

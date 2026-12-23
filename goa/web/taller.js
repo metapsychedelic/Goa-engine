@@ -1361,7 +1361,9 @@ function armarConector() {
   const ca = ton(A), cb = ton(B), PCS = {C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11};
   const dif = ca && cb && ca.tonica in PCS && cb.tonica in PCS ? ((PCS[ca.tonica] - PCS[cb.tonica] + 18) % 12) - 6 + ((ca.tono || 0) - (cb.tono || 0)) : 0;
   if (dif) for (const x of B.inst) x.notas = x.notas.map(([t, n, v, d]) => [t, Math.max(0, Math.min(127, n + dif)), v, d]);
-  conectado = Conector.construir(A, B, Object.assign({}, k, {largo: escena.largo}));
+  const destinos = {};   // pista → sinte (máquina + canal): dos pistas al mismo sinte no se pisan en el puente
+  for (const p of arreglo.pistas || []) if (p.salida) destinos[p.id] = `${p.salida}:${p.canal}`;
+  conectado = Conector.construir(A, B, Object.assign({}, k, {largo: escena.largo, destinos}));
   S.inst = Object.keys(conectado.inst).map((pista) => {
     const de = A.inst.find((x) => x.pista === pista) || B.inst.find((x) => x.pista === pista);
     return Object.assign(nuevoInst("x-" + pista, pista), {compases: escena.largo, notas: conectado.inst[pista], contexto: (de && de.ctx) || ca || contextoEscena(), seed: "conector"});
