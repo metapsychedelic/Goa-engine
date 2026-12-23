@@ -4298,6 +4298,7 @@ function correrDesde(a, c, n) {
     }
   }
   a.armonia = a.armonia.filter((b) => b.compases > 0);
+  if (n > 0) Partes.correrMarcas(a, c, n); else Partes.quitarMarcas(a, c, -n);
   for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] = Math.max(c, a.loop[k] + n);
   if (a.desde > c) a.desde = Math.max(c, a.desde + n);
 }
@@ -4336,22 +4337,40 @@ function cambiarLargoParte(i, n) {
   if (!d) return;
   cambio((a) => { const fin = inicioDe(i) + p.compases; correrDesde(a, d > 0 ? fin : fin + d, d); a.partes[i].compases = nuevo; ajustarArmonia(a); });
 }
-function agregarParte(i, copiar) {
+const MAX_PARTES_TEMA = 64;
+let cuantasPartes = 1;
+// `cuantas` partes nuevas (o copias) antes o después de la `i`, del mismo largo; todo lo que sigue se corre.
+function agregarParte(i, copiar, antes, cuantas = 1) {
   const base = E.arreglo.partes[i], c0 = inicioDe(i), fin = c0 + base.compases, largo = base.compases;
+  const n = Math.min(cuantas, MAX_PARTES_TEMA - E.arreglo.partes.length);
+  if (n < 1) return aviso(`El tema ya tiene ${MAX_PARTES_TEMA} partes, el máximo`, true);
+  const donde = antes ? c0 : fin, pos = antes ? i : i + 1;
   cambio((a) => {
-    correrDesde(a, fin, largo);
-    a.partes.splice(i + 1, 0, {nombre: copiar ? `${base.nombre} 2` : "Parte nueva", compases: largo, tipo: copiar ? base.tipo : "", energia: base.energia ?? 0.5});
-    if (copiar) {
-      for (const r of a.regiones.filter((r) => r.desde < fin * 16 && r.desde + r.pasos > c0 * 16)) {
-        const t = trozo(r, c0 * 16, fin * 16);
-        if (t) { t.desde += largo * 16; a.regiones.push(t); }
-      }
-      // La armonía de la parte copiada va igual en la copia.
-      reemplazarArmonia(a, fin, fin + largo, armoniaEntre(a, c0, fin).map((b) => Object.assign({}, b, {desde: b.desde + largo})));
+    const propia = armoniaEntre(a, c0, fin);
+    correrDesde(a, donde, largo * n);
+    const origen = antes ? c0 + largo * n : c0;      // dónde quedó la parte que sirve de modelo
+    for (let k = 0; k < n; k++) {
+      const ini = donde + largo * k, salto = (ini - origen) * 16;
+      a.partes.splice(pos + k, 0, {nombre: copiar ? `${base.nombre} ${k + 2}` : "Parte nueva", compases: largo, tipo: copiar ? base.tipo : "", energia: base.energia ?? 0.5});
+      reemplazarArmonia(a, ini, ini + largo, propia.map((b) => Object.assign({}, b, {desde: b.desde + ini - c0})));
+      if (copiar) copiarTramo(a, origen * 16, (origen + largo) * 16, salto);
     }
     ajustarArmonia(a);
   });
-  E.parteSel = i + 1; pintar();
+  E.parteSel = pos; pintar();
+}
+// Copia lo que hay entre los pasos [x, y) (regiones, patches, golpes, automatización) `salto` pasos más allá.
+function copiarTramo(a, x, y, salto) {
+  const dentro = (u) => u >= x && u < y;
+  for (const r of a.regiones.filter((r) => r.desde < y && r.desde + r.pasos > x)) {
+    const t = trozo(r, x, y);
+    if (t) { t.desde += salto; a.regiones.push(t); }
+  }
+  for (const p of a.pistas) {
+    for (const k of ["patches", "golpes"]) if (p[k]) p[k] = p[k].concat(p[k].filter((z) => dentro(z[0])).map((z) => [z[0] + salto, ...z.slice(1)])).sort((u, v) => u[0] - v[0]);
+    for (const [cc, pts] of Object.entries(p.auto || {}))
+      p.auto[cc] = pts.concat(pts.filter((z) => dentro(z[0] / 6)).map((z) => [z[0] + salto * 6, ...z.slice(1)])).sort((u, v) => u[0] - v[0]);
+  }
 }
 function borrarParte(i) {
   if (E.arreglo.partes.length < 2) return aviso("El tema necesita al menos una parte", true);
@@ -4364,29 +4383,7 @@ function borrarParte(i) {
 function moverParte(i, dir) {
   const j = i + dir;
   if (j < 0 || j >= E.arreglo.partes.length) return;
-  const [x, y] = dir > 0 ? [i, j] : [j, i];
-  const A0 = inicioDe(x), A1 = A0 + E.arreglo.partes[x].compases, B1 = A1 + E.arreglo.partes[y].compases;
-  cambio((a) => {
-    const ids = a.pistas.map((p) => p.id), res = [];
-    for (const r of a.regiones) {
-      const trozos = [[0, A0], [A0, A1], [A1, B1], [B1, 1e9]].map(([u, v]) => trozo(r, u * 16, v * 16)).filter(Boolean);
-      if (trozos.length) trozos[0].id = r.id;
-      for (const t of trozos) {
-        if (t.desde >= A0 * 16 && t.desde < A1 * 16) t.desde += (B1 - A1) * 16;
-        else if (t.desde >= A1 * 16 && t.desde < B1 * 16) t.desde -= (A1 - A0) * 16;
-        res.push(t);
-      }
-    }
-    a.regiones = res;
-    const bs = [];
-    for (const b of a.armonia) for (const [u, v] of [[0, A0], [A0, A1], [A1, B1], [B1, 1e9]]) {
-      const ini = Math.max(u, b.desde), fin = Math.min(v, b.desde + b.compases);
-      if (fin > ini) bs.push(Object.assign({}, b, {desde: ini >= A0 && ini < A1 ? ini + (B1 - A1) : ini >= A1 && ini < B1 ? ini - (A1 - A0) : ini, compases: fin - ini}));
-    }
-    a.armonia = bs.sort((p, q) => p.desde - q.desde);
-    const tmp = a.partes[x]; a.partes[x] = a.partes[y]; a.partes[y] = tmp;
-    ajustarArmonia(a);
-  });
+  cambio((a) => { Partes.moverParte(a, i, dir); });
   E.parteSel = j; pintar();
 }
 
@@ -4869,7 +4866,10 @@ function pintarTabEstructura(cuerpo) {
       onchange: (ev) => cambio(() => { p.energia = ev.target.value / 100; })})) : null,
     p ? grupo("Parte", el("div", {className: "x-chips"}, [
       boton("◀ Mover antes", () => moverParte(i, -1), {disabled: i === 0}), boton("Mover después ▶", () => moverParte(i, 1), {disabled: i === a.partes.length - 1}),
-      boton("+ Parte nueva después", () => agregarParte(i, false)), boton("Duplicar con todo", () => agregarParte(i, true)),
+      boton("+ Parte nueva antes", () => agregarParte(i, false, true, cuantasPartes)),
+      boton("+ Parte nueva después", () => agregarParte(i, false, false, cuantasPartes)), boton("Duplicar con todo", () => agregarParte(i, true)),
+      el("label", {className: "antes"}, ["Cuántas nuevas ", el("input", {type: "number", min: 1, max: 32, value: cuantasPartes, style: {width: "56px"},
+        onchange: (ev) => { cuantasPartes = Math.max(1, Math.min(32, parseInt(ev.target.value) || 1)); ev.target.value = cuantasPartes; }})]),
       boton("Borrar con todo", () => borrarParte(i))])) : null,
     el("p", {className: "es-ayuda", textContent: "Cambiar el largo, mover, duplicar o borrar una parte corre todo lo que sigue (regiones y armonía)."})]));
 }

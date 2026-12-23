@@ -32,3 +32,15 @@ P.ponerEntrada(a, 1, ""); assert.strictEqual(P.entradaDe(a, 1), null);
 assert.strictEqual(P.recetaAuto(0.3, 0.9), "drop"); assert.strictEqual(P.recetaAuto(0.5, 0.7), "rise_largo");
 assert.strictEqual(P.recetaAuto(0.8, 0.4), "respiro"); assert.strictEqual(P.recetaAuto(0.5, 0.5), "redoble_crash");
 console.log("partes: TODO OK");
+// Insertar al comienzo corre todo: patches, golpes, automatización y transiciones; mover los lleva con su parte.
+a = tema(); a.pistas[1].golpes = [[8 * 16, 1, 0, 100, 0]];
+P.insertarCompases(a, 0, 8);
+assert.deepStrictEqual([a.pistas[0].patches[0][0], a.pistas[1].golpes[0][0], a.pistas[0].auto[74][0][0], a.transiciones[0].hasta], [16 * 16, 16 * 16, 16 * 96, 16 * 16]);
+P.insertarCompases(a, 16, 4);
+assert.strictEqual(a.transiciones[0].hasta, 20 * 16, "la entrada de la parte corrida se va con ella");
+a = tema(); a.pistas[1].golpes = [[8 * 16, 1, 0, 100, 0]];
+a.transiciones = [{id: "t", desde: 24 * 16 - 16, hasta: 24 * 16}];       // entrada de C
+P.moverParte(a, 2, -1);                                                   // A C B
+assert.strictEqual(a.transiciones[0].hasta, 8 * 16);
+assert.strictEqual(a.pistas[1].golpes[0][0], 16 * 16);
+console.log("partes (marcas): TODO OK");

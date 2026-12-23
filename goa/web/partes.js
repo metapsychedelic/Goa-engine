@@ -29,13 +29,37 @@
     }
     a.regiones = res;
     for (const b of a.armonia || []) { if (b.desde >= c) b.desde += n; else if (b.desde + b.compases > c) b.compases += n; }
-    for (const t of a.transiciones || []) if (t.desde >= P) { t.desde += N; t.hasta += N; }
+    correrMarcas(a, c, n);
+    if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] += n;
+  }
+  // Transiciones, patches, golpes y automatización desde el compás `c`, `n` compases más allá. La transición
+  // que termina justo ahí es la entrada de lo que se corre: se va con ello.
+  function correrMarcas(a, c, n) {
+    const P = c * 16, N = n * 16;
+    for (const t of a.transiciones || []) if (t.hasta >= P) { t.desde += N; t.hasta += N; }
     for (const p of a.pistas) {
       for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
       for (const g of p.golpes || []) if (g[0] >= P) g[0] += N;
       for (const pts of Object.values(p.auto || {})) for (const x of pts) if (x[0] >= P * 6) x[0] += N * 6;
     }
-    if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] += n;
+  }
+  // Saca las marcas de [c, c + n) y corre hacia atrás las de después.
+  function quitarMarcas(a, c, n) {
+    const P = c * 16, N = n * 16, Q = P + N;
+    // Cada transición va con la parte a la que entra (donde termina). Si la que sigue a lo quitado trae la
+    // suya, reemplaza a la entrada de lo que se sacó.
+    const siguiente = (a.transiciones || []).some((t) => t.hasta === Q);
+    a.transiciones = (a.transiciones || []).filter((t) => t.hasta >= Q || (t.hasta <= P && !(siguiente && t.hasta === P)))
+      .map((t) => (t.hasta >= Q ? Object.assign(t, {desde: Math.max(0, t.desde - N), hasta: t.hasta - N}) : t))
+      .filter((t) => t.hasta > 0);
+    for (const p of a.pistas) {
+      if (p.patches) p.patches = p.patches.filter((x) => x[0] < P || x[0] >= Q).map((x) => (x[0] >= Q ? [x[0] - N, ...x.slice(1)] : x));
+      if (p.golpes) p.golpes = p.golpes.filter((g) => g[0] < P || g[0] >= Q).map((g) => (g[0] >= Q ? [g[0] - N, ...g.slice(1)] : g));
+      for (const [k, pts] of Object.entries(p.auto || {})) {
+        const xs = pts.filter((x) => x[0] < P * 6 || x[0] >= Q * 6).map((x) => (x[0] >= Q * 6 ? [x[0] - N * 6, ...x.slice(1)] : x));
+        if (xs.length) p.auto[k] = xs; else delete p.auto[k];
+      }
+    }
   }
   // Lo contrario: saca los compases [c, c + n) y corre hacia atrás lo que venía después (regiones, armonía,
   // transiciones, patches, golpes, automatización y loop). Lo que caía adentro se va; lo que lo cruza se recorta.
@@ -51,15 +75,7 @@
     }
     a.regiones = res;
     a.armonia = [...armoniaEntre(a, 0, c), ...armoniaEntre(a, c + n, 1e9).map((b) => Object.assign({}, b, {desde: b.desde - n}))];
-    a.transiciones = (a.transiciones || []).filter((t) => t.hasta <= P || t.desde >= Q).map((t) => (t.desde >= Q ? Object.assign(t, {desde: t.desde - N, hasta: t.hasta - N}) : t));
-    for (const p of a.pistas) {
-      if (p.patches) p.patches = p.patches.filter((x) => x[0] < P || x[0] >= Q).map((x) => (x[0] >= Q ? [x[0] - N, ...x.slice(1)] : x));
-      if (p.golpes) p.golpes = p.golpes.filter((g) => g[0] < P || g[0] >= Q).map((g) => (g[0] >= Q ? [g[0] - N, ...g.slice(1)] : g));
-      for (const [k, pts] of Object.entries(p.auto || {})) {
-        const xs = pts.filter((x) => x[0] < P * 6 || x[0] >= Q * 6).map((x) => (x[0] >= Q * 6 ? [x[0] - N * 6, ...x.slice(1)] : x));
-        if (xs.length) p.auto[k] = xs; else delete p.auto[k];
-      }
-    }
+    quitarMarcas(a, c, n);
     if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] = Math.max(c, a.loop[k] - n);
   }
   // Saca la parte `i` del tema con todo lo que suena en ella (lo de después se corre hacia atrás).
@@ -116,7 +132,18 @@
     }
     a.armonia = bs.sort((p, q) => p.desde - q.desde);
     const enPasos = (u) => { const c = Math.floor(u / 16); return lugar(c) * 16 + (u - c * 16); };
+    // La entrada de cada parte la sigue a su lugar nuevo; si queda primera, ya no tiene desde dónde entrar.
+    const largoX = A1 - A0, largoY = B1 - A1;
+    a.transiciones = (a.transiciones || []).filter((t) => {
+      const h = t.hasta / 16, d = t.hasta - t.desde;
+      let nh = h === A1 ? A0 : h === A0 ? A0 + largoY : h === B1 ? B1 : null;
+      if (nh === null) { t.desde = enPasos(t.desde); t.hasta = t.desde + d; return true; }
+      t.hasta = nh * 16; t.desde = Math.max(0, t.hasta - d);
+      return nh > 0 && largoX > 0;
+    });
     for (const p of a.pistas) {
+      for (const g of p.golpes || []) g[0] = enPasos(g[0]);
+      (p.golpes || []).sort((u, v) => u[0] - v[0]);
       for (const z of p.patches || []) z[0] = enPasos(z[0]);
       (p.patches || []).sort((u, v) => u[0] - v[0]);
       for (const k of Object.keys(p.auto || {})) { for (const z of p.auto[k]) z[0] = enPasos(z[0] / 6) * 6; p.auto[k].sort((u, v) => u[0] - v[0]); }
@@ -160,7 +187,7 @@
     a.transiciones.push(t);
     return t;
   }
-  const api = {insertarDespues, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  const api = {correrMarcas, quitarMarcas, insertarDespues, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);
