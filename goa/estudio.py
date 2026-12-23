@@ -2106,6 +2106,27 @@ class Estudio:
         for salida, canal in getattr(self, "bend_canales", ()):
             enviar(salida, "pitchwheel", canal, 0, 0)   # el pitch bend de los adornos vuelve siempre a 0
 
+    def soltar_lo_quitado(self, enviar):
+        """Después de cambiar el arreglo: apaga solo las notas que ya no deberían estar sonando aquí
+        (borradas, movidas, calladas); las demás siguen y terminan donde diga el arreglo nuevo."""
+        if self.sonando:
+            vigentes = {}
+            for t, eventos in self.eventos.items():
+                if t < self.pos:
+                    for salida, canal, nota, _vel, dur in eventos:
+                        if t + dur > self.pos:
+                            vigentes[(salida, canal, nota)] = t + dur
+            quedan = []
+            for _fin, salida, canal, nota in self.sonando:
+                fin = vigentes.get((salida, canal, nota))
+                if fin is None or not self.activo:
+                    enviar(salida, "note_off", canal, nota, 0)
+                else:
+                    quedan.append((fin, salida, canal, nota))
+            self.sonando = quedan
+        for salida, canal in getattr(self, "bend_canales", ()):
+            enviar(salida, "pitchwheel", canal, 0, 0)
+
     def stop(self, enviar):
         if self.sampler is not None:
             self.sampler.callar()

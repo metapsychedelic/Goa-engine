@@ -18,6 +18,7 @@ from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
+from . import calculo
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
 
@@ -230,6 +231,7 @@ def main():
         servidor = crear_servidor(ctx, config["app"]["puerto"])
     except OSError as e:
         log.error("No pude abrir la app web: %s", e)
+    calculo.calentar()     # generar y mutar van en procesos aparte: no frenan el reloj
 
     errores = set()
     control = Control(ctx, config["app"]["puerto"])

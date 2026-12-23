@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -104,6 +104,7 @@ class Contexto:
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
         libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
         banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
+        calculo.ubicar(Path(ruta_config).resolve().parent)          # los procesos de cálculo leen los mismos archivos
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         self.estudio.cfg = config          # el pad en vivo se arma con los pads de la configuración
         self.estudio.compilar()
@@ -1904,9 +1905,11 @@ def crear_servidor(ctx, puerto):
                 antes = ctx.estudio.activo
                 nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
                 kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
-                ctx.estudio.soltar(ctx.motor._enviar_crudo)
                 ctx.estudio.cfg = ctx.config
+                bend_antes = set(getattr(ctx.estudio, "bend_canales", ()))
                 ctx.estudio.poner(nuevo)
+                ctx.estudio.bend_canales = bend_antes | set(getattr(ctx.estudio, "bend_canales", ()))
+                ctx.estudio.soltar_lo_quitado(ctx.motor._enviar_crudo)   # lo que sigue en el tema no se corta
                 # Cambiaste el sample de una Drum: la Circuit lo carga al tiro (no hay que esperar al Play).
                 for p in nuevo["pistas"]:
                     if p.get("tipo") == "bateria" and p["id"] in kits_antes and kits_antes[p["id"]] != p.get("samples"):
@@ -1997,12 +2000,13 @@ def crear_servidor(ctx, puerto):
             fijas = [str(x)[:20] for x in (datos.get("seeds") or [])][:12]   # las mismas opciones con otros ajustes
             if fijas:
                 cuantas = len(fijas)
-            for k in range(cuantas):
-                seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
-                clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
-                                        datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
-                                        int(datos.get("desde_bloque") or 0), pura=pura,
-                                        en_parte=None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte")))
+            seeds = [fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}" for k in range(cuantas)]
+            armonia = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None
+            en_parte = None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte"))
+            clips = calculo.mapear(estudio.capturar, [
+                (cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=s), armonia,
+                 int(datos.get("desde_bloque") or 0), pura, en_parte) for s in seeds])
+            for seed, clip in zip(seeds, clips):
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
                                                clip.get("frase", 0))
@@ -2198,7 +2202,7 @@ def crear_servidor(ctx, puerto):
             if not motor.startswith("sec") and motor not in ("llamada", "respuesta"):
                 raise ValueError("Esto es para secuencias: en este motor usa «Otra idea»")
             if modo == "seccion":
-                r = perfiles.buscar(sec, str(datos.get("perfil", "groove")), [str(x) for x in (datos.get("evitar") or [])][:16])
+                r = calculo.ejecutar(perfiles.buscar, sec, str(datos.get("perfil", "groove")), [str(x) for x in (datos.get("evitar") or [])][:16])
                 self._json({"seed": r["seed"], "cambios": r["cambios"], "resumen": r.get("resumen", "")})
             elif modo == "ritmo":
                 r = perfiles.version(sec, str(datos.get("perfil", "groove")), int(datos.get("variante", 1) or 1))
@@ -2224,7 +2228,7 @@ def crear_servidor(ctx, puerto):
                 base = copy.deepcopy(ctx.config)
             for m in motores:
                 base = estudio.de_fabrica(base, m)
-            cfg, roles, nombre, puntos, _detalle = formacion.armar(base, seed, motores)
+            cfg, roles, nombre, puntos, _detalle = calculo.ejecutar(formacion.armar, base, seed, motores)
             fuera = {"salida", "canal", "nombre", "activo", "activa"}
             secciones = {}
             for m in roles:
@@ -2249,8 +2253,8 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
             vin = datos.get("vinculo") if isinstance(datos.get("vinculo"), dict) else None
-            res = estudio.capturar_juntas(cfg, pedidos, compases, vin,
-                                          datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
+            res = calculo.ejecutar(estudio.capturar_juntas, cfg, pedidos, compases, vin,
+                                   datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
             out = {}
             for m, r in res.items():
                 dens, gate, seed = extra[m]
@@ -2479,7 +2483,7 @@ def crear_servidor(ctx, puerto):
                 ton = estudio._ton(datos["tonica"], datos["escala"])   # la armonía del tramo
             seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
             cuantas = max(1, min(16, int(datos.get("cuantas", 8))))
-            self._json({"seed": seed, "candidatas": mutar.candidatas(notas, largo, seed, datos.get("opciones"), ton, cuantas)})
+            self._json({"seed": seed, "candidatas": calculo.ejecutar(mutar.candidatas, notas, largo, seed, datos.get("opciones"), ton, cuantas)})
 
         def _estudio_escuchar(self, datos):
             """Explorador: prueba unas notas en una pista (en loop), o deja de probar ({} o pista vacía)."""
