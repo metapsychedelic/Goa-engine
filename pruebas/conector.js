@@ -71,7 +71,7 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
     const r = C.construir(A2, B2, {tipo, largo: 8, seed, destinos: {sec0: "MF:1", sec1: "MF:1", pads: "FM:2"}});
     const mf = [...(r.inst.sec0 || []), ...(r.inst.sec1 || [])];
     assert(sinPisarse(mf), `${tipo}/${seed}: dos pistas al mismo sinte no se pisan`);
-    assert(Object.values(r.inst).flat().every((x) => x.length === 4), "las notas salen sin la marca de origen");
+    assert([...Object.values(r.inst).flat(), ...r.c, ...r.m].every((x) => x.length === 4), "las notas salen sin la marca de origen (también el beat)");
   }
   const s = C.construir(A2, B2, {tipo: "suave", largo: 8, seed: 2});
   assert(sinPisarse(s.inst.sec0), "en la misma pista, A cede a B sin superponerse");

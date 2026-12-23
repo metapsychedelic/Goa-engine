@@ -1356,6 +1356,9 @@ function fuenteEscena(id) {
   return f;
 }
 function armarConector() {
+  // Hasta la 0.225.0 el beat del conector salía con una marca interna que cambiaba su huella: el taller creía que
+  // lo habías editado a mano en la línea y no lo volvía a escribir (los cambios del break no sonaban). Una vez.
+  if (S.firmasV !== 2) { S.editadas = {}; S.firmas = {}; S.firmasV = 2; }
   const k = S.conector, A = fuenteEscena(k.de), B = fuenteEscena(k.a);
   if (!A || !B) { conectado = {c: [], m: [], inst: {}, filtro: {}, tramos: {}}; S.inst = []; nota("Una de las dos escenas que conecta ya no está en el tema: puedes quitar este conector."); return; }
   // Lo de B se lleva a la tónica de A si cambian (el clip del conector queda en el contexto de A).
@@ -1650,7 +1653,7 @@ const orden = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]
 // Huella de un clip: si en la línea cambian sus notas, el taller lo nota y no lo pisa.
 function firma(ns) {
   let h = 2166136261;
-  for (const x of ns) for (const v of x) h = Math.imul(h ^ (v & 0xffff), 16777619);
+  for (const x of ns) for (let i = 0; i < 4; i++) h = Math.imul(h ^ ((x[i] | 0) & 0xffff), 16777619);   // tiempo, nota, fuerza y largo
   return (h >>> 0).toString(36) + ":" + ns.length;
 }
 // Clips de otras cosas en las pistas del taller dentro de la parte: el taller los reemplazaría.

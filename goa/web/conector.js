@@ -365,7 +365,8 @@
 
     unaVozPorSinte(res.inst, destinos);
     // El silencio del final (todo calla) y nada se pasa del puente.
-    res.c = corta(res.c, tope).sort((x, y) => x[0] - y[0]); res.m = corta(res.m, tope).sort((x, y) => x[0] - y[0]);
+    // (las marcas de origen solo sirven para armar: nada sale con ellas)
+    res.c = corta(res.c, tope).map((x) => x.slice(0, 4)).sort((x, y) => x[0] - y[0]); res.m = corta(res.m, tope).map((x) => x.slice(0, 4)).sort((x, y) => x[0] - y[0]);
     for (const k of Object.keys(res.inst)) { res.inst[k] = corta(res.inst[k], tope).sort((x, y) => x[0] - y[0] || x[1] - y[1]); if (!res.inst[k].length) delete res.inst[k]; }
 
     // Lo que suena en el silencio y el 1 de B.
