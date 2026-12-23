@@ -476,7 +476,8 @@ function extraFigura(t, o) {
   const fig = (t.control || {}).figura;
   if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "noventa") return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
-    ["lead90_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (esquiva el bombo)"], ["straight", "Straight (en el tiempo)"]]],
+    ["lead90_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (esquiva el bombo)"], ["straight", "Straight (en el tiempo)"], ["loco", "Locura psy (mezcla todo)"]]],
+    ["lead90_respiros", "Respiros", "auto", [["auto", "Auto (en la locura)"], ["sin", "Sin"], ["pocos", "Pocos"], ["varios", "Varios"], ["muchos", "Muchos"]]],
     ["lead90_largo", "Evolución en", 32, [[16, "16 compases"], [32, "32 compases"]]],
     ["lead90_fase", "Fase", "evoluciona", [["evoluciona", "Evoluciona (hipnosis → clímax)"], ["hipnosis", "Hipnosis"],
       ["apertura", "Apertura"], ["climax", "Clímax"]]],

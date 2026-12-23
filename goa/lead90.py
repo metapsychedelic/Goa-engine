@@ -16,6 +16,15 @@ Siete reglas, en grados de la escala sobre la raíz que suena (sirve con cualqui
 6. Dinámica ácida: fuerza máxima solo en las síncopas y los picos; la raíz y las notas de paso
    suaves. Doble golpe en fusas al final de frase (misma nota o medio tono) y 20-30 % de slides,
    primero en los saltos grandes.
+Con ritmo «loco» (locura psy) una sola secuencia cambia de sensación cada 2 compases: sincopado,
+straight, medio tiempo (la frase estirada al doble, acento en el 3) y notas largas que cantan con
+golpes cortos de pedal entre medio. Todo sale de la misma seed; la fase elige qué sensaciones pesan
+más (hipnosis: largas y medio; clímax: tiempo completo, con algún medio tiempo de quiebre).
+
+Respiros: huecos que dejan sonar el delay y dan forma (media pausa después de un acento, un compás
+casi vacío con una sola nota larga que llama, un tiempo callado en medio de la frase y medio compás
+de silencio justo antes del clímax). Más en la hipnosis, menos en el clímax; nunca en el remate.
+
 Con ritmo «straight» la regla 1 y la 4 se dan vuelta: células de 4 u 8 semicorcheas, la nota en
    cada tiempo junto al bombo, acentos en 1, 5, 9, 13 y corcheas firmes en 3, 7, 11, 15.
 7. Evolución en 16 o 32 compases: hipnosis (poca densidad, una octava, pedal), apertura (la
@@ -28,7 +37,10 @@ import random
 CELULAS = ("auto", "3", "5", "7")
 CICLOS = (1, 2, 4)
 FASES = ("evoluciona", "hipnosis", "apertura", "climax")
-RITMOS = ("sincopado", "straight")      # straight: células pares, en el tiempo con el bombo, acentos en 1-5-9-13
+RITMOS = ("sincopado", "straight", "loco")   # straight: células pares, en el tiempo con el bombo; loco: mezcla todo
+SENSACIONES = ("sincopado", "straight", "medio", "largas")
+RESPIROS = ("auto", "sin", "pocos", "varios", "muchos")   # auto: varios en la locura, sin en los demás
+CUANTO_RESPIRA = {"sin": 0.0, "pocos": 0.25, "varios": 0.5, "muchos": 0.8}
 LARGOS = (16, 32)
 MEL = 7                     # el registro que canta: una octava sobre el pedal
 TOPE = 21                   # lo más alto (tres octavas sobre la raíz)
@@ -173,8 +185,14 @@ def _fase_de(compas, largo, fase):
 
 
 def notas(seed, celula="auto", ciclo=1, pedal=0.4, saltos=0.6, silencio=0.25, slides=0.25, fusas=0.12,
-          largo=32, fase="evoluciona", filtro=True, ritmo="sincopado"):
-    """Pasos del lead: lista de largo*16 con None o {g, v, slide, fusa, pico}, y la curva de filtro (CC por paso o None)."""
+          largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto"):
+    """Pasos del lead: lista de largo*16 con None o {g, v, slide, fusa, pico[, d]}, y la curva de filtro (CC por paso o None)."""
+    cuanto = CUANTO_RESPIRA.get(respiros, 0.5 if ritmo == "loco" else 0.0)
+    if cuanto > 0:
+        pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, "sin")
+        return _respirar(random.Random(f"lead90-respira:{seed}"), pasos, cuanto, len(pasos) // 16, fase), cc
+    if ritmo == "loco":
+        return _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro)
     r = random.Random(f"lead90:{seed}")
     largo = 32 if int(largo) >= 32 else 16
     ciclo = int(ciclo) if int(ciclo) in CICLOS else 1
@@ -260,10 +278,149 @@ def _dinamica(r, pasos, slides, fusas, largo, fase, recto=False):
                 n["fusa"] = "semi" if r.random() < 0.35 else "igual"
 
 
+# Locura psy: qué sensaciones pesan en cada fase (bloques de 2 compases).
+PESOS_LOCO = {"hipnosis": {"largas": 3, "medio": 3, "sincopado": 2, "straight": 1},
+              "apertura": {"sincopado": 3, "straight": 3, "largas": 2, "medio": 2},
+              "climax": {"straight": 4, "sincopado": 4, "medio": 1, "largas": 1}}
+LARGO_MAX = 4               # las largas: a lo más 4 semicorcheas (una negra), no notas eternas
+LARGAS = [[(2, 4, "L"), (7, 1, "P"), (10, 4, "L"), (15, 1, "C")],
+          [(2, 3, "L"), (6, 4, "L"), (11, 1, "P"), (14, 1, "P"), (15, 1, "C")],
+          [(1, 1, "P"), (3, 4, "L"), (9, 1, "P"), (11, 1, "C"), (14, 2, "L")],
+          [(2, 4, "L"), (7, 1, "C"), (10, 1, "P"), (11, 1, "C"), (13, 3, "L")],
+          [(3, 3, "L"), (7, 1, "P"), (9, 1, "C"), (10, 4, "L"), (15, 1, "P")]]
+
+
+def _n(g, v, d=1, pedal=False, pico=False):
+    return {"g": g, "pedal": pedal, "v": v, "slide": False, "fusa": None, "pico": pico, "d": d}
+
+
+def _medio(fuente, c, r):
+    """Medio tiempo: la primera mitad del compás de origen, estirada al doble (corcheas), acento en el 3."""
+    out = [None] * 16
+    for k in range(8):
+        n = fuente[k]
+        if not n:
+            continue
+        sig_vacia = k + 1 < 8 and fuente[k + 1] is None
+        m = dict(n, d=2 if sig_vacia else 1, fusa=None, slide=False)
+        if 2 * k == 8:
+            m["v"] = 127
+        elif 2 * k in (0, 4, 12) and m["pedal"]:
+            m["v"] = min(m["v"], 84)
+        out[2 * k] = m
+    if out[8] is None:                            # el quiebre: el 3 siempre suena
+        out[8] = _n(7 + r.choice([0, 2, 4]), 127)
+    return out
+
+
+def _largas(fuente, r):
+    """Notas largas que cantan arriba (los grados de ese compás) con golpes cortos de pedal y alguna corta."""
+    cantan = sorted({n["g"] for n in fuente if n and not n["pedal"]}, reverse=True) or [MEL + 4, MEL + 2]
+    out, i = [None] * 16, 0
+    for t, d, k in r.choice(LARGAS):
+        if k == "L":
+            out[t] = _n(min(TOPE, max(MEL, cantan[i % len(cantan)])), r.randint(108, 122), d, pico=(i == 0))
+            i += 1
+        elif k == "P":
+            out[t] = _n(0, r.randint(64, 76), 1, pedal=True)
+        else:
+            out[t] = _n(cantan[-1], r.randint(96, 106))
+    return out
+
+
+def _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro):
+    r = random.Random(f"lead90-loco:{seed}")
+    sinc, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "sincopado")
+    rect, _ = notas(f"{seed}:recto", "auto", ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "straight")
+    largo = len(sinc) // 16
+    plan, pasos = [], []
+    for b in range(largo // 2):
+        ph = _fase_de(b * 2, largo, fase)
+        pesos = dict(PESOS_LOCO[ph])
+        if b == 0:
+            pesos = {"sincopado": 1}                  # entra reconocible
+        if len(plan) >= 2 and plan[-1] == plan[-2]:
+            pesos.pop(plan[-1], None)                 # nunca tres bloques iguales seguidos
+        elif plan:
+            pesos[plan[-1]] = pesos.get(plan[-1], 1) * 0.5
+        plan.append(r.choices(list(pesos), list(pesos.values()))[0])
+    for faltan in [m for m in SENSACIONES if m not in plan]:   # la locura muestra las cuatro sensaciones
+        libres = [b for b in range(1, len(plan)) if plan.count(plan[b]) > 1
+                  and not (b >= 2 and plan[b - 1] == plan[b - 2] == faltan) and not (0 < b < len(plan) - 1 and plan[b - 1] == plan[b + 1] == faltan)]
+        if libres:
+            plan[r.choice(libres)] = faltan
+    for c in range(largo):
+        modo = plan[c // 2]
+        if modo == "sincopado":
+            comp = [dict(n) if n else None for n in sinc[c * 16:c * 16 + 16]]
+        elif modo == "straight":
+            comp = [dict(n) if n else None for n in rect[c * 16:c * 16 + 16]]
+        elif modo == "medio":
+            comp = _medio(sinc[(c - c % 2) * 16:(c - c % 2) * 16 + 16], c, r)
+        else:
+            comp = _largas(sinc[c * 16:c * 16 + 16], r)
+        if c % 4 == 3 and modo in ("medio", "largas"):   # fin de frase: el remate vuelve a tiempo completo
+            fin = (rect if r.random() < 0.5 else sinc)[c * 16 + 12:c * 16 + 16]
+            comp[12:16] = [dict(n) if n else None for n in fin]
+        pasos += comp
+    for i, n in enumerate(pasos):                     # una nota larga deja callar lo que tapa; las largas seguidas se ligan
+        if n and n.get("d", 1) > 1:
+            for k in range(1, n["d"]):
+                if i + k < len(pasos):
+                    pasos[i + k] = None
+    for i, n in enumerate(pasos):
+        if n and n.get("d", 1) > 1:
+            j = i + n["d"]
+            if j < len(pasos) and pasos[j] and pasos[j].get("d", 1) > 1 and r.random() < slides * 2:
+                n["slide"] = True
+    _loco.ultimo_plan = plan
+    return pasos, cc
+
+
+def _respirar(r, pasos, cuanto, largo, fase):
+    """Huecos con intención: media pausa, compás que llama, un tiempo callado y la pausa antes del clímax."""
+    def callar(a, b):
+        for i in range(a, b):
+            pasos[i] = None
+        for i in range(max(0, a - 8), a):          # una larga de antes no se mete en el hueco
+            if pasos[i] and i + pasos[i].get("d", 1) > a:
+                pasos[i]["d"] = max(1, a - i)
+    clima = next((c for c in range(largo) if _fase_de(c, largo, fase) == "climax"), None)
+    if clima and fase == "evoluciona":
+        callar((clima - 1) * 16 + 8, clima * 16)   # se corta el aire justo antes del clímax
+        ult = max((i for i in range((clima - 1) * 16, (clima - 1) * 16 + 8) if pasos[i]), default=None)
+        if ult is not None:
+            pasos[ult].update(v=127, pico=True)
+    huecos = []
+    for f in range(largo // 4):
+        ph = _fase_de(f * 4, largo, fase)
+        peso = {"hipnosis": 1.6, "apertura": 1.2}.get(ph, 0.6)
+        cuantos = (r.random() < cuanto * peso) + (r.random() < cuanto * peso * 0.5)
+        huecos += [(f * 4 + c, ph) for c in r.sample([0, 1, 2], cuantos) if not (f == 0 and c == 0)]   # nunca el remate (4.º)
+    for c, ph in huecos:
+        if clima and c in (clima - 1, clima):
+            continue
+        tipo = r.choices(["media", "llama", "tiempo"], [3, 2 if ph != "climax" else 0.5, 3])[0]
+        if tipo == "media":
+            acentos = [i for i in range(c * 16 + 2, c * 16 + 9) if pasos[i] and pasos[i]["v"] >= 110]
+            corte = (max(acentos) + 1) if acentos else c * 16 + 8
+            if acentos:
+                pasos[max(acentos)]["pico"] = True
+            callar(corte, c * 16 + 16)
+        elif tipo == "llama":
+            altas = sorted((n["g"] for n in pasos[c * 16:c * 16 + 16] if n and not n["pedal"]), reverse=True) or [MEL + 4]
+            callar(c * 16, c * 16 + 16)
+            pasos[c * 16 + 2] = {"g": altas[0], "pedal": False, "v": 118, "slide": False, "fusa": None, "pico": True, "d": LARGO_MAX}
+        else:
+            t = r.choice([4, 8])
+            callar(c * 16 + t, c * 16 + t + 4)
+    return pasos
+
+
 def patron(seed, celula="auto", ciclo=1, pedal=0.4, saltos=0.6, silencio=0.25, slides=0.25, fusas=0.12,
-           largo=32, fase="evoluciona", filtro=True, ritmo="sincopado"):
+           largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto"):
     """El patrón para el motor (pasos libres de la posición y de la armonía, como el lead)."""
-    pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo)
+    pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, respiros)
     res = []
     for i, n in enumerate(pasos):
         if not n:
@@ -273,6 +430,8 @@ def patron(seed, celula="auto", ciclo=1, pedal=0.4, saltos=0.6, silencio=0.25, s
                  "slide": n["slide"], "vel_mult": round(max(0.45, min(1.25, n["v"] / 100)), 2)}
             if n["fusa"]:
                 p["fusa"] = n["fusa"]
+            if n.get("d", 1) > 1:
+                p["sostener"] = n["d"]
         if cc is not None and (i == 0 or cc[i] != cc[i - 1]):
             p["cc"] = cc[i]
         res.append(p)

@@ -486,7 +486,8 @@ def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal
             return lead90.patron(seed, n.get("celula", "auto"), int(n.get("ciclo", 1)), float(n.get("pedal", 0.4)),
                                  float(n.get("saltos", 0.6)), float(n.get("silencio", 0.25)), float(n.get("slides", 0.25)),
                                  float(n.get("fusas", 0.12)), int(n.get("largo", 32)), n.get("fase", "evoluciona"),
-                                 bool(n.get("filtro", True)), n.get("ritmo", "sincopado"))
+                                 bool(n.get("filtro", True)), n.get("ritmo", "sincopado"),
+                                 n.get("respiros", "auto"))
         return voz.patron(seed, aj.get("tipo", "auto"), float(aj.get("tension", 0.3)), aj.get("resolucion", "tonica"),
                           aj.get("remate", "auto"), float(remate), float(aj.get("adornos", 0.5)))
     if familia == "psytrance":

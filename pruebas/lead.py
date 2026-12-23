@@ -53,6 +53,22 @@ def lead90_pruebas(cfg):
         tiempos = sum(1 for i, n in enumerate(st) if n and i % 4 == 0) / (len(st) // 4)
         fuertes = [i % 4 for i, n in enumerate(st) if n and n["v"] >= 112]
         todo &= ok(tiempos > 0.9 and fuertes.count(0) / len(fuertes) > 0.75, f"{s} straight: nota en {tiempos:.0%} de los tiempos, acentos en el tiempo")
+    from collections import Counter
+    for s in ("K7", "M3", "Q9", "A1"):
+        pl = lead90.notas(s, ritmo="loco")[0]
+        plan = lead90._loco.ultimo_plan
+        largas = [n for n in pl if n and n.get("d", 1) > 2]
+        tres = any(plan[k] == plan[k + 1] == plan[k + 2] for k in range(len(plan) - 2))
+        tapa = any(n and n.get("d", 1) > 1 and any(pl[i + k] for k in range(1, n["d"]) if i + k < len(pl)) for i, n in enumerate(pl))
+        todo &= ok(set(plan) == set(lead90.SENSACIONES) and plan[0] == "sincopado" and not tres and largas and not tapa,
+                   f"{s} locura: {dict(Counter(plan))}, {len(largas)} notas largas, ninguna tapada")
+    for s in ("K7", "A1"):
+        sin = lead90.notas(s, ritmo="loco", respiros="sin")[0]
+        mu = lead90.notas(s, ritmo="loco", respiros="muchos")[0]
+        vacios = lambda p: sum(1 for h in range(len(p) // 4) if not any(p[h * 4:h * 4 + 4]))
+        todo &= ok(vacios(mu) > vacios(sin) and max(n.get("d", 1) for n in mu if n) <= lead90.LARGO_MAX,
+                   f"{s} respiros: {vacios(sin)} → {vacios(mu)} tiempos callados, largas de a lo más {lead90.LARGO_MAX}")
+    todo &= ok(lead90.notas("A1")[0] == lead90.notas("A1", respiros="sin")[0], "sincopado y straight sin respiros por defecto (los ejemplos quedan iguales)")
     a = lead90.notas("Z1", celula="3", largo=16)[0]
     todo &= ok(len(a) == 256 and lead90.notas("Z1", celula="3", largo=16)[0] == a, "16 compases, determinista")
     f = lead90.notas("Z1", largo=16, fase="hipnosis")[0]
@@ -61,7 +77,7 @@ def lead90_pruebas(cfg):
     clip = estudio.capturar(cfg, "sec0", compases=32, ajustes=base, pura=True)["notas"]
     esperadas = sum(1 + (1 if n["fusa"] else 0) for n in lead90.notas("A1")[0] if n)
     todo &= ok(len(clip) == esperadas, f"en el motor suena entero, con las fusas ({len(clip)} de {esperadas})")
-    for k, v in (("lead90_celula", "7"), ("lead90_fase", "climax"), ("lead90_pedal", 0.55), ("lead90_ciclo", 2), ("lead90_slides", 0.0), ("lead90_ritmo", "straight")):
+    for k, v in (("lead90_celula", "7"), ("lead90_fase", "climax"), ("lead90_pedal", 0.55), ("lead90_ciclo", 2), ("lead90_slides", 0.0), ("lead90_ritmo", "straight"), ("lead90_ritmo", "loco"), ("lead90_respiros", "muchos")):
         otro = estudio.capturar(cfg, "sec0", compases=32, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
     return todo

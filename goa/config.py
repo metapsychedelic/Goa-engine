@@ -799,6 +799,7 @@ ESQUEMA_SECUENCIA = {
     "lead90_fase": (str, "evoluciona", None, lead90.FASES),
     "lead90_filtro": (bool, True, None, None),
     "lead90_ritmo": (str, "sincopado", None, lead90.RITMOS),
+    "lead90_respiros": (str, "auto", None, lead90.RESPIROS),
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -933,7 +934,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
                  "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
                  "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
-                 "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo",
+                 "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",
