@@ -433,6 +433,7 @@
     // El filtro: el que dibujaste en cada voz, o el automático de la forma.
     for (const v of V) {
       const curva = cfg(v.pista).curva;
+      if (cfg(v.pista).sinFiltro) continue;   // «Sin filtro»: el conector no toca el filtro de esta voz
       if (Array.isArray(curva) && curva.some((x) => x != null)) res.filtro[v.pista] = deCurva(curva, L);
       else if (filtroAuto[v.pista] && res.inst[v.pista]) res.filtro[v.pista] = filtroAuto[v.pista];
     }

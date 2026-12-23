@@ -1412,6 +1412,19 @@ function nivelesFiltro(pista) {
     cerrado: Math.max(55, Math.round(Math.min(antes, despues) * 0.55)), hondo: Math.max(30, Math.round(antes * 0.3))};
 }
 function rampasConector() {
+  // Primero se borra lo que el conector había escrito en todas sus voces (si una se quedó sin curva, o pasó a
+  // «Sin filtro», no le queda nada pegado). La vuelta al valor de B (en el 1 de B) se rehace abajo si hace falta.
+  const k = S.conector;
+  for (const {pista} of conectado.voces || []) {
+    const n = nivelesFiltro(pista);
+    if (!n) continue;
+    const ponia = (k.filtroPuesto || {})[pista];
+    for (const q of n.mismo) if (q.auto && q.auto[n.cc]) {
+      q.auto[n.cc] = q.auto[n.cc].filter((x) => (x[0] < n.ini || x[0] >= n.fin) && !(ponia && x[0] === n.fin && x[1] === ponia));
+      if (!q.auto[n.cc].length) delete q.auto[n.cc];
+    }
+  }
+  k.filtroPuesto = {};
   for (const [pista, pts] of Object.entries(conectado.filtro || {})) {
     const n = nivelesFiltro(pista), t = S.inst.find((x) => x.pista === pista);
     if (!n || !t) continue;
@@ -1428,6 +1441,7 @@ function rampasConector() {
     const propios = pts.map(([tk, v]) => [ini + tk, typeof v === "number" ? v : n[v]]);
     // Y al llegar a B el filtro vuelve a como suena B (no queda abajo ni se desliza hacia lo que venga después).
     const vuelta = enB ? [] : [[fin, n.despues]];
+    if (vuelta.length) k.filtroPuesto[pista] = n.despues;   // para poder sacarla si después no hace falta
     p.auto[cc] = [...(p.auto[cc] || []), ...propios, ...vuelta].sort((x, y) => x[0] - y[0]);
   }
 }
@@ -1580,16 +1594,19 @@ function pincelFiltro(pista) {
   };
   cv.onpointerdown = (ev) => { cv.setPointerCapture(ev.pointerId); previo = null; pintarEn(ev); };
   cv.onpointermove = (ev) => { if (ev.buttons) pintarEn(ev); };
-  cv.onpointerup = () => { previo = null; voz.curva = curva; hacer(() => cambiarConector({voces: k.voces})); };
+  cv.onpointerup = () => { previo = null; voz.curva = curva; delete voz.sinFiltro; hacer(() => cambiarConector({voces: k.voces})); };
   setTimeout(dibujar, 0);
   const preset = (nombre) => () => hacer(() => {
+    delete voz.sinFiltro;
     if (nombre === "auto") delete voz.curva;
+    else if (nombre === "sin") { delete voz.curva; voz.sinFiltro = true; }
     else voz.curva = Conector.forma(nombre, L, niv ? niv.antes : 110, niv ? niv.despues : 127, niv ? (nombre === "cierra" ? niv.hondo : niv.cerrado) : 60);
     return cambiarConector({voces: k.voces});
   });
   return el("div", {className: "pincel-fila"}, [cv, el("div", {className: "cvoz-cab"}, [
     el("span", {className: "mut", textContent: "Filtro:"}),
-    boton("Auto", preset("auto"), {className: Array.isArray(voz.curva) ? "" : "sel", title: "La curva de la forma (punteada)"}),
+    boton("Auto", preset("auto"), {className: Array.isArray(voz.curva) || voz.sinFiltro ? "" : "sel", title: "La curva de la forma (punteada)"}),
+    boton("Sin filtro", preset("sin"), {className: voz.sinFiltro ? "sel" : "", title: "Borra la automatización del filtro de esta voz en el conector: el filtro queda como venía de A"}),
     boton("Abre", preset("abre")), boton("Cierra", preset("cierra")), boton("Cierra y abre", preset("u")), boton("Quieto", preset("quieto"))])]);
 }
 function tarjetaConector() {

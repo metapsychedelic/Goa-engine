@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.227.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.227.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -32,6 +32,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.227.1** — Conector: botón «Sin filtro» por voz (`voces[pista].sinFiltro`): borra la automatización del filtro de esa voz en el conector (el filtro queda como venía). Y `rampasConector` primero limpia lo que el conector había escrito en todas sus voces (antes, si una voz se quedaba sin curva, sus puntos viejos quedaban pegados en la línea); la vuelta al valor de B que agrega el conector se recuerda (`filtroPuesto`) para poder sacarla.
 
 - **0.227.0 — La armonía no se parte con los conectores, y sus bloques se editan como clips.** Crear un conector ya no copia la armonía de A (eso hacía `insertarDespues`, que es para derivar escenas): `Partes.insertarConector` estira el bloque que suena al final de A y cubre la transición, así un viaje sigue de corrido (si cruzaba A y B queda uno solo, más largo). Para los temas que ya quedaron partidos: `Partes.juntarIguales` («Juntar los iguales seguidos») y `Partes.quitarBloque` (sus compases los cubre el de al lado). En la línea de tiempo, los bloques de armonía se editan como clips cuando lo último que tocaste fue la franja de armonía (`E.focoArm`, `teclaArmonia`): Ctrl+C copia su armonía, Ctrl+X la corta, Ctrl+V la pega (con un clic dentro del bloque lo parte ahí y pega desde ese punto; en su comienzo, reemplaza el bloque), S o Ctrl+E lo parte en el punto, Supr lo borra; también con botones en la pestaña Armonía, más «Unir con el anterior». Ctrl+Z deshace.
 
