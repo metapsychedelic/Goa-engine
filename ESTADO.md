@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.220.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.221.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -9,6 +9,7 @@ MC-101, MicroFreak. App web en el celular (pestañas Tocar, Motores, Armonía,
 Canción, Ajustes).
 
 ## Archivos clave
+- `goa/web/conector.js` (conectores de escena: el puente entre dos escenas del Taller)
 - `goa/leadpsy.py` (Lead Psy: lead del psytrance moderno, silencio activo, ancla, pregunta y respuesta)
 - `goa/lead90.py` (Lead 90s: lead hipnótico de Goa/full-on de fines de los 90, 7 reglas, sincopado o straight)
 - `goa/lead.py` (el lead: figura «melodía» del psytrance, 8 tipos con tensión, resolución, remate y adornos)
@@ -31,6 +32,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.221.0 — Conectores de escena.** Un puente entre dos escenas del Taller que ya te gustan (A y B), armado con lo que suena en ellas (sus clips en la línea): no toca A ni B, es una parte más del tema (`tipo: "conector"`, estado `conector` en `arreglo.taller`: forma, A, B, break, silencio, bombo en el build, seed) que se rehace o se borra. `goa/web/conector.js` (puro, `node pruebas/conector.js`): **Break + drop** (break sin bombo ni percusión: el pad sigue, las secuencias de A se despiden en 2 compases y el lead de B se anuncia; build con redoble de caja que se acelera de negras a fusas en crescendo, el lead de B insiste en su nota central cada vez más denso y su filtro abre hasta 127; el bajo calla hasta el drop; bombo en negras opcional), **Puente suave** (las voces de A salen de a una, las de B entran filtradas abriendo, las que están en las dos cambian en un solo punto; bombo y bajo cambian en la mitad), **Corte con fill** (A sigue, fill de caja en crescendo que termina donde empieza el silencio, la melodía calla antes). Silencio antes de B: nada, 1 tiempo, 2 tiempos o 1 compás. Lo de A sigue su ciclo donde A quedó y lo de B llega justo a su compás 1; lo de B se lleva a la tónica de A si cambian. Taller: «Conectar con la siguiente» en el menú Derivar y una fila «Conectar» en la vista de escenas; la tarjeta del conector (forma, largo libre 1-64, break, bombo en el build, silencio, Otra versión, Rehacer con lo que hay en A y B, Quitar conector). Se arma al abrirlo leyendo los clips de A y B (si los cambiaste, «Rehacer» los toma). `Partes.quitarCompases` y `Partes.quitarParte` (lo contrario de insertar: lo de después vuelve a su lugar). El Estudio muestra el tipo de parte «⇢ Conector». Probado en la app simulada (crear, escuchar, cambiar largo y forma, otra versión, quitar: el tema queda igual que antes). Sin probar con las máquinas.
 
 - **0.220.2** — `asegurar` también en el modo normal (`componer`), solo cuenta las voces encendidas al buscar lugar y el abierto puede tomar contratiempos: la prueba de que ningún sonido encendido queda mudo pasa en los tres modos (0.220.1 se subió con esa prueba fallando por un error en la cadena de comandos).
 - **0.220.1 — El beat respeta tu formación y la llena.** Los tipos de beat (presets) ya no prenden ni apagan sonidos: generan con los que tienes encendidos (`partirDe` no toca `off`). `Ritmo.asegurar` (Fino y Engranaje): ningún sonido encendido queda mudo; el que no salió toma golpes en pasos libres según su papel (agudos en débiles con ghosts, percusión con un acento), si la grilla está llena un agudo se suma a otro agudo y, como último recurso, un golpe cada 4 compases en el compás con menos choques; el crash, al comienzo. Engranaje: el hat abierto ya no lo callaba el cerrado (reemplaza al cerrado en ese paso), con hats y ride encendidos el ride hace los ghosts, y el shaker suena también con poca densidad. Pruebas en `node pruebas/ritmo_capas.js`.

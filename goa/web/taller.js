@@ -238,6 +238,11 @@ function notasInst(t) {
 const largo = () => (escena ? escena.largo : S.compases);
 const ENTRADAS = [["directo", "Directo"], ["crece2", "Crece en 2"], ["crece4", "Crece en 4"], ["subida", "Con subida"], ["fill", "Con fill de caja"]];
 function notasEscena() {
+  if (S.conector && conectado) {   // un conector: sus notas ya vienen armadas para toda la escena
+    const res = {c: conectado.c.map((x) => x.slice()), m: conectado.m.map((x) => x.slice())};
+    for (const t of S.inst) res[t.uid] = (conectado.inst[t.pista] || []).map((x) => x.slice());
+    return res;
+  }
   const L = largo(), res = {c: [], m: []}, fills = new Set();
   const entra = (clave) => S.tipos[clave] || "directo";
   for (const d of ["c", "m"]) {
@@ -994,6 +999,7 @@ function pintar() {
   $("ver-taller").classList.toggle("sel", vista === "taller"); $("ver-tema").classList.toggle("sel", vista === "tema");
   if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }
   if (!escena) { $("pistas").replaceChildren(el("section", {className: "pista"}, [el("p", {textContent: "Elige arriba una parte de la línea de tiempo para armarla aquí, o crea una escena nueva con el largo que quieras."})])); pintarEscenas(); return; }
+  if (S.conector) { $("pistas").replaceChildren(tarjetaConector()); pintarEscenas(); return; }
   $("pistas").replaceChildren(tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
   pintarEscenas();
 }
@@ -1091,6 +1097,14 @@ function vistaTema() {
       el("b", {textContent: p.nombre || `Parte ${i + 1}`}), el("span", {textContent: `${p.compases} comp. · E${Math.round((p.energia ?? 0.5) * 100)}${p.escena ? " · taller" : ""}`})]),
     el("div", {className: "vt-mover"}, [boton("←", () => cambiarTema((x) => Partes.moverParte(x, i, -1)), {disabled: i === 0, ariaLabel: `Mover ${p.nombre} antes`}),
       boton("→", () => cambiarTema((x) => Partes.moverParte(x, i, 1)), {disabled: i === n - 1, ariaLabel: `Mover ${p.nombre} después`})])]))));
+  // Conectar: un puente nuevo entre esta escena y la siguiente (no toca ninguna de las dos)
+  celdas.push(...fila("Conectar", a.partes.map((p, i) => {
+    const sig = a.partes[i + 1];
+    if (p.tipo === "conector") return el("div", {className: "vt-celda mut", textContent: "⇢ Conector"});
+    if (!sig || !p.escena || !sig.escena || sig.tipo === "conector") return el("div", {className: "vt-celda mut", textContent: !sig ? "—" : sig.tipo === "conector" ? "Ya conectada" : "Solo entre escenas del taller"});
+    return selector("", [["", "Conectar con la siguiente…"], ...Conector.TIPOS.map(([k, t]) => [k, "⇢ " + t])],
+      (v) => v && hacer(() => crearConector(i, v)), `Conectar ${p.nombre} con ${sig.nombre}`);
+  })));
   // Entrada
   celdas.push(...fila("Entrada", a.partes.map((p, i) => {
     if (i === 0) return el("div", {className: "vt-celda mut", textContent: "Inicio"});
@@ -1190,6 +1204,127 @@ function tarjetaEntradas() {
     el("div", {className: "carriles"}, filas)])]);
 }
 
+// ---- Conectores: una escena puente entre dos escenas (A y B) armada con lo que suena en ellas ----
+// No toca A ni B: es una parte más (tipo «conector») con su estado en arreglo.taller (tipo, A, B, tramos, seed).
+// Sus notas se arman cada vez que se abre, leyendo los clips de A y B en la línea (si las cambiaste, el conector
+// las toma con «Rehacer»). Se borra como cualquier parte y lo de después vuelve a su lugar.
+let conectado = null;   // {c, m, inst: {pista: notas}, filtro, tramos} del conector abierto
+const LARGO_CONECTOR = {drop: 16, suave: 8, corte: 2};
+// Lo que suena en una escena guardada: sus clips en su parte de la línea.
+function fuenteEscena(id) {
+  const i = arreglo.partes.findIndex((p) => p.escena === id);
+  if (i < 0) return null;
+  const pre = prefijo(id), a0 = inicioDe(i) * 16, a1 = a0 + arreglo.partes[i].compases * 16;
+  const f = {largo: arreglo.partes[i].compases, c: [], m: [], inst: []};
+  for (const r of arreglo.regiones) {
+    if (!r.clip.startsWith(pre) || r.desde < a0 || r.desde >= a1) continue;
+    const cl = arreglo.clips[r.clip], k = r.clip.slice(pre.length);
+    if (!cl) continue;
+    if (k === "c") f.c = cl.notas; else if (k === "m") f.m = cl.notas;
+    else if (!f.inst.some((x) => x.pista === r.pista)) f.inst.push({pista: r.pista, uid: k, notas: cl.notas, ctx: cl.contexto || null});
+  }
+  return f;
+}
+function armarConector() {
+  const k = S.conector, A = fuenteEscena(k.de), B = fuenteEscena(k.a);
+  if (!A || !B) { conectado = {c: [], m: [], inst: {}, filtro: {}, tramos: {}}; S.inst = []; nota("Una de las dos escenas que conecta ya no está en el tema: puedes quitar este conector."); return; }
+  // Lo de B se lleva a la tónica de A si cambian (el clip del conector queda en el contexto de A).
+  const ton = (f) => (f.inst.find((x) => x.ctx) || {}).ctx;
+  const ca = ton(A), cb = ton(B), PCS = {C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11};
+  const dif = ca && cb && ca.tonica in PCS && cb.tonica in PCS ? ((PCS[ca.tonica] - PCS[cb.tonica] + 18) % 12) - 6 + ((ca.tono || 0) - (cb.tono || 0)) : 0;
+  if (dif) for (const x of B.inst) x.notas = x.notas.map(([t, n, v, d]) => [t, Math.max(0, Math.min(127, n + dif)), v, d]);
+  conectado = Conector.construir(A, B, Object.assign({}, k, {largo: escena.largo}));
+  S.inst = Object.keys(conectado.inst).map((pista) => {
+    const de = A.inst.find((x) => x.pista === pista) || B.inst.find((x) => x.pista === pista);
+    return Object.assign(nuevoInst("x-" + pista, pista), {compases: escena.largo, notas: conectado.inst[pista], contexto: (de && de.ctx) || ca || contextoEscena(), seed: "conector"});
+  });
+  S.beat.off = {c: [], m: []};
+}
+// El filtro del conector (el build que abre, lo que entra en el puente suave): curvas en el tramo de la parte.
+function rampasConector(a0) {
+  for (const [pista, pts] of Object.entries(conectado.filtro || {})) {
+    const p = arreglo.pistas.find((x) => x.id === pista), t = S.inst.find((x) => x.pista === pista);
+    if (!p || !t) continue;
+    const cc = ccFiltro(t).corte, ini = a0 * 6, fin = ini + escena.largo * 96;
+    p.auto = p.auto || {};
+    const fuera = (p.auto[cc] || []).filter((x) => x[0] < ini || x[0] >= fin);
+    p.auto[cc] = [...fuera, ...pts.map(([tk, v]) => [ini + tk, v])].sort((x, y) => x[0] - y[0]);
+  }
+}
+async function crearConector(i, tipo) {
+  await preparar(true);
+  const A = arreglo.partes[i], B = arreglo.partes[i + 1];
+  if (!A || !B) throw new Error("Para conectar hace falta una escena siguiente.");
+  if (!A.escena || !B.escena) throw new Error("Conecta dos escenas del taller (las dos tienen que estar armadas aquí).");
+  const L = LARGO_CONECTOR[tipo] || 8, id = nuevoId();
+  Partes.insertarDespues(arreglo, i, {nombre: `${A.nombre} ⇢ ${B.nombre}`, compases: L, tipo: "conector", energia: B.energia ?? 0.5, escena: id});
+  arreglo.taller = Object.assign({}, arreglo.taller, {[id]: Object.assign(nuevoEstado(), {inst: [], compases: L,
+    conector: {tipo, de: A.escena, a: B.escena, break: Math.round(L / 2), corte: tipo === "suave" ? 0 : 4, bomboBuild: false, seed: Math.floor(Math.random() * 1e6)}})});
+  vista = "taller";
+  await abrirEscena(i + 1, false, true);
+  nota(`Conector entre «${A.nombre}» y «${B.nombre}»: ${L} compases (lo que venía después se corrió). A y B no cambiaron.`);
+}
+async function cambiarConector(cambios) {
+  Object.assign(S.conector, cambios);
+  armarConector(); pintar(); await guardarEscena();
+  if (sonando) await escuchar();
+}
+async function largoConector(nuevo) {
+  nuevo = Math.max(1, Math.min(64, Math.round(nuevo)));
+  if (nuevo === escena.largo) return;
+  await guardarEscena();
+  const i = escena.parte, c0 = inicioDe(i), L = escena.largo;
+  arreglo.regiones = arreglo.regiones.filter((r) => !r.clip.startsWith(prefijo(escena.id)));
+  if (nuevo > L) Partes.insertarCompases(arreglo, c0 + L, nuevo - L); else Partes.quitarCompases(arreglo, c0 + nuevo, L - nuevo);
+  arreglo.partes[i].compases = nuevo;
+  Partes.ajustarArmonia(arreglo);
+  escena.largo = nuevo; S.compases = nuevo; S.firmas = {}; S.editadas = {};
+  if (S.conector.break >= nuevo) S.conector.break = Math.max(1, nuevo - 1);
+  await guardarArreglo();
+  armarConector(); pintar(); await guardarEscena();
+  if (sonando) await escuchar();
+}
+async function quitarConector() {
+  await preparar(true);
+  const i = arreglo.partes.findIndex((p) => p.escena === escena.id);
+  if (i < 0) return;
+  const pre = prefijo(escena.id), nombre = arreglo.partes[i].nombre;
+  arreglo.regiones = arreglo.regiones.filter((r) => !r.clip.startsWith(pre));
+  for (const k of Object.keys(arreglo.clips)) if (k.startsWith(pre)) delete arreglo.clips[k];
+  Partes.quitarParte(arreglo, i);
+  const t = Object.assign({}, arreglo.taller); delete t[escena.id]; arreglo.taller = t;
+  await guardarArreglo();
+  if (sonando) await parar();
+  escena = null; conectado = null; S = nuevoEstado(); vista = "tema";
+  pintar();
+  nota(`Se quitó el conector «${nombre}»: lo que venía después volvió a su lugar.`);
+}
+function tarjetaConector() {
+  const k = S.conector, L = escena.largo, tr = (conectado || {}).tramos || {};
+  const nombreDe = (id) => ((arreglo.partes.find((p) => p.escena === id) || {}).nombre || "(ya no está)");
+  const num = (valor, min, max, alCambiar, rotulo) => el("input", {type: "number", min, max, value: valor, ariaLabel: rotulo, style: "width:4.5em",
+    onchange: (ev) => hacer(() => alCambiar(+ev.target.value))});
+  const filas = [
+    el("label", {className: "ctl"}, [el("span", {textContent: "Forma"}), selector(k.tipo, Conector.TIPOS, (v) => hacer(() => cambiarConector({tipo: v, corte: v === "suave" ? 0 : (k.corte || 4)})), "Forma de conectar")]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Largo (compases)"}), num(L, 1, 64, largoConector, "Largo del conector")])];
+  if (k.tipo === "drop") filas.push(
+    el("label", {className: "ctl"}, [el("span", {textContent: "Break (compases)"}), num(k.break, 1, Math.max(1, L - 1), (v) => cambiarConector({break: Math.max(1, Math.min(L - 1, v))}), "Compases de break")]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Bombo en el build"}), selector(k.bomboBuild ? "1" : "", [["", "No (solo el redoble)"], ["1", "Sí, en negras"]], (v) => hacer(() => cambiarConector({bomboBuild: !!v})), "Bombo en el build")]));
+  filas.push(el("label", {className: "ctl"}, [el("span", {textContent: "Silencio antes de B"}), selector(String(k.corte || 0), Conector.CORTES.map(([v, t]) => [String(v), t]), (v) => hacer(() => cambiarConector({corte: +v})), "Silencio antes de B")]));
+  const resumen = k.tipo === "drop" ? `Break ${tr.break ? tr.break[1] : k.break} compases (sin bombo: el pad, A que se despide y el lead de B que se anuncia) · build ${L - (tr.break ? tr.break[1] : k.break)} (redoble que se acelera, el filtro abre, el lead insiste)${k.corte ? " · silencio" : ""} · drop: entra «${nombreDe(k.a)}».`
+    : k.tipo === "suave" ? `Las voces de «${nombreDe(k.de)}» van saliendo de a una y las de «${nombreDe(k.a)}» entran filtradas, abriendo; el bombo y el bajo cambian en la mitad.`
+    : `«${nombreDe(k.de)}» sigue y remata con un fill de caja en el último compás${k.corte ? " y un silencio" : ""}; «${nombreDe(k.a)}» entra de golpe.`;
+  return el("section", {className: "pista"}, [
+    el("h2", {textContent: `⇢ Conector: ${nombreDe(k.de)} → ${nombreDe(k.a)}`}),
+    el("p", {className: "mut", textContent: resumen}),
+    el("div", {className: "controles"}, filas),
+    el("div", {className: "fila"}, [
+      boton("⟳ Otra versión", () => hacer(() => cambiarConector({seed: (k.seed || 0) + 1}))),
+      boton("Rehacer con lo que hay en A y B", () => hacer(() => cambiarConector({})), {title: "Si cambiaste A o B (aquí o en la línea), el conector lo toma"}),
+      boton("Quitar conector", () => hacer(quitarConector), {title: "Saca esta parte; A, B y lo que venía después quedan como estaban"})]),
+    el("p", {className: "mut", textContent: `Suenan ${S.inst.length} instrumentos de A y B, más el beat. En la línea es una parte más: la puedes editar ahí como cualquier escena.`})]);
+}
+
 // ---- Escenas: cada una es una parte de la línea de tiempo ----
 const inicioDe = (i) => arreglo.partes.slice(0, i).reduce((s, p) => s + p.compases, 0);
 const nuevoId = () => "e" + Date.now().toString(36).slice(-6);
@@ -1263,6 +1398,7 @@ async function guardarEscena() {
   const usados = new Set(arreglo.regiones.map((r) => r.clip));
   for (const k of Object.keys(arreglo.clips)) if (k.startsWith(pre) && !usados.has(k)) delete arreglo.clips[k];
   for (const t of S.inst) sonidoEnTramo(t, a0, a1);
+  if (S.conector && conectado) rampasConector(a0);
   arreglo.partes[i].escena = escena.id;
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();
@@ -1304,6 +1440,14 @@ async function abrirEscena(i, reemplazar, yaFresco) {
   await guardarArreglo();   // la parte queda marcada como escena (y sin los clips reemplazados) antes de seguir
   await preparar();   // las pistas de los instrumentos que use esta escena
   arreglo.partes[i].escena = id;
+  conectado = null;
+  if (S.conector) {   // un conector no se genera con seeds: se arma con lo que suena en A y B
+    armarConector();
+    pintar(); await guardarEscena();
+    if (sonando) await escuchar();
+    nota(`Conector «${parte.nombre}» · ${parte.compases} compases.`);
+    return;
+  }
   await generarBeat(!S.beat.seeds);
   if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
   for (const t of S.inst) if (!enRelacion(t)) await generarPista(t, !t.seed);
@@ -1328,7 +1472,7 @@ function pintarEscenas() {
 }
 $("ver-taller").onclick = () => { vista = "taller"; pintar(); };
 $("ver-tema").onclick = () => { vista = "tema"; preparar(true).then(pintar).catch((e) => nota(e.message)); };
-$("derivar").onchange = (ev) => { const v = ev.target.value; ev.target.value = ""; if (v) hacer(() => derivar(v)); };
+$("derivar").onchange = (ev) => { const v = ev.target.value; ev.target.value = ""; if (v) hacer(() => (v.startsWith("con:") ? crearConector(escena ? escena.parte : -1, v.slice(4)) : derivar(v))); };
 $("escena").onchange = (ev) => ev.target.value !== "" && abrirEscena(+ev.target.value).catch((e) => nota(e.message));
 $("nueva").onclick = () => nuevaEscena(+$("largo").value).catch((e) => nota(e.message));
 $("solo").onchange = (ev) => hacer(async () => { S.soloEscena = ev.target.checked; });

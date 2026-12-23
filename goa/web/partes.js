@@ -37,6 +37,38 @@
     }
     if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] += n;
   }
+  // Lo contrario: saca los compases [c, c + n) y corre hacia atrás lo que venía después (regiones, armonía,
+  // transiciones, patches, golpes, automatización y loop). Lo que caía adentro se va; lo que lo cruza se recorta.
+  function quitarCompases(a, c, n) {
+    const P = c * 16, N = n * 16, Q = P + N, res = [];
+    for (const r of a.regiones) {
+      const fin = r.desde + r.pasos;
+      if (fin <= P) { res.push(r); continue; }
+      if (r.desde >= Q) { r.desde -= N; res.push(r); continue; }
+      const izq = r.desde < P ? trozo(a, r, r.desde, P) : null, der = fin > Q ? trozo(a, r, Q, fin) : null;
+      if (izq) res.push(Object.assign(izq, {id: r.id}));
+      if (der) { der.desde -= N; res.push(der); }
+    }
+    a.regiones = res;
+    a.armonia = [...armoniaEntre(a, 0, c), ...armoniaEntre(a, c + n, 1e9).map((b) => Object.assign({}, b, {desde: b.desde - n}))];
+    a.transiciones = (a.transiciones || []).filter((t) => t.hasta <= P || t.desde >= Q).map((t) => (t.desde >= Q ? Object.assign(t, {desde: t.desde - N, hasta: t.hasta - N}) : t));
+    for (const p of a.pistas) {
+      if (p.patches) p.patches = p.patches.filter((x) => x[0] < P || x[0] >= Q).map((x) => (x[0] >= Q ? [x[0] - N, ...x.slice(1)] : x));
+      if (p.golpes) p.golpes = p.golpes.filter((g) => g[0] < P || g[0] >= Q).map((g) => (g[0] >= Q ? [g[0] - N, ...g.slice(1)] : g));
+      for (const [k, pts] of Object.entries(p.auto || {})) {
+        const xs = pts.filter((x) => x[0] < P * 6 || x[0] >= Q * 6).map((x) => (x[0] >= Q * 6 ? [x[0] - N * 6, ...x.slice(1)] : x));
+        if (xs.length) p.auto[k] = xs; else delete p.auto[k];
+      }
+    }
+    if (a.loop) for (const k of ["desde", "hasta"]) if (a.loop[k] > c) a.loop[k] = Math.max(c, a.loop[k] - n);
+  }
+  // Saca la parte `i` del tema con todo lo que suena en ella (lo de después se corre hacia atrás).
+  function quitarParte(a, i) {
+    const c0 = inicio(a, i), L = a.partes[i].compases;
+    quitarCompases(a, c0, L);
+    a.partes.splice(i, 1);
+    ajustarArmonia(a);
+  }
   // Una parte nueva justo después de la `i`, del mismo largo y con su misma armonía (lo demás se corre).
   function insertarDespues(a, i, parte) {
     const c0 = inicio(a, i), L = a.partes[i].compases, fin = c0 + L, propia = armoniaEntre(a, c0, fin);
@@ -128,7 +160,7 @@
     a.transiciones.push(t);
     return t;
   }
-  const api = {insertarDespues, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  const api = {insertarDespues, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

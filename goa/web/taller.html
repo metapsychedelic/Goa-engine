@@ -92,7 +92,7 @@ body[data-vista="tema"] #tocar,body[data-vista="tema"] #parar,body[data-vista="t
   <label>Escena <select id="escena"><option value="">Elige una parte…</option></select></label>
   <label>Nueva de <select id="largo"><option>8</option><option>16</option><option selected>32</option><option>64</option><option>128</option></select> c</label>
   <button type="button" id="nueva">+ Nueva escena</button>
-  <select id="derivar" aria-label="Derivar escena"><option value="">Derivar escena…</option><option value="mas">Siguiente con más energía</option><option value="igual">Variación (misma energía)</option><option value="menos">Siguiente con menos energía</option></select>
+  <select id="derivar" aria-label="Derivar escena"><option value="">Derivar escena…</option><option value="mas">Siguiente con más energía</option><option value="igual">Variación (misma energía)</option><option value="menos">Siguiente con menos energía</option><optgroup label="Conectar con la siguiente escena"><option value="con:drop">⇢ Break + drop</option><option value="con:suave">⇢ Puente suave</option><option value="con:corte">⇢ Corte con fill</option></optgroup></select>
   <label title="Apagado: suenan también las otras pistas del tema en esa parte"><input type="checkbox" id="solo" checked> Solo la escena</label>
   <button type="button" id="tocar" class="p">▶ Escuchar</button>
   <button type="button" id="parar">■ Parar</button>
@@ -100,6 +100,7 @@ body[data-vista="tema"] #tocar,body[data-vista="tema"] #parar,body[data-vista="t
 <main id="pistas"></main>
 <script src="/app/ritmo.js"></script>
 <script src="/app/partes.js"></script>
+<script src="/app/conector.js"></script>
 <script src="/app/taller.js"></script>
 </body>
 </html>

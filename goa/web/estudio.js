@@ -4236,7 +4236,8 @@ function arbolVersiones(f) {
 // cambios de tono) y las regiones, que siguen la armonía (el reproductor las reacomoda por grados).
 
 const TIPOS_PARTE = [["", "—"], ["intro", "Intro"], ["intro_bombo", "Intro bombo"], ["build", "Build"], ["groove", "Groove"],
-  ["break", "Break"], ["rise", "Rise"], ["climax", "Clímax"], ["drop", "Drop"], ["bajada", "Bajada"], ["outro", "Outro"]];
+  ["break", "Break"], ["rise", "Rise"], ["climax", "Clímax"], ["drop", "Drop"], ["bajada", "Bajada"], ["outro", "Outro"],
+  ["conector", "⇢ Conector (Taller)"]];
 const ROMANOS = ["i", "♭II", "♭III", "iv", "v", "♭VI", "♭VII", "i'"];
 const NOMBRE_ESCALA = (e) => e.replace("raga:", "raga ").replace(/_/g, " ");
 
