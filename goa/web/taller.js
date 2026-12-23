@@ -1069,7 +1069,18 @@ function mutarEstado(x, modo) {
   x.firmas = {}; x.editadas = {};
   return x;
 }
+async function copiarEscena() {
+  if (!escena) return;
+  if (S.conector) throw new Error("Un conector no se copia: abre una escena.");
+  clearTimeout(reloj); await guardarEscena();       // lo último que cambiaste entra en la copia
+  const i = escena.parte, viejo = escena.id, id = nuevoId(), base = arreglo.partes[i].nombre;
+  Partes.copiarEscena(arreglo, i, viejo, id);
+  arreglo.taller = Object.assign({}, arreglo.taller, {[id]: JSON.parse(JSON.stringify(arreglo.taller[viejo]))});
+  await abrirEscena(i + 1, false, true);
+  nota(`«${arreglo.partes[i + 1].nombre}» quedó justo después de «${base}», igual (lo que venía después se corrió).`);
+}
 async function derivar(modo) {
+  if (modo === "copia") return copiarEscena();
   if (!escena) return;
   const estado = mutarEstado(estadoGuardable(), modo);
   await preparar(true);

@@ -98,6 +98,32 @@
     reemplazarArmonia(a, fin, fin + (parte.compases || L), propia.map((b) => Object.assign({}, b, {desde: b.desde + L})));
     ajustarArmonia(a);
   }
+  // La escena de la parte `i` (id `viejo`) repetida igual justo después, como escena propia (`nuevo`): sus clips
+  // se duplican (para cambiar una sin tocar la otra) y se llevan también patches, golpes, automatización y tónica.
+  function copiarEscena(a, i, viejo, nuevo) {
+    const base = a.partes[i], c0 = inicio(a, i), L = base.compases, x = c0 * 16, y = x + L * 16, N = L * 16;
+    insertarDespues(a, i, {nombre: `${base.nombre} (copia)`, compases: L, tipo: base.tipo || "", energia: base.energia ?? 0.5, escena: nuevo});
+    const de = `tl-${viejo}-`, hacia = `tl-${nuevo}-`;
+    for (const r of a.regiones.filter((r) => r.desde < y && r.desde + r.pasos > x)) {
+      const t = trozo(a, r, x, y);
+      if (!t) continue;
+      t.desde += N;
+      if (t.clip && t.clip.startsWith(de)) {
+        const id = hacia + t.clip.slice(de.length);
+        if (a.clips[t.clip]) a.clips[id] = JSON.parse(JSON.stringify(a.clips[t.clip]));
+        t.clip = id; t.id = "r" + id + (a.regiones.some((z) => z.id === "r" + id) ? t.id : "");
+      }
+      a.regiones.push(t);
+    }
+    const dentro = (u) => u >= x && u < y, porTiempo = (u, v) => u[0] - v[0];
+    for (const p of a.pistas) {
+      for (const k of ["patches", "golpes"]) if (p[k]) p[k] = p[k].concat(p[k].filter((z) => dentro(z[0])).map((z) => [z[0] + N, ...z.slice(1)])).sort(porTiempo);
+      for (const [cc, pts] of Object.entries(p.auto || {}))
+        p.auto[cc] = pts.concat(pts.filter((z) => dentro(z[0] / 6)).map((z) => [z[0] + N * 6, ...z.slice(1)])).sort(porTiempo);
+    }
+    const marcas = (a.tonica || []).filter((m) => m.desde >= c0 && m.desde + m.compases <= c0 + L);
+    if (marcas.length) a.tonica = a.tonica.concat(marcas.map((m) => Object.assign(JSON.parse(JSON.stringify(m)), {desde: m.desde + L}))).sort((u, v) => u.desde - v.desde);
+  }
   // Un conector (una transición entre dos partes) justo después de la `i`: la armonía NO se copia; el bloque que
   // suena al final de la parte `i` se estira y cubre la transición (un viaje sigue de corrido, no vuelve a empezar).
   function insertarConector(a, i, parte) {
@@ -247,7 +273,7 @@
   }
   // Semitonos desde la tónica hasta una nota: hacia abajo, salvo que quede a más de una quinta (ahí, arriba).
   const semisDe = (pc, tonica) => { let s = -((((tonica - pc) % 12) + 12) % 12); return s < -7 ? s + 12 : s + 0; };
-  const api = {ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  const api = {ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.231.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.232.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.232.0** — Taller, «Derivar escena» → «Copiar igual a la siguiente»: repite la escena justo después, como escena propia (`Partes.copiarEscena`).
 - **0.231.1** — Arreglo de la 0.231.0: escuchar en el Taller fallaba («'bool' object is not callable») porque `Estudio.preparar` ya existía como bandera; la función se llama `compilar_aparte`. Prueba nueva por HTTP: `pruebas.estudio_web`.
 - **0.231.0 — Mandar notas ya no detiene el reloj.** Al probar notas (`/api/estudio/escuchar`) y al guardar el tema, se compilaba el tema entero con el candado del reloj tomado. Ahora se prepara aparte (`Estudio.compilar_aparte`/`adoptar`) y solo el cambio final toma el candado. En simulación, el atraso del reloj (p99) bajó de ~15 ms a ~1,5 ms. Sin probar en la Raspberry. Quedan compilando con candado `/api/estudio/partes` e `instrumento` (poco usados).
 - **0.230.1** — Franja «Tónica»: «Poner en» lo marcado (tramo, regiones elegidas o loop), la parte elegida o todo el tema, siempre visible.
