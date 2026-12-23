@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, pads, raga
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -781,6 +781,12 @@ ESQUEMA_SECUENCIA = {
     "piano_melancolia": (float, 0.6, 0.0, 1.0),
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
+    # Figura «melodía» (psytrance): el lead, la voz cantante (goa/lead.py). El remate usa «remate» como fuerza.
+    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS),
+    "lead_tension": (float, 0.3, 0.0, 1.0),
+    "lead_resolucion": (str, "tonica", None, lead.RESOLUCIONES),
+    "lead_remate": (str, "auto", None, ("auto", "") + lead.REMATES),
+    "lead_adornos": (float, 0.5, 0.0, 1.0),
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -913,6 +919,7 @@ ESQUEMA_SECUENCIA = {
 TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "registro", "huecos", "pedal",
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
+                 "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",

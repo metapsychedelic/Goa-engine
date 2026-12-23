@@ -1112,7 +1112,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             i = _indice(s, fuente if ciclo is None else fuente % (ciclo * s.pulso))
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
-            pasa = generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
+            # El lead (figura melodía) decide él dónde cae cada nota: no lo filtra la posición.
+            pasa = p.get("libre") or generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
             tresillo = self._tresillo(s, paso)
             if tresillo is not None and paso % 4 == 3:
                 pasa = False   # tresillo: 3 notas por tiempo (el cuarto paso calla)
@@ -1254,7 +1255,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             else:
                 nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)
-            if momento is not None:
+            if momento is not None and not p.get("libre"):   # el lead escribe sus tensiones a propósito: no se llevan al acorde
                 quien = de_canon or s   # el canon se ajusta a la armonía igual que la original
                 azar_arm = azar_fijo(f"{quien.seed}:armonia:{j_canon if de_canon else i}")
                 ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(quien, paso, momento.falta)

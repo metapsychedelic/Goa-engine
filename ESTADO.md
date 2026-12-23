@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.213.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.214.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -9,6 +9,7 @@ MC-101, MicroFreak. App web en el celular (pestañas Tocar, Motores, Armonía,
 Canción, Ajustes).
 
 ## Archivos clave
+- `goa/lead.py` (el lead: figura «melodía» del psytrance, 8 tipos con tensión, resolución, remate y adornos)
 - `goa/motor.py` (el motor: reloj, notas largas, tocar secuencias, bajo, diálogo, clips)
 - `goa/motor_forma.py` (parte de Motor: escenas, modo canción, subidas, drops, efectos de cada parte)
 - `goa/secuencia.py` (una secuencia: patrón, molde, evolución) · `goa/disparo.py` (nota larga por canal)
@@ -24,10 +25,12 @@ Canción, Ajustes).
 - `herramientas/circuit_cancion.py` (genera los .ncs de la Circuit; `todas carpeta/`) · `herramientas/circuit_fills.py` (templates 11-14) y `circuit_fills_t10.py` (template 10): fills de bombo al final de cada escena
 - `herramientas/biblioteca_midi.py` (en el PC: arma biblioteca.json desde la carpeta de MIDIs) · `goa/biblioteca.py` (estilo «biblioteca»)
 - Pruebas: `python3 -m pruebas.<nombre>` (aprendido, biblioteca, escuchar_biblioteca, zenon, cancion, director, dialogo, en_vivo,
-  escenas, piloto, progresiones, bajo, generos, armonia, mutaciones, thru, simular, clasico, psytrance, carpeta, fabrica, looper, control, teclado, tocado, circuit, nano, piano, transiciones, roll, caracter, dejavu, modo_energia, acido_estricto, operadores, reglas, marbles, grafo_acordes, neo_riemann, canon, poli, acentos_ciclo).
+  escenas, piloto, progresiones, bajo, generos, armonia, mutaciones, thru, simular, clasico, psytrance, carpeta, fabrica, looper, control, teclado, tocado, circuit, nano, piano, transiciones, roll, caracter, dejavu, modo_energia, acido_estricto, operadores, reglas, marbles, grafo_acordes, neo_riemann, canon, poli, acentos_ciclo, lead).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.214.0 — Lead: la figura «Melodía» es ahora la voz cantante.** `goa/lead.py`: 16 compases en dos vueltas (la 1.ª queda abierta, la 2.ª resuelve), 8 tipos oscuros, nada alegre (Goa clásico, Pregunta y respuesta, Full-on, Hipnótico, Oriental, Secuencia que sube, Lamento, Ácido lento) en grados sobre la raíz del acorde que suena. Forma: tensión (apoyaturas y primera vuelta colgada; con mucha, el compás 7 va a nota de tensión), resolución (tónica, quinta o colgada), remate de frase (corrida a la raíz, intercalada, redoble en semicorcheas, nota larga, caída con slide; la fuerza es `remate`; el hipnótico no remata), adornos (slide, mordente, trino) y saltos de a lo más una octava. Ajustes de secuencia `lead_tipo`, `lead_tension`, `lead_resolucion`, `lead_remate`, `lead_adornos` (`generador.clasico(..., lead=)`). En el motor los pasos del lead van `libre`: no los filtra la posición (por defecto contratiempo), la armonía no lleva sus tensiones al acorde y la variación de la seed no les calla notas. El Estudio captura el lead alineado con su frase de 16 (y el piano con la de 4). Taller: intención «Lead» (16 compases, controles Tipo, Tensión, Resolución, Remate de frase, Fuerza del remate, Adornos; sin Posición) e intención «Piano» (posición «todos» y los controles `piano_*`). Pruebas: `python3 -m pruebas.lead`; `pruebas.psytrance` actualizada; huella sonora regrabada (cambia solo la melodía). Sin probar con las máquinas.
 
 - **0.213.1 — Línea de tiempo: la fila «Modulación» ya no se sale de la cabecera de la pista.** Con la cabecera de ancho fijo, «Matriz», «+» y «Atajos…» se montaban sobre los clips. Ahora la fila hace salto de línea (`.es-cab .antes` con `flex-wrap`, selects que encogen) y la cabecera no deja salir nada (`overflow: hidden`). Medido en el navegador a 1226 y 1440 px: ningún elemento sale de su cabecera.
 

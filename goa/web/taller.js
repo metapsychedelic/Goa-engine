@@ -461,9 +461,32 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 function controlSinte(t) {
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
-  return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]])]],
-    ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
-    ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA].filter(Boolean);
+  return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
+    (t.control || {}).figura !== "melodia" && ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
+    ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA, ...extraFigura(t, o)].filter(Boolean);
+}
+// El lead (figura melodía) y el piano traen sus propios controles.
+const REMATE_TXT = {corrida: "Corrida a la raíz", intercalada: "Intercalada con la raíz", redoble: "Redoble en semicorcheas",
+  larga: "Nota larga", caida: "Caída (slide abajo)"};
+const RESOL_TXT = {tonica: "En la tónica", quinta: "En la quinta", colgada: "Colgada (queda abierta)"};
+function extraFigura(t, o) {
+  const fig = (t.control || {}).figura;
+  if (t.estilo === "psytrance" && fig === "melodia" && o.lead_tipo) return [
+    ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
+    ["lead_tension", "Tensión", 0.3],
+    ["lead_resolucion", "Resolución", "tonica", o.lead_resolucion.map((r) => [r, RESOL_TXT[r] || r])],
+    ["lead_remate", "Remate de frase", "auto", [["auto", "Lo elige la seed"], ["", "Sin remate"], ...o.lead_remate.map((r) => [r, REMATE_TXT[r] || r])]],
+    ["remate", "Fuerza del remate", 0.5], ["lead_adornos", "Adornos", 0.5]];
+  if (t.estilo === "psytrance" && fig === "piano" && o.piano) {
+    const p = o.piano, n = (l) => [["seed", "La elige la seed"], ...l.map((v) => [v, String(v).replace(/_/g, " ")])];
+    const num = (a, b) => Array.from({length: b - a + 1}, (_, i) => [a + i, String(a + i)]);
+    return [["piano_forma", "Forma", "seed", n(p.forma)], ["piano_ritmo", "Ritmo", "seed", n(p.ritmo)],
+      ["piano_notas", "Notas", 4, num(2, 5)], ["piano_golpes", "Golpes", 1, num(1, 4)], ["piano_separacion", "Separación", 1, num(1, 4)],
+      ["piano_desplazar", "Desplazar", 0, num(-8, 7)], ["piano_ajuste", "Ajuste", "tiempo", p.ajuste.map((v) => [v, v])],
+      ["piano_suena", "Compases que suenan", "medio", p.suena.map((v) => [v, v])], ["piano_inicio", "Empieza en el compás", 0, num(0, 3).map(([v]) => [v, String(v + 1)])],
+      ["piano_rango", "Rango", "compacto", p.rango.map((v) => [v, v])], ["piano_melancolia", "Melancolía", 0.6], ["piano_psy", "Psy (♭2 frigia)", 0.5]];
+  }
+  return [];
 }
 
 // Cómo se tocan el bombo y la caja, a la vista. «Recta» deja la caja solo en 2 y 4.
@@ -569,7 +592,7 @@ const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
-  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Melodía", "psytrance", "melodia"], ["Mantra", "psytrance", "mantra"],
+  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
@@ -649,7 +672,10 @@ function tarjetaInst(t) {
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
     tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura]) =>
-      boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"}); await generarPista(t, true); }),
+      boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"});
+        if (figura === "melodia") t.compases = Math.max(16, t.compases || 8);           // el lead respira en 16 compases (dos vueltas)
+        if (figura === "piano") t.control.posicion = "todos";                            // el piano dice él dónde cae cada nota
+        await generarPista(t, true); }),
         {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura) ? "sel" : ""}))]) : null,
     el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
       el("label", {className: "ctl"}, [el("span", {textContent: "Seed"}), el("input", {type: "text", value: t.seed || "", maxLength: 20, size: 11, ariaLabel: `Seed ${nombreInst(t)}`,

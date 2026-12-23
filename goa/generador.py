@@ -465,7 +465,7 @@ def _clasico_acordes(rng, frase, remate, rr=None):
 
 
 def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal=0.5, vuelta=0, raga="",
-            familia="clasico", huecos=0.5, piano=None):
+            familia="clasico", huecos=0.5, piano=None, lead=None):
     """Patrón «Goa clásico» de `frase` compases (16 pasos cada uno).
 
     `vuelta` > 0 da otra respuesta para la misma frase: el compás A y la figura
@@ -477,6 +477,11 @@ def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal
     figura = figura_de(seed, figura, familia)
     if familia == "psytrance" and figura == "piano":
         return piano_psy(seed, **(piano or {}))   # 4 compases, no usa frase ni respuesta
+    if familia == "psytrance" and figura == "melodia":
+        from . import lead as voz          # el lead: 16 compases (dos vueltas de una frase de 8), no usa frase
+        aj = dict(lead or {})
+        return voz.patron(seed, aj.get("tipo", "auto"), float(aj.get("tension", 0.3)), aj.get("resolucion", "tonica"),
+                          aj.get("remate", "auto"), float(remate), float(aj.get("adornos", 0.5)))
     if familia == "psytrance":
         rng = random.Random(f"psy:{seed}")
         rr = random.Random(f"psy:{seed}:respuesta:{vuelta}") if vuelta else None
@@ -1307,6 +1312,8 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
         opciones = dict(clasico_opciones or {})
         opciones["familia"] = estilo
         patron = clasico(seed, pedal=pedal, **opciones)
+        if any(p.get("libre") for p in patron):
+            return patron   # el lead ya trae su fraseo de 16 compases: callar por lugar del compás le rompería la frase
         return variar_seed(patron, seed)
     if estilo in ("rolling", "galope", "psy_chill", "arpegio3", "largas", "ambient", "euclidiano"):
         return variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=estilo in ("largas", "ambient"))

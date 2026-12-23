@@ -23,6 +23,8 @@ def main():
     for fig in g.FIGURAS_PSY:
         if fig == "piano":   # 4 compases con descansos y notas del acorde: se prueba en pruebas/piano.py
             continue
+        if fig == "melodia":   # la melodía es el lead: 16 compases con su forma, se prueba aparte
+            continue
         pats = [g.clasico(s, fig, 4, familia="psytrance") for s in seeds]
         todo &= ok(all(len(p) == 64 for p in pats) and all(len(g.clasico(s, fig, 2, familia="psytrance")) == 32 for s in seeds),
                    f"{fig}: 32 pasos con frase 2, 64 con frase 4")
@@ -77,9 +79,10 @@ def main():
         return [b - a for a, b in zip(ons, ons[1:])]
     todo &= ok(all(grupos(p).count(3) >= 2 for p in pats), "puntillo: agrupa de a 3 semicorcheas (al menos dos grupos de 3)")
     mel = [g.clasico(s, "melodia", 4, familia="psytrance") for s in seeds]
+    todo &= ok(all(len(p) == 256 for p in mel), "melodía (lead): dos vueltas de 8 compases")
     ultimos = [[x for x in p if x["suena"]][-1]["grado"] for p in mel]
-    todo &= ok(all(u == 0 for u in ultimos), "melodía: la frase resuelve en la raíz")
-    saltos = [abs(b["grado"] - a["grado"]) for p in mel for a, b in zip([x for x in p if x["suena"]], [x for x in p if x["suena"]][1:])]
+    todo &= ok(all(u in (0, 4) for u in ultimos), "melodía (lead): la frase resuelve en la raíz o la quinta")
+    saltos = [abs(b["grado"] + 7 * b["octava"] - a["grado"] - 7 * a["octava"]) for p in mel for a, b in zip([x for x in p if x["suena"]], [x for x in p if x["suena"]][1:])]
     todo &= ok(sum(1 for d in saltos if d <= 2) / len(saltos) > 0.75, "melodía: camina por grados (más de 75 % de pasos cortos)")
 
     print("\nEn el motor (16 compases)")
@@ -92,7 +95,8 @@ def main():
             elif s == "LEAD" and ti == "note_off" and n in abiertas:
                 ns.append((abiertas.pop(n), t))
         ns.sort()
-        pisadas = sum(1 for a, b in zip(ns, ns[1:]) if b[0] < a[1])
+        ligado = 2 if fig == "melodia" else 0       # el lead liga con slide: la nota se pisa con la siguiente un instante
+        pisadas = sum(1 for a, b in zip(ns, ns[1:]) if b[0] < a[1] - ligado)
         rejilla = 2 if fig == "tresillo" else 6     # el tresillo cae cada 8 pulsos: múltiplos de 2
         todo &= ok(ns and all(a % rejilla == 0 for a, _ in ns) and not pisadas, f"{fig}: {len(ns)} notas en su rejilla, ninguna pisada")
 
