@@ -1110,7 +1110,7 @@ function pintarGenerar(cont, obj) {
     // nota, posición, velocidad y remates no actúan: el original ya trae su ritmo, sus largos y sus slides.
     cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO), ...controlesPsygoa(aj, set, sel, grupo, repintar),
       sel("Octava", "octava", octavas, nombresOct),
-      el("p", {className: "es-ayuda", textContent: "Las notas son las del original (altura, ataque, largo y slide), transpuestas a la tónica del tramo. El clip empieza donde empieza el loop; si el loop es más corto que el clip, se repite. Hace falta Node en la Raspberry. La curva de filtro (CC74/71) del original no va en los clips."}));
+      el("p", {className: "es-ayuda", textContent: "Con «Escala: la del tema» las notas siguen la escala y la armonía de Yantra (como las demás secuencias); con «la del original», las alturas tal cual, transpuestas a la tónica del tramo. Ritmo, largos y slides son siempre los del original. El clip empieza donde empieza el loop; si el loop es más corto que el clip, se repite. Hace falta Node en la Raspberry. La curva de filtro (CC74/71) del original no va en los clips."}));
   } else if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
@@ -1168,6 +1168,8 @@ function controlesPsygoa(aj, set, sel, grupo, repintar) {
     el("p", {className: "es-ayuda", textContent: m.descripcion}),
     sel("Compases del loop", "psygoa_compases", [2, 4, 8, 16], {2: "2", 4: "4", 8: "8", 16: "16"}),
     sel("Variación", "psygoa_variacion", ["A", "B", "C", "D"]),
+    sel("Escala", "psygoa_guia", ["yantra", "original"], {yantra: "La del tema (sigue la armonía de Yantra)", original: "La del original (alturas tal cual)"}),
+    sel("Velocidad", "pulso", [1, 2, 4], {1: "Completa", 2: "½", 4: "¼"}),
     grupo("Seed", el("label", {className: "es-check", title: "Como en el original: cada seed trae su escala y sus macros"}, [
       el("input", {type: "checkbox", checked: aj.psygoa_vincular !== false, onchange: (ev) => { aj.psygoa_vincular = ev.target.checked; repintar(); }}), "la seed decide escala y macros"]))];
   if (aj.psygoa_vincular === false) {
@@ -1186,7 +1188,8 @@ function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
   if (tipo === "secuencia" && aj.estilo === "psygoa" && !G.todo) {
     // El original trae su ritmo, sus largos y sus slides: nada de densidad, largo de nota, posición, velocidad ni remates.
-    for (const k of ["densidad", "gate", "posicion", "pulso", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    for (const k of ["densidad", "gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    aj.psygoa_guia = aj.psygoa_guia || "yantra";
     aj.psygoa_compases = aj.psygoa_compases || 4;
     if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
     return aj;

@@ -1510,7 +1510,7 @@ def frase_de(c, motor_id):
             elif s.get("estilo") == "psytrance" and s.get("figura") == "piano":
                 largos.append(4)            # el piano gira en ciclos de 4 compases
         if s.get("estilo") == "psygoa":   # el clip empieza donde empieza el loop del original
-            largos.append(int(s.get("psygoa_compases", 8)))
+            largos.append(int(s.get("psygoa_compases", 8)) * max(1, int(s.get("pulso", 1) or 1)))   # a ½ o ¼ el loop dura más
         if s.get("fusas"):
             largos.append(int(s.get("fusas_frase", 4)))
         if s.get("operadores"):

@@ -836,7 +836,8 @@ ESQUEMA_SECUENCIA = {
     "psygoa_variacion": (str, "A", None, ("A", "B", "C", "D")),
     "psygoa_escala": (str, "", None, None),            # "" = la que elige el modo con la seed
     "psygoa_macros": (str, "", None, None),            # JSON {"m1": 0.5, ...}; "" = los de la seed
-    "psygoa_vincular": (bool, True, None, None),       # la seed también decide escala y macros, como en el original
+    "psygoa_vincular": (bool, True, None, None),
+    "psygoa_guia": (str, "yantra", None, ("yantra", "original")),   # yantra: escala y armonía del tema; original: alturas tal cual       # la seed también decide escala y macros, como en el original
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
     "turno": (str, "", None, ("", "impares", "pares", "frase", "remate", "dos", "dos_b")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)

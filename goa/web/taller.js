@@ -166,7 +166,8 @@ function ajustesDe(t) {
   if (!FIGURAS[t.estilo]) delete a.figura;
   if (t.estilo === "psygoa") {
     // PsyGoaEngine (Gemini): el original trae su ritmo, sus largos y sus slides (como en el Estudio).
-    for (const k of ["figura", "posicion", "pulso", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
+    for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
+    a.psygoa_guia = a.psygoa_guia || "yantra";
     a.psygoa_compases = a.psygoa_compases || 4;
     const mac = {};
     for (const k of Object.keys(a)) if (k.startsWith("pgm_")) { mac[k.slice(4)] = a[k]; delete a[k]; }
@@ -485,6 +486,8 @@ function controlPsygoa(t) {
   const filas = [["psygoa_modo", "Especialista", PSYGOA.modos[0].id, PSYGOA.modos.map((x) => [x.id, x.nombre + (x.polifonico ? " (acordes)" : "")])],
     ["psygoa_compases", "Compases del loop", 4, [[2, "2"], [4, "4"], [8, "8"], [16, "16"]]],
     ["psygoa_variacion", "Variación", "A", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]]],
+    ["psygoa_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "La del original (tal cual)"]]],
+    ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]],
     ["psygoa_vincular", "Escala y macros", true, [[true, "Los decide la seed"], [false, "Los elijo yo"]]]];
   if (c.psygoa_vincular === false) {
     filas.push(["psygoa_escala", "Escala", m.escalas[0], m.escalas.map((k) => [k, k.replace(/_/g, " ")])]);

@@ -1231,7 +1231,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if "psygoa" in p:
                 # PsyGoaEngine: las notas del original tal cual (altura, ataque, largo, velocidad, slide);
                 # solo se transponen a la raíz que manda la armonía, conservando octava e intervalos.
-                self._tocar_psygoa(s, p, paso, raiz - REGISTRO_MELODICO)
+                self._tocar_psygoa(s, p, paso, raiz - REGISTRO_MELODICO, momento, i)
                 s.slide_previo = False
                 continue
             # El canon no se adorna con las notas vecinas de su propio patrón (no son las que toca).
@@ -1480,14 +1480,27 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             s.roll_anterior = suena
         return suena
 
-    def _tocar_psygoa(self, s, p, paso, raiz):
-        """Las notas de un paso del PsyGoaEngine, como las escribió el original. `raiz`: la nota larga
-        (con la armonía) sin el registro melódico; el original se pidió sobre `psygoa_raiz`."""
+    def _tocar_psygoa(self, s, p, paso, raiz, momento=None, i=0):
+        """Las notas de un paso del PsyGoaEngine. `raiz`: la nota larga (con la armonía) sin el registro
+        melódico; el original se pidió sobre `psygoa_raiz`. Con la guía «yantra» cada nota es un grado de
+        su escala tocado en la escala del tema sobre la raíz que manda la armonía (como las demás
+        secuencias, y con la armonía guiada si está); con «original», las alturas tal cual, transpuestas.
+        A ½ o ¼ de velocidad los ataques y los largos se estiran igual."""
         desv = ((raiz % 12) - (p["psygoa_raiz"] % 12) + 6) % 12 - 6   # transposición mínima, sin saltar de octava
+        base = p["psygoa_raiz"] + desv
+        tonalidad = s.tonalidad or self.tonalidad
+        lento = max(1, s.pulso)
         primera = True
         for n in p["psygoa"]:
-            nota = n["nota"] + desv + 12 * s.octava
-            self._programar(s, self.tick + n["ini"], nota, max(1, min(127, n["vel"])), n["dur"])
+            if p.get("psygoa_guia", "yantra") == "yantra" and "grado" in n:
+                nota = tonalidad.nota(base, n["grado"] + s.relacion, self.adaptacion) + 12 * s.octava
+                if momento is not None:
+                    azar_arm = azar_fijo(f"{s.seed}:armonia:{i}")
+                    ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(s, paso, momento.falta)
+                    nota = armonia.ajustar(nota, momento, self.tonalidad, paso % 4 == 0, ultima, self.tension, self.anticipar, azar_arm)
+            else:
+                nota = n["nota"] + desv + 12 * s.octava
+            self._programar(s, self.tick + n["ini"] * lento, nota, max(1, min(127, n["vel"])), max(1, n["dur"] * lento))
             if primera:
                 s.toco = (paso, nota, n["acento"] or paso % 4 == 0, n["ini"])
                 primera = False

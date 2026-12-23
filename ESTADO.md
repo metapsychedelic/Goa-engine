@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.218.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.219.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -31,6 +31,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.219.0 — PsyGoaEngine (Gemini): escala y armonía de Yantra, y velocidad.** `psygoa_guia` (por defecto `yantra`): cada nota del original se pasa a grado de su escala (las cromáticas al grado más cercano, `psygoa._grado`) y el motor la toca con la escala del tema sobre la raíz que manda la armonía, como las demás secuencias, y con la armonía guiada si está activa (`armonia.ajustar`); `original` deja las alturas tal cual (transpuestas a la tónica, como antes). Ritmo, ataques, largos, velocidades y slides siguen siendo los del original. Velocidad (`pulso` completa, ½, ¼): los ataques dentro del paso y los largos se estiran igual; el Estudio captura el loop con su largo real (`frase_de`). Controles «Escala» y «Velocidad» en el Estudio y en el Taller. `pruebas.psygoa`: la comparación con el original corre en modo original; nuevas pruebas de la guía (todas las notas en la escala del tema, frigio y menor armónica, mismo ritmo) y de ½ (largos al doble). Sin probar con las máquinas.
 
 - **0.218.0 — Lead Psy: sin tramos de puras largas, variaciones y straight.** Las respuestas alternan cortas con una o dos ligadas (antes iban todas ligadas); nunca dos largas pegadas (pasada final); en la locura las largas duran un compás de cada dos, mezcladas con cortas, y el medio tiempo usa notas cortas. Control `leadpsy_largas` (0 = ninguna). Variación: cinco tipos de respuesta (canto, eco, ácida, disparo, contraria; nunca la misma dos veces seguidas) y la pregunta muta sin perder el motivo (se corre, invierte el color, se recorta o deja un eco); `leadpsy_variacion` va de hipnosis (la frase se repite dentro de la fase) a creatividad; el ancla nunca cambia. Ritmo «straight»: corcheas en el tiempo con el bombo (rompe a propósito la regla 1), acentos en 1-5-9-13, la ráfaga arranca en el tiempo 4; silencio, ancla, diálogo, raíz y corte se mantienen. Pruebas en `python3 -m pruebas.lead`. Sin probar con las máquinas.
 
