@@ -99,6 +99,7 @@ class Contexto:
         self.candado = candado
         self.ruta_config = ruta_config
         self.config = config
+        self.preparando = threading.Lock()   # ordena los cambios del Estudio que compilan fuera del candado
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
@@ -1897,18 +1898,37 @@ def crear_servidor(ctx, puerto):
         def _estudio_guardar(self, datos):
             """El arreglo completo (la app del PC lo manda entero al cambiar algo)."""
             nuevo = estudio.validar(datos.get("arreglo") if "arreglo" in datos else datos)
+            with ctx.preparando:        # un cambio a la vez; el reloj sigue mientras se compila
+                self._guardar_preparado(nuevo)
+
+        def _guardar_preparado(self, nuevo):
+            def viejo():
+                return nuevo["rev"] < (ctx.estudio.arreglo or {}).get("rev", 0)
+
+            recargar = {"ok": False, "recargar": True, "error": "El arreglo cambió en Yantra (una toma grabada): se recarga"}
             with ctx.candado:
-                rev = (ctx.estudio.arreglo or {}).get("rev", 0)
-                if nuevo["rev"] < rev:
+                if viejo():
                     # Mientras editabas se grabó una toma (o se aprendió una perilla): la app recarga.
-                    self._json({"ok": False, "recargar": True, "error": "El arreglo cambió en Yantra (una toma grabada): se recarga"})
+                    self._json(recargar)
                     return
-                antes = ctx.estudio.activo
-                nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
-                kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
+                nuevo["activo"] = ctx.estudio.activo     # el modo se cambia con /api/estudio/modo
                 ctx.estudio.cfg = ctx.config
+                escucha = ctx.estudio.escucha
+            try:
+                listo = ctx.estudio.preparar(nuevo, escucha)
+            except Exception:  # noqa: BLE001 — `poner` (abajo) explica el error y deja lo anterior
+                listo = None
+            with ctx.candado:
+                if viejo():
+                    self._json(recargar)
+                    return
+                nuevo["activo"] = ctx.estudio.activo
+                kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
                 bend_antes = set(getattr(ctx.estudio, "bend_canales", ()))
-                ctx.estudio.poner(nuevo)
+                if listo is None or ctx.estudio.escucha is not escucha:
+                    ctx.estudio.poner(nuevo)
+                else:
+                    ctx.estudio.adoptar(listo)
                 ctx.estudio.bend_canales = bend_antes | set(getattr(ctx.estudio, "bend_canales", ()))
                 ctx.estudio.soltar_lo_quitado(ctx.motor._enviar_crudo)   # lo que sigue en el tema no se corta
                 # Cambiaste el sample de una Drum: la Circuit lo carga al tiro (no hay que esperar al Play).
@@ -2518,9 +2538,8 @@ def crear_servidor(ctx, puerto):
         def _estudio_escuchar(self, datos):
             """Explorador: prueba unas notas en una pista (en loop), o deja de probar ({} o pista vacía)."""
             pista = str(datos.get("pista") or "")
-            with ctx.candado:
-                e = ctx.estudio
-                e.soltar(ctx.motor._enviar_crudo)
+            with ctx.preparando:
+                escucha = None
                 if pista:
                     compases = max(1, min(64, int(datos.get("compases", 1))))
                     notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
@@ -2529,13 +2548,22 @@ def crear_servidor(ctx, puerto):
                         if isinstance(j, dict) and j.get("pista"):
                             jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
                             junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto"))})
-                    e.escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
+                    escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
                                  "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo"))}
-                else:
-                    e.escucha = None
-                e.compilar()
-                self._json({"ok": True, "activo": e.activo})
+                e = ctx.estudio
+                with ctx.candado:
+                    arreglo, rev = e.arreglo, (e.arreglo or {}).get("rev", 0)
+                listo = e.preparar(arreglo, escucha)      # sin el candado: el reloj no espera
+                with ctx.candado:
+                    e.soltar(ctx.motor._enviar_crudo)
+                    if e.arreglo is arreglo and (arreglo or {}).get("rev", 0) == rev:
+                        e.adoptar(listo)
+                    else:                                 # justo cambió el tema: se rehace con el nuevo
+                        e.escucha = escucha
+                        e.compilar()
+                    activo = e.activo
+                self._json({"ok": True, "activo": activo})
 
         def _estudio_partes(self, datos):
             """Pone al día las partes de la regla con las del tema (no mueve las regiones)."""

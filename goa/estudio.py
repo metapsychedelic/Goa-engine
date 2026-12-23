@@ -1948,6 +1948,24 @@ class Estudio:
         self.compilar()
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
+    # Lo que arma `compilar`: se puede preparar aparte y cambiar de una vez.
+    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos")
+
+    def preparar(self, arreglo, escucha):
+        """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
+        candado del reloj: compilar un tema grande en la Raspberry dura varios pulsos."""
+        aparte = copy.copy(self)
+        aparte.arreglo, aparte.escucha = arreglo, escucha
+        aparte.compilar()
+        return aparte
+
+    def adoptar(self, aparte):
+        """Pone a sonar lo que dejó listo `preparar` (instantáneo)."""
+        self.arreglo, self.escucha = aparte.arreglo, aparte.escucha
+        for nombre in self._COMPILADO:
+            if hasattr(aparte, nombre):
+                setattr(self, nombre, getattr(aparte, nombre))
+
     def poner(self, arreglo):
         # Si el arreglo nuevo no compila (un dato raro que pasó la validación), queda el anterior
         # sonando y la app recibe un error claro en vez de quedar el motor a medias.
