@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.225.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.225.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -32,6 +32,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.225.2** — Conector: con «Escuchar la vuelta» activo, cada cambio volvía a sonar en ese loop (los últimos 2 compases y el drop) y el break nunca se oía. Ahora un cambio del break, el rise, las voces, el beat o la forma vuelve al conector entero; solo el silencio y lo que suena en él siguen en el loop de la vuelta. El botón alterna «Escuchar la vuelta» / «Escuchar todo el conector» y se avisa cuando suena solo la vuelta.
 
 - **0.225.1** — En el conector los cambios del beat no sonaban (por ejemplo, el beat del break a medio tiempo): sus notas salían con la marca interna de origen («A»/«B»), la huella del clip guardado no coincidía y el taller creía que lo habías editado a mano en la línea, así que no lo volvía a escribir ni a escuchar. Ahora ninguna nota sale con marca, la huella (`firma`) solo mira tiempo, nota, fuerza y largo, y los conectores ya creados se reparan solos al abrirlos (`S.firmasV`).
 

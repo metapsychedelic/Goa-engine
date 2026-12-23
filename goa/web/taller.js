@@ -1456,6 +1456,9 @@ async function crearConector(i, tipo) {
   nota(`Conector entre «${A.nombre}» y «${B.nombre}»: ${L} compases (lo que venía después se corrió). A y B no cambiaron.`);
 }
 async function cambiarConector(cambios) {
+  // Lo del break, el rise, las voces, el beat o la forma se escucha en el conector entero (en el loop de la vuelta
+  // no se oirían); el silencio y lo que suena en él siguen en el loop de la vuelta si lo estabas usando.
+  if (Object.keys(cambios).some((k) => !["corte", "vuelta"].includes(k))) escuchaVuelta = false;
   Object.assign(S.conector, cambios);
   armarConector(); pintar(); await guardarEscena();   // y vuelve a sonar (lo hace `hacer`)
 }
@@ -1633,11 +1636,14 @@ function tarjetaConector() {
     el("h3", {textContent: "Voces"}),
     carriles.length ? el("div", {className: "cvoces"}, carriles) : el("p", {className: "mut", textContent: "A y B no tienen secuencias, bajo ni pad: solo suena el beat."}),
     el("h3", {textContent: "La vuelta"}),
+    escuchaVuelta && sonando ? el("p", {className: "mut", textContent: "Sonando solo la vuelta en loop (los últimos 2 compases y el drop): el break no entra en este loop."}) : null,
     silencio,
     el("div", {className: "controles"}, vuelta),
     avisoCola ? el("p", {className: "mut", textContent: avisoCola}) : null,
     el("div", {className: "fila"}, [
-      boton(escuchaVuelta && sonando ? "▶ Escuchando la vuelta" : "▶ Escuchar la vuelta", () => escucharVuelta().then(pintar).catch((e) => nota(e.message)), {className: escuchaVuelta && sonando ? "sel" : "p", title: "En loop: el final del conector y el comienzo de B, con el crash"}),
+      escuchaVuelta && sonando
+        ? boton("▶ Escuchar todo el conector", () => escuchar().then(pintar).catch((e) => nota(e.message)), {className: "sel", title: "Ahora suena solo la vuelta (el final del conector y el comienzo de B): vuelve al conector entero"})
+        : boton("▶ Escuchar la vuelta", () => escucharVuelta().then(pintar).catch((e) => nota(e.message)), {className: "p", title: "En loop: el final del conector y el comienzo de B, con el crash"}),
       boton("⟳ Otra versión", () => hacer(() => cambiarConector({seed: (k.seed || 0) + 1}))),
       boton("Rehacer con lo que hay en A y B", () => hacer(() => cambiarConector({})), {title: "Si cambiaste A o B (aquí o en la línea), el conector lo toma"}),
       boton("Quitar conector", () => hacer(quitarConector), {title: "Saca esta parte; A, B y lo que venía después quedan como estaban"})]),
