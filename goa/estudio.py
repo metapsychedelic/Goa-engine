@@ -443,6 +443,45 @@ def validar_transiciones(datos, ids):
     return res
 
 
+def anunciar_cambios(a, eventos, pistas):
+    """Antes de un bloque con `anuncia` que cambia de casa (centro o tono): las tres últimas semicorcheas del bajo
+    van al semitono vecino de la nota a la que llega y el acorde nuevo del pad entra un tiempo antes."""
+    bloques = a.get("armonia") or []
+    for antes, b in zip(bloques, bloques[1:]):
+        if not b.get("anuncia") or (antes.get("centro", 0), antes["tono"]) == (b.get("centro", 0), b["tono"]):
+            continue
+        B = b["desde"] * TICKS_POR_COMPAS
+        for pid in ("bajo",) if b.get("pad_fijo") else ("bajo", "pads"):
+            p = pistas.get(pid)
+            if p is None or p.get("tipo") != "notas":
+                continue
+            suyo = lambda e: (e[0], e[1]) == (p["salida"], p["canal"] - 1)   # noqa: E731
+            llegan = [t for t in eventos if B <= t < B + (TICKS_POR_COMPAS if pid == "bajo" else TICKS_PASO)
+                      and any(suyo(e) for e in eventos[t])]
+            if not llegan:
+                continue
+            if pid == "bajo":
+                meta = next(e[2] for e in eventos[min(llegan)] if suyo(e))
+                previas = [t for t in eventos if t < B and any(suyo(e) for e in eventos[t])]
+                if not previas:
+                    continue
+                previa = next(e[2] for e in eventos[max(previas)] if suyo(e))
+                paso = max(0, min(127, meta + (1 if meta < previa else -1)))
+                for t in range(B - 3 * TICKS_PASO, B):
+                    if t in eventos:
+                        eventos[t] = [(e[0], e[1], paso, e[3], e[4]) if suyo(e) else e for e in eventos[t]]
+                continue
+            A = B - 4 * TICKS_PASO
+            acorde = [(t - A, e) for t in llegan for e in eventos[t] if suyo(e)]
+            for t in llegan:
+                eventos[t] = [e for e in eventos[t] if not suyo(e)]
+            for t in [t for t in eventos if t < B]:
+                eventos[t] = [(e[0], e[1], e[2], e[3], min(e[4], A - t)) if suyo(e) else e
+                              for e in eventos[t] if not (suyo(e) and t >= A)]
+            for corrido, e in acorde:
+                eventos.setdefault(A, []).append((e[0], e[1], e[2], e[3], e[4] + corrido))
+
+
 def aplicar_sidechain(eventos, pistas, hay_solo):
     """Sidechain por velocidad de nota (opcional por pista): cada golpe de bombo de la fuente baja la fuerza de las
     notas de la pista que vienen justo después, tanto más cuanto más fuerte es el golpe, y la fuerza vuelve en
@@ -854,6 +893,10 @@ def validar_bloque(b, tema):
             # Recorrido de tónica con las mismas notas: el grado de la escala que el bajo y el pad toman como casa
             # (las secuencias no se mueven; los remates resuelven ahí). Es de cada bloque, no de la armonía del tema.
             "centro": _num(b.get("centro"), 0, -7, 7),
+            # Anunciar la entrada a este bloque: el bajo llega por semitono y el pad se adelanta un tiempo.
+            "anuncia": bool(b.get("anuncia")),
+            # Recorrido: el pad no sigue al centro (choca a propósito con el bajo) y marca de escala cambiada por color.
+            "pad_fijo": bool(b.get("pad_fijo")), "color": bool(b.get("color")),
             # Quién manda (como el «conjunto» de Yantra): con «pad» el pad guía y las secuencias y el bajo
             # se ajustan a cada acorde; con «solo», solo el pad cambia de acorde y lo demás queda en la tónica.
             "guia": "solo" if b.get("guia") == "solo" else "pad",
@@ -1993,7 +2036,7 @@ class Estudio:
                         bq = bloques[dest] if dest < len(bloques) else None
                         guiada = bq is not None and bq["modo"] == "progresion" and bq.get("guia", "pad") == "pad"
                         solo_pad = bq is not None and bq["modo"] == "progresion" and bq.get("guia") == "solo"
-                        de_casa = es_pad or r["pista"] == "bajo"
+                        de_casa = (es_pad and not (bq and bq.get("pad_fijo"))) or r["pista"] == "bajo"
                         if es_pad:
                             destinos = por_compas          # el pad siempre toca los acordes
                         elif solo_pad:
@@ -2049,6 +2092,7 @@ class Estudio:
         aplicar_sidechain(eventos, pistas, hay_solo)
         if a.get("transiciones"):
             aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
+        anunciar_cambios(a, eventos, pistas)
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos
         self.bend_canales = bend_canales

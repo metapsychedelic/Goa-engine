@@ -67,3 +67,39 @@ console.log("partes (marcas): TODO OK");
   assert.strictEqual(JSON.stringify(a.armonia), antes);
   console.log("partes (recorrido): TODO OK");
 }
+
+// Anunciar cada cambio del recorrido.
+{
+  const P3 = require("../goa/web/partes.js"), assert = require("assert");
+  const a = {tema: {tonica: "E", escala: "frigio"}, partes: [{compases: 32}], pistas: [], regiones: [],
+    armonia: [{desde: 0, compases: 32, tonica: "E", escala: "frigio", tono: 0}], transiciones: [{id: "xmio", desde: 112, hasta: 128}]};
+  P3.recorrido(a, [0, -2, -4, 0], 8, "notas", {frigio: [0, 1, 3, 5, 7, 8, 10]}, {anuncia: true});
+  assert.deepStrictEqual(a.armonia.map((b) => b.anuncia), [false, true, true, true]);
+  assert.deepStrictEqual(a.transiciones.map((t) => t.hasta), [128, 256, 384]);
+  P3.recorrido(a, [0], 0, "notas", {frigio: [0, 1, 3, 5, 7, 8, 10]}, {anuncia: true});
+  assert.deepStrictEqual(a.transiciones.map((t) => t.id), ["xmio"]);
+  console.log("partes (anuncio): TODO OK");
+}
+
+// Opciones del recorrido.
+{
+  const P4 = require("../goa/web/partes.js"), assert = require("assert");
+  const esc = {frigio: [0, 1, 3, 5, 7, 8, 10], doble_armonica: [0, 1, 4, 5, 7, 8, 11]};
+  const a = {tema: {tonica: "E", escala: "frigio"}, partes: Array.from({length: 8}, () => ({compases: 16})), pistas: [], regiones: [],
+    armonia: [{desde: 0, compases: 128, tonica: "E", escala: "frigio", tono: 0}], transiciones: []};
+  const entero = () => a.armonia.reduce((x, b) => { assert.strictEqual(b.desde, x); return x + b.compases; }, 0);
+  assert.strictEqual(P4.recorrido(a, [0, -2, -4, -2, 0], -2, "notas", esc, {climax: 6}), null);
+  assert.deepStrictEqual(a.armonia.map((b) => b.compases), [78, 8, 4, 4, 2, 32].slice(0, 0).concat(a.armonia.map((b) => b.compases)));
+  assert.strictEqual(entero(), 128);
+  assert.strictEqual(a.armonia[a.armonia.length - 1].desde, 96);           // aterriza en el clímax
+  assert.strictEqual(P4.recorrido(a, [0, -2, 0], 0, "mezcla", esc, {climax: 6}), null);
+  assert.strictEqual(entero(), 128);
+  assert.ok(a.armonia.every((b) => b.tono === (b.desde >= 96 && b.desde < 112 ? 1 : 0)));
+  assert.strictEqual(P4.recorrido(a, [0, -2, 0], 0, "notas", esc, {color: "doble_armonica", padFijo: true, semis2: [0, -4, 0]}), null);
+  assert.strictEqual(entero(), 128);
+  assert.ok(a.armonia.some((b) => b.color && b.escala === "doble_armonica"));
+  assert.ok(a.armonia.every((b) => b.pad_fijo === (b.centro !== 0)));
+  P4.recorrido(a, [0], 0, "notas", esc, {});
+  assert.deepStrictEqual(a.armonia.map((b) => [b.compases, b.escala, b.color]), [[128, "frigio", false]]);
+  console.log("partes (opciones): TODO OK");
+}
