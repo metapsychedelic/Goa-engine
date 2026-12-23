@@ -242,9 +242,104 @@
     return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 2])]));
   }
 
+  // ---- Engranaje: micro-ritmos relacionales (percusión que encaja como relojería) --------------------
+  // Tres capas que ocupan los huecos de las otras: A agudos (hats, shaker, ride, abierto) conduce en 16 pasos con
+  // acento en contratiempo; B percusión media (rim, clap, toms) en células de 3 o 5 que rotan sobre la rejilla;
+  // C micro-clics (FX; sin FX, el rim) en un ciclo de 7 con 65-75 % de silencio. Exclusión mutua (salvo 1-2
+  // acentos conjuntos por compás), sidechain relacional (si B pega fuerte, A calla o baja), ratchets de 2 o 3
+  // golpes (fusas o tresillos) con rampa de fuerza, ghosts 40-65 contra acentos 110-127, largos que alternan
+  // aguja y sostenido, y un ciclo de 4 compases sin fills: base · B invertida (responde C) · base con los
+  // ratchets adelante · micro-silencio de 1-2 semicorcheas en todo menos el agudo. «pocket» (control) corre
+  // un tick los clics hacia adelante y el abierto hacia atrás (a 24 pulsos por negra no se puede más fino).
+  const CAPA_A = ["hats", "shaker", "ride", "capa"], CAPA_B = ["perc", "perc2", "tom1", "tom2", "tom3"], CAPA_C = ["fx1", "fx2"];
+  function componerEngranaje(o) {
+    const {seeds, compases, energia = 4} = o, den = o.densidad, sin = o.sincopa, fra = o.frase, activos = o.activos;
+    const pocket = !!(o.pocket), largo = compases * 16;
+    const R = sorteo(seeds.reparto, "engranaje");
+    const res = {};
+    const capaDe = new Map();                     // paso → [capa, fuerza] (quién lo ocupa)
+    const poner = (voz, t, v, dur) => { if (t >= 0 && t < largo * 6) (res[voz] = res[voz] || new Map()).set(t, [Math.max(12, Math.min(127, Math.round(v))), dur]); };
+    const vocesB = CAPA_B.filter((v) => activos.has(v)), vocesA = CAPA_A.filter((v) => activos.has(v));
+    let vocesC = CAPA_C.filter((v) => activos.has(v));
+    if (!vocesC.length && vocesB.includes("perc") && vocesB.length > 1) { vocesC = ["perc"]; vocesB.splice(vocesB.indexOf("perc"), 1); }   // sin FX: el rim hace de clic
+    const debil = (p) => p % 4 !== 0;                      // el tiempo es del bombo (módulo aparte)
+    const aguja = (r) => (r() < 0.5 ? 1 : 4);              // largo: aguja contra sostenido (lo que la máquina respete)
+    // Ratchet esculpido: 2 golpes en fusas o 3 en tresillo dentro del paso, con rampa que sube o baja.
+    const ratchet = (voz, paso, r, sube) => {
+      const tres = r() < 0.45, rampa = tres ? (sube ? [45, 75, 115] : [115, 70, 40]) : (sube ? [60, 112] : [112, 58]);
+      (tres ? [0, 2, 4] : [0, 3]).forEach((d, k) => poner(voz, paso * 6 + d, rampa[k], 1));
+    };
+    // B: células impares que rotan de corrido (no se reinician en cada compás).
+    const planesB = vocesB.map((v) => {
+      const r = sorteo(v.startsWith("tom") ? seeds.tom + v : seeds[v] || seeds.perc + v, v, "engranaje");
+      const cel = r.de([3, 5, 5, 3, 5]), k = Math.max(1, Math.min(cel - 1, Math.round(cel * (0.25 + den * 0.3))));
+      return {v, r, cel, patron: euclides(k, cel, Math.floor(r() * cel)), acento: Math.floor(r() * cel)};
+    });
+    // C: ciclo de 7 con mucho silencio (2 de 7 = 71 % vacío; con más densidad, 3 de 7 = 57 % no: máximo 2).
+    const planesC = vocesC.map((v) => {
+      const r = sorteo(seeds.reparto + v, v, "engranaje-c");
+      return {v, r, patron: euclides(den > 0.75 && r() < 0.3 ? 3 : 2, 7, Math.floor(r() * 7))};
+    });
+    const probR = 0.15 + 0.1 * fra;                        // 15-25 % de los pasos débiles con ratchet
+    for (let c = 0; c < compases; c++) {
+      const fase4 = c % 4, base = c * 16;
+      const silencio4 = fase4 === 3 ? (() => { const a = R.de([12, 13, 14]); return new Set([a, Math.min(15, a + (R() < 0.5 ? 1 : 0))]); })() : new Set();
+      const pasoLibre = (p) => !capaDe.has(base + p);
+      // B (pesa más: elige primero)
+      if (energia >= 3) for (const pl of planesB) for (let p = 0; p < 16; p++) {
+        const j = (base + p) % pl.cel;
+        if (!pl.patron[j] || !debil(p) || !pasoLibre(p) || silencio4.has(p)) continue;
+        if (sin > 0.3 && p % 4 === 2 && pl.r() < 0.5) continue;      // deja contratiempos a la conductora
+        const acento = j === pl.acento;
+        if (fase4 === 1 && acento) continue;                       // compás 2: B calla donde acentuaba (responde C)
+        const v = acento ? 110 + pl.r() * 17 : 40 + pl.r() * 25;
+        capaDe.set(base + p, ["B", v]);
+        const enMitad = fase4 === 2 ? p < 8 : p >= 8;               // compás 3: los ratchets adelante
+        if (enMitad && pl.r() < probR && !acento) ratchet(pl.v, base + p, pl.r, pl.r() < 0.6);
+        else poner(pl.v, (base + p) * 6 - (pocket ? 1 : 0), v, aguja(pl.r));
+      }
+      // C: micro-clics en lo que queda (y en el compás 2, donde B calló sus acentos)
+      if (energia >= 4) for (const pl of planesC) for (let p = 0; p < 16; p++) {
+        const j = (base + p) % 7;
+        const responde = fase4 === 1 && planesB.some((b) => (base + p) % b.cel === b.acento && b.patron[(base + p) % b.cel]) && debil(p);
+        if ((!pl.patron[j] && !responde) || !debil(p) || !pasoLibre(p) || silencio4.has(p)) continue;
+        const v = responde ? 96 + pl.r() * 20 : 40 + pl.r() * 30;
+        capaDe.set(base + p, ["C", v]);
+        if (!responde && pl.r() < probR * 0.7 && (fase4 === 2 ? p < 8 : true)) ratchet(pl.v, base + p, pl.r, pl.r() < 0.5);
+        else poner(pl.v, (base + p) * 6 - (pocket ? 1 : 0), v, 1);
+      }
+      // A: la conductora, con sidechain relacional; 1-2 acentos conjuntos por compás quedan a todo.
+      if (energia >= 2) {
+        const rA = sorteo(seeds.hats, "engranaje-a"), juntos = new Set();
+        const choques = [2, 6, 10, 14].filter((p) => capaDe.has(base + p) && capaDe.get(base + p)[1] >= 105);
+        choques.slice(0, rA() < 0.5 ? 1 : 2).forEach((p) => juntos.add(p));
+        const conducir = (voz, p, v, dur, retraso = 0) => {
+          const otro = capaDe.get(base + p), antes = capaDe.get(base + p - 1);
+          if (otro && !juntos.has(p)) return;                    // exclusión: el agudo deja el paso (salvo acento conjunto)
+          if (antes && antes[1] >= 100 && !juntos.has(p)) v = Math.min(v, 52);   // sidechain: tras un golpe fuerte, baja
+          poner(voz, (base + p) * 6 + retraso, v, dur);
+          if (!otro) capaDe.set(base + p, ["A", v]);
+        };
+        if (vocesA.includes("hats") || vocesA.includes("ride")) {
+          const voz = vocesA.includes("hats") ? "hats" : "ride", forma = rA.de([[118, 112, 122, 110], [124, 108, 116, 120]]);
+          [2, 6, 10, 14].forEach((p, i) => conducir(voz, p, forma[i], i % 2 ? 4 : 1));
+          const ghosts = euclides(Math.round(2 + den * 5), 16, Math.floor(rA() * 16));
+          ghosts.forEach((x, p) => { if (x && p % 2 && !silencio4.has(p) && !capaDe.has(base + p)) conducir(voz, p, 40 + rA() * 25, 1); });
+        }
+        if (vocesA.includes("shaker") && den > 0.3) for (let p = 1; p < 16; p += 2) {
+          if (capaDe.has(base + p) || silencio4.has(p)) continue;
+          if (rA() < 0.35 + den * 0.4) conducir("shaker", p, 40 + rA() * 22, 1);
+        }
+        if (vocesA.includes("capa") && (c % 2 === 1 || den > 0.6))   // el abierto: resonante, un tick atrás con pocket
+          conducir("capa", rA.de([6, 14]), 104, 4, pocket ? 1 : 0);
+      }
+    }
+    return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, [v, d]]) => [t, v, d])]));
+  }
+
   // Qué tan bueno es un reparto: síncopa cerca de la pedida, percusión con aire, agudos sin amontonar y un motivo que cambia.
   function puntaje(o) {
-    const g = (o.fino ? componerFino : componer)(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
+    const g = (o.engranaje ? componerEngranaje : o.fino ? componerFino : componer)(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
     const percs = ["perc", "perc2", "tom1", "tom2", "tom3"].flatMap(pasos), largo = o.compases * 16;
     const cuenta = Array(largo).fill(0), agudos = Array(largo).fill(0);
     percs.forEach((p) => cuenta[p]++); ["hats", "capa", "shaker", "ride"].flatMap(pasos).forEach((p) => agudos[p]++);
@@ -315,6 +410,6 @@
     for (const a of entradas) [8, 10, 12, 13, 14, 15].forEach((p, i) => res.push([a * 96 - 96 + p * 6, caja, 62 + i * 10, 3]));
     return res.sort((x, y) => x[0] - y[0]);
   }
-  const api = {tramos, extender, conFills, MASCARAS, componerFino, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
+  const api = {tramos, extender, conFills, MASCARAS, componerFino, componerEngranaje, CAPA_A, CAPA_B, CAPA_C, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
   if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
 })(typeof window !== "undefined" ? window : globalThis);

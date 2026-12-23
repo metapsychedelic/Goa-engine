@@ -88,7 +88,7 @@ function opcionesGroove() {
   const b = S.beat, ctl = b.control || {}, activos = new Set();
   for (const d of ["c", "m"]) for (const [, n, papel] of APARATOS[d][1]) if (!b.off[d].includes(n)) activos.add(claveGroove(d, n, papel));
   return {seeds: b.seeds, compases: S.compases, densidad: b.densidad / 100, sincopa: b.sincopa / 100, frase: b.frase / 100,
-    fino: !!b.fino, cada: Math.min(S.compases, ctl.cada || 4), energia: ctl.energia || 4, swing: ctl.swing || 0, humano: ctl.humano ?? 0.3, activos};
+    fino: !!b.fino, engranaje: !!b.engranaje, pocket: !!ctl.pocket, cada: Math.min(S.compases, ctl.cada || 4), energia: ctl.energia || 4, swing: ctl.swing || 0, humano: ctl.humano ?? 0.3, activos};
 }
 // Bombo y caja (y el hat de los breaks) salen del motor; en el Groove, lo demás se compone en conjunto encima.
 async function generarBeat(nueva) {
@@ -104,12 +104,12 @@ async function generarBeat(nueva) {
   b.c = clip.notas;
   b.m = filas.some((f) => ["bombo", "caja", "hat", "capa", "shaker", "ride", "perc", "perc2"].includes(f.papel)) ? clip.junto.notas : [];
   if (!enGroove()) return;
-  const g = (S.beat.fino ? Ritmo.componerFino : Ritmo.componer)(opcionesGroove()), delMotor = ["bombo", "caja", ...(ritmoDe() === "4x4" ? [] : ["hat"])];
+  const g = (S.beat.engranaje ? Ritmo.componerEngranaje : S.beat.fino ? Ritmo.componerFino : Ritmo.componer)(opcionesGroove()), delMotor = ["bombo", "caja", ...(ritmoDe() === "4x4" ? [] : ["hat"])];
   for (const d of ["c", "m"]) b[d] = APARATOS[d][1].filter(([, n]) => !b.off[d].includes(n)).flatMap(([, n, papel]) =>
     (delMotor.includes(papel) ? b[d].filter((x) => x[1] === n) : (g[claveGroove(d, n, papel)] || []).map(([t, v, dur]) => [t, n, v, dur])));
 }
 const foto = () => { const b = S.beat; return JSON.parse(JSON.stringify({seeds: b.seeds, toques: b.toques, vacio: b.vacio, capas: b.capas || {}, estilo: b.estilo,
-  densidad: b.densidad, sincopa: b.sincopa, frase: b.frase, caracter: b.caracter || {}, control: b.control || {}, quiebre: b.quiebre || "", off: b.off, fino: !!b.fino, redobles: b.redobles || "final"})); };
+  densidad: b.densidad, sincopa: b.sincopa, frase: b.frase, caracter: b.caracter || {}, control: b.control || {}, quiebre: b.quiebre || "", off: b.off, fino: !!b.fino, engranaje: !!b.engranaje, redobles: b.redobles || "final"})); };
 // Lo que suena de un aparato: lo generado, pasado por los ajustes de cada capa, más los pasos tocados a mano.
 // Rolls en un paso: [desfase en pulsos, fuerza]. El reloj tiene 6 pulsos por semicorchea: ×2 son fusas exactas,
 // ×3 un tresillo de fusas; el largo y la subida siguen en fusas por 2 y 4 pasos (crescendo).
@@ -418,6 +418,9 @@ const GROOVES = {
   poli: ["Polimetría", {estilo: "groove", fino: true, densidad: 42, sincopa: 80, frase: 35, c: [60, 62, 64], m: [37, 41, 45, 48], caracter: {bombo: "recto", caja: "recta"}, control: {humano: 0.1}}, "fino"],
   quir: ["Quirúrgico", {estilo: "groove", fino: true, densidad: 24, sincopa: 70, frase: 85, c: [60, 64], m: [37, 39, 48, 44], caracter: {bombo: "recto", caja: "recta"}, control: {humano: 0.03}}, "fino"],
   micro: ["Microgroove", {estilo: "groove", fino: true, densidad: 55, sincopa: 45, frase: 40, c: [60, 62, 64, 65], m: [37, 39, 44], caracter: {bombo: "recto", caja: "solo"}, control: {swing: 0.15, humano: 0.2}}, "fino"],
+  engr: ["Engranaje", {estilo: "groove", fino: true, engranaje: true, densidad: 50, sincopa: 65, frase: 55, c: [60, 64, 65], m: [37, 39, 42, 44, 46, 45, 60, 62], caracter: {bombo: "recto", caja: "recta"}, control: {humano: 0.05}}, "fino"],
+  noche: ["Night psy", {estilo: "groove", fino: true, engranaje: true, densidad: 72, sincopa: 75, frase: 70, c: [60, 64, 65], m: [37, 39, 42, 44, 46, 41, 45, 48, 60, 62], caracter: {bombo: "recto", caja: "recta"}, control: {humano: 0.03}}, "fino"],
+  pocket: ["Engranaje con pocket", {estilo: "groove", fino: true, engranaje: true, densidad: 45, sincopa: 60, frase: 45, c: [60, 64, 65], m: [37, 39, 42, 46, 45, 60], caracter: {bombo: "recto", caja: "recta"}, control: {humano: 0.05, pocket: 1}}, "fino"],
   idm: ["IDM roto", {estilo: "break", fino: true, densidad: 40, sincopa: 85, frase: 70, c: [60, 62, 64, 65], m: [37, 39, 45], caracter: {bombo: "recto", caja: "ghosts"}, control: {humano: 0.08}}, "fino"],
   roto: ["Roto", {estilo: "break", densidad: 50, sincopa: 55, frase: 60, m: [37, 44, 45], caracter: {bombo: "recto", caja: "ghosts"}}, "sinc"]};
 function partirDe(id) {
@@ -425,7 +428,7 @@ function partirDe(id) {
     const b = S.beat, g = GROOVES[id][1], antes = foto();
     if (g.caracter.caja === "recta" && g.estilo === "groove") g.ritmo = "4x4";
     Object.assign(b, {estilo: g.estilo, densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: Object.assign({}, g.control), quiebre: "",
-      capas: JSON.parse(JSON.stringify(g.capas || {})), partida: id, fino: !!g.fino, redobles: g.fino ? "final" : b.redobles || "final", off: {c: CIRCUIT.map((x) => x[1]).filter((n) => g.c && !g.c.includes(n)), m: TODOS.filter((n) => !g.m.includes(n))}});
+      capas: JSON.parse(JSON.stringify(g.capas || {})), partida: id, fino: !!g.fino, engranaje: !!g.engranaje, redobles: g.engranaje ? "todos" : g.fino ? "final" : b.redobles || "final", off: {c: CIRCUIT.map((x) => x[1]).filter((n) => g.c && !g.c.includes(n)), m: TODOS.filter((n) => !g.m.includes(n))}});
     await generarBeat(true);
     b.hist.pop(); b.hist.push(antes);   // ↶ vuelve al beat que había, con sus ajustes
   });
@@ -475,6 +478,9 @@ function control(x, filas, regenerar) {
 const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
   ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3],
   ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
+// En el Engranaje: el micro-timing (un tick: clics adelante, abierto atrás) y sin swing ni frase (su ciclo es de 4).
+const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ agudos (A)"], [3, "+ percusión media (B)"], [4, "+ micro-clics (C)"]]],
+  ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // PsyGoaEngine (Gemini): sus 14 especialistas, con escala y macros de cada uno (GET /api/psygoa).
 let PSYGOA = null;
@@ -626,7 +632,7 @@ function tarjetaBeat() {
     el("div", {className: "macros"}, [macro("Densidad", "densidad", "Cuántos golpes suenan"),
       ...(enGroove() ? [macro("Síncopa", "sincopa", "De caer en el pulso a jugar en contra"), macro("Frase", "frase", "De repetirse igual a evolucionar y rematar")] : [])]),
     filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []), filaRedobles(), filaFills(),
-    control(b, CONTROL_BEAT, () => generarBeat(false)),
+    control(b, b.engranaje ? CONTROL_ENGRANAJE : CONTROL_BEAT, () => generarBeat(false)),
     det])]);
 }
 // Fills de la batería al final de cada frase de la escena (en la Circuit: bombo y caja).

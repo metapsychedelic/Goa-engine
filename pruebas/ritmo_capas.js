@@ -66,4 +66,47 @@ const fin = roll.map(([t, ...r]) => [t + 3 * 96 + 48, ...r]);            // en l
 assert.strictEqual(redobles(fin, "perc", 4, "final", 0).length, 6);
 assert.strictEqual(redobles([[6 * 3 + 1, 42, 80, 3]], "hat", 4, "no", 0.35).length, 1);   // el swing no es redoble
 assert.strictEqual(redobles(Array.from({length: 16}, (_, i) => [i * 6, 44, 80, 3]), "shaker", 4, "no", 0).length, 16);
+// Engranaje: capas que encajan, sidechain, ciclo de 4 compases y ratchets esculpidos.
+{
+  const {componerEngranaje, CAPA_A, CAPA_C, semillas: sem} = require("../goa/web/ritmo.js");
+  let x = 7; const al = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+  const act = new Set(["hats", "shaker", "capa", "perc", "perc2", "tom1", "tom2", "fx1", "fx2"]);
+  const capa = (v) => (CAPA_A.includes(v) ? "A" : CAPA_C.includes(v) ? "C" : "B");
+  let rampas = 0, tresillos = 0, silencios4 = 0;
+  for (let k = 0; k < 20; k++) {
+    const o = {compases: 8, densidad: 0.3 + 0.6 * (k % 3) / 2, sincopa: 0.6, frase: 0.6, activos: act, seeds: sem(al), engranaje: true};
+    const g = componerEngranaje(o);
+    assert.deepStrictEqual(g, componerEngranaje(o), "el engranaje no es determinista");
+    const por = {};
+    for (const [v, ns] of Object.entries(g)) for (const [t] of ns) { const p = Math.floor(t / 6); (por[p] = por[p] || new Set()).add(capa(v)); }
+    for (let c = 0; c < 8; c++) {
+      const juntos = Object.keys(por).filter((p) => Math.floor(p / 16) === c && por[p].size > 1).length;
+      assert(juntos <= 2, `compás ${c + 1}: ${juntos} pasos con dos capas (máximo 2 acentos conjuntos)`);
+    }
+    const todos = Object.entries(g).flatMap(([v, ns]) => ns.map((n) => [v, ...n]));
+    assert(!todos.some(([v, t]) => !CAPA_A.includes(v) && t % 6 === 0 && (t / 6) % 4 === 0), "B o C en el tiempo del bombo");
+    const vels = todos.filter(([, t]) => t % 6 === 0).map((n) => n[2]);
+    assert(vels.filter((v) => v > 66 && v < 96).length / vels.length < 0.1, "fuerzas: ghosts y acentos, casi nada en el medio");
+    const c4 = todos.filter(([v]) => capa(v) === "C").map(([, t]) => Math.floor(t / 6) % 16);
+    assert(c4.length / (8 * 16) <= 0.35, "la capa C es puntillista (65-75 % vacío)");
+    for (const [v, ns] of Object.entries(g)) {             // ratchets: 2 o 3 golpes dentro del paso, con rampa
+      const grupos = {};
+      for (const [t, vel] of ns) (grupos[Math.floor(t / 6)] = grupos[Math.floor(t / 6)] || []).push([t, vel]);
+      for (const gr of Object.values(grupos)) if (gr.length > 1) {
+        const vs = gr.map((n) => n[1]);
+        assert(vs.every((y, i) => !i || y > vs[i - 1]) || vs.every((y, i) => !i || y < vs[i - 1]), "ratchet sin rampa");
+        rampas++; if (gr.length === 3) tresillos++;
+      }
+    }
+    for (let c = 3; c < 8; c += 4) {                        // compás 4: micro-silencio en todo menos los agudos
+      const callados = [12, 13, 14, 15].filter((p) => !todos.some(([v, t]) => capa(v) !== "A" && Math.floor(t / 6) === c * 16 + p));
+      if (callados.length) silencios4++;
+    }
+  }
+  assert(rampas > 10 && tresillos > 2, `ratchets esculpidos (${rampas}, ${tresillos} en tresillo)`);
+  assert(silencios4 >= 38, "el compás 4 respira");
+  const o = {compases: 4, densidad: 0.5, sincopa: 0.6, frase: 0.5, activos: act, seeds: sem(al), engranaje: true};
+  const conP = componerEngranaje(Object.assign({}, o, {pocket: true}));
+  assert((conP.capa || []).some(([t]) => t % 6 === 1) || (conP.perc || []).some(([t]) => t % 6 === 5) || (conP.fx1 || []).some(([t]) => t % 6 === 5), "pocket corre un tick");
+}
 console.log("ritmo por capa: TODO OK");

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.219.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.220.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -31,6 +31,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.220.0 — Beat: modo Engranaje (micro-ritmos relacionales).** `Ritmo.componerEngranaje` (goa/web/ritmo.js), hermano de Fino: tres capas que ocupan los huecos de las otras. A agudos (hats, shaker, ride, abierto) conduce en 16 con acento en contratiempo; B percusión media (rim, clap, toms) en células de 3 o 5 que rotan de corrido; C micro-clics (FX 1-2; sin FX, el rim) en ciclo de 7 con 65-75 % de silencio. Exclusión mutua (máximo 2 acentos conjuntos por compás), sidechain relacional (tras un golpe fuerte de B el agudo baja), ratchets de 2 golpes en fusa o 3 en tresillo con rampa de fuerza (15-25 % de los débiles, según Frase), ghosts 40-65 contra acentos 110-127, largos aguja/sostenido, nada de B ni C en el tiempo del bombo, y ciclo de 4 compases sin fills (base · B calla sus acentos y responde C · ratchets en la primera mitad · micro-silencio de 1-2 semicorcheas en todo menos el agudo). Control «Micro-timing» (pocket: un tick, clics adelante y abierto atrás; a 24 ppq no hay más fino). El gate largo/corto casi no cambia nada en la Circuit ni en el 909 de la MC-101 (tocan el golpe entero). Presets «Engranaje», «Night psy» y «Engranaje con pocket» en Minimal y quirúrgicos (con redobles «todos» para no perder ratchets ni pocket). Pruebas en `node pruebas/ritmo_capas.js`. Sin probar con las máquinas.
 
 - **0.219.1 — Lo del Taller sigue la armonía de su parte en la línea.** Antes el Taller generaba sin saber la armonía de la parte (con la tónica de la config de Yantra) y guardaba los clips con `sigue: false` y sin contexto: en la línea sonaban tal cual (sin viaje, tono ni progresión). Ahora: genera con el bloque de armonía de la parte de la escena (`armoniaEscena`, `desde_bloque` para traer los mismos acordes que su tramo; pura o con acordes según el bloque, como el Estudio); `/api/estudio/juntas` y `capturar_juntas` aceptan `armonia` y devuelven el contexto; los clips guardan su `contexto` y las regiones de bajo y sintes quedan con `sigue: true` (el beat no tiene altura). La escucha del Taller manda el contexto de cada instrumento y `compilar` lo lleva a la armonía de la parte (suena igual que en la línea). `capturar` suma el tono del bloque también en lo puro (el contexto ya lo decía). Las escenas guardadas antes se arreglan al volver a llevarlas a la línea desde el Taller. Pruebas: `pruebas.taller` (viaje en la línea y en la escucha).
 
