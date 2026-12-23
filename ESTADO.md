@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.230.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.230.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.230.1** — Franja «Tónica»: «Poner en» lo marcado (tramo, regiones elegidas o loop), la parte elegida o todo el tema, siempre visible.
 - **0.230.0 — Franja «Tónica» del Estudio (reemplaza el recorrido de 0.228–0.229).** Clips en `arreglo.tonica` (`desde`, `compases`, `notas` en semitonos, `cada`, `modo` notas/transportar, `acordes`, `anuncia`, `fase`) que no tocan los bloques de armonía: se mueven, alargan y borran como clips. Sin `acordes`, la progresión, viaje, giro y tono del bloque quedan en pausa. El anuncio (semitono del bajo, pad un tiempo antes, fill) se calcula al compilar, no se guarda. Los temas con recorridos viejos se limpian al cargar (`limpiar_recorrido_viejo`). Se sacaron mezcla, acelerando, color, chocar y segunda mitad. Sin probar con las máquinas. La app en vivo no lo tiene.
 - **0.227.1** — Conector: botón «Sin filtro» por voz (`voces[pista].sinFiltro`): borra la automatización del filtro de esa voz en el conector (el filtro queda como venía). Y `rampasConector` primero limpia lo que el conector había escrito en todas sus voces (antes, si una voz se quedaba sin curva, sus puntos viejos quedaban pegados en la línea); la vuelta al valor de B que agrega el conector se recuerda (`filtroPuesto`) para poder sacarla.
 

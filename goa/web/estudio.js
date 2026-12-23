@@ -3255,7 +3255,17 @@ function panelTonica() {
   const r = sel || nuevo;
   // Lo que cambias vale al tiro para el clip elegido (y queda para el próximo).
   const set = (k, v) => { nuevo[k] = v; if (sel) cambio(() => { sel[k] = v; }); else pintar(); };
-  const tramo = E.rango ? [Math.floor(E.rango.a / 16), Math.ceil(E.rango.b / 16)] : [0, total];
+  // Dónde poner un clip: lo marcado (tramo arrastrado, si no las regiones elegidas, si no el loop), la parte o todo.
+  const elegidas = E.arreglo.regiones.filter((x) => E.sels.has(x.id)), lp = E.arreglo.loop || {};
+  const marcado = E.rango ? [Math.floor(E.rango.a / 16), Math.ceil(E.rango.b / 16)]
+    : elegidas.length ? [Math.floor(Math.min(...elegidas.map((x) => x.desde)) / 16), Math.ceil(Math.max(...elegidas.map((x) => x.desde + x.pasos)) / 16)]
+      : lp.activo ? [lp.desde, Math.min(total, lp.hasta)] : null;
+  const pi = Math.min(E.parteSel ?? 0, E.arreglo.partes.length - 1), c0 = inicioPartes()[pi];
+  const poner = (texto, tramo) => boton(tramo ? `${texto} · compases ${tramo[0] + 1}–${tramo[1]}` : `${texto}: nada`, () => {
+    const x = Object.assign(JSON.parse(JSON.stringify(sel || nuevo)), {id: id("t"), desde: tramo[0], compases: tramo[1] - tramo[0], fase: 0});
+    E.tonSel = x.id;
+    cambio((a) => Partes.ponerTonica(a, x));
+  }, {disabled: !tramo || tramo[1] <= tramo[0]});
   const leer = (texto) => {
     const pcs = leerNotas(texto);
     if (!pcs) return aviso("Escribe notas separadas por espacio, p. ej. E D A", true);
@@ -3272,11 +3282,10 @@ function panelTonica() {
     el("div", {className: "arm-tit"}, [el("b", {textContent: sel ? `Tónica · compases ${sel.desde + 1}–${sel.desde + sel.compases}` : "Tónica"}),
       sel ? boton("Borrar  Supr", () => borrarTonica()) : null]),
     el("div", {className: "ed-campos ancho"}, [
-      sel ? null : boton(`Poner en la línea · compases ${tramo[0] + 1}–${tramo[1]}${E.rango ? " (marcado)" : " (todo el tema)"}`, () => {
-        const x = Object.assign(JSON.parse(JSON.stringify(nuevo)), {id: id("t"), desde: tramo[0], compases: tramo[1] - tramo[0], fase: 0});
-        E.tonSel = x.id;
-        cambio((a) => Partes.ponerTonica(a, x));
-      }),
+      grupo("Poner en", el("div", {className: "x-chips"}, [
+        poner("Lo marcado", marcado),
+        poner(E.arreglo.partes[pi].nombre || `Parte ${pi + 1}`, [c0, c0 + E.arreglo.partes[pi].compases]),
+        poner("Todo el tema", [0, total])])),
       grupo("Notas, en orden", el("div", {className: "x-chips"}, [
         el("input", {value: r.notas.map(nombreDeSemis).join(" "), size: 20, "aria-label": "Notas de la tónica", onchange: (ev) => leer(ev.target.value)})])),
       grupo("Para partir", el("select", {"aria-label": "Recorridos", onchange: (ev) => { if (ev.target.value !== "") leer(RECORRIDOS[+ev.target.value][1].map(notaDeGrado).join(" ")); }},
