@@ -55,7 +55,7 @@ select,input:not([type]),input[type=text],input[type=number]{background:var(--ca
 .es-scroll{flex:1;overflow:auto;position:relative}
 .es-lienzo{position:relative;min-width:100%}
 .es-fila{display:flex;border-bottom:1px solid var(--line)}
-.es-cab{width:var(--cab);flex:none;position:sticky;left:0;z-index:3;background:var(--panel);border-right:1px solid var(--line);padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.es-cab{width:var(--cab);flex:none;position:sticky;left:0;z-index:3;background:var(--panel);border-right:1px solid var(--line);padding:6px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden;min-width:0;box-sizing:border-box}   /* nada se sale sobre los clips */
 .es-cab .nombre{display:flex;align-items:center;gap:6px;font-weight:600}
 .es-cab .nombre i{width:4px;height:16px;border-radius:2px;flex:none}
 .es-cab .nombre input{flex:1;min-width:0;background:transparent;border:none;font-weight:600;padding:0}
@@ -83,8 +83,9 @@ select,input:not([type]),input[type=text],input[type=number]{background:var(--ca
 .es-carril.drop{background:#b9a6ff14}
 .es-silencio{position:absolute;top:16px;bottom:0;background:repeating-linear-gradient(135deg,#0b0a14cc 0 4px,#ff9a9a55 4px 6px);border-left:1px solid var(--bad);pointer-events:none}
 .es-silencio.pista{background:repeating-linear-gradient(135deg,#0b0a14aa 0 4px,#f0a46b55 4px 6px);border-left-color:#f0a46b}
-.es-cab .antes{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut)}
-.es-cab .antes select{min-height:22px;font-size:11px;flex:1}
+.es-cab .antes{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut);flex-wrap:wrap;min-width:0}
+.es-cab .antes select{min-height:22px;font-size:11px;flex:1 1 90px;min-width:0;max-width:100%}
+.es-cab .antes button{flex:none}
 #ed-cuerpo .chips{display:flex;gap:3px;flex-wrap:wrap}
 #ed-cuerpo .chips button{min-height:24px;padding:0 7px;font-size:11px}
 #ed-cuerpo .zonas{display:flex;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--mut)}

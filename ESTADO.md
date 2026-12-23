@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.213.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.213.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -28,6 +28,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.213.1 — Línea de tiempo: la fila «Modulación» ya no se sale de la cabecera de la pista.** Con la cabecera de ancho fijo, «Matriz», «+» y «Atajos…» se montaban sobre los clips. Ahora la fila hace salto de línea (`.es-cab .antes` con `flex-wrap`, selects que encogen) y la cabecera no deja salir nada (`overflow: hidden`). Medido en el navegador a 1226 y 1440 px: ningún elemento sale de su cabecera.
 
 - **0.213.0 — El panel de Ideas dentro del Taller.** En cada secuencia, fila «Ideas»: sección (la de la escena por su nombre o energía, como `adivinarPerfil`, o una elegida), «Otra idea · <sección>» (`perfiles.buscar`), «Otro ritmo · misma idea» (`perfiles.version`, variante que sube) y «🎲 Todo nuevo» (`anclas.todo_nuevo`, puede escribir un step sequencer), todo por `POST /api/estudio/idea` {motor, ajustes, modo, perfil, variante}: devuelve los cambios de la sección, que el Taller guarda en `extra` y manda como ajustes al generar (tus controles van encima). ↶ guarda la idea entera (seed, estilo, figura, extra, molde). ★ Mis ideas por instrumento y del beat, guardadas en el tema (`arreglo.taller._favs`, se usan en cualquier escena con instrumentos del mismo tipo). Molde de la biblioteca de MIDIs (tipo, clip, ◀ ▶, quitar): el clip pone ritmo y articulación y cada seed escribe las notas. «Llevar a otras escenas» (una o todas): copia el instrumento (idea, patrón, sonido, ediciones) al estado de esas escenas y escribe al tiro su clip y su patch/filtro en ese tramo. Formación (`POST /api/estudio/formacion` {seed, motores}: `formacion.armar` sobre los motores sin candado; devuelve la sección elegida y el papel de cada uno). Relación entre secuencias (papeles Lead, Riff, Respuesta, Atmósfera, Pulso; carriles de estilo; separación y densidad; 🎲 con `/api/vinculo/seed`): con la Relación prendida las secuencias se generan juntas en una sola simulación (`estudio.capturar_juntas`, `POST /api/estudio/juntas`), así se escuchan entre ellas como en vivo; avisa si dos comparten máquina y canal. Pruebas: `python3 -m unittest pruebas.taller` (Relación: el Lead sube a su carril y el Pulso baja; determinista). Sin probar con las máquinas.
 
