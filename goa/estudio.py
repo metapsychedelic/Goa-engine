@@ -353,6 +353,13 @@ def _validar_taller(taller, partes):
     import json
     vivas = {p.get("escena") for p in partes if p.get("escena")}
     res = {}
+    favs = taller.get("_favs")
+    if isinstance(favs, list):   # ★ Mis ideas del Taller (de todo el tema, no de una escena)
+        try:
+            if len(json.dumps(favs)) <= 300_000:
+                res["_favs"] = json.loads(json.dumps(favs[:200]))
+        except (TypeError, ValueError):
+            pass
     for k, v in list(taller.items())[:64]:
         k = str(k)[:24]
         if k in vivas and isinstance(v, dict):
@@ -1628,6 +1635,102 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
             "fav": False, "compases": compases, "frase": frase, "notas": res}
+
+
+def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None):
+    """Las notas de varios motores tocando juntos en una sola simulación (como suenan en vivo), para que
+    la Relación entre secuencias (goa/vinculo.py) los haga escucharse. `pedidos`: [{motor, ajustes}];
+    `vinculo_cfg`: {roles: {motor: papel}, estilo, seed, densidad, registro, encuentro…}. Pura: con la
+    tónica y la escala del tema, sin acordes (como el Taller genera cada clip). Devuelve {motor: notas}."""
+    from .motor import Motor
+    from .config import ConfigError, normalizar
+    compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
+    mids = [str(p["motor"]) for p in pedidos]
+    c = copy.deepcopy(cfg)
+    for m in mids:
+        c = de_fabrica(c, m)
+    motores = {m[0]: m for m in motores_de(c)}
+    for m in mids:
+        if m not in motores:
+            raise ValueError(f"El motor {m} no existe")
+    for p in pedidos:
+        c = _con_ajustes(c, str(p["motor"]), dict(p.get("ajustes") or {}))
+    c = copy.deepcopy(c)
+    c["musica"]["conjunto"] = "motores"
+    for i, s in enumerate(c.get("secuencia", [])):
+        s["activa"] = f"sec{i}" in mids
+    c["bajo"]["activo"] = "bajo" in mids
+    c["pads"]["activo"] = "pads" in mids
+    if "pads" in mids:
+        c["pads"]["suenan"] = True
+    c["dialogo"]["activo"] = any(m in ("llamada", "respuesta") for m in mids)
+    for k in ("fx", "texturas"):
+        c[k]["activo"] = k in mids
+    v = dict(vinculo_cfg or {})
+    if v:
+        from . import vinculo as vin
+        nombres = {f"sec{i}": s["nombre"] for i, s in enumerate(c.get("secuencia", []))}
+        roles = {nombres[m]: r for m, r in (v.get("roles") or {}).items() if m in nombres and r in vin.ROLES}
+        c["vinculo"] = dict(c.get("vinculo") or {}, activo=True, roles=vin.roles_a_texto(roles),
+                            **{k: v[k] for k in ("seed", "estilo", "densidad", "registro", *vin.AJUSTES) if k in v})
+    else:
+        c["vinculo"] = dict(c.get("vinculo") or {}, activo=False)
+    c["entrada"] = dict(c["entrada"], nota_maxima=0)
+    try:
+        c = normalizar(c)
+    except ConfigError as e:
+        raise ValueError(str(e)) from e
+    from math import lcm
+    frase = 1
+    for m in mids:
+        frase = min(16, lcm(frase, max(1, frase_de(c, m))))
+    previos = frase
+    por_canal = {}
+    for m in mids:
+        _mid, _n, salida, canal, _t = motores[m]
+        por_canal.setdefault((salida, canal - 1), []).append(m)
+    eventos = {m: [] for m in mids}
+    ref = {}
+
+    def enviar(sal, tipo, ch, n, vel):
+        if "m" in ref and tipo in ("note_on", "note_off"):
+            for m in por_canal.get((sal, ch), ()):
+                eventos[m].append((ref["m"].tick, tipo if (tipo == "note_on" and vel > 0) else "note_off", n, vel))
+
+    mo = Motor(c, enviar)
+    ref["m"] = mo
+    mo.start()
+    total = (compases + previos) * TICKS_POR_COMPAS
+    for tick in range(total):
+        mo.reloj()
+        if tick % TICKS_POR_COMPAS == 1:
+            for ch in sorted(mo.disparos):
+                if mo.disparos[ch].raiz is None:
+                    mo.nota_on(ch, 41)
+    mo.stop()
+    inicio, fin = previos * TICKS_POR_COMPAS, total
+    res = {}
+    for m in mids:
+        abiertas, notas = {}, []
+        for t, tipo, n, vel in eventos[m]:
+            if tipo == "note_on":
+                if n in abiertas:
+                    t0, v0 = abiertas.pop(n)
+                    notas.append((t0, n, v0, max(1, t - t0)))
+                abiertas[n] = (t, vel)
+            elif n in abiertas:
+                t0, v0 = abiertas.pop(n)
+                notas.append((t0, n, v0, max(1, t - t0)))
+        for n, (t0, v0) in abiertas.items():
+            notas.append((t0, n, v0, max(1, fin - t0)))
+        lista = []
+        for t0, n, v0, dur in sorted(notas):
+            if inicio <= t0 < fin:
+                lista.append([t0 - inicio, n, v0, min(dur, fin - t0)])
+            elif t0 < inicio < t0 + dur:
+                lista.append([0, n, v0, min(t0 + dur, fin) - inicio])
+        res[m] = {"notas": sorted(lista), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1}
+    return res
 
 
 def silencios_de(r, pista, finales):

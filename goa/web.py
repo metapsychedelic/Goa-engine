@@ -743,6 +743,9 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/midi": self._estudio_midi,
+                "/api/estudio/idea": self._estudio_idea,
+                "/api/estudio/formacion": self._estudio_formacion,
+                "/api/estudio/juntas": self._estudio_juntas,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
                 "/api/vivo/modo": self._vivo_modo,
@@ -2132,6 +2135,85 @@ def crear_servidor(ctx, puerto):
                 if datos.get("cc") is not None:
                     ctx.motor._enviar_crudo(salida, "control_change", canal, max(0, min(127, int(datos["cc"]))), max(0, min(127, int(datos.get("valor", 64)))))
             self._json({"ok": True})
+
+        def _seccion_taller(self, motor, ajustes):
+            """La sección del motor como la dejan los ajustes del Taller (de fábrica + lo elegido)."""
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            cfg = estudio._con_ajustes(estudio.de_fabrica(cfg, motor), motor, dict(ajustes or {}))
+            if motor.startswith("sec"):
+                return cfg["secuencia"][int(motor[3:])]
+            return cfg["dialogo"] if motor in ("llamada", "respuesta") else cfg.get(motor, {})
+
+        def _estudio_idea(self, datos):
+            """El panel de Ideas dentro del Taller: {motor, ajustes, modo, perfil?, variante?, evitar?}.
+            modo «seccion» (otra seed dentro del perfil de la escena), «ritmo» (otro ritmo, misma idea)
+            o «todo» (azar completo, puede escribir un step sequencer). Devuelve {seed, cambios, resumen}."""
+            motor, modo = str(datos.get("motor", "")), str(datos.get("modo", ""))
+            ajustes = dict(datos.get("ajustes") or {})
+            ajustes.pop("densidad", None); ajustes.pop("gate", None)
+            sec = self._seccion_taller(motor, ajustes)
+            if not motor.startswith("sec") and motor not in ("llamada", "respuesta"):
+                raise ValueError("Esto es para secuencias: en este motor usa «Otra idea»")
+            if modo == "seccion":
+                r = perfiles.buscar(sec, str(datos.get("perfil", "groove")), [str(x) for x in (datos.get("evitar") or [])][:16])
+                self._json({"seed": r["seed"], "cambios": r["cambios"], "resumen": r.get("resumen", "")})
+            elif modo == "ritmo":
+                r = perfiles.version(sec, str(datos.get("perfil", "groove")), int(datos.get("variante", 1) or 1))
+                self._json({"seed": sec.get("seed", ""), "cambios": r.get("cambios", r), "resumen": r.get("resumen", "")})
+            elif modo == "todo":
+                seed = "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+                base = normalizar({"secuencia": [sec]})["secuencia"][0]
+                cambios = anclas.todo_nuevo(base, seed, None)
+                final = normalizar({"secuencia": [dict(base, **cambios)]})["secuencia"][0]
+                for k in ("roll", "roll_gen", "recorrido", "roll_estado", "posicion"):
+                    cambios[k] = final[k]
+                nombre = final["estilo"] if final["estilo"] not in ("clasico", "psytrance") else f"{final['estilo']} · {final.get('figura', '')}"
+                self._json({"seed": seed, "cambios": cambios, "resumen": "step sequencer escrito por la seed" if final["estilo"] == "roll" else nombre})
+            else:
+                raise ValueError("Modo desconocido")
+
+        def _estudio_formacion(self, datos):
+            """Formación para los instrumentos del Taller: {seed, motores}. Devuelve, por motor, la sección
+            que eligió (estilo, figura, seed…) y su papel. No guarda nada: el Taller genera con eso."""
+            seed = str(datos.get("seed") or "").strip()[:24] or "%04X" % random.randrange(65536)
+            motores = [str(m) for m in (datos.get("motores") or [])]
+            with ctx.candado:
+                base = copy.deepcopy(ctx.config)
+            for m in motores:
+                base = estudio.de_fabrica(base, m)
+            cfg, roles, nombre, puntos, _detalle = formacion.armar(base, seed, motores)
+            fuera = {"salida", "canal", "nombre", "activo", "activa"}
+            secciones = {}
+            for m in roles:
+                s = cfg["secuencia"][int(m[3:])] if m.startswith("sec") else cfg["dialogo"] if m in ("llamada", "respuesta") else cfg.get(m, {})
+                secciones[m] = {k: v for k, v in s.items() if k not in fuera}
+            self._json({"seed": seed, "nombre": nombre, "secciones": secciones, "roles": formacion.describir(roles, cfg), "papeles": roles})
+
+        def _estudio_juntas(self, datos):
+            """Varias pistas del Taller generadas juntas (con la Relación): {pedidos: [{motor, ajustes, seed}],
+            compases, vinculo}. Densidad y largo de nota exactos por pista, como /api/estudio/generar."""
+            pedidos, extra = [], {}
+            for p in (datos.get("pedidos") or [])[:12]:
+                aj = dict(p.get("ajustes") or {})
+                dens, gate = aj.pop("densidad", None), aj.pop("gate", None)
+                if dens is not None:
+                    aj["densidad"] = 1.0
+                seed = str(p.get("seed") or "%04X-%04X" % (random.randrange(65536), random.randrange(65536)))[:20]
+                aj["seed"] = seed
+                pedidos.append({"motor": str(p["motor"]), "ajustes": aj})
+                extra[str(p["motor"])] = (dens, gate, seed)
+            compases = int(datos.get("compases", 8))
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            vin = datos.get("vinculo") if isinstance(datos.get("vinculo"), dict) else None
+            res = estudio.capturar_juntas(cfg, pedidos, compases, vin)
+            out = {}
+            for m, r in res.items():
+                dens, gate, seed = extra[m]
+                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
+                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"]}
+            self._json({"pistas": out})
 
         def _estudio_nota(self, datos):
             """El editor de clips: suena una nota corta en la máquina de la pista (al ponerla o moverla)."""

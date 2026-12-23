@@ -52,6 +52,8 @@ class EscenaLarga(unittest.TestCase):
         self.assertEqual(v["partes"][0]["escena"], "e1")
         self.assertNotIn("escena", v["partes"][1])
         self.assertEqual(v["taller"], {"e1": {"beat": {"densidad": 55}}})
+        a["taller"]["_favs"] = [{"nombre": "riff", "seed": "X"}]
+        self.assertEqual(estudio.validar(a)["taller"]["_favs"], [{"nombre": "riff", "seed": "X"}])
 
     def test_clip_de_escena_larga(self):
         a = arreglo()
@@ -61,6 +63,22 @@ class EscenaLarga(unittest.TestCase):
         self.assertEqual(v["clips"]["largo"]["notas"], [[127 * 96, 36, 100, 6]])
         e = estudio.Estudio(v)
         self.assertIn(36, [n for es in e.eventos.values() for _s, _c, n, _v, _d in es])
+
+
+class Juntas(unittest.TestCase):
+    def test_relacion_entre_secuencias(self):
+        import tomllib
+        from goa.config import normalizar
+        cfg = normalizar(tomllib.load(open("config.ejemplo.toml", "rb")))
+        ped = [{"motor": "sec0", "ajustes": {"estilo": "psytrance", "figura": "riff", "seed": "AAAA-1111"}},
+               {"motor": "sec1", "ajustes": {"estilo": "arpegio3", "seed": "BBBB-2222"}}]
+        vin = {"roles": {"sec0": "protagonista", "sec1": "pulso"}, "estilo": "goa", "seed": "V1", "registro": 1.0}
+        sin = estudio.capturar_juntas(cfg, ped, 4, None)
+        con = estudio.capturar_juntas(cfg, ped, 4, vin)
+        media = lambda ns: sum(n[1] for n in ns) / len(ns)
+        self.assertGreater(media(con["sec0"]["notas"]), media(sin["sec0"]["notas"]))   # el Lead sube a su carril
+        self.assertLess(media(con["sec1"]["notas"]), media(sin["sec1"]["notas"]))      # el Pulso baja
+        self.assertEqual(con, estudio.capturar_juntas(cfg, ped, 4, vin))               # la misma seed, lo mismo
 
 
 if __name__ == "__main__":

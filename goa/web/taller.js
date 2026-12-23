@@ -26,7 +26,8 @@ function estiloInicial(pista) {
   return k === "secuencia" ? "clasico" : k === "bajo" ? "rolling" : k === "pads" ? ((o.pads || {}).progresion || ["i_bII"])[0] : "";
 }
 const nuevoInst = (uid, pista) => ({uid, pista, estilo: estiloInicial(pista), densidad: 100, octava: 0, compases: 8, seed: null, notas: [], hist: [],
-  control: {}, patch: 0, filtro: null, reso: null, candado: false, abierto: true, edits: {}, motivo: 0, ambito: 0});
+  control: {}, patch: 0, filtro: null, reso: null, candado: false, abierto: true, edits: {}, motivo: 0, ambito: 0,
+  extra: {}, papel: "libre", molde: null, perfil: "", variante: 0, resumen: ""});
 const nuevoEstado = () => ({compases: 8, abierto: true, vista: -1, entradas: {}, tipos: {}, soloEscena: true, firmas: {}, editadas: {},
   beat: {estilo: "groove", densidad: 55, sincopa: 40, frase: 60, seeds: null, c: [], m: [], toques: {}, vacio: false, off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 60, 62]}, hist: [], candado: false},
   inst: [nuevoInst("bajo", "bajo"), nuevoInst("sinte", "sec0")]});
@@ -46,7 +47,7 @@ const guardarLocal = () => { clearTimeout(reloj); reloj = setTimeout(() => guard
 
 // Las pistas del arreglo que usa el taller (se crean si faltan).
 async function preparar(refrescar) {
-  if (refrescar || !arreglo) { E = await api("/api/estudio"); arreglo = E.arreglo; }
+  if (refrescar || !arreglo) { E = await api("/api/estudio"); arreglo = E.arreglo; favs = ((arreglo.taller || {})._favs || []).slice(); }
   let cambia = false;
   let kit = arreglo.pistas.find((p) => p.tipo === "kit");
   if (!kit) {
@@ -151,15 +152,46 @@ async function otraVoz(voz) {
   if (firma() === vieja) nota("Esa voz casi no tiene variantes con estos ajustes.");
 }
 const FIGURAS = {clasico: "figura_clasico", psytrance: "figura_psy"};
-async function generarPista(t, nueva) {
+// El historial (↶) guarda la idea entera: seed y lo que eligieron las ideas (estilo, figura, molde…).
+const IDEA = ["seed", "estilo", "control", "extra", "molde", "resumen"];
+const recordar = (t) => { if (t.seed) t.hist.push(JSON.parse(JSON.stringify(Object.fromEntries(IDEA.map((k) => [k, t[k]]))))); };
+function volver(t) { const h = t.hist.pop(); if (typeof h === "string") t.seed = h; else if (h) Object.assign(t, h); }
+// Lo que se manda a generar: lo que eligieron las ideas, encima tus controles y el estilo y la densidad.
+function ajustesDe(t) {
   const tipo = tipoMotor(t.pista);
-  const ajustes = tipo === "pads" ? {progresion: t.estilo, densidad: t.densidad / 100} : tipo === "otro" ? {densidad: t.densidad / 100} : {...t.control, estilo: t.estilo, densidad: t.densidad / 100};
-  if (!FIGURAS[t.estilo]) delete ajustes.figura;
-  const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes, cuantas: 1,
+  if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
+  if (tipo === "otro") return {densidad: t.densidad / 100};
+  const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
+  delete a.seed;
+  if (!FIGURAS[t.estilo]) delete a.figura;
+  return a;
+}
+const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
+const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
+async function generarPista(t, nueva) {
+  if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
+  const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
     seeds: !nueva && t.seed ? [t.seed] : undefined});
   const c = r.candidatas[0];
-  if (nueva && t.seed) t.hist.push(t.seed);
+  if (nueva) recordar(t);
   t.seed = c.seed; t.notas = c.clip.notas;
+}
+// Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
+async function generarJuntas() {
+  const seqs = S.inst.filter(enRelacion);
+  if (!seqs.length) return;
+  for (const t of seqs) if (!t.seed) t.seed = seedAlAzar();
+  const R = S.relacion, roles = Object.fromEntries(seqs.filter((t) => t.papel && t.papel !== "libre").map((t) => [t.pista, t.papel]));
+  const r = await api("/api/estudio/juntas", {compases: Math.max(...seqs.map((t) => t.compases || 8)),
+    pedidos: seqs.map((t) => ({motor: t.pista, ajustes: ajustesDe(t), seed: t.seed})),
+    vinculo: Object.assign({roles, estilo: R.estilo || "", seed: R.seed || "vinculo", registro: R.registro ?? 0.6, densidad: R.densidad || 0}, R.ajustes || {})});
+  for (const t of seqs) {
+    const x = r.pistas[t.pista];
+    if (!x) continue;
+    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96);
+  }
+  const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
+  if (juntas.length) avisar(`${juntas.join(" y ")} salen por la misma máquina y canal: en la Relación se oyen como una sola.`);
 }
 // Lo que suena de un instrumento: lo generado, con motivo (repetir los primeros compases), ámbito (plegar por
 // octavas alrededor del centro), octava y las notas puestas o quitadas a mano en el editor.
@@ -264,10 +296,14 @@ async function parar() {
 }
 
 // Todo cambio pasa por aquí: hace el trabajo, repinta y, si estaba sonando, reemplaza el loop.
+// Un aviso que dejó la acción (los roles de la formación, a dónde se llevó algo…) no lo tapa «Sonando en loop».
+let aviso = "";
+const avisar = (texto) => { aviso = texto; nota(texto); };
 async function hacer(fn) {
   const mio = ++turno;
   document.body.style.cursor = "progress";
-  try { await fn(); guardarLocal(); pintar(); if (sonando && mio === turno) await escuchar(); }
+  aviso = "";
+  try { await fn(); guardarLocal(); pintar(); if (sonando && mio === turno) await escuchar(); if (aviso) nota(aviso); }
   catch (e) { nota(e.message); }
   finally { document.body.style.cursor = ""; }
 }
@@ -491,6 +527,7 @@ function tarjetaBeat() {
       boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarBeat(true)), {className: "p"}),
       boton(b.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { b.candado = !b.candado; }), {className: b.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no cambian el beat", ariaLabel: "Candado del beat", ariaPressed: String(!!b.candado)}),
+      filaFavsBeat(),
       el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(S.compases), PATRONES, (v) => hacer(async () => { S.compases = +v; S.vista = -1; await generarBeat(false); }), "Patrón del beat")]),
       boton("Vaciar", () => hacer(async () => { b.hist.push(foto()); b.toques = {}; b.capas = {}; b.vacio = true; }), {title: "Grilla en blanco para armar el groove a mano"}),
       selector(String(S.vista), [["-1", "Editar todos los compases"], ...[...Array(S.compases).keys()].map((i) => [String(i), `Solo el compás ${i + 1}`])], (v) => hacer(async () => { S.vista = +v; }), "Compás que se edita")]),
@@ -528,7 +565,7 @@ function transicionAlFinal() {
 const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compás" : `${x} compases`]);
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
-  marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
+  marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
@@ -605,18 +642,18 @@ function tarjetaInst(t) {
     editado ? el("div", {className: "fila aviso"}, [el("span", {textContent: "Editaste este clip a mano en la línea de tiempo: el taller no lo pisa y suena como quedó allá."}),
       boton("Rehacer desde el taller", () => hacer(async () => { delete S.editadas[t.uid]; delete S.firmas[t.uid]; }))]) : null,
     el("div", {className: "fila"}, [
-      selector(t.pista, motores, (v) => hacer(async () => { t.pista = v; t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
-      estilos.length ? selector(t.estilo, estilos, (v) => hacer(async () => { t.estilo = v; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
-      boton("↶", () => hacer(async () => { t.seed = t.hist.pop(); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
+      selector(t.pista, motores, (v) => hacer(async () => { t.pista = v; t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; t.extra = {}; t.molde = null; t.papel = "libre"; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
+      estilos.length ? selector(t.estilo, t.estilo === "roll" ? [["roll", "Step sequencer (molde)"], ...estilos] : estilos, (v) => hacer(async () => { recordar(t); t.estilo = v; t.extra = {}; t.molde = null; t.resumen = ""; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
+      boton("↶", () => hacer(async () => { volver(t); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
     tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura]) =>
-      boton(txt, () => hacer(async () => { t.estilo = estilo; t.control = Object.assign({}, t.control, {figura: figura || "auto"}); await generarPista(t, true); }),
+      boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"}); await generarPista(t, true); }),
         {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura) ? "sel" : ""}))]) : null,
     el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
       el("label", {className: "ctl"}, [el("span", {textContent: "Seed"}), el("input", {type: "text", value: t.seed || "", maxLength: 20, size: 11, ariaLabel: `Seed ${nombreInst(t)}`,
-        onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== t.seed) hacer(async () => { if (t.seed) t.hist.push(t.seed); t.seed = v; await generarPista(t, false); }); }})]),
+        onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== t.seed) hacer(async () => { recordar(t); t.seed = v; await generarPista(t, false); }); }})]),
       el("span", {textContent: "Densidad"}), el("div", {style: "flex:1;min-width:120px"}, [dens]), dv,
       boton("−", () => hacer(async () => { t.octava = Math.max(-4, t.octava - 1); }), {title: "Bajar octava", ariaLabel: `Bajar octava ${nombreInst(t)}`}),
       el("span", {textContent: "Oct " + (t.octava > 0 ? "+" : "") + t.octava}),
@@ -631,8 +668,144 @@ function tarjetaInst(t) {
           (v) => hacer(async () => { t.motivo = +v; }), `Motivo ${nombreInst(t)}`)]),
         el("label", {className: "ctl"}, [el("span", {textContent: "Ámbito"}), selector(String(t.ambito || 0), [["0", "Libre"], ["24", "Dos octavas"], ["12", "Una octava"]],
           (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
+    tipo === "secuencia" ? filaIdeas(t) : el("div", {className: "fila"}, [filaFavs(t)]),
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
-    tipo !== "pads" ? editorNotas(t) : null])]);
+    tipo === "secuencia" ? bloqueMolde(t) : null,
+    tipo !== "pads" ? editorNotas(t) : null,
+    filaLlevar(t)])]);
+}
+
+// ---- Ideas dentro del taller (lo del panel de Ideas de la app) ----
+const PERFILES = [["intro", "Intro"], ["groove", "Groove"], ["drop", "Drop"], ["break", "Break"], ["climax", "Clímax"]];
+function perfilEscena() {   // como en la app: por el nombre de la parte o, si no dice, por su energía
+  const p = (escena && arreglo.partes[escena.parte]) || {}, n = (p.nombre || "").toLowerCase();
+  if (/intro|inicio|amanecer|outro|cierre|salida/.test(n)) return "intro";
+  if (/break|descanso|respiro|calma|rise|subida/.test(n)) return "break";
+  if (/cl[ií]max|pico|cima/.test(n)) return "climax";
+  if (/drop/.test(n)) return "drop";
+  if (/groove|drive|build|tensi/.test(n)) return "groove";
+  const e = p.energia ?? 0.5;
+  return e < 0.3 ? "intro" : e < 0.6 ? "groove" : e < 0.85 ? "drop" : "climax";
+}
+async function idea(t, modo) {
+  const perfil = t.perfil || perfilEscena();
+  if (modo === "ritmo") t.variante = (t.variante || 0) + 1;
+  const r = await api("/api/estudio/idea", {motor: t.pista, ajustes: ajustesDe(t), modo, perfil, variante: t.variante || 1,
+    evitar: t.hist.map((h) => (typeof h === "string" ? h : h.seed)).filter(Boolean).slice(-8)});
+  recordar(t);
+  const cambios = Object.assign({}, r.cambios);
+  delete cambios.seed;
+  t.extra = modo === "ritmo" ? Object.assign({}, t.extra, cambios) : cambios;
+  if (r.seed) t.seed = r.seed;
+  if (cambios.estilo) t.estilo = cambios.estilo;
+  if (modo !== "ritmo") { t.control = {}; t.molde = null; }
+  t.resumen = r.resumen || "";
+  await generarPista(t, false);
+  avisar(`${nombreInst(t)}: ${t.resumen || "otra idea"}.`);
+}
+function filaIdeas(t) {
+  const perfil = t.perfil || perfilEscena(), nombreP = (PERFILES.find((x) => x[0] === perfil) || [, perfil])[1];
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Ideas"}),
+    selector(t.perfil || "", [["", `Sección: la de la escena (${(PERFILES.find((x) => x[0] === perfilEscena()) || [, ""])[1]})`], ...PERFILES.map(([k, v]) => [k, `Sección: ${v}`])],
+      (v) => hacer(async () => { t.perfil = v; }), `Sección ${nombreInst(t)}`),
+    boton(`Otra idea · ${nombreP}`, () => hacer(() => idea(t, "seccion")), {title: "Una seed nueva que suene a esa sección (Intro y Break más lentos y con menos notas)", disabled: t.estilo === "roll"}),
+    boton("Otro ritmo · misma idea", () => hacer(() => idea(t, "ritmo")), {title: "Las mismas notas con otro groove, otra velocidad o notas que se caen", disabled: t.estilo === "roll"}),
+    boton("🎲 Todo nuevo", () => hacer(() => idea(t, "todo")), {title: "Azar completo: estilo, figura, groove, velocidad… o un step sequencer escrito por la seed"}),
+    filaFavs(t),
+    t.resumen ? el("span", {className: "mut", textContent: t.resumen}) : null]);
+}
+// ★ Mis ideas: se guardan en el tema y sirven en cualquier escena (para instrumentos del mismo tipo, o para el beat).
+let favs = [];
+const DATOS_FAV = ["estilo", "control", "extra", "seed", "densidad", "compases", "octava", "motivo", "ambito", "edits", "molde", "resumen"];
+function filaFavs(t) {
+  const tipo = tipoMotor(t.pista), mias = favs.map((f, i) => [f, i]).filter(([f]) => f.tipo === tipo);
+  return el("span", {className: "fila"}, [
+    boton("★", () => hacer(async () => {
+      favs.push({tipo, nombre: `${nombreInst(t)} · ${t.resumen || textoEstilo(t)} · ${t.seed}`, datos: JSON.parse(JSON.stringify(Object.fromEntries(DATOS_FAV.map((k) => [k, t[k]]))))});
+      avisar("Guardada en Mis ideas.");
+    }), {title: "Guardar esta idea en Mis ideas", ariaLabel: `Guardar idea ${nombreInst(t)}`}),
+    mias.length ? selector("", [["", `Mis ideas (${mias.length})…`], ...mias.map(([f, i]) => [String(i), f.nombre]), ["borrar", "— Borrar la última guardada —"]], (v) => v && hacer(async () => {
+      if (v === "borrar") { const k = mias[mias.length - 1][1]; favs.splice(k, 1); return; }
+      recordar(t); Object.assign(t, JSON.parse(JSON.stringify(favs[+v].datos))); await generarPista(t, false);
+    }), `Mis ideas ${nombreInst(t)}`) : null]);
+}
+function filaFavsBeat() {
+  const mias = favs.map((f, i) => [f, i]).filter(([f]) => f.tipo === "beat");
+  return el("span", {className: "fila"}, [
+    boton("★", () => hacer(async () => { favs.push({tipo: "beat", nombre: `Beat · ${S.beat.partida ? (GROOVES[S.beat.partida] || [""])[0] : S.beat.estilo} · ${(S.beat.seeds || {}).reparto || ""}`, datos: foto()}); avisar("Beat guardado en Mis ideas."); }),
+      {title: "Guardar este beat en Mis ideas", ariaLabel: "Guardar beat"}),
+    mias.length ? selector("", [["", `Mis beats (${mias.length})…`], ...mias.map(([f, i]) => [String(i), f.nombre])], (v) => v && hacer(async () => {
+      S.beat.hist.push(foto()); Object.assign(S.beat, JSON.parse(JSON.stringify(favs[+v].datos))); await generarBeat(false);
+    }), "Mis beats") : null]);
+}
+// Molde de la biblioteca de MIDIs: el ritmo y la articulación de un clip tuyo; cada seed solo escribe las alturas.
+const BIB = {resumen: null, clips: {}};
+async function bibLista(tipo) {
+  if (BIB.clips[tipo]) return BIB.clips[tipo];
+  const d = await fetch("/api/biblioteca?tipo=" + encodeURIComponent(tipo)).then((r) => r.json());
+  BIB.resumen = d.resumen || {total: 0, tipos: {}, nombres_tipo: {}};
+  return (BIB.clips[tipo] = d.clips || []);
+}
+function bloqueMolde(t) {
+  const caja = el("div", {className: "fila"});
+  const pintarMolde = async () => {
+    try {
+      const tipoBib = t.bibTipo || "riff", clips = await bibLista(tipoBib), R = BIB.resumen || {tipos: {}};
+      if (!R.total) { caja.replaceChildren(el("span", {className: "mut", textContent: "Tu biblioteca de MIDIs está vacía: súbela desde la app (Ajustes → Biblioteca) para usar un clip como molde."})); return; }
+      const tipos = Object.keys(R.tipos || {}).map((k) => [k, `${(R.nombres_tipo || {})[k] || k} (${R.tipos[k]})`]);
+      const i = Math.max(0, clips.findIndex((x) => x.id === t.bibClip));
+      const usar = (k) => hacer(async () => {
+        const cl = clips[(k + clips.length) % clips.length];
+        const d = await fetch(`/api/biblioteca/molde?id=${encodeURIComponent(cl.id)}&desde=0`).then((r) => r.json());
+        if (d.error) throw new Error(d.error);
+        const texto = JSON.stringify(d.molde);
+        recordar(t);
+        t.bibClip = cl.id; t.estilo = "roll"; t.molde = {id: cl.id, nombre: cl.n || cl.nombre || cl.id};
+        t.extra = {estilo: "roll", posicion: "todos", roll: texto, roll_molde: texto, roll_seed: true, roll_gen: t.seed || "", roll_estado: ""};
+        await generarPista(t, false);
+      });
+      caja.replaceChildren(el("span", {className: "rot", textContent: "Molde"}),
+        selector(tipoBib, tipos, (v) => { t.bibTipo = v; pintarMolde(); }, `Tipo de molde ${nombreInst(t)}`),
+        clips.length ? selector(t.bibClip || "", [["", "Elige un clip…"], ...clips.map((x, k) => [x.id, `${k + 1}/${clips.length} · ${x.n || x.nombre || x.id}`])], (v) => v && usar(clips.findIndex((x) => x.id === v)), `Clip de molde ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Sin clips de ese tipo"}),
+        boton("◀", () => usar(i - 1), {disabled: !clips.length, ariaLabel: "Clip anterior"}), boton("▶", () => usar(t.bibClip ? i + 1 : 0), {disabled: !clips.length, ariaLabel: "Clip siguiente"}),
+        t.molde ? boton("Quitar molde", () => hacer(async () => { recordar(t); t.molde = null; t.extra = {}; t.estilo = estiloInicial(t.pista); await generarPista(t, false); })) : null,
+        el("span", {className: "mut", textContent: t.molde ? `📌 ${t.molde.nombre}: «Otra idea» cambia las notas y mantiene su ritmo.` : "Un clip tuyo pone el ritmo; la seed escribe las notas."}));
+    } catch (e) { caja.replaceChildren(el("span", {className: "mut", textContent: "Biblioteca: " + e.message})); }
+  };
+  const det = el("details", {open: !!t.abreMolde, ontoggle: (ev) => { t.abreMolde = ev.target.open; if (ev.target.open) pintarMolde(); }},
+    [el("summary", {textContent: `Molde de tu biblioteca${t.molde ? " · 📌 " + t.molde.nombre : ""}`}), caja]);
+  if (t.abreMolde) pintarMolde();
+  return det;
+}
+// Llevar un instrumento (su idea, patrón, sonido y ediciones) a otras escenas del taller: quedan escritas al tiro.
+function filaLlevar(t) {
+  const otras = (arreglo.partes || []).map((p, i) => [p, i]).filter(([p]) => p.escena && (!escena || p.escena !== escena.id));
+  if (!otras.length) return null;
+  return el("div", {className: "fila"}, [selector("", [["", "Llevar a otras escenas…"], ["todas", `A todas las escenas del taller (${otras.length})`], ...otras.map(([p, i]) => [p.escena, `A «${p.nombre}»`])],
+    (v) => v && hacer(() => llevar(t, v === "todas" ? otras.map(([p]) => p.escena) : [v])), `Llevar ${nombreInst(t)}`)]);
+}
+async function llevar(t, ids) {
+  await guardarEscena();
+  const patron = notasInst(t), hechas = [];
+  for (const id of ids) {
+    const k = arreglo.partes.findIndex((p) => p.escena === id), st = (arreglo.taller || {})[id];
+    if (k < 0 || !st) continue;
+    st.inst = (st.inst || []).slice();
+    const j = st.inst.findIndex((x) => x.pista === t.pista), uid = j >= 0 ? st.inst[j].uid : t.uid;
+    const copia = Object.assign(JSON.parse(JSON.stringify(t)), {uid, notas: [], hist: []});
+    if (j >= 0) st.inst[j] = copia; else st.inst.push(copia);
+    const L = arreglo.partes[k].compases, a0 = Partes.inicio(arreglo, k) * 16, a1 = a0 + L * 16, pre = prefijo(id);
+    const notas = Ritmo.extender(patron, t.compases || 8, L, (st.entradas || {})[uid], ((st.tipos || {})[uid] || "directo") === "subida" ? "directo" : (st.tipos || {})[uid] || "directo").sort(orden);
+    arreglo.regiones = arreglo.regiones.filter((r) => !(r.clip === pre + uid && r.desde >= a0 && r.desde < a1));
+    arreglo.clips[pre + uid] = {nombre: `${nombreInst(t)} · ${arreglo.partes[k].nombre}`, motor: t.pista, compases: L, notas};
+    arreglo.regiones.push({id: "r" + pre + uid, pista: t.pista, clip: pre + uid, desde: a0, pasos: L * 16, sigue: false});
+    st.firmas = Object.assign({}, st.firmas, {[uid]: firma(notas)});
+    if (st.editadas) delete st.editadas[uid];
+    sonidoEnTramo(t, a0, a1);
+    hechas.push(arreglo.partes[k].nombre);
+  }
+  await guardarArreglo();
+  avisar(hechas.length ? `${nombreInst(t)} quedó en ${hechas.map((x) => `«${x}»`).join(", ")}.` : "No encontré esas escenas.");
 }
 // Seeds: la de la escena decide en conjunto todo lo que no tiene candado (beat e instrumentos); cada instrumento
 // muestra la suya y se puede escribir para volver a una idea.
@@ -640,7 +813,8 @@ function semillasDe(texto) { let i = 0; return Ritmo.semillas(() => Ritmo.azar("
 async function aplicarSeedEscena(texto) {
   S.seedEscena = texto;
   if (!S.beat.candado) { S.beat.hist.push(foto()); S.beat.seeds = semillasDe(texto); S.beat.toques = {}; S.beat.vacio = false; await generarBeat(false); }
-  for (const t of S.inst) if (!t.candado) { if (t.seed) t.hist.push(t.seed); t.seed = `${texto}-${t.uid}`.slice(0, 20); await generarPista(t, false); }
+  for (const t of S.inst) if (!t.candado) { recordar(t); t.seed = `${texto}-${t.uid}`.slice(0, 20); if (!enRelacion(t)) await generarPista(t, false); }
+  await generarJuntas();
 }
 const seedNueva = () => Math.floor(Math.random() * 0xfffff).toString(16).toUpperCase().padStart(5, "0");
 function cabeceraInst() {
@@ -657,7 +831,60 @@ function cabeceraInst() {
     el("label", {className: "ctl"}, [el("span", {textContent: "Seed de la escena"}),
       el("input", {type: "text", value: S.seedEscena || "", maxLength: 12, size: 8, ariaLabel: "Seed de la escena", placeholder: "—",
         onchange: (ev) => { const v = ev.target.value.trim().toUpperCase(); if (v) hacer(() => aplicarSeedEscena(v)); }})]),
-    el("span", {className: "mut", textContent: "🔒 en un instrumento (o en el beat) lo deja fijo."})])]);
+    el("span", {className: "mut", textContent: "🔒 en un instrumento (o en el beat) lo deja fijo."})]),
+    filaFormacion(), bloqueRelacion()]);
+}
+// Formación: una seed reparte roles y estilos entre los instrumentos sin candado (lead, contrapunto, pulso…).
+const PAPEL_DE_ROL = {lead: "protagonista", contra: "contrapunto", pulso: "pulso", climax: "melodico", adorno: "textura", canto: "textura"};
+function filaFormacion() {
+  const sin = S.inst.filter((t) => !t.candado);
+  const armar = (seed) => hacer(async () => {
+    const r = await api("/api/estudio/formacion", {seed, motores: sin.map((t) => t.pista)});
+    for (const t of sin) {
+      const sec = r.secciones[t.pista];
+      if (!sec) continue;
+      recordar(t);
+      t.extra = Object.assign({}, sec); delete t.extra.seed;
+      if (sec.seed) t.seed = sec.seed;
+      t.estilo = sec.estilo || sec.progresion || t.estilo; t.control = {}; t.molde = null;
+      const rol = r.papeles[t.pista];
+      if (PAPEL_DE_ROL[rol]) t.papel = PAPEL_DE_ROL[rol];
+      t.resumen = ((r.roles || []).find((x) => x.id === t.pista) || {}).rol || "";
+      if (!enRelacion(t)) await generarPista(t, false);
+    }
+    await generarJuntas();
+    S.formacion = r.seed;
+    avisar(`Formación ${r.seed}: ${(r.roles || []).map((x) => `${x.nombre} ${x.rol}${x.que ? " (" + x.que + ")" : ""}`).join(" · ")}`);
+  });
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Formación"}),
+    boton("🎲 Formación", () => armar(""), {title: "Una seed que reparte roles que se complementan entre los instrumentos sin candado", disabled: !sin.length}),
+    el("input", {type: "text", value: S.formacion || "", maxLength: 24, size: 8, ariaLabel: "Seed de la formación", placeholder: "seed",
+      onchange: (ev) => { const v = ev.target.value.trim(); if (v) armar(v); }}),
+    el("span", {className: "mut", textContent: "Si la Relación está prendida, también les da su papel."})]);
+}
+// Relación entre secuencias: cada secuencia con su papel; se generan juntas y se reparten altura, turnos y aire.
+const PAPELES = [["libre", "Libre (referencia)"], ["protagonista", "Lead"], ["melodico", "Riff"], ["contrapunto", "Respuesta"], ["textura", "Atmósfera"], ["pulso", "Pulso"]];
+function bloqueRelacion() {
+  const R = S.relacion = Object.assign({activa: false, estilo: "", seed: "", registro: 0.6, densidad: 0, ajustes: {}}, S.relacion);
+  const seqs = S.inst.filter((t) => tipoMotor(t.pista) === "secuencia");
+  const rehacer = () => hacer(async () => { await generarJuntas(); if (!R.activa) for (const t of seqs) await generarPista(t, false); });
+  const [reg, regv] = deslizador(Math.round((R.registro ?? 0.6) * 100), 100, (v) => { R.registro = v / 100; rehacer(); }, "Separación en altura", (v) => v + "%");
+  const [den, denv] = deslizador(Math.round(((R.densidad || 0) + 1) * 50), 100, (v) => { R.densidad = v / 50 - 1; rehacer(); }, "Densidad de la relación", (v) => (v === 50 ? "como viene" : (v > 50 ? "+" : "−") + Math.abs(v - 50) * 2 + "%"));
+  const prendidos = Object.entries(R.ajustes || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ");
+  return el("details", {open: !!S.abreRelacion, ontoggle: (ev) => { S.abreRelacion = ev.target.open; }}, [
+    el("summary", {textContent: `Relación entre secuencias${R.activa ? " · prendida" : ""}`}),
+    seqs.length < 2 ? el("p", {className: "mut", textContent: "Suma al menos dos secuencias para que se relacionen."}) : null,
+    el("div", {className: "fila"}, [
+      el("label", {className: "ctl"}, [el("input", {type: "checkbox", checked: !!R.activa, ariaLabel: "Relación prendida", onchange: (ev) => { R.activa = ev.target.checked; rehacer(); }}), el("span", {textContent: "Prendida"})]),
+      selector(R.estilo || "", [["", "Sin carriles de estilo"], ["goa", "Carriles Goa"], ["psy", "Carriles Psy"], ["hipnotico", "Carriles Hipnótico"]], (v) => { R.estilo = v; rehacer(); }, "Estilo de la relación"),
+      boton("🎲 Relación", () => hacer(async () => { const r = await api("/api/vinculo/seed", {seed: "", decide: ["encuentro", "hocket", "desfase", "contrario", "turnos", "parentesco", "entrelazado"]}); R.seed = r.seed; R.ajustes = r.ajustes; await generarJuntas(); }),
+        {title: "Una seed elige cómo se relacionan (encuentros, hocket, desfase, turnos…)", disabled: !R.activa}),
+      el("span", {className: "mut", textContent: R.seed ? `seed ${R.seed}${prendidos ? " · " + prendidos : ""}` : ""})]),
+    el("div", {className: "ctls"}, [
+      ...seqs.map((t) => el("label", {className: "ctl"}, [el("span", {textContent: nombreInst(t)}), selector(t.papel || "libre", PAPELES, (v) => { t.papel = v; rehacer(); }, `Papel ${nombreInst(t)}`)])),
+      el("label", {className: "ctl"}, [el("span", {textContent: "Separación"}), reg, regv]),
+      el("label", {className: "ctl"}, [el("span", {textContent: "Densidad"}), den, denv])]),
+    el("p", {className: "mut", textContent: "Solo cambian las secuencias con papel; las libres suenan igual y sirven de referencia. Prendida, las secuencias se generan juntas."})]);
 }
 let vista = "taller";   // "taller" (la escena abierta) o "tema" (todas las escenas en fila)
 function pintar() {
@@ -854,6 +1081,21 @@ function ajenas(i, id) {
   const a = inicioDe(i) * 16, b = a + arreglo.partes[i].compases * 16, mias = pistasTaller();
   return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && r.desde < b && r.desde + r.pasos > a);
 }
+// Patch y filtro de un instrumento en un tramo [a0, a1) en pasos: al comienzo (el filtro se mantiene hasta el final).
+function sonidoEnTramo(t, a0, a1) {
+  const p = arreglo.pistas.find((x) => x.id === t.pista);
+  if (!p) return;
+  p.patches = (p.patches || []).filter((x) => x[0] < a0 || x[0] >= a1);
+  if (t.patch) p.patches.push([a0, t.patch, ""]);
+  p.patches.sort((x, y) => x[0] - y[0]);
+  const cc = ccFiltro(t);
+  p.auto = p.auto || {};
+  for (const [n, v] of [[cc.corte, t.filtro], [cc.reso, t.reso]]) {
+    const pts = (p.auto[n] || []).filter((x) => x[0] < a0 * 6 || x[0] >= a1 * 6);
+    if (v != null) pts.push([a0 * 6, v], [a1 * 6 - 1, v]);
+    if (pts.length) p.auto[n] = pts.sort((x, y) => x[0] - y[0]); else delete p.auto[n];
+  }
+}
 // Guarda la escena sobre el tema tal como está ahora en Yantra (lo que hiciste en la línea no se pierde):
 // solo cambian los clips de esta escena, su estado, el mixer del beat y el patch y filtro de sus pistas en este tramo.
 async function guardarEscena() {
@@ -890,23 +1132,9 @@ async function guardarEscena() {
   }
   const usados = new Set(arreglo.regiones.map((r) => r.clip));
   for (const k of Object.keys(arreglo.clips)) if (k.startsWith(pre) && !usados.has(k)) delete arreglo.clips[k];
-  // Patch y filtro de cada instrumento: al comienzo de la escena (el filtro se mantiene hasta el final).
-  for (const t of S.inst) {
-    const p = arreglo.pistas.find((x) => x.id === t.pista);
-    if (!p) continue;
-    p.patches = (p.patches || []).filter((x) => x[0] < a0 || x[0] >= a1);
-    if (t.patch) p.patches.push([a0, t.patch, ""]);
-    p.patches.sort((x, y) => x[0] - y[0]);
-    const cc = ccFiltro(t);
-    p.auto = p.auto || {};
-    for (const [n, v] of [[cc.corte, t.filtro], [cc.reso, t.reso]]) {
-      const pts = (p.auto[n] || []).filter((x) => x[0] < a0 * 6 || x[0] >= a1 * 6);
-      if (v != null) pts.push([a0 * 6, v], [a1 * 6 - 1, v]);
-      if (pts.length) p.auto[n] = pts.sort((x, y) => x[0] - y[0]); else delete p.auto[n];
-    }
-  }
+  for (const t of S.inst) sonidoEnTramo(t, a0, a1);
   arreglo.partes[i].escena = escena.id;
-  arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable()});
+  arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();
   try { localStorage.setItem("taller:escena", escena.id); } catch (e) { /* sin memoria del navegador */ }
   if (nuevas) { pintar(); nota("Hay clips de esta escena editados a mano en la línea: el taller no los pisa (mira el aviso en cada uno)."); }
@@ -948,7 +1176,8 @@ async function abrirEscena(i, reemplazar, yaFresco) {
   arreglo.partes[i].escena = id;
   await generarBeat(!S.beat.seeds);
   if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
-  for (const t of S.inst) await generarPista(t, !t.seed);
+  for (const t of S.inst) if (!enRelacion(t)) await generarPista(t, !t.seed);
+  await generarJuntas();
   pintar(); await guardarEscena();
   if (sonando) await escuchar();
   nota(guardado ? `Escena «${parte.nombre}» · ${parte.compases} compases.` : `«${parte.nombre}» es ahora una escena del taller · ${parte.compases} compases.`);
