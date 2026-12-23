@@ -31,7 +31,11 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   const sec0 = porCompas(r.inst.sec0 || [], 16), sec1 = porCompas(r.inst.sec1, 16);
   assert(sec0.slice(2).every((n) => n === 0), "las secuencias de A se despiden en 2 compases");
   assert(sec1.slice(2, 8).some((n) => n > 0) && sec1[7] > 0 && sec1[14] > Math.max(...sec1.slice(2, 8)), "el lead de B se anuncia en el break (con respiros) e insiste más en el build");
-  assert(r.filtro.sec1 && r.filtro.sec1[r.filtro.sec1.length - 1][1] === 127, "el filtro del lead abre hasta arriba en el build");
+  assert(r.filtro.sec1 && r.filtro.sec1[r.filtro.sec1.length - 1][1] === "abierto", "el filtro del lead abre hasta arriba en el build");
+  assert.strictEqual(r.filtro.sec1[0][1], "cerrado", "B (en otro sinte que A) entra ya filtrado");
+  const mf = C.construir(A, B, {tipo: "drop", largo: 16, break: 8, corte: 4, seed: 3, destinos: {sec0: "MF:1", sec1: "MF:1"}}).filtro.sec1;
+  assert(mf[0][1] === "antes" && mf[1][1] === "antes" && mf[1][0] === 2 * 96 - 1 && mf[2][1] === "cerrado",
+    "si A suena en el mismo sinte, el filtro no se toca mientras A se despide (cierra recién cuando entra B)");
   assert(todas(r).every((x) => x[0] + x[3] <= 16 * 96 - 24), "el último tiempo queda en silencio (y nada se pasa del puente)");
   assert.deepStrictEqual(C.construir(A, B, {tipo: "drop", largo: 16, break: 8, corte: 4, seed: 3}), r, "misma seed, mismo conector");
   assert.notDeepStrictEqual(C.construir(A, B, {tipo: "drop", largo: 16, break: 8, corte: 4, seed: 4}).inst, r.inst, "otra seed, otra versión");
@@ -46,7 +50,8 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   assert(sec0[0] > 0 && sec0[7] === 0 && sec1[0] === 0 && sec1[7] > 0, `A sale y B entra (${sec0} / ${sec1})`);
   assert(porCompas(r.inst.pads, 8).every((n) => n === 1), "una voz que está en A y en B cambia en un solo punto (no se duplica ni deja hueco)");
   assert(porCompas(r.c.filter((x) => x[1] === 64), 8)[0] > 0 && porCompas(r.c.filter((x) => x[1] === 65), 8)[7] > 0, "el hat de A da paso a la capa de B");
-  assert(r.filtro.sec1 && r.filtro.sec1[0][1] < r.filtro.sec1[1][1], "lo que entra de B viene filtrado y abre");
+  assert(r.filtro.sec1 && r.filtro.sec1[0][1] === "cerrado" && r.filtro.sec1[1][1] === "despues", "lo que entra de B viene filtrado y abre hasta su valor de B");
+  assert(!C.construir(A, B, {tipo: "suave", largo: 8, corte: 0, seed: 5, destinos: {sec0: "MF:1", sec1: "MF:1"}}).filtro.sec1, "si A tocaba ese sinte, no se filtra (no se le apaga a A)");
 }
 // Corte con fill
 {

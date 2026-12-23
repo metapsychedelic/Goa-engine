@@ -95,6 +95,11 @@
     const res = {c: [], m: [], inst: {}, filtro: {}, tramos: {}};
     const pistas = [...new Set([...A.inst.map((x) => x.pista), ...B.inst.map((x) => x.pista)])];
     const de = (F, pista) => F.inst.find((x) => x.pista === pista);
+    // El filtro va en valores con nombre que el Taller resuelve con lo que el sinte ya tenía: "antes" (su valor
+    // justo antes del conector), "cerrado" (algo más de la mitad, nunca casi mudo), "abierto" (127) y "despues"
+    // (el valor con que empieza B). Así no hay saltos ni el filtro queda abajo después de la transición.
+    const destinos = op.destinos || {}, sinte = (p) => destinos[p] || p;
+    const sintesA = new Set(A.inst.map((x) => sinte(x.pista)));
     const sigueA = (ns, desde, n) => trozo(ns, A.largo, desde, n, A.largo + desde, "A");   // A continúa donde quedó
     const llegaB = (ns, desde, n) => trozo(ns, B.largo, desde, n, desde - L, "B");          // B llega a su compás 1
     if (op.tipo === "drop") {
@@ -119,7 +124,11 @@
               const paso = k < nbu / 2 ? 12 : 6;
               for (let t = 0; t < TC; t += paso) ns.push([(nb + k) * TC + t, c, Math.round(70 + 50 * (k / Math.max(1, nbu))), 3, "B"]);
             }
-            res.filtro[pista] = [[0, 50], [nb * TC, 50], [fin - corte - 1, 127]];
+            // Si A también suena en este sinte, el filtro no se toca mientras A se despide (si no, se apaga su
+            // despedida): cierra justo cuando entra B. Si no, B entra ya filtrado. Abre del todo en el build.
+            res.filtro[pista] = sintesA.has(sinte(pista))
+              ? [[0, "antes"], [adios * TC - 1, "antes"], [adios * TC, "cerrado"], [nb * TC, "cerrado"], [fin - corte - 1, "abierto"]]
+              : [[0, "cerrado"], [nb * TC, "cerrado"], [fin - corte - 1, "abierto"]];
           }
         }
         // El bajo calla todo el break y el build: vuelve en el drop (el compás 1 de B).
@@ -150,7 +159,9 @@
           const a = de(A, v.pista), b = de(B, v.pista), ns = [];
           if (a && hastaA > 0) ns.push(...sigueA(a.notas, 0, hastaA));
           if (b && desdeB < L) ns.push(...llegaB(b.notas, desdeB, L - desdeB));
-          if (b && desdeB < L && rol(v.pista) !== "bajo") res.filtro[v.pista] = [[desdeB * TC, 40], [fin - 1, 120]];   // entra filtrado y abre
+          // Lo que entra de B (y no estaba en ese sinte con A) viene filtrado y abre hasta su valor de B.
+          if (b && !a && desdeB > 0 && desdeB < L && rol(v.pista) !== "bajo" && !sintesA.has(sinte(v.pista)))
+            res.filtro[v.pista] = [[desdeB * TC, "cerrado"], [fin - 1, "despues"]];
           if (ns.length) res.inst[v.pista] = (res.inst[v.pista] || []).concat(ns);
         } else {
           if (v.a && hastaA > 0) res[v.d].push(...solo(sigueA(A[v.d], 0, hastaA), [v.n]));

@@ -2238,7 +2238,9 @@ class Estudio:
             if vale:
                 self._patch(enviar, p["salida"], p["canal"] - 1, vale[-1][1] - 1)
             for cc, pts in (p.get("auto") or {}).items():
-                v = valor_en(pts, self.pos)
+                # Antes del primer punto vale el primero: si quedó cerrado de una escucha anterior (paraste
+                # a mitad de un break, por ejemplo), al volver a tocar la máquina recupera su valor.
+                v = valor_en(pts, self.pos) if pts and self.pos >= pts[0][0] else (pts[0][1] if pts else None)
                 if v is not None:
                     enviar(p["salida"], "control_change", p["canal"] - 1, int(cc), v)
             for (pid_m, cc_m), pts in self.curvas_mod.items():

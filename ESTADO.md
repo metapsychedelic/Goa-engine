@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.224.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.224.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -32,6 +32,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.224.2 — El filtro de los conectores ya no queda abajo.** El break saltaba de golpe a 50 (si A sonaba en el mismo sinte se apagaba su despedida), al terminar el conector nadie devolvía el filtro a su valor y si parabas a mitad del break la máquina quedaba cerrada. Ahora el conector da su curva con niveles con nombre (`antes`, `cerrado`, `abierto`, `despues`) y el Taller los resuelve con lo que el sinte ya tenía (`rampasConector`): `antes` es el valor de la curva justo antes del conector (o el Filtro elegido en A o B; si no hay nada, 127), `cerrado` = 55 % del menor entre antes y después y nunca menos de 55, `despues` el valor con que empieza B. Break + drop: si A suena en ese sinte el filtro se queda quieto mientras A se despide y cierra recién cuando entra B; abre a 127 en el build y en el drop vuelve al valor de B (se agrega ese punto si B no tiene uno). Puente suave: solo se filtra lo de B que entra a un sinte donde A no estaba, y abre hasta el valor de B. Las otras pistas que van al mismo sinte quedan quietas en el conector (un mismo CC en el mismo canal no pelea). Estudio: al empezar a tocar antes del primer punto de una automatización se manda su primer valor (si la máquina quedó cerrada de una escucha anterior, la recupera). Probado en la app simulada (escena 1 con filtro 90, escena 2 con 70: 90 durante la despedida, 55 al entrar B, abre a 127, 70 en el drop).
 
 - **0.224.1 — Conectores sin notas encimadas.** En el break y el puente las secuencias de A y B se juntaban: las notas de A no se cortaban al final de su tramo (seguían sonando sobre B), dos pistas al mismo sinte sonaban a la vez y el «aire» sacaba notas al azar (la figura perdía el groove y sonaba desfasada del beat). Ahora: cada nota termina donde termina su tramo; por sinte (máquina + canal, `destinos`) A le cede a B en un solo punto (la primera nota de B) sin superponerse; secuencias y bajo a una voz (cada nota termina donde empieza la siguiente; dos a la vez: la más fuerte) y en los pads no se repite una nota encima de sí misma (`Conector.unaVozPorSinte`). A se despide con su figura entera bajando de fuerza y remata en el tiempo 3; B se anuncia en frases enteras con respiros que elige la seed (un compás sí y uno no, la primera mitad de cada compás, o dos sí y dos no; el último antes del build siempre suena). Arreglado: en el break no sonaban los hats de A. Pruebas en `node pruebas/conector.js`.
 

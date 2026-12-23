@@ -1372,13 +1372,44 @@ function armarConector() {
 }
 // El filtro del conector (el build que abre, lo que entra en el puente suave): curvas en el tramo de la parte.
 function rampasConector(a0) {
+  const ini = a0 * 6, fin = ini + escena.largo * 96, k = S.conector;
+  const sinte = (p) => (p && p.salida ? `${p.salida}:${p.canal}` : null);
+  const valorEn = (pts, t) => {   // como el Estudio: lineal entre puntos; antes del primero, nada
+    if (!pts || !pts.length || t < pts[0][0]) return null;
+    let i = 0;
+    while (i + 1 < pts.length && pts[i + 1][0] <= t) i++;
+    if (i + 1 >= pts.length) return pts[i][1];
+    const [t0, v0] = pts[i], [t1, v1] = pts[i + 1];
+    return t1 > t0 ? Math.round(v0 + (v1 - v0) * (t - t0) / (t1 - t0)) : v1;
+  };
+  const filtroDe = (id, pistas) => {   // el Filtro elegido en esa escena del taller para un instrumento de ese sinte
+    const st = (arreglo.taller || {})[id];
+    const t = st && (st.inst || []).find((x) => pistas.includes(x.pista) && x.filtro != null);
+    return t ? t.filtro : null;
+  };
   for (const [pista, pts] of Object.entries(conectado.filtro || {})) {
     const p = arreglo.pistas.find((x) => x.id === pista), t = S.inst.find((x) => x.pista === pista);
     if (!p || !t) continue;
-    const cc = ccFiltro(t).corte, ini = a0 * 6, fin = ini + escena.largo * 96;
+    const cc = String(ccFiltro(t).corte), mismo = arreglo.pistas.filter((x) => x.id === p.id || (sinte(x) && sinte(x) === sinte(p)));
+    const ids = mismo.map((x) => x.id);
+    // Sin lo que el conector puso antes: lo que queda es lo de A, lo de B y lo demás del tema.
+    for (const q of mismo) if (q.auto && q.auto[cc]) q.auto[cc] = q.auto[cc].filter((x) => x[0] < ini || x[0] >= fin);
+    const curva = (t0) => { for (const q of mismo) { const v = valorEn(q.auto && q.auto[cc], t0); if (v != null) return v; } return null; };
+    const antes = curva(ini - 1) ?? filtroDe(k.de, ids) ?? filtroDe(k.a, ids) ?? 127;
+    const enB = mismo.map((q) => ((q.auto && q.auto[cc]) || []).find((x) => x[0] >= fin && x[0] < fin + 6)).find(Boolean);
+    const despues = enB ? enB[1] : filtroDe(k.a, ids) ?? antes;
+    const nivel = {antes, despues, abierto: 127, cerrado: Math.max(55, Math.round(Math.min(antes, despues) * 0.55))};
+    // Las otras pistas de este sinte se quedan quietas en el conector (un mismo CC en el mismo canal: si no, pelean).
+    for (const q of mismo) {
+      if (q === p || !(q.auto && q.auto[cc] && q.auto[cc].length)) continue;
+      const v = curva(ini - 1);
+      if (v != null) q.auto[cc] = [...q.auto[cc], [ini, v], [fin - 1, v]].sort((x, y) => x[0] - y[0]);
+    }
     p.auto = p.auto || {};
-    const fuera = (p.auto[cc] || []).filter((x) => x[0] < ini || x[0] >= fin);
-    p.auto[cc] = [...fuera, ...pts.map(([tk, v]) => [ini + tk, v])].sort((x, y) => x[0] - y[0]);
+    const propios = pts.map(([tk, v]) => [ini + tk, typeof v === "number" ? v : nivel[v]]);
+    // Y al llegar a B el filtro vuelve a como suena B (no queda abajo ni se desliza hacia lo que venga después).
+    const vuelta = enB ? [] : [[fin, despues]];
+    p.auto[cc] = [...(p.auto[cc] || []), ...propios, ...vuelta].sort((x, y) => x[0] - y[0]);
   }
 }
 async function crearConector(i, tipo) {
