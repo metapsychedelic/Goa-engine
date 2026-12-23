@@ -508,7 +508,7 @@ function extraFigura(t, o) {
   const fig = (t.control || {}).figura;
   if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "psy") return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
-    ["leadpsy_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (células de 3 o 5)"], ["recto", "Recto (corcheas en contratiempo)"], ["loco", "Locura (mezcla, con las reglas)"]]],
+    ["leadpsy_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (células de 3 o 5)"], ["recto", "Recto (corcheas en contratiempo)"], ["loco", "Locura (mezcla, con las reglas)"], ["straight", "Straight (en el tiempo, con el bombo)"]]],
     ["leadpsy_largo", "Bloque", 16, [[16, "16 compases"], [32, "32 compases (dos bloques)"]]],
     ["leadpsy_fase", "Fase", "evoluciona", [["evoluciona", "Evoluciona (1-4 · 5-8 · 9-15 · corte)"], ["presentacion", "Presentación"], ["tension", "Tensión"], ["maxima", "Diálogo máximo"]]],
     ["leadpsy_rol", "Rol", "ambos", [["ambos", "Pregunta y respuesta"], ["pregunta", "Solo pregunta (A)"], ["respuesta", "Solo respuesta (B)"]]],
@@ -517,6 +517,7 @@ function extraFigura(t, o) {
     ["leadpsy_disparos", "Disparos de octava", 0.4], ["leadpsy_rafagas", "Ráfagas (tiempo 4)", 0.6],
     ["leadpsy_tipo_rafaga", "Tipo de ráfaga", "auto", [["auto", "La elige la seed"], ["fusas", "Fusas"], ["tresillos", "Tresillos"]]],
     ["leadpsy_cortas", "Largo de las cortas", 0.55, [[0.3, "30 % (clic, regla original)"], [0.4, "40 %"], [0.55, "55 % (seca con altura)"], [0.7, "70 %"], [0.8, "80 %"]]],
+    ["leadpsy_largas", "Largas (nunca pegadas)", 0.5], ["leadpsy_variacion", "Variación (hipnosis ↔ creatividad)", 0.5],
     ["leadpsy_caidas", "Caídas de tono", 0.5],
     ["leadpsy_respiros", "Respiros", "auto", [["auto", "Auto (pocos en la locura)"], ["sin", "Sin"], ["pocos", "Pocos"], ["varios", "Varios"], ["muchos", "Muchos"]]],
     ["leadpsy_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];

@@ -42,7 +42,7 @@ LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_ado
         "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
         "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
         "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
-        "leadpsy_respiros", "leadpsy_cortas")
+        "leadpsy_respiros", "leadpsy_cortas", "leadpsy_largas", "leadpsy_variacion")
 
 
 class Secuencia:

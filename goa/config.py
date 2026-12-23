@@ -817,6 +817,8 @@ ESQUEMA_SECUENCIA = {
     "leadpsy_filtro": (bool, True, None, None),
     "leadpsy_respiros": (str, "auto", None, leadpsy.RESPIROS),
     "leadpsy_cortas": (float, 0.55, 0.25, 0.8),   # largo de las cortas (fracción de la semicorchea)
+    "leadpsy_largas": (float, 0.5, 0.0, 1.0),     # cuántas ligadas (nunca dos pegadas; 0 = ninguna)
+    "leadpsy_variacion": (float, 0.5, 0.0, 1.0),  # hipnosis (todo se repite) ↔ creatividad (respuestas y preguntas cambian)
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -954,7 +956,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
                  "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
                  "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
-                 "leadpsy_respiros", "leadpsy_cortas",
+                 "leadpsy_respiros", "leadpsy_cortas", "leadpsy_largas", "leadpsy_variacion",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",

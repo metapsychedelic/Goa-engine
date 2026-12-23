@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.217.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.218.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -31,6 +31,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.218.0 — Lead Psy: sin tramos de puras largas, variaciones y straight.** Las respuestas alternan cortas con una o dos ligadas (antes iban todas ligadas); nunca dos largas pegadas (pasada final); en la locura las largas duran un compás de cada dos, mezcladas con cortas, y el medio tiempo usa notas cortas. Control `leadpsy_largas` (0 = ninguna). Variación: cinco tipos de respuesta (canto, eco, ácida, disparo, contraria; nunca la misma dos veces seguidas) y la pregunta muta sin perder el motivo (se corre, invierte el color, se recorta o deja un eco); `leadpsy_variacion` va de hipnosis (la frase se repite dentro de la fase) a creatividad; el ancla nunca cambia. Ritmo «straight»: corcheas en el tiempo con el bombo (rompe a propósito la regla 1), acentos en 1-5-9-13, la ráfaga arranca en el tiempo 4; silencio, ancla, diálogo, raíz y corte se mantienen. Pruebas en `python3 -m pruebas.lead`. Sin probar con las máquinas.
 
 - **0.217.0 — Lead Psy (psytrance moderno).** `goa/leadpsy.py`, `lead_tipo = "psy"`. Siete reglas: 45-60 % de silencio con micro-frases de 2 a 6 golpes y nada en el tiempo del bombo; golpe ancla fijo (paso 15 de los compases 2 y 4, o 16, 12, sin) que no muta nunca; diálogo de 4 compases (Rol A pregunta seca y percusiva en la raíz, tiempos 1-2; Rol B respuesta aguda y ligada en los huecos, tiempos 3-4; «Rol» toca solo A o solo B para repartir la conversación entre dos máquinas con la misma seed); más del 55 % de notas en la raíz, fricción cerca (2.ª, 7.ª abajo, 4.ª, 5.ª) y la octava solo como disparo aislado; acentos en contratiempo, células de 3 o 5, ráfaga en el tiempo 4 de los pares (3-6 golpes en fusas o tresillos en crescendo hasta el ancla, una fusa después del bombo: paso `rafaga` [n, ticks, desde], nuevo en el motor); cortas contra ligadas (`leadpsy_cortas`, por defecto 55 % de la semicorchea ≈ 3 ticks; la regla original pedía 25-40 %, que en las máquinas sonaba a «tic» sin altura), velocity 45-65 contra 118-127, caídas de tono (slide que baja); bloques de 16 (presentación · tensión con ráfaga en el 8 · diálogo máximo con el filtro abriendo por CC · corte del 16, tiempos 3-4 vacíos o un disparo agudo). Controles traídos del Lead 90s y adaptados: Ritmo (sincopado, recto en corcheas de contratiempo, locura con sincopado/recto/medio tiempo/largas que respeta ancla, silencio y corte), respiros (resuelven en la raíz en contratiempo; auto: pocos en la locura), peso de la raíz, fase o evolución en 16/32, disparos, ráfagas, caídas y filtro. Ajustes `leadpsy_*`. Taller: intención «Lead Psy». Pruebas en `python3 -m pruebas.lead`. Sin probar con las máquinas.
 

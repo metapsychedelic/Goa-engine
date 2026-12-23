@@ -117,6 +117,24 @@ def leadpsy_pruebas(cfg):
         p = leadpsy.notas(s)[0]
         raf = [n["rafaga"] for i, n in enumerate(p) if n and n["rafaga"]]
         todo &= ok(raf and all(3 <= x[0] <= 6 and x[2] == 3 for x in raf), f"{s}: ráfagas de 3 a 6 golpes una fusa después del bombo ({len(raf)})")
+        for lg in (0.0, 0.5, 1.0):
+            pl = leadpsy.notas(s, ritmo="loco", largo=32, largas=lg)[0]
+            ls = [(i, n.get("d", 1)) for i, n in enumerate(pl) if n and (n.get("d", 1) > 1 or n["gate"] >= 1.8)]
+            sonando = [i for i, n in enumerate(pl) if n]
+            pegadas = sum(1 for i, d in ls if any(j in dict(ls) for j in sonando if i < j <= i + d + 1 and j == min((k for k in sonando if k > i), default=-1)))
+            peor = max(sum(1 for n in pl[c * 16:c * 16 + 16] if n and (n.get("d", 1) > 1 or n["gate"] >= 1.8))
+                       / max(1, sum(1 for n in pl[c * 16:c * 16 + 16] if n)) for c in range(32))
+            todo &= ok(pegadas == 0 and peor <= 0.5 and (lg > 0 or not ls), f"{s} largas {lg:.0%}: {len(ls)} ligadas, ninguna pegada a otra, peor compás {peor:.0%}")
+        varia = lambda v: len({tuple((i, n["g"]) for i, n in enumerate(p_[c * 16 + 8:c * 16 + 12]) if n)
+                               for p_ in [leadpsy.notas(s, largo=32, variacion=v, fase="tension")[0]] for c in range(1, 32, 2)})
+        todo &= ok(varia(1.0) > varia(0.0), f"{s}: más variación, más respuestas distintas ({varia(0.0)} → {varia(1.0)} de 16)")
+        st = leadpsy.notas(s, ritmo="straight", largo=32)[0]
+        nst = [n for n in st if n]
+        tiempos = sum(1 for i, n in enumerate(st) if n and i % 4 == 0) / (len(st) // 4)
+        acc = [i % 4 for i, n in enumerate(st) if n and n["v"] >= 118 and not n["ancla"] and not n["rafaga"]]
+        todo &= ok(tiempos > 0.3 and acc.count(0) / len(acc) > 0.7 and 0.44 <= 1 - len(nst) / len(st) <= 0.62
+                   and sum((n["g"] - leadpsy.R) % 7 == 0 for n in nst) / len(nst) >= 0.55,
+                   f"{s} straight: en el tiempo con el bombo ({tiempos:.0%} de los tiempos), acentos en el tiempo, silencio y raíz como siempre")
         a = [n for n in leadpsy.notas(s, rol="pregunta")[0] if n]
         b = [n for n in leadpsy.notas(s, rol="respuesta")[0] if n]
         todo &= ok(all(n["rol"] == "A" for n in a) and all(n["rol"] in ("B", "ancla") for n in b),
@@ -128,7 +146,7 @@ def leadpsy_pruebas(cfg):
     clip = estudio.capturar(cfg, "sec0", compases=16, ajustes=base, pura=True)["notas"]
     esperadas = sum(n["rafaga"][0] if n["rafaga"] else 1 for n in leadpsy.notas("P1")[0] if n)
     todo &= ok(len(clip) == esperadas and not any(n[0] % 24 == 0 for n in clip), f"en el motor suena entero, con las ráfagas y nada en el bombo ({len(clip)})")
-    for k, v in (("leadpsy_ritmo", "loco"), ("leadpsy_rol", "pregunta"), ("leadpsy_ancla", "16"), ("leadpsy_rafagas", 0.0), ("leadpsy_raiz", 0.85), ("leadpsy_cortas", 0.3)):
+    for k, v in (("leadpsy_ritmo", "loco"), ("leadpsy_rol", "pregunta"), ("leadpsy_ancla", "16"), ("leadpsy_rafagas", 0.0), ("leadpsy_raiz", 0.85), ("leadpsy_cortas", 0.3), ("leadpsy_largas", 0.0), ("leadpsy_variacion", 1.0), ("leadpsy_ritmo", "straight")):
         otro = estudio.capturar(cfg, "sec0", compases=16, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
     return todo
