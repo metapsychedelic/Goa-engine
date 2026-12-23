@@ -743,6 +743,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/midi": self._estudio_midi,
+                "/api/estudio/tocado": self._estudio_tocado,
+                "/api/estudio/tocado/clip": self._estudio_tocado_clip,
                 "/api/estudio/idea": self._estudio_idea,
                 "/api/estudio/formacion": self._estudio_formacion,
                 "/api/estudio/juntas": self._estudio_juntas,
@@ -2135,6 +2137,46 @@ def crear_servidor(ctx, puerto):
                 if datos.get("cc") is not None:
                     ctx.motor._enviar_crudo(salida, "control_change", canal, max(0, min(127, int(datos["cc"]))), max(0, min(127, int(datos.get("valor", 64)))))
             self._json({"ok": True})
+
+        def _estudio_tocado(self, datos):
+            """El Tocado del Taller. {accion: «config», cfg: {activo, pista, estilo, seed, modo, octava, …}}
+            prende o apaga las teclas de la MicroFreak con el estilo del instrumento; «grabar» {pasos} arma la
+            toma (empieza en el próximo inicio del loop); «cancelar»; «estado». Devuelve el estado de la toma."""
+            from .config import TOCADO_PATRON
+            accion = str(datos.get("accion", "estado"))
+            with ctx.candado:
+                te = ctx.motor.tocado_est
+                if accion == "config":
+                    c = dict(datos.get("cfg") or {})
+                    if c.get("activo"):
+                        p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == c.get("pista") and x.get("salida")), None)
+                        if p is None:
+                            raise ValueError("Esa pista no tiene máquina")
+                        cfg = {k: c[k] for k in ("estilo", "seed", "modo", "octava", "techo", "recorrido", "doble", "vel_random") + TOCADO_PATRON if k in c}
+                        cfg.update(activo=True, salida=p["salida"], canal=int(p["canal"]))
+                        te.configurar(cfg, ctx.motor._enviar_crudo)
+                    else:
+                        te.configurar(None, ctx.motor._enviar_crudo)
+                elif accion == "grabar":
+                    te.grabar(max(1, min(512, int(datos.get("pasos", 64)))))
+                elif accion == "cancelar":
+                    te.cancelar()
+                self._json(te.estado())
+
+        def _estudio_tocado_clip(self, datos):
+            """Los golpes grabados hechos notas: {cfg, golpes, largo (pulsos), compases, cuantizar, armonia?}.
+            Con la armonía de la parte (pura: su tónica y escala). Devuelve {notas, contexto}."""
+            from .tocado_estudio import clip
+            arm = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else {}
+            with ctx.candado:
+                tema = dict((ctx.estudio.arreglo or {}).get("tema") or {})
+            tonica, escala, tono = arm.get("tonica") or tema.get("tonica", "F"), arm.get("escala") or tema.get("escala", "frigio"), int(arm.get("tono") or 0)
+            compases = max(1, min(256, int(datos.get("compases", 8))))
+            golpes = [g for g in (datos.get("golpes") or [])[:2000] if isinstance(g, list) and len(g) >= 4]
+            notas = clip(dict(datos.get("cfg") or {}), golpes, int(datos.get("largo", 96)), compases, tonica, escala, 0, None, datos.get("cuantizar"))
+            if tono:
+                notas = [[t, max(0, min(127, n + tono)), v, d] for t, n, v, d in notas]
+            self._json({"notas": notas, "contexto": {"tonica": tonica, "escala": escala, "tono": tono, "raices": [0] * compases, "pura": True}})
 
         def _seccion_taller(self, motor, ajustes):
             """La sección del motor como la dejan los ajustes del Taller (de fábrica + lo elegido)."""

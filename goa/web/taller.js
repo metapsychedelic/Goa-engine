@@ -38,7 +38,7 @@ let tramoSel = null; // [a, b) en compases de la escena: lo que se escucha en lo
 function estadoGuardable() {
   const x = JSON.parse(JSON.stringify(S));
   x.beat.c = []; x.beat.m = [];
-  for (const t of x.inst) t.notas = [];
+  for (const t of x.inst) { t.notas = []; if (t.tocado) t.tocado.toma = "libre"; }
   for (const t of [x.beat, ...x.inst]) t.hist = (t.hist || []).slice(-8);
   return x;
 }
@@ -179,6 +179,7 @@ function ajustesDe(t) {
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
 const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
 async function generarPista(t, nueva) {
+  if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
   const c0 = t.control || {};
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "noventa")
@@ -748,9 +749,12 @@ function tarjetaInst(t) {
       estilos.length ? selector(t.estilo, t.estilo === "roll" ? [["roll", "Step sequencer (molde)"], ...estilos] : estilos, (v) => hacer(async () => { recordar(t); t.estilo = v; t.extra = {}; t.molde = null; t.resumen = ""; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
       boton("↶", () => hacer(async () => { volver(t); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
+      tipo === "secuencia" ? boton(t.tocado ? "🎹 Tocado" : "🎹 Tocar", () => hacer(() => alternarTocado(t)), {className: t.tocado ? "sel" : "",
+        title: "Tocar este instrumento en la MicroFreak: tu ritmo con el estilo elegido, siempre en la escala"}) : null,
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
-    tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura, tipoLead]) =>
+    t.tocado ? panelTocado(t) : null,
+    tipo === "secuencia" && !t.tocado ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura, tipoLead]) =>
       boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"});
         if (figura === "melodia") t.control.lead_tipo = tipoLead || (["noventa", "psy"].includes(t.control.lead_tipo) ? "auto" : t.control.lead_tipo || "auto");
         if (figura === "melodia") t.compases = Math.max(16, t.compases || 8);           // el lead respira en 16 compases (dos vueltas)
@@ -1202,6 +1206,92 @@ function tarjetaEntradas() {
     el("summary", {textContent: `Entradas en la escena · ${L} compases`}),
     el("p", {className: "mut", textContent: "Arrastra en la franja de cada sonido para marcar dónde suena. En la regla: toca un compás para escuchar desde ahí, o arrastra para hacer loop de un tramo."}),
     el("div", {className: "carriles"}, filas)])]);
+}
+
+// ---- Tocado: tocar un instrumento en la MicroFreak mientras suena la escena ----
+// Las teclas suenan al instante en el Raspberry con el estilo y la seed del instrumento, en la escala y el
+// acorde de la parte que suena (goa/tocado_estudio.py). «Grabar» guarda tus golpes desde el inicio del loop;
+// el clip sale de esos golpes con el estilo, la seed y la cuantización elegidos: todo eso se cambia después
+// sin volver a tocar (los golpes originales quedan guardados).
+const CUANTIZA = [["estricta", "Estricta (a la grilla)"], ["suave", "Suave (a mitad de camino)"], ["swing", "Swing"], ["libre", "Libre (como lo tocaste)"]];
+let tocadoVivo = null, sondeo = null;   // uid del instrumento que escuchan las teclas; el sondeo de la toma
+const estilosTocado = () => estilosDe({pista: "sec0", estilo: "rolling"}).filter(([e]) => !["roll", "biblioteca", "psygoa"].includes(e));
+function cfgTocado(t) {
+  const k = t.tocado;
+  return {activo: true, pista: t.pista, estilo: k.estilo, seed: k.seed, modo: k.modo, octava: t.octava + (k.octava || 0)};
+}
+async function vivoTocado(t, on) {
+  const r = await api("/api/estudio/tocado", {accion: "config", cfg: on ? cfgTocado(t) : {activo: false}});
+  tocadoVivo = on ? t.uid : null;
+  return r;
+}
+async function alternarTocado(t) {
+  if (t.tocado) {
+    if (tocadoVivo === t.uid) await vivoTocado(t, false);
+    delete t.tocado;
+    return generarPista(t, false);
+  }
+  recordar(t);
+  const estilo = estilosTocado().some(([e]) => e === t.estilo) ? t.estilo : "rolling";
+  t.tocado = {modo: "una", estilo, seed: seedAlAzar(), octava: 0, cuantizar: "estricta", golpes: [], largo: 0, grabar: escena ? escena.largo : 8, toma: "libre"};
+  t.notas = [];
+  await vivoTocado(t, true);
+  nota("Toca en la MicroFreak: suena al instante con el estilo elegido, en la escala de la escena. Con ▶ Escuchar suenas encima de la escena; «● Grabar» guarda lo que toques.");
+}
+async function clipTocado(t, nueva) {
+  const k = t.tocado;
+  if (nueva) { recordar(t); k.seed = seedAlAzar(); }
+  if (tocadoVivo === t.uid) await vivoTocado(t, true);   // las teclas también con lo nuevo
+  if (!k.golpes.length) { t.notas = []; t.seed = k.seed; return; }
+  const r = await api("/api/estudio/tocado/clip", {cfg: cfgTocado(t), golpes: k.golpes, largo: k.largo, cuantizar: k.cuantizar,
+    compases: escena ? escena.largo : 8, armonia: armoniaEscena()});
+  t.notas = r.notas; t.contexto = r.contexto; t.seed = k.seed; t.compases = escena ? escena.largo : 8;
+}
+async function grabarTocado(t) {
+  if (tocadoVivo !== t.uid) await vivoTocado(t, true);
+  if (!sonando) await escuchar();
+  const r = await api("/api/estudio/tocado", {accion: "grabar", pasos: (t.tocado.grabar || 8) * 16});
+  t.tocado.toma = r.estado;
+  clearInterval(sondeo);
+  sondeo = setInterval(async () => {
+    try {
+      const e = await api("/api/estudio/tocado", {accion: "estado"});
+      if (!t.tocado) { clearInterval(sondeo); return; }
+      const antes = t.tocado.toma;
+      t.tocado.toma = e.estado; t.tocado.progreso = e.largo ? e.transcurrido / e.largo : 0; t.tocado.tocadas = e.tocadas || 0;
+      if (e.estado === "lista") {
+        clearInterval(sondeo); sondeo = null;
+        t.tocado.golpes = e.golpes; t.tocado.largo = e.largo; t.tocado.toma = "libre";
+        await api("/api/estudio/tocado", {accion: "cancelar"});
+        hacer(async () => { await clipTocado(t, false); nota(`Grabado: ${e.golpes.length} golpes en ${Math.round(e.largo / 96)} compases.`); });
+      } else if (e.estado !== antes || e.estado === "grabando") {
+        const s = document.querySelector(`[data-toma="${t.uid}"]`);
+        if (s) s.textContent = textoToma(t);
+      }
+    } catch (_e) { /* el próximo sondeo vuelve a intentar */ }
+  }, 300);
+}
+function textoToma(t) {
+  const k = t.tocado;
+  if (k.toma === "armado") return "Armado: empieza en el inicio del loop…";
+  if (k.toma === "grabando") return `● Grabando ${Math.round((k.progreso || 0) * 100)} % · ${k.tocadas || 0} golpes`;
+  return k.golpes.length ? `${k.golpes.length} golpes grabados (${Math.round(k.largo / 96)} compases).` : "Sin grabar todavía.";
+}
+function panelTocado(t) {
+  const k = t.tocado, vivo = tocadoVivo === t.uid, g = (c) => hacer(async () => { c(); await generarPista(t, false); });
+  return el("div", {className: "fila tocado"}, [
+    el("span", {className: "rot", textContent: "🎹 Tocado"}),
+    boton(vivo ? "Teclas: en vivo" : "Teclas: apagadas", () => hacer(() => vivoTocado(t, !vivo)), {className: vivo ? "sel" : "", title: "Las teclas de la MicroFreak tocan este instrumento"}),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Modo"}), selector(k.modo, [["una", "Una tecla (tu ritmo, notas del estilo)"], ["contorno", "Contorno (la tecla sube y baja)"]], (v) => g(() => { k.modo = v; }), "Modo del tocado")]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Estilo"}), selector(k.estilo, estilosTocado(), (v) => g(() => { k.estilo = v; }), "Estilo del tocado")]),
+    boton("⟳ Otra variante", () => hacer(() => generarPista(t, true)), {title: "Otra seed: otras notas, el mismo ritmo"}),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Cuantizar"}), selector(k.cuantizar, CUANTIZA, (v) => g(() => { k.cuantizar = v; }), "Cuantización del tocado")]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Grabar"}), selector(String(k.grabar || 8), [1, 2, 4, 8, 16, 32].filter((n) => !escena || n <= escena.largo).map((n) => [String(n), `${n} compás${n > 1 ? "es" : ""}`]),
+      (v) => { k.grabar = +v; }, "Compases a grabar")]),
+    k.toma === "armado" || k.toma === "grabando"
+      ? boton("■ Cancelar", () => hacer(async () => { clearInterval(sondeo); sondeo = null; await api("/api/estudio/tocado", {accion: "cancelar"}); k.toma = "libre"; }))
+      : boton("● Grabar", () => hacer(() => grabarTocado(t)), {className: "p", title: "Empieza en el próximo inicio del loop de la escena"}),
+    (() => { const x = el("span", {className: "mut", textContent: textoToma(t)}); x.dataset.toma = t.uid; return x; })()]);
 }
 
 // ---- Conectores: una escena puente entre dos escenas (A y B) armada con lo que suena en ellas ----

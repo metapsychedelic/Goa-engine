@@ -104,6 +104,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.texturas = None
         self.obertura = None
         self.tocado = Tocado()      # lo que tocas con el teclado de la MicroFreak (goa/tocado.py)
+        from .tocado_estudio import TocadoEstudio
+        self.tocado_est = TocadoEstudio()   # el mismo, mientras suena el Estudio (el Taller): goa/tocado_estudio.py
         # Subida de FX: {"desde": paso, "hasta": paso del drop, "origen": manual, cancion o piloto}
         self.subida = None
         self.subida_pedida = None   # compases de la subida pedida desde la app (0 = cancelar)
@@ -776,6 +778,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if self.tick % 96:
                     return   # prendido con el tema sonando: entra en el próximo compás
                 self.estudio.start()
+            self.tocado_est.pulso(self.estudio)   # la grabación de lo que tocas, alineada con el loop
             self.estudio.tick(self._enviar_crudo)
             return
         if self.cc_pendientes:
@@ -850,11 +853,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         return self._momento(paso, raiz)
 
     def tocado_on(self, tecla, velocidad):
+        if self.en_estudio() and self.tocado_est.tecla_on(self.estudio, tecla, velocidad, self._enviar_crudo):
+            return   # en el Taller: con el estilo del instrumento y la armonía de la escena que suena
         tick = max(self.tick, 0)
         self.tocado.tecla_on(tecla, velocidad, tick, self._momento_tocado(tick // TICKS_POR_PASO), self.enviar,
                              self.corriendo)
 
     def tocado_off(self, tecla):
+        if self.en_estudio() and self.tocado_est.tecla_off(self.estudio, tecla, self._enviar_crudo):
+            return
         self.tocado.tecla_off(tecla, max(self.tick, 0), self.enviar)
 
     def _lfo_secuencias(self):
