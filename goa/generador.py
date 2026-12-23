@@ -487,7 +487,7 @@ def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal
                                   float(n.get("raiz", 0.6)), float(n.get("silencio", 0.52)), float(n.get("disparos", 0.4)),
                                   float(n.get("rafagas", 0.6)), n.get("tipo_rafaga", "auto"), float(n.get("caidas", 0.5)),
                                   int(n.get("largo", 16)), n.get("fase", "evoluciona"), bool(n.get("filtro", True)),
-                                  n.get("respiros", "auto"))
+                                  n.get("respiros", "auto"), float(n.get("cortas", 0.55)))
         if aj.get("tipo") == "noventa":    # el lead 90s: 16 o 32 compases con su evolución
             from . import lead90
             n = {k[3:]: v for k, v in aj.items() if k.startswith("90_")}

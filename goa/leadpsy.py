@@ -15,7 +15,8 @@ Siete reglas:
 5. Contratiempos acentuados (3, 4, 7, 8, 11, 12, 15, 16) y células impares de 3 o 5 semicorcheas que se
    desplazan sobre el 4/4. En el tiempo 4 de los compases pares, la ametralladora: 3 a 6 golpes rápidos
    (fusas o tresillos) sobre la misma nota, en crescendo hasta el ancla.
-6. Articulación: clics ultracortos (gate 25-40 %) en la pregunta, ligadas en la respuesta; velocity en
+6. Articulación: notas cortas en la pregunta (por defecto 55 % de la semicorchea; la regla original pide
+   25-40 %, que en sintes con ataque o release no alcanza a dar altura: «Largo de las cortas» lo ajusta), ligadas en la respuesta; velocity en
    saltos bruscos (45-65 contra 120-127); caídas de tono al final de las largas fuertes (slide que baja,
    nunca slides largos que suben).
 7. Bloques de 16: 1-4 presentación (silencio amplio), 5-8 tensión (respuestas más agudas y ráfaga en el
@@ -171,7 +172,7 @@ def _raiz(r, pasos, peso):
 
 
 def notas(seed, ritmo="sincopado", rol="ambos", ancla="15", raiz=0.6, silencio=0.52, disparos=0.4, rafagas=0.6,
-          tipo_rafaga="auto", caidas=0.5, largo=16, fase="evoluciona", filtro=True, respiros="auto"):
+          tipo_rafaga="auto", caidas=0.5, largo=16, fase="evoluciona", filtro=True, respiros="auto", cortas=0.55):
     """Pasos del lead: lista de largo*16 con None o {g, v, gate, d, slide, rafaga, rol, ancla}, y la curva de filtro."""
     r = random.Random(f"leadpsy:{seed}")
     largo = 32 if int(largo) >= 32 else 16
@@ -244,6 +245,10 @@ def notas(seed, ritmo="sincopado", rol="ambos", ancla="15", raiz=0.6, silencio=0
             else:
                 for j in vecinas:
                     pasos[j] = None
+    escala_gate = max(0.2, min(0.9, cortas)) / 0.3025           # las cortas duran `cortas` de la semicorchea (motor: gate 0.55)
+    for n in pasos:
+        if n and n["gate"] < 1.8:
+            n["gate"] = round(n["gate"] * escala_gate, 3)
     if rol != "ambos":                                         # una sola voz de la conversación
         quien = "A" if rol == "pregunta" else "B"
         pasos = [n if n and (n["rol"] == quien or (n["ancla"] and quien == "B")) else None for n in pasos]
@@ -340,9 +345,9 @@ def _respirar(r, pasos, cuanto, ancla_p):
 
 
 def patron(seed, ritmo="sincopado", rol="ambos", ancla="15", raiz=0.6, silencio=0.52, disparos=0.4, rafagas=0.6,
-           tipo_rafaga="auto", caidas=0.5, largo=16, fase="evoluciona", filtro=True, respiros="auto"):
+           tipo_rafaga="auto", caidas=0.5, largo=16, fase="evoluciona", filtro=True, respiros="auto", cortas=0.55):
     """El patrón para el motor (pasos libres de la posición y de la armonía, como los otros leads)."""
-    pasos, cc = notas(seed, ritmo, rol, ancla, raiz, silencio, disparos, rafagas, tipo_rafaga, caidas, largo, fase, filtro, respiros)
+    pasos, cc = notas(seed, ritmo, rol, ancla, raiz, silencio, disparos, rafagas, tipo_rafaga, caidas, largo, fase, filtro, respiros, cortas)
     res = []
     for i, n in enumerate(pasos):
         if not n:

@@ -516,6 +516,7 @@ function extraFigura(t, o) {
     ["leadpsy_raiz", "Peso de la raíz", 0.6, null, 90], ["leadpsy_silencio", "Silencio", 0.52, null, 60],
     ["leadpsy_disparos", "Disparos de octava", 0.4], ["leadpsy_rafagas", "Ráfagas (tiempo 4)", 0.6],
     ["leadpsy_tipo_rafaga", "Tipo de ráfaga", "auto", [["auto", "La elige la seed"], ["fusas", "Fusas"], ["tresillos", "Tresillos"]]],
+    ["leadpsy_cortas", "Largo de las cortas", 0.55, [[0.3, "30 % (clic, regla original)"], [0.4, "40 %"], [0.55, "55 % (seca con altura)"], [0.7, "70 %"], [0.8, "80 %"]]],
     ["leadpsy_caidas", "Caídas de tono", 0.5],
     ["leadpsy_respiros", "Respiros", "auto", [["auto", "Auto (pocos en la locura)"], ["sin", "Sin"], ["pocos", "Pocos"], ["varios", "Varios"], ["muchos", "Muchos"]]],
     ["leadpsy_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];

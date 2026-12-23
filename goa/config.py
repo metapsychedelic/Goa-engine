@@ -816,6 +816,7 @@ ESQUEMA_SECUENCIA = {
     "leadpsy_fase": (str, "evoluciona", None, leadpsy.FASES),
     "leadpsy_filtro": (bool, True, None, None),
     "leadpsy_respiros": (str, "auto", None, leadpsy.RESPIROS),
+    "leadpsy_cortas": (float, 0.55, 0.25, 0.8),   # largo de las cortas (fracción de la semicorchea)
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -953,7 +954,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
                  "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
                  "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
-                 "leadpsy_respiros",
+                 "leadpsy_respiros", "leadpsy_cortas",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",

@@ -128,7 +128,7 @@ def leadpsy_pruebas(cfg):
     clip = estudio.capturar(cfg, "sec0", compases=16, ajustes=base, pura=True)["notas"]
     esperadas = sum(n["rafaga"][0] if n["rafaga"] else 1 for n in leadpsy.notas("P1")[0] if n)
     todo &= ok(len(clip) == esperadas and not any(n[0] % 24 == 0 for n in clip), f"en el motor suena entero, con las ráfagas y nada en el bombo ({len(clip)})")
-    for k, v in (("leadpsy_ritmo", "loco"), ("leadpsy_rol", "pregunta"), ("leadpsy_ancla", "16"), ("leadpsy_rafagas", 0.0), ("leadpsy_raiz", 0.85)):
+    for k, v in (("leadpsy_ritmo", "loco"), ("leadpsy_rol", "pregunta"), ("leadpsy_ancla", "16"), ("leadpsy_rafagas", 0.0), ("leadpsy_raiz", 0.85), ("leadpsy_cortas", 0.3)):
         otro = estudio.capturar(cfg, "sec0", compases=16, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
     return todo
