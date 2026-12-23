@@ -109,4 +109,18 @@ assert.strictEqual(redobles(Array.from({length: 16}, (_, i) => [i * 6, 44, 80, 3
   const conP = componerEngranaje(Object.assign({}, o, {pocket: true}));
   assert((conP.capa || []).some(([t]) => t % 6 === 1) || (conP.perc || []).some(([t]) => t % 6 === 5) || (conP.fx1 || []).some(([t]) => t % 6 === 5), "pocket corre un tick");
 }
+// Ningún sonido encendido queda mudo (el motor llena la formación, no la cambia).
+{
+  const R = require("../goa/web/ritmo.js");
+  let x = 11; const al = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+  for (const sub of [["hats", "perc", "fx1"], ["ride", "perc2"], ["shaker", "tom1", "tom2", "capa"], ["hats", "shaker", "capa", "perc", "perc2", "tom2", "fx1"]]) {
+    for (const [f, extra] of [[R.componer, {}], [R.componerFino, {fino: true}], [R.componerEngranaje, {engranaje: true}]]) {
+      for (let k = 0; k < 15; k++) for (const d of [0.2, 0.5, 0.9]) {
+        const o = Object.assign({compases: 4, densidad: d, sincopa: 0.6, frase: 0.6, activos: new Set(sub), seeds: R.semillas(al), energia: 4, cada: 4}, extra);
+        const g = f(o);
+        for (const v of sub) assert(g[v] && g[v].length, `${v} quedó mudo (densidad ${d})`);
+      }
+    }
+  }
+}
 console.log("ritmo por capa: TODO OK");

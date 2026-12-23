@@ -428,7 +428,8 @@ function partirDe(id) {
     const b = S.beat, g = GROOVES[id][1], antes = foto();
     if (g.caracter.caja === "recta" && g.estilo === "groove") g.ritmo = "4x4";
     Object.assign(b, {estilo: g.estilo, densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: Object.assign({}, g.control), quiebre: "",
-      capas: JSON.parse(JSON.stringify(g.capas || {})), partida: id, fino: !!g.fino, engranaje: !!g.engranaje, redobles: g.engranaje ? "todos" : g.fino ? "final" : b.redobles || "final", off: {c: CIRCUIT.map((x) => x[1]).filter((n) => g.c && !g.c.includes(n)), m: TODOS.filter((n) => !g.m.includes(n))}});
+      capas: JSON.parse(JSON.stringify(g.capas || {})), partida: id, fino: !!g.fino, engranaje: !!g.engranaje, redobles: g.engranaje ? "todos" : g.fino ? "final" : b.redobles || "final"});
+    // La formación es tuya: el tipo de beat no prende ni apaga sonidos, genera con los que tienes encendidos.
     await generarBeat(true);
     b.hist.pop(); b.hist.push(antes);   // ↶ vuelve al beat que había, con sus ajustes
   });

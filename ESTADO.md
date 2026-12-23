@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.220.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.220.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -31,6 +31,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.220.1 — El beat respeta tu formación y la llena.** Los tipos de beat (presets) ya no prenden ni apagan sonidos: generan con los que tienes encendidos (`partirDe` no toca `off`). `Ritmo.asegurar` (Fino y Engranaje): ningún sonido encendido queda mudo; el que no salió toma golpes en pasos libres según su papel (agudos en débiles con ghosts, percusión con un acento), si la grilla está llena un agudo se suma a otro agudo y, como último recurso, un golpe cada 4 compases en el compás con menos choques; el crash, al comienzo. Engranaje: el hat abierto ya no lo callaba el cerrado (reemplaza al cerrado en ese paso), con hats y ride encendidos el ride hace los ghosts, y el shaker suena también con poca densidad. Pruebas en `node pruebas/ritmo_capas.js`.
 
 - **0.220.0 — Beat: modo Engranaje (micro-ritmos relacionales).** `Ritmo.componerEngranaje` (goa/web/ritmo.js), hermano de Fino: tres capas que ocupan los huecos de las otras. A agudos (hats, shaker, ride, abierto) conduce en 16 con acento en contratiempo; B percusión media (rim, clap, toms) en células de 3 o 5 que rotan de corrido; C micro-clics (FX 1-2; sin FX, el rim) en ciclo de 7 con 65-75 % de silencio. Exclusión mutua (máximo 2 acentos conjuntos por compás), sidechain relacional (tras un golpe fuerte de B el agudo baja), ratchets de 2 golpes en fusa o 3 en tresillo con rampa de fuerza (15-25 % de los débiles, según Frase), ghosts 40-65 contra acentos 110-127, largos aguja/sostenido, nada de B ni C en el tiempo del bombo, y ciclo de 4 compases sin fills (base · B calla sus acentos y responde C · ratchets en la primera mitad · micro-silencio de 1-2 semicorcheas en todo menos el agudo). Control «Micro-timing» (pocket: un tick, clics adelante y abierto atrás; a 24 ppq no hay más fino). El gate largo/corto casi no cambia nada en la Circuit ni en el 909 de la MC-101 (tocan el golpe entero). Presets «Engranaje», «Night psy» y «Engranaje con pocket» en Minimal y quirúrgicos (con redobles «todos» para no perder ratchets ni pocket). Pruebas en `node pruebas/ritmo_capas.js`. Sin probar con las máquinas.
 

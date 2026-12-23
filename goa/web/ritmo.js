@@ -239,7 +239,7 @@
       for (let c = 0; c < compases; c++) if (c % 2 === 1 || den > 0.5) lugar.forEach((t) => { poner("capa", (c * 16 + t) * 6, 78); if (res.hats) res.hats.delete((c * 16 + t) * 6); });
       if (den > 0.7) for (let c = 0; c < compases; c++) [2, 6, 10, 14].forEach((t) => poner("ride", (c * 16 + t) * 6, 54));
     }
-    return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 2])]));
+    return asegurar(Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 2])])), o, energia);
   }
 
   // ---- Engranaje: micro-ritmos relacionales (percusión que encaja como relojería) --------------------
@@ -314,8 +314,10 @@
         const choques = [2, 6, 10, 14].filter((p) => capaDe.has(base + p) && capaDe.get(base + p)[1] >= 105);
         choques.slice(0, rA() < 0.5 ? 1 : 2).forEach((p) => juntos.add(p));
         const conducir = (voz, p, v, dur, retraso = 0) => {
-          const otro = capaDe.get(base + p), antes = capaDe.get(base + p - 1);
+          const otro0 = capaDe.get(base + p), antes = capaDe.get(base + p - 1);
+          const otro = otro0 && otro0[0] !== "A" ? otro0 : null;   // dentro de la capa A no hay exclusión
           if (otro && !juntos.has(p)) return;                    // exclusión: el agudo deja el paso (salvo acento conjunto)
+          if (voz === "capa" && res.hats) res.hats.delete((base + p) * 6);   // el abierto reemplaza al cerrado en ese paso
           if (antes && antes[1] >= 100 && !juntos.has(p)) v = Math.min(v, 52);   // sidechain: tras un golpe fuerte, baja
           poner(voz, (base + p) * 6 + retraso, v, dur);
           if (!otro) capaDe.set(base + p, ["A", v]);
@@ -324,17 +326,69 @@
           const voz = vocesA.includes("hats") ? "hats" : "ride", forma = rA.de([[118, 112, 122, 110], [124, 108, 116, 120]]);
           [2, 6, 10, 14].forEach((p, i) => conducir(voz, p, forma[i], i % 2 ? 4 : 1));
           const ghosts = euclides(Math.round(2 + den * 5), 16, Math.floor(rA() * 16));
-          ghosts.forEach((x, p) => { if (x && p % 2 && !silencio4.has(p) && !capaDe.has(base + p)) conducir(voz, p, 40 + rA() * 25, 1); });
+          const vozG = voz === "hats" && vocesA.includes("ride") ? "ride" : voz;   // con los dos: el ride hace los ghosts
+          ghosts.forEach((x, p) => { if (x && p % 2 && !silencio4.has(p) && !capaDe.has(base + p)) conducir(vozG, p, 40 + rA() * 25, 1); });
         }
-        if (vocesA.includes("shaker") && den > 0.3) for (let p = 1; p < 16; p += 2) {
+        if (vocesA.includes("shaker")) for (let p = 1; p < 16; p += 2) {
           if (capaDe.has(base + p) || silencio4.has(p)) continue;
-          if (rA() < 0.35 + den * 0.4) conducir("shaker", p, 40 + rA() * 22, 1);
+          if (rA() < 0.2 + den * 0.5) conducir("shaker", p, 40 + rA() * 22, 1);
         }
         if (vocesA.includes("capa") && (c % 2 === 1 || den > 0.6))   // el abierto: resonante, un tick atrás con pocket
           conducir("capa", rA.de([6, 14]), 104, 4, pocket ? 1 : 0);
       }
     }
-    return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, [v, d]]) => [t, v, d])]));
+    const out = Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, [v, d]]) => [t, v, d])]));
+    return asegurar(out, o, energia);
+  }
+
+  // Ningún sonido encendido queda mudo: el que no salió toma unos golpes en pasos libres, según su papel
+  // (el motor se adapta a la formación, no la cambia). El crash, al comienzo del patrón.
+  const AGUDOS = ["hats", "shaker", "ride", "capa"];
+  function asegurar(g, o, energia = 4) {
+    const largo = o.compases * 16, usados = new Set(), agudosEn = new Set();
+    for (const [v, ns] of Object.entries(g)) for (const [t] of ns) (AGUDOS.includes(v) ? agudosEn : usados).add(Math.floor(t / 6));
+    const r = sorteo((o.seeds || {}).reparto || "x", "asegurar");
+    for (const v of o.activos || []) {
+      if (g[v] && g[v].length) continue;
+      if (v === "crash") { g.crash = [[0, 100, 4]]; continue; }
+      const agudo = AGUDOS.includes(v);
+      if ((agudo && energia < 2) || (!agudo && energia < 3)) continue;   // las capas apagadas a propósito no se llenan
+      const lugares = agudo ? [3, 7, 11, 15, 1, 5, 9, 13] : [3, 7, 11, 14, 6, 10, 15, 2];
+      const res = [];
+      for (let c = 0; c < o.compases; c++) {
+        const cuantos = agudo ? 2 + Math.round(o.densidad * 2) : 1 + (c % 2 === 1 && o.densidad > 0.5 ? 1 : 0);
+        let puestos = 0;
+        const orden = lugares.slice().sort(() => r() - 0.5);
+        // Primero pasos libres; si la grilla está llena, un agudo puede sumarse a otro agudo y, como último
+        // recurso, un golpe por compás par aunque comparta paso (que suene antes que quedar mudo).
+        const pruebas = [(paso) => !usados.has(paso) && !agudosEn.has(paso), (paso) => !usados.has(paso)];
+        for (const vale of pruebas) for (const p of orden) {
+          if (puestos >= cuantos) break;
+          const paso = c * 16 + p;
+          if (paso >= largo || !vale(paso) || res.some((x) => x[0] === paso * 6)) continue;
+          (agudo ? agudosEn : usados).add(paso); puestos++;
+          res.push([paso * 6, agudo ? 40 + Math.round(r() * 24) : (puestos === 1 ? 110 + Math.round(r() * 14) : 44 + Math.round(r() * 20)), 2]);
+        }
+      }
+      if (!res.length) {
+        // Grilla llena: un golpe cada 4 compases, compartiendo paso en el compás que menos choques tenga
+        // (así el Engranaje no pasa de 2 encuentros por compás), antes que quedar mudo.
+        const ocup = {};
+        for (const ns of Object.values(g)) for (const [t] of ns) { const q = Math.floor(t / 6); ocup[q] = (ocup[q] || 0) + 1; }
+        const choques = (c) => Object.keys(ocup).filter((q) => Math.floor(q / 16) === c && ocup[q] > 1).length;
+        for (let c0 = 0; c0 < o.compases; c0 += 4) {
+          const cands = [];
+          for (let c = c0; c < Math.min(o.compases, c0 + 4); c++) for (const p of lugares) {
+            const q = c * 16 + p;
+            if (ocup[q] === 1) cands.push([choques(c), r(), q]);
+          }
+          cands.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+          if (cands.length && cands[0][0] < 2) { const q = cands[0][2]; res.push([q * 6, agudo ? 52 : 100, 2]); ocup[q] = 2; }
+        }
+      }
+      if (res.length) g[v] = res.sort((a, b) => a[0] - b[0]);
+    }
+    return g;
   }
 
   // Qué tan bueno es un reparto: síncopa cerca de la pedida, percusión con aire, agudos sin amontonar y un motivo que cambia.
