@@ -282,12 +282,12 @@ def _dinamica(r, pasos, slides, fusas, largo, fase, recto=False):
 PESOS_LOCO = {"hipnosis": {"largas": 3, "medio": 3, "sincopado": 2, "straight": 1},
               "apertura": {"sincopado": 3, "straight": 3, "largas": 2, "medio": 2},
               "climax": {"straight": 4, "sincopado": 4, "medio": 1, "largas": 1}}
-LARGO_MAX = 4               # las largas: a lo más 4 semicorcheas (una negra), no notas eternas
-LARGAS = [[(2, 4, "L"), (7, 1, "P"), (10, 4, "L"), (15, 1, "C")],
-          [(2, 3, "L"), (6, 4, "L"), (11, 1, "P"), (14, 1, "P"), (15, 1, "C")],
-          [(1, 1, "P"), (3, 4, "L"), (9, 1, "P"), (11, 1, "C"), (14, 2, "L")],
-          [(2, 4, "L"), (7, 1, "C"), (10, 1, "P"), (11, 1, "C"), (13, 3, "L")],
-          [(3, 3, "L"), (7, 1, "P"), (9, 1, "C"), (10, 4, "L"), (15, 1, "P")]]
+LARGO_MAX = 3               # las largas: a lo más una corchea con puntillo (cuadra con el delay de 3/16)
+LARGAS = [[(2, 3, "L"), (6, 1, "P"), (7, 1, "C"), (10, 3, "L"), (14, 1, "P"), (15, 1, "C")],
+          [(2, 3, "L"), (6, 3, "L"), (11, 1, "P"), (14, 1, "P"), (15, 1, "C")],
+          [(1, 1, "P"), (3, 3, "L"), (7, 1, "C"), (9, 1, "P"), (11, 1, "C"), (14, 2, "L")],
+          [(2, 3, "L"), (6, 1, "C"), (7, 1, "C"), (10, 1, "P"), (11, 1, "C"), (13, 3, "L")],
+          [(3, 3, "L"), (7, 1, "P"), (9, 1, "C"), (10, 3, "L"), (15, 1, "P")]]
 
 
 def _n(g, v, d=1, pedal=False, pico=False):
@@ -378,19 +378,34 @@ def _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fa
 
 
 def _respirar(r, pasos, cuanto, largo, fase):
-    """Huecos con intención: media pausa, compás que llama, un tiempo callado y la pausa antes del clímax."""
+    """Huecos con intención. La última nota antes del silencio cae en un tiempo (con el bombo) y resuelve
+    la frase: tónica en el 3.er compás (cierre), tónica o quinta en el 1.º y 2.º (queda abierta). A veces
+    vuelve con una anacrusa suave en la semicorchea antes del tiempo: el silencio queda dentro del groove."""
     def callar(a, b):
         for i in range(a, b):
             pasos[i] = None
         for i in range(max(0, a - 8), a):          # una larga de antes no se mete en el hueco
             if pasos[i] and i + pasos[i].get("d", 1) > a:
                 pasos[i]["d"] = max(1, a - i)
+
+    def cerca(clase, i):
+        """El grado de esa clase (0 tónica, 4 quinta) más cerca de lo que venía cantando."""
+        antes = [pasos[k]["g"] for k in range(max(0, i - 8), i) if pasos[k] and not pasos[k]["pedal"]]
+        ref = antes[-1] if antes else MEL
+        return min((clase + 7 * o for o in range(4) if clase + 7 * o <= TOPE), key=lambda g: (abs(g - ref), -g))
+
+    def cadencia(t, clase, d, fin):
+        """Nota que resuelve en el tiempo `t` y silencio hasta `fin` (con anacrusa a veces)."""
+        callar(t, fin)
+        pasos[t] = {"g": cerca(clase, t), "pedal": False, "v": r.randint(118, 126), "slide": False, "fusa": None, "pico": False, "d": d}
+        if fin % 16 == 0 and fin < len(pasos) and r.random() < 0.45 and fin - 1 > t + d:
+            pasos[fin - 1] = {"g": cerca(r.choice([2, 4]), fin), "pedal": False, "v": r.randint(72, 86), "slide": False, "fusa": None, "pico": False}
+
     clima = next((c for c in range(largo) if _fase_de(c, largo, fase) == "climax"), None)
     if clima and fase == "evoluciona":
-        callar((clima - 1) * 16 + 8, clima * 16)   # se corta el aire justo antes del clímax
-        ult = max((i for i in range((clima - 1) * 16, (clima - 1) * 16 + 8) if pasos[i]), default=None)
-        if ult is not None:
-            pasos[ult].update(v=127, pico=True)
+        b = (clima - 1) * 16                       # cierra en la tónica en el 3 y calla hasta que entra el clímax
+        callar(b + 8, clima * 16)
+        pasos[b + 8] = {"g": cerca(0, b + 8), "pedal": False, "v": 127, "slide": False, "fusa": None, "pico": True, "d": 2}
     huecos = []
     for f in range(largo // 4):
         ph = _fase_de(f * 4, largo, fase)
@@ -400,20 +415,18 @@ def _respirar(r, pasos, cuanto, largo, fase):
     for c, ph in huecos:
         if clima and c in (clima - 1, clima):
             continue
+        clase = 0 if c % 4 == 2 or r.random() < 0.5 else 4
         tipo = r.choices(["media", "llama", "tiempo"], [3, 2 if ph != "climax" else 0.5, 3])[0]
-        if tipo == "media":
-            acentos = [i for i in range(c * 16 + 2, c * 16 + 9) if pasos[i] and pasos[i]["v"] >= 110]
-            corte = (max(acentos) + 1) if acentos else c * 16 + 8
-            if acentos:
-                pasos[max(acentos)]["pico"] = True
-            callar(corte, c * 16 + 16)
-        elif tipo == "llama":
-            altas = sorted((n["g"] for n in pasos[c * 16:c * 16 + 16] if n and not n["pedal"]), reverse=True) or [MEL + 4]
-            callar(c * 16, c * 16 + 16)
-            pasos[c * 16 + 2] = {"g": altas[0], "pedal": False, "v": 118, "slide": False, "fusa": None, "pico": True, "d": LARGO_MAX}
-        else:
+        b = c * 16
+        if tipo == "media":                        # resuelve en el 3 y calla el resto del compás
+            cadencia(b + 8, clase, 2, b + 16)
+        elif tipo == "llama":                      # el compás respira: una sola nota que resuelve en el 1… o en el 2
+            t = r.choice([0, 4])
+            callar(b, b + 16)
+            cadencia(b + t, clase, LARGO_MAX, b + 16)
+        else:                                      # un tiempo callado después de resolver en el 2 o el 3
             t = r.choice([4, 8])
-            callar(c * 16 + t, c * 16 + t + 4)
+            cadencia(b + t, clase, 1, b + t + 5 if t + 5 <= 16 else b + 16)
     return pasos
 
 

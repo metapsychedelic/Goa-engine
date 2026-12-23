@@ -69,6 +69,13 @@ def lead90_pruebas(cfg):
         todo &= ok(vacios(mu) > vacios(sin) and max(n.get("d", 1) for n in mu if n) <= lead90.LARGO_MAX,
                    f"{s} respiros: {vacios(sin)} → {vacios(mu)} tiempos callados, largas de a lo más {lead90.LARGO_MAX}")
     todo &= ok(lead90.notas("A1")[0] == lead90.notas("A1", respiros="sin")[0], "sincopado y straight sin respiros por defecto (los ejemplos quedan iguales)")
+    for s in ("K7", "A1", "M3"):
+        sin = lead90.notas(s, ritmo="loco", respiros="sin")[0]
+        con = lead90.notas(s, ritmo="loco", respiros="muchos")[0]
+        nuevas = [i for i in range(len(con) - 4) if con[i] and not any(con[i + 1 + k] for k in range(3))
+                  and (not sin[i] or any(sin[i + 1 + k] for k in range(3)))]
+        bien = [i for i in nuevas if i % 4 == 0 and con[i]["g"] % 7 in (0, 4)]
+        todo &= ok(nuevas and len(bien) / len(nuevas) > 0.8, f"{s}: antes de cada respiro, nota en el tiempo que resuelve ({len(bien)}/{len(nuevas)})")
     a = lead90.notas("Z1", celula="3", largo=16)[0]
     todo &= ok(len(a) == 256 and lead90.notas("Z1", celula="3", largo=16)[0] == a, "16 compases, determinista")
     f = lead90.notas("Z1", largo=16, fase="hipnosis")[0]
