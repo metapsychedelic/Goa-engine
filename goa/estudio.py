@@ -851,6 +851,9 @@ def validar_bloque(b, tema):
             "progresion": b.get("progresion") if b.get("progresion") in pads.PROGRESIONES and b.get("progresion") != "aleatoria" else "i_bII",
             "cada": _num(b.get("cada"), 2, 1, 16), "viaje": " ".join(map(str, _grados(b.get("viaje", "0 2 3 4")))),
             "tono": _num(b.get("tono"), 0, -12, 12),
+            # Recorrido de tónica con las mismas notas: el grado de la escala que el bajo y el pad toman como casa
+            # (las secuencias no se mueven; los remates resuelven ahí). Es de cada bloque, no de la armonía del tema.
+            "centro": _num(b.get("centro"), 0, -7, 7),
             # Quién manda (como el «conjunto» de Yantra): con «pad» el pad guía y las secuencias y el bajo
             # se ajustan a cada acorde; con «solo», solo el pad cambia de acorde y lo demás queda en la tónica.
             "guia": "solo" if b.get("guia") == "solo" else "pad",
@@ -996,15 +999,17 @@ def _momento(bloque, grado, grado_sig, falta):
     return Momento(r, cl, rs, cls, falta), t
 
 
-def armonia_por_compas(arreglo, pura=False):
+def armonia_por_compas(arreglo, pura=False, centro=False):
     """Por compás del tema: (tonica, escala, grado del acorde, tono) o None. Con `pura`, el grado de
-    los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí."""
+    los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí.
+    Con `centro` (bajo, pad y remates) se suma el grado que el bloque toma como casa."""
     res = []
     for b in arreglo.get("armonia") or []:
         while len(res) < b["desde"]:
             res.append(None)
         for k, g in enumerate(raices_de(b, b["compases"])):
-            res.append((b["tonica"], b["escala"], 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)))
+            res.append((b["tonica"], b["escala"], (0 if pura and b["modo"] != "viaje" else g) + (b.get("centro", 0) if centro else 0),
+                        b["tono"] + giro_en(b, k)))
     return res
 
 
@@ -1877,11 +1882,14 @@ class Estudio:
             # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
             juntas = [(esc["pista"], esc["notas"], esc.get("contexto"))] + [(j["pista"], j["notas"], j.get("contexto")) for j in esc.get("junto") or [] if j.get("pista") in pistas]
             arm_esc, arm_esc_pura = armonia_por_compas(a), armonia_por_compas(a, pura=True)
+            arm_esc_c, arm_esc_c_pura = armonia_por_compas(a, centro=True), armonia_por_compas(a, pura=True, centro=True)
             for pid, notas_p, ctx_e in juntas:
                 # El Taller manda el contexto armónico de lo que prueba: suena con la armonía de la parte donde
                 # está (viaje, tono, acordes), igual que cuando queda como región en la línea de tiempo.
                 ctx_e = ctx_e if ctx_e and arm_esc and (pistas[pid].get("tipo") not in ("bateria", "samples", "kit")) else None
-                destinos_e = arm_esc if (ctx_e and (not ctx_e.get("pura") or pistas[pid].get("id") == "pads")) else arm_esc_pura
+                de_casa = pid in ("pads", "bajo")     # solo ellos siguen el centro del recorrido
+                destinos_e = ((arm_esc_c if de_casa else arm_esc) if (ctx_e and (not ctx_e.get("pura") or pid == "pads"))
+                              else (arm_esc_c_pura if de_casa else arm_esc_pura))
                 p = pistas[pid]
                 tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
                 slots = p.get("slots") or []
@@ -1902,13 +1910,15 @@ class Estudio:
                             eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
+        con_centro = armonia_por_compas(a, centro=True)
+        con_centro_pura = armonia_por_compas(a, pura=True, centro=True)
         bloques = bloques_por_compas(a)
         tema = a.get("tema") or {}
         bend_canales = set()
 
         def armonia_en(compas):
             """(tónica, raíz del acorde, Tonalidad) del compás, para la capa de fin de frase."""
-            arm = por_compas[compas] if compas < len(por_compas) else None
+            arm = con_centro[compas] if compas < len(con_centro) else None
             if arm is None:
                 if tema.get("tonica") not in NOTAS:
                     return None
@@ -1918,8 +1928,8 @@ class Estudio:
             raiz = t.nota(48 + t.tonica, arm[2], "escala") % 12
             return t.tonica, raiz, t
         cambios = set()          # compases donde cambia el acorde (para «anticipar», como en Yantra)
-        for k in range(1, len(por_compas)):
-            if por_compas[k] != por_compas[k - 1]:
+        for k in range(1, len(con_centro)):
+            if con_centro[k] != con_centro[k - 1]:
                 cambios.add(k)
         dac = dac_esc
         regiones_c, clips_c = list(a.get("regiones", [])), dict(a.get("clips") or {})
@@ -1983,6 +1993,7 @@ class Estudio:
                         bq = bloques[dest] if dest < len(bloques) else None
                         guiada = bq is not None and bq["modo"] == "progresion" and bq.get("guia", "pad") == "pad"
                         solo_pad = bq is not None and bq["modo"] == "progresion" and bq.get("guia") == "solo"
+                        de_casa = es_pad or r["pista"] == "bajo"
                         if es_pad:
                             destinos = por_compas          # el pad siempre toca los acordes
                         elif solo_pad:
@@ -1993,6 +2004,8 @@ class Estudio:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
                         else:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
+                        if de_casa:
+                            destinos = con_centro_pura if destinos is por_compas_pura else con_centro
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       destinos[dest] if dest < len(destinos) else None)
                     n = max(0, min(127, nota + transp))

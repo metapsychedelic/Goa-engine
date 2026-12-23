@@ -221,7 +221,46 @@
     a.transiciones.push(t);
     return t;
   }
-  const api = {correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  // Recorrido de tónica: parte la armonía en tramos y le da a cada uno su casa. `semis` son las notas del
+  // recorrido en semitonos desde la tónica del tema (≤ 0 baja). `cada`: 0 = repartido en todo el tema,
+  // -1 = una por parte, n = cada n compases; el último tramo siempre toma la última nota (donde se llega).
+  // `modo` "notas": las secuencias no cambian y bajo y pad se van a ese grado (`centro`); "transportar": todo
+  // se mueve (`tono`). `escalas`: nombre → intervalos. Devuelve un texto con el problema, sin cambiar nada, o null.
+  function recorrido(a, semis, cada, modo, escalas) {
+    const T = total(a);
+    if (!semis.length || !T) return "No hay recorrido";
+    let cortes = [];
+    if (cada === -1) for (let i = 0; i < a.partes.length; i++) cortes.push(inicio(a, i));
+    else if (cada > 0) for (let c = 0; c < T; c += cada) cortes.push(c);
+    else {   // repartido, con los cambios en frases (de 8, o de 4 en temas cortos)
+      const n = Math.min(semis.length, T), paso = T / n >= 8 ? 8 : T / n >= 4 ? 4 : 1;
+      for (let k = 0; k < n; k++) cortes.push(Math.round(k * T / n / paso) * paso);
+    }
+    // Sobre una copia sin el recorrido anterior (sus cortes se vuelven a juntar), así se puede probar uno tras otro.
+    const base = JSON.parse(JSON.stringify(a));
+    for (const b of base.armonia || []) { b.centro = 0; b.tono = 0; b.propia = true; }
+    juntarIguales(base);
+    ajustarArmonia(base);
+    const res = [];
+    for (let k = 0; k < cortes.length; k++) {
+      const s = k === cortes.length - 1 ? semis[semis.length - 1] : semis[k % semis.length];
+      for (const b of armoniaEntre(base, cortes[k], k + 1 < cortes.length ? cortes[k + 1] : T)) {
+        let centro = 0;
+        if (modo === "notas") {
+          const iv = escalas[b.escala] || [], i = iv.indexOf(((s % 12) + 12) % 12);
+          if (i < 0) return "Con «mismas notas» cada tónica tiene que estar en la escala; usa «transportando» para las de fuera";
+          centro = i - (s < 0 ? iv.length : 0);
+          if (centro < -4) centro += iv.length;      // el bajo no se hunde
+        }
+        res.push(Object.assign(b, {propia: true, centro, tono: modo === "transportar" ? s : 0}));
+      }
+    }
+    a.armonia = res;
+    return null;
+  }
+  // Semitonos desde la tónica hasta una nota: hacia abajo, salvo que quede a más de una quinta (ahí, arriba).
+  const semisDe = (pc, tonica) => { let s = -((((tonica - pc) % 12) + 12) % 12); return s < -7 ? s + 12 : s + 0; };
+  const api = {recorrido, semisDe, correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

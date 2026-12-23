@@ -44,3 +44,26 @@ P.moverParte(a, 2, -1);                                                   // A C
 assert.strictEqual(a.transiciones[0].hasta, 8 * 16);
 assert.strictEqual(a.pistas[1].golpes[0][0], 16 * 16);
 console.log("partes (marcas): TODO OK");
+
+// Recorrido de tónica.
+{
+  const P2 = require("../goa/web/partes.js"), assert = require("assert");
+  const esc = {frigio_dominante: [0, 1, 4, 5, 7, 8, 10]};
+  const base = () => ({tema: {tonica: "E", escala: "frigio_dominante"}, partes: [{compases: 16}, {compases: 16}, {compases: 16}, {compases: 16}],
+    armonia: [{desde: 0, compases: 64, tonica: "E", escala: "frigio_dominante", tono: 0}]});
+  const E = 4, semis = [E, 2, 9, 2, E].map((pc) => P2.semisDe(pc, E));
+  assert.deepStrictEqual(semis, [0, -2, -7, -2, 0]);
+  assert.strictEqual(P2.semisDe(5, E), 1);              // F queda arriba, no 11 abajo
+  let a = base();
+  assert.strictEqual(P2.recorrido(a, semis, 0, "notas", esc), null);
+  assert.deepStrictEqual(a.armonia.map((b) => b.centro), [0, -1, -4, -1, 0]);
+  assert.ok(a.armonia.every((b) => b.tono === 0));
+  assert.strictEqual(a.armonia.reduce((s, b) => s + b.compases, 0), 64);
+  assert.strictEqual(P2.recorrido(a, semis, -1, "transportar", esc), null);
+  assert.deepStrictEqual(a.armonia.map((b) => b.tono), [0, -2, -7, 0]);   // la última parte llega a casa
+  assert.ok(a.armonia.every((b) => b.centro === 0));
+  const antes = JSON.stringify(a.armonia);
+  assert.ok(P2.recorrido(a, [0, -1], 0, "notas", esc));   // D# no está en la escala
+  assert.strictEqual(JSON.stringify(a.armonia), antes);
+  console.log("partes (recorrido): TODO OK");
+}

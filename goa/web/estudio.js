@@ -425,7 +425,7 @@ function pintarArmonia(ancho) {
   E.arreglo.armonia.forEach((b, i) => {
     const n = el("div", {className: "es-bloque" + (E.tab === "armonia" && E.armSel === i ? " sel" : "") + (b.modo === "viaje" ? " viaje" : ""),
       style: {left: px(b.desde) + "px", width: (px(b.compases) - 2) + "px"}, title: textoBloque(b)},
-      [el("span", {className: "bt", textContent: `${b.tonica} ${NOMBRE_ESCALA(b.escala)}${b.tono ? ` ${b.tono > 0 ? "+" : ""}${b.tono}` : ""} · ${b.modo === "viaje" ? "viaje" : b.progresion.replace(/_/g, "–")}`}),
+      [el("span", {className: "bt", textContent: `${b.tonica} ${NOMBRE_ESCALA(b.escala)}${b.tono ? ` ${b.tono > 0 ? "+" : ""}${b.tono}` : ""}${b.centro && E.escalas[b.escala] ? ` · casa ${E.notasNombres[(E.notasNombres.indexOf(b.tonica) + E.escalas[b.escala][((b.centro % 7) + 7) % 7] + (b.tono || 0) + 12) % 12]}` : ""} · ${b.modo === "viaje" ? "viaje" : b.progresion.replace(/_/g, "–")}`}),
         el("div", {className: "pborde"})]);
     if (E.zoom >= 12) {
       const camino = caminoBloque(b);
@@ -3225,6 +3225,54 @@ function sincronizarTema(a) {
   if (!a.armonia_tema) return;
   for (const b of a.armonia || []) if (b.propia === false) for (const k of CAMPOS_TEMA) b[k] = a.armonia_tema[k];
 }
+// Recorridos de tónica para partir probando, en grados de la escala del tema (0 = la tónica).
+const RECORRIDOS = [["Corto · tensión", [0, 1, 0]], ["Corto · hipnótico", [0, -1, 0]], ["Corto · oscuro", [0, -4, -1, 0]],
+  ["Largo · descenso oscuro", [0, -1, -4, -1, 0]], ["Largo · bajada larga", [0, -1, -4, -6, -4, -1, 0]],
+  ["Largo · tensión Goa", [0, -4, -1, 1, 0]], ["Largo · casi en casa", [0, 0, -1, 0, 0, 1, 0]]];
+function notaDeGrado(g) {
+  const t = E.arreglo.tema, iv = E.escalas[t.escala] || E.escalas.frigio;
+  return E.notasNombres[(E.notasNombres.indexOf(t.tonica) + iv[((g % iv.length) + iv.length) % iv.length]) % 12];
+}
+// «E D A», «mi re la», «Bb»: clases de altura, o null si algo no es una nota.
+function leerNotas(texto) {
+  const base = {c: 0, do: 0, d: 2, re: 2, e: 4, mi: 4, f: 5, fa: 5, g: 7, sol: 7, a: 9, la: 9, b: 11, si: 11}, res = [];
+  for (const x of String(texto).toLowerCase().replace(/♯/g, "#").replace(/♭/g, "b").split(/[^a-z#]+/).filter(Boolean)) {
+    const m = x.match(/^(do|re|mi|fa|sol|la|si|[a-g])(#|b)?$/);
+    if (!m) return null;
+    res.push((base[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? 11 : 0)) % 12);
+  }
+  return res.length ? res : null;
+}
+function panelRecorrido() {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const r = E.rec || (E.rec = {notas: "", cada: 0, modo: "notas"});
+  const aplicar = (texto) => {
+    const pcs = leerNotas(texto), tonica = E.notasNombres.indexOf(E.arreglo.tema.tonica);
+    if (!pcs) return aviso("Escribe notas separadas por espacio, p. ej. E D A E", true);
+    const semis = pcs.map((pc) => Partes.semisDe(pc, tonica));
+    const prueba = JSON.parse(JSON.stringify(E.arreglo)), error = Partes.recorrido(prueba, semis, r.cada, r.modo, E.escalas);
+    if (error) return aviso(error, true);
+    cambio((a) => { a.armonia = prueba.armonia; });
+  };
+  return el("div", {className: "arm-col"}, [
+    el("div", {className: "arm-tit"}, [el("b", {textContent: "Recorrido de tónica"}), el("small", {className: "es-ayuda", textContent: `desde ${E.arreglo.tema.tonica}`})]),
+    el("div", {className: "ed-campos ancho"}, [
+      grupo("Cómo suena", el("div", {className: "x-chips"}, [["notas", "Mismas notas", "Las secuencias no cambian; el bajo, el pad y los remates pasan a la nueva tónica"],
+        ["transportar", "Transportando", "Todo se mueve a la nueva tónica, como al cambiar la raíz en la Circuit"]].map(([v, n, t]) =>
+        boton(n, () => { r.modo = v; pintar(); }, {title: t, "aria-pressed": r.modo === v ? "true" : "false"})))),
+      grupo("Cada tónica dura", el("select", {"aria-label": "Duración de cada tónica", onchange: (ev) => { r.cada = +ev.target.value; }},
+        [[0, "Repartido en todo el tema"], [-1, "Una parte"], [4, "4 compases"], [8, "8 compases"], [16, "16 compases"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: r.cada === v})))),
+      grupo("Probar (clic aplica)", el("div", {className: "x-chips"}, RECORRIDOS.map(([nombre, grados]) => {
+        const notas = grados.map(notaDeGrado).join(" ");
+        return boton(`${nombre}: ${notas}`, () => { r.notas = notas; aplicar(notas); });
+      }))),
+      grupo("El tuyo", el("div", {className: "x-chips"}, [
+        el("input", {value: r.notas, size: 18, placeholder: "E D A E", "aria-label": "Notas del recorrido", onchange: (ev) => { r.notas = ev.target.value; }}),
+        boton("Aplicar", () => aplicar(r.notas)),
+        boton("Todo en la tónica", () => aplicar(E.arreglo.tema.tonica), {title: "Quita el recorrido (y el tono) de todo el tema"})]))]),
+    el("p", {className: "es-ayuda", textContent: "Reemplaza el tono y el centro de los bloques. Ctrl+Z deshace."})]);
+}
 // Los controles de una armonía (la del tema o la de un bloque).
 function controlesArmonia(b, set, bi) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
@@ -4883,6 +4931,12 @@ function pintarTabArmonia(cuerpo) {
         boton("Tiene la suya", () => cambio(() => { b.propia = true; }), {"aria-pressed": b.propia !== false ? "true" : "false"})]),
       b.propia === false ? el("p", {className: "es-ayuda", textContent: `Suena la del tema: ${textoBloque(b)}.`})
         : el("div", {className: "ed-campos ancho"}, controlesArmonia(b, setBloque, i)),
+      el("label", {className: "ce-fila"}, ["Centro (mismas notas)", el("select", {onchange: (ev) => setBloque({centro: +ev.target.value})},
+        [0, -1, -2, -3, -4, 1, 2, 3, 4].concat([0, -1, -2, -3, -4, 1, 2, 3, 4].includes(b.centro || 0) ? [] : [b.centro]).map((g) => {
+          const iv = E.escalas[b.escala] || E.escalas.frigio;
+          const n = E.notasNombres[(E.notasNombres.indexOf(b.tonica) + iv[((g % iv.length) + iv.length) % iv.length]) % 12];
+          return el("option", {value: g, textContent: g ? `${n} (${g > 0 ? "+" : ""}${g} grados)` : `${n} (tónica)`, selected: (b.centro || 0) === g});
+        }))]),
       el("div", {className: "x-chips"}, [
         boton("Copiar  Ctrl+C", () => copiarBloque(i)),
         boton("Cortar  Ctrl+X", () => cortarBloque(i), {disabled: bs.length < 2}),
@@ -4897,7 +4951,8 @@ function pintarTabArmonia(cuerpo) {
         pad ? boton("Congelar el pad en un clip", () => congelarPad(i), {title: "El pad en vivo de este bloque pasa a ser un clip en la pista del pad (para editarlo a mano)"}) : null]),
       pad ? el("label", {className: "ce-fila"}, [el("input", {type: "checkbox", checked: !!pad.vivo, onchange: (ev) => cambio(() => { pad.vivo = ev.target.checked; })}),
         "El pad toca en vivo esta armonía (sin clips: cambia al tiro)"]) : null,
-      el("p", {className: "es-ayuda", textContent: "Con el pad en vivo, cambiar la progresión se oye al tiro. Lo que se generó siguiendo los acordes se rehace solo con su misma seed; en «Solo el pad» el bajo y los sintes no cambian."})])]));
+      el("p", {className: "es-ayuda", textContent: "Con el pad en vivo, cambiar la progresión se oye al tiro. Lo que se generó siguiendo los acordes se rehace solo con su misma seed; en «Solo el pad» el bajo y los sintes no cambian."})]),
+    panelRecorrido()]));
 }
 
 function pintarTabEstructura(cuerpo) {
