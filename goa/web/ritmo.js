@@ -190,7 +190,7 @@
     // Marcas de forma.
     res.crash = new Map(); res.fx1 = new Map(); res.fx2 = new Map();
     for (let c = 0; c < compases; c += 8) { res.crash.set(c * 96, 100); res.fx1.set((Math.min(compases, c + 8) - 1) * 96 + 72, 88); res.fx2.set((Math.min(compases, c + 4) - 1) * 96 + 84, 80); }
-    return Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].filter(([t]) => t < compases * 96).sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 3])]));
+    return asegurar(Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].filter(([t]) => t < compases * 96).sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 3])])), o, o.energia ?? 4);
   }
 
   // ---- Fino: minimal inteligente y ritmos quirúrgicos ----------------------------------------------
@@ -346,14 +346,15 @@
   const AGUDOS = ["hats", "shaker", "ride", "capa"];
   function asegurar(g, o, energia = 4) {
     const largo = o.compases * 16, usados = new Set(), agudosEn = new Set();
-    for (const [v, ns] of Object.entries(g)) for (const [t] of ns) (AGUDOS.includes(v) ? agudosEn : usados).add(Math.floor(t / 6));
+    const act = o.activos || new Set();
+    for (const [v, ns] of Object.entries(g)) if (act.has(v)) for (const [t] of ns) (AGUDOS.includes(v) ? agudosEn : usados).add(Math.floor(t / 6));
     const r = sorteo((o.seeds || {}).reparto || "x", "asegurar");
     for (const v of o.activos || []) {
       if (g[v] && g[v].length) continue;
       if (v === "crash") { g.crash = [[0, 100, 4]]; continue; }
       const agudo = AGUDOS.includes(v);
       if ((agudo && energia < 2) || (!agudo && energia < 3)) continue;   // las capas apagadas a propósito no se llenan
-      const lugares = agudo ? [3, 7, 11, 15, 1, 5, 9, 13] : [3, 7, 11, 14, 6, 10, 15, 2];
+      const lugares = agudo ? (v === "capa" ? [6, 14, 2, 10, 3, 7, 11, 15] : [3, 7, 11, 15, 1, 5, 9, 13, 2, 6, 10, 14]) : [3, 7, 11, 14, 6, 10, 15, 2];
       const res = [];
       for (let c = 0; c < o.compases; c++) {
         const cuantos = agudo ? 2 + Math.round(o.densidad * 2) : 1 + (c % 2 === 1 && o.densidad > 0.5 ? 1 : 0);
@@ -374,7 +375,7 @@
         // Grilla llena: un golpe cada 4 compases, compartiendo paso en el compás que menos choques tenga
         // (así el Engranaje no pasa de 2 encuentros por compás), antes que quedar mudo.
         const ocup = {};
-        for (const ns of Object.values(g)) for (const [t] of ns) { const q = Math.floor(t / 6); ocup[q] = (ocup[q] || 0) + 1; }
+        for (const [w, ns] of Object.entries(g)) if (act.has(w)) for (const [t] of ns) { const q = Math.floor(t / 6); ocup[q] = (ocup[q] || 0) + 1; }
         const choques = (c) => Object.keys(ocup).filter((q) => Math.floor(q / 16) === c && ocup[q] > 1).length;
         for (let c0 = 0; c0 < o.compases; c0 += 4) {
           const cands = [];
