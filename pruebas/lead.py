@@ -9,7 +9,7 @@ llevar sus tensiones al acorde) y que el Estudio lo capture alineado con su fras
 import sys
 from pathlib import Path
 
-from goa import estudio, generador, lead, lead90
+from goa import estudio, generador, lead, lead90, leadpsy
 from goa.config import cargar, normalizar
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -94,6 +94,46 @@ def lead90_pruebas(cfg):
     return todo
 
 
+def leadpsy_pruebas(cfg):
+    """Lead Psy: las siete reglas del psytrance moderno."""
+    todo = True
+    print("\nLead Psy")
+    for s in ("P1", "P2", "P3", "P4"):
+        for rit in ("sincopado", "recto", "loco"):
+            p, cc = leadpsy.notas(s, ritmo=rit, largo=32)
+            ns = [n for n in p if n]
+            sil = 1 - len(ns) / len(p)
+            raiz = sum((n["g"] - leadpsy.R) % 7 == 0 for n in ns) / len(ns)
+            bombo = [i for i, n in enumerate(p) if n and i % 4 == 0 and not n["rafaga"]]
+            anclas = {i // 16 for i, n in enumerate(p) if n and n["ancla"] and i % 16 == 14}
+            pares = {c for c in range(32) if c % 2 == 1 and c % 16 != 15}
+            octavas = [i for i, n in enumerate(p) if n and n["g"] >= leadpsy.R + 7 and not n["rafaga"]]
+            aisladas = all(p[i - 1] is None and (i + 1 >= len(p) or p[i + 1] is None) for i in octavas)
+            corte = all(p[c * 16 + q] is None or (q == 14 and p[c * 16 + q]["v"] == 127) for c in (15, 31) for q in range(8, 16))
+            fuertes = [i % 16 for i, n in enumerate(p) if n and n["v"] >= 118 and not n["ancla"] and not n["rafaga"]]
+            todo &= ok(0.44 <= sil <= 0.66 and raiz >= 0.55 and not bombo and anclas >= pares and aisladas and corte
+                       and sum(f in leadpsy.CONTRA for f in fuertes) / len(fuertes) > 0.85,
+                       f"{s} {rit}: {sil:.0%} silencio, {raiz:.0%} raíz, nada en el bombo, ancla en el 15 de los pares, octavas aisladas, corte del 16")
+        p = leadpsy.notas(s)[0]
+        raf = [n["rafaga"] for i, n in enumerate(p) if n and n["rafaga"]]
+        todo &= ok(raf and all(3 <= x[0] <= 6 and x[2] == 3 for x in raf), f"{s}: ráfagas de 3 a 6 golpes una fusa después del bombo ({len(raf)})")
+        a = [n for n in leadpsy.notas(s, rol="pregunta")[0] if n]
+        b = [n for n in leadpsy.notas(s, rol="respuesta")[0] if n]
+        todo &= ok(all(n["rol"] == "A" for n in a) and all(n["rol"] in ("B", "ancla") for n in b),
+                   f"{s}: el rol separa la pregunta ({len(a)}) y la respuesta ({len(b)}) para dos máquinas")
+        vels = [n["v"] for n in p if n and not n["rafaga"]]
+        medias = sum(66 <= v <= 109 for v in vels) / len(vels)
+        todo &= ok(min(vels) <= 65 and max(vels) >= 120 and medias < 0.1, f"{s}: velocity en saltos bruscos ({medias:.0%} en el medio)")
+    base = dict(estilo="psytrance", figura="melodia", seed="P1", lead_tipo="psy", densidad=1.0)
+    clip = estudio.capturar(cfg, "sec0", compases=16, ajustes=base, pura=True)["notas"]
+    esperadas = sum(n["rafaga"][0] if n["rafaga"] else 1 for n in leadpsy.notas("P1")[0] if n)
+    todo &= ok(len(clip) == esperadas and not any(n[0] % 24 == 0 for n in clip), f"en el motor suena entero, con las ráfagas y nada en el bombo ({len(clip)})")
+    for k, v in (("leadpsy_ritmo", "loco"), ("leadpsy_rol", "pregunta"), ("leadpsy_ancla", "16"), ("leadpsy_rafagas", 0.0), ("leadpsy_raiz", 0.85)):
+        otro = estudio.capturar(cfg, "sec0", compases=16, ajustes=dict(base, **{k: v}), pura=True)["notas"]
+        todo &= ok(otro != clip, f"{k} cambia lo que suena")
+    return todo
+
+
 def main():
     todo = True
     seeds = [f"L{i}" for i in range(24)]
@@ -150,6 +190,7 @@ def main():
         otro = estudio.capturar(cfg, "sec0", compases=16, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
     todo &= lead90_pruebas(cfg)
+    todo &= leadpsy_pruebas(cfg)
     print("\nTODO BIEN" if todo else "\nHAY FALLAS")
     return 0 if todo else 1
 

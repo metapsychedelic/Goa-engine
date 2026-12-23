@@ -182,6 +182,8 @@ async function generarPista(t, nueva) {
   const c0 = t.control || {};
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "noventa")
     t.compases = Math.max(t.compases || 8, +(c0.lead90_largo ?? 32));   // el lead 90s dura su evolución (16 o 32)
+  if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "psy")
+    t.compases = Math.max(t.compases || 8, +(c0.leadpsy_largo ?? 16));  // el lead psy: bloques de 16 con su corte
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
     seeds: !nueva && t.seed ? [t.seed] : undefined});
   const c = r.candidatas[0];
@@ -504,6 +506,19 @@ const RESOL_TXT = {tonica: "En la tónica", quinta: "En la quinta", colgada: "Co
 const NIVELES_TONICA = [[0, "Desactivado"], [0.25, "25 %"], [0.5, "50 %"], [0.75, "75 %"], [1, "100 % (todas)"]];
 function extraFigura(t, o) {
   const fig = (t.control || {}).figura;
+  if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "psy") return [
+    ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
+    ["leadpsy_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (células de 3 o 5)"], ["recto", "Recto (corcheas en contratiempo)"], ["loco", "Locura (mezcla, con las reglas)"]]],
+    ["leadpsy_largo", "Bloque", 16, [[16, "16 compases"], [32, "32 compases (dos bloques)"]]],
+    ["leadpsy_fase", "Fase", "evoluciona", [["evoluciona", "Evoluciona (1-4 · 5-8 · 9-15 · corte)"], ["presentacion", "Presentación"], ["tension", "Tensión"], ["maxima", "Diálogo máximo"]]],
+    ["leadpsy_rol", "Rol", "ambos", [["ambos", "Pregunta y respuesta"], ["pregunta", "Solo pregunta (A)"], ["respuesta", "Solo respuesta (B)"]]],
+    ["leadpsy_ancla", "Golpe ancla", "15", [["15", "Paso 15 (compases 2 y 4)"], ["16", "Paso 16"], ["12", "Paso 12"], ["sin", "Sin ancla"]]],
+    ["leadpsy_raiz", "Peso de la raíz", 0.6, null, 90], ["leadpsy_silencio", "Silencio", 0.52, null, 60],
+    ["leadpsy_disparos", "Disparos de octava", 0.4], ["leadpsy_rafagas", "Ráfagas (tiempo 4)", 0.6],
+    ["leadpsy_tipo_rafaga", "Tipo de ráfaga", "auto", [["auto", "La elige la seed"], ["fusas", "Fusas"], ["tresillos", "Tresillos"]]],
+    ["leadpsy_caidas", "Caídas de tono", 0.5],
+    ["leadpsy_respiros", "Respiros", "auto", [["auto", "Auto (pocos en la locura)"], ["sin", "Sin"], ["pocos", "Pocos"], ["varios", "Varios"], ["muchos", "Muchos"]]],
+    ["leadpsy_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];
   if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "noventa") return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
     ["lead90_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (esquiva el bombo)"], ["straight", "Straight (en el tiempo)"], ["loco", "Locura psy (mezcla todo)"]]],
@@ -637,7 +652,7 @@ const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", psygoa: "PsyGoaEngine (Gemini)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
-  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
+  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Lead Psy", "psytrance", "melodia", "psy"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
@@ -718,12 +733,12 @@ function tarjetaInst(t) {
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
     tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura, tipoLead]) =>
       boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"});
-        if (figura === "melodia") t.control.lead_tipo = tipoLead || ((t.control.lead_tipo === "noventa") ? "auto" : t.control.lead_tipo || "auto");
+        if (figura === "melodia") t.control.lead_tipo = tipoLead || (["noventa", "psy"].includes(t.control.lead_tipo) ? "auto" : t.control.lead_tipo || "auto");
         if (figura === "melodia") t.compases = Math.max(16, t.compases || 8);           // el lead respira en 16 compases (dos vueltas)
         if (figura === "piano") t.control.posicion = "todos";                            // el piano dice él dónde cae cada nota
         await generarPista(t, true); }),
         {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura)
-          && (figura !== "melodia" || ((t.control || {}).lead_tipo === "noventa") === !!tipoLead) ? "sel" : ""}))]) : null,
+          && (figura !== "melodia" || (tipoLead ? (t.control || {}).lead_tipo === tipoLead : !["noventa", "psy"].includes((t.control || {}).lead_tipo))) ? "sel" : ""}))]) : null,
     el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
       el("label", {className: "ctl"}, [el("span", {textContent: "Seed"}), el("input", {type: "text", value: t.seed || "", maxLength: 20, size: 11, ariaLabel: `Seed ${nombreInst(t)}`,
         onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== t.seed) hacer(async () => { recordar(t); t.seed = v; await generarPista(t, false); }); }})]),

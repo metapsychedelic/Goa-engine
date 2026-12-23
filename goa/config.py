@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, lead90, pads, raga
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, lead90, leadpsy, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -782,7 +782,7 @@ ESQUEMA_SECUENCIA = {
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
     # Figura «melodía» (psytrance): el lead, la voz cantante (goa/lead.py). El remate usa «remate» como fuerza.
-    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS + ("noventa",)),
+    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS + ("noventa", "psy")),
     "lead_tension": (float, 0.3, 0.0, 1.0),
     "lead_resolucion": (str, "tonica", None, lead.RESOLUCIONES),
     "lead_remate": (str, "auto", None, ("auto", "") + lead.REMATES),
@@ -802,6 +802,20 @@ ESQUEMA_SECUENCIA = {
     "lead90_ritmo": (str, "sincopado", None, lead90.RITMOS),
     "lead90_respiros": (str, "auto", None, lead90.RESPIROS),
     "lead90_tonica": (float, 0.75, 0.0, 1.0),     # largas y fuertes que caen en la tónica
+    # Lead Psy (goa/leadpsy.py): silencio activo, golpe ancla, pregunta y respuesta, raíz, ráfagas, corte del 16.
+    "leadpsy_ritmo": (str, "sincopado", None, leadpsy.RITMOS),
+    "leadpsy_rol": (str, "ambos", None, leadpsy.ROLES),
+    "leadpsy_ancla": (str, "15", None, leadpsy.ANCLAS),
+    "leadpsy_raiz": (float, 0.6, 0.55, 0.9),
+    "leadpsy_silencio": (float, 0.52, 0.45, 0.6),
+    "leadpsy_disparos": (float, 0.4, 0.0, 1.0),
+    "leadpsy_rafagas": (float, 0.6, 0.0, 1.0),
+    "leadpsy_tipo_rafaga": (str, "auto", None, leadpsy.RAFAGAS),
+    "leadpsy_caidas": (float, 0.5, 0.0, 1.0),
+    "leadpsy_largo": (int, 16, 16, 32),
+    "leadpsy_fase": (str, "evoluciona", None, leadpsy.FASES),
+    "leadpsy_filtro": (bool, True, None, None),
+    "leadpsy_respiros": (str, "auto", None, leadpsy.RESPIROS),
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -937,6 +951,9 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos", "lead_tonica",
                  "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
                  "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
+                 "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
+                 "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
+                 "leadpsy_respiros",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",

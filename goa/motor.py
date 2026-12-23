@@ -1389,6 +1389,12 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 s.sonando[nota] = max(s.sonando[nota], inicio + duracion)
             elif "roll" in p and not slide and (p.get("ratchet", 1) > 1 or p.get("orn")):
                 self._tocar_roll(s, p, inicio, nota, velocidad, duracion, tonalidad)
+            elif not slide and p.get("rafaga"):
+                # Lead Psy: la ametralladora (n golpes cada t ticks desde `desde`, en crescendo), misma nota.
+                n, t, desde = (list(p["rafaga"]) + [0])[:3]
+                for k in range(int(n)):
+                    vel = max(1, min(127, round(velocidad * (0.55 + 0.45 * k / max(1, n - 1)))))
+                    self._programar(s, inicio + desde + k * t, nota, vel, max(1, t - 1))
             elif not slide and p.get("fusa"):
                 # Lead 90s: doble golpe en fusas (la misma nota o medio tono arriba), nervio mecánico.
                 mitad = TICKS_POR_PASO // 2

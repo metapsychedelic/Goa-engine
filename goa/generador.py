@@ -480,6 +480,14 @@ def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal
     if familia == "psytrance" and figura == "melodia":
         from . import lead as voz          # el lead: 16 compases (dos vueltas de una frase de 8), no usa frase
         aj = dict(lead or {})
+        if aj.get("tipo") == "psy":        # el lead del psytrance moderno: silencio, ancla, diálogo y corte
+            from . import leadpsy
+            n = {k[4:]: v for k, v in aj.items() if k.startswith("psy_")}
+            return leadpsy.patron(seed, n.get("ritmo", "sincopado"), n.get("rol", "ambos"), str(n.get("ancla", "15")),
+                                  float(n.get("raiz", 0.6)), float(n.get("silencio", 0.52)), float(n.get("disparos", 0.4)),
+                                  float(n.get("rafagas", 0.6)), n.get("tipo_rafaga", "auto"), float(n.get("caidas", 0.5)),
+                                  int(n.get("largo", 16)), n.get("fase", "evoluciona"), bool(n.get("filtro", True)),
+                                  n.get("respiros", "auto"))
         if aj.get("tipo") == "noventa":    # el lead 90s: 16 o 32 compases con su evolución
             from . import lead90
             n = {k[3:]: v for k, v in aj.items() if k.startswith("90_")}
