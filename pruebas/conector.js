@@ -154,6 +154,19 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   assert(r.filtro.sec1.every((x) => typeof x[1] === "number") && r.filtro.sec1[0][1] === 40 && r.filtro.sec1[r.filtro.sec1.length - 1][1] === 127, "la curva dibujada manda");
   assert.deepStrictEqual(C.deCurva([50, 50, 50, 60, null, 70], 1), [[0, 50], [12, 50], [18, 60], [30, 70]], "puntos sin repetir los iguales");
 }
+// Fills del Estudio: remate del rise y fill del corte (llegan hechos en op.fillNotas)
+{
+  const fe = {d: "c", pasos: 16, notas: [[0, 60, 100, 3], [24, 62, 110, 3], [84, 62, 127, 3]]};
+  const r = C.construir(A, B, {tipo: "drop", largo: 8, break: 4, corte: 4, seed: 1, remate: "e:baterista", fillNotas: fe});
+  const ini = 8 * 96 - 24 - 96;
+  assert.deepStrictEqual(r.c.filter((x) => x[0] >= ini).map((x) => x[0] - ini), [0, 24, 84], "el remate reemplaza el final del rise y termina antes del silencio");
+  assert(r.c.some((x) => x[1] === 62 && x[0] < ini && x[0] >= 4 * 96), "antes del remate sigue el redoble");
+  const c = C.construir(A, B, {tipo: "corte", largo: 2, corte: 4, seed: 1, fill: "e:caja", fillNotas: fe});
+  assert.deepStrictEqual(c.c.filter((x) => x[0] >= 192 - 24 - 96).map((x) => x[1]), [60, 62, 62], "en el corte, el fill del Estudio");
+  const propio = C.construir(A, B, {tipo: "corte", largo: 2, corte: 4, seed: 1, fill: "caja"});
+  assert(propio.c.filter((x) => x[1] === 62 && x[0] >= 192 - 24 - 48).length >= 5, "el fill de caja propio sigue siendo otro");
+  assert(!C.construir(A, B, {tipo: "drop", largo: 8, break: 4, seed: 1, fillNotas: fe}).tramos.remate, "sin remate elegido, no se usa");
+}
 // Lo de A sigue donde A quedó, y lo de B llega a su compás 1
 {
   const marca = {largo: 4, c: [], m: [], inst: [{pista: "sec0", notas: [0, 1, 2, 3].map((b) => [b * 96, 60 + b, 100, 3])}]};

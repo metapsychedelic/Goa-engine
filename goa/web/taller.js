@@ -1455,11 +1455,30 @@ async function crearConector(i, tipo) {
   await abrirEscena(i + 1, false, true);
   nota(`Conector entre «${A.nombre}» y «${B.nombre}»: ${L} compases (lo que venía después se corrió). A y B no cambiaron.`);
 }
+// Los fills del Estudio para el conector (remate del rise o fill del corte): se piden al compositor de beats y
+// quedan guardados en el conector; se vuelven a pedir si cambia el tipo, el largo, la máquina o la seed.
+async function traerFillConector() {
+  const k = S.conector, tipo = k.tipo === "corte" ? k.fill : (["drop", "halftime", "barrido"].includes(k.tipo) ? k.remate : "");
+  if (!tipo || !Conector.esDelEstudio(tipo)) { delete k.fillNotas; return; }
+  const pasos = Math.max(2, Math.min(32, k.tipo === "corte" ? (k.largoFill || 8) : (k.largoRemate || 16)));
+  const fuentes = [fuenteEscena(k.de), fuenteEscena(k.a)].filter(Boolean);
+  const hay = (d) => fuentes.some((f) => (f[d] || []).length);
+  const d = k.fillEn === "m" || k.fillEn === "c" ? k.fillEn : hay("c") || !hay("m") ? "c" : "m";
+  const clave = `${tipo}:${pasos}:${d}:${k.seed}`;
+  if (k.fillNotas && k.fillNotas.clave === clave) return;
+  const filas = [{nombre: "Bombo", nota: 36, papel: "bombo"}, {nombre: "Caja", nota: 38, papel: "caja"}, {nombre: "Hat", nota: 42, papel: "hat"},
+    {nombre: "Hat abierto", nota: 46, papel: "capa"}, {nombre: "Tom", nota: 45, papel: "tom"}];
+  const r = await api("/api/estudio/bateria", Object.assign({modo: "fill", estilo: tipo.slice(2), pasos, cuantas: 1, crash: false, voces: ["bombo", "caja", "tom"]},
+    d === "m" ? {kit: true, filas} : {}));
+  const notas = ((((r.candidatas || [])[0] || {}).clip || {}).notas || []).map((x) => x.slice(0, 4));
+  k.fillNotas = {clave, d, pasos, notas};
+}
 async function cambiarConector(cambios) {
   // Lo del break, el rise, las voces, el beat o la forma se escucha en el conector entero (en el loop de la vuelta
   // no se oirían); el silencio y lo que suena en él siguen en el loop de la vuelta si lo estabas usando.
   if (Object.keys(cambios).some((k) => !["corte", "vuelta"].includes(k))) escuchaVuelta = false;
   Object.assign(S.conector, cambios);
+  await traerFillConector();
   armarConector(); pintar(); await guardarEscena();   // y vuelve a sonar (lo hace `hacer`)
 }
 async function largoConector(nuevo) {
@@ -1587,10 +1606,16 @@ function tarjetaConector() {
     ctl(k.tipo === "halftime" ? "Medio tiempo (compases)" : k.tipo === "barrido" ? "Antes de que entre B (compases)" : "Break (compases)",
       num(k.break ?? Math.round(L / 2), 1, Math.max(1, L - 1), (v) => cambiarConector({break: Math.max(1, Math.min(L - 1, v))}), "Compases de break")),
     ctl("Beat en el break", selector(k.beat.break || "auto", Conector.BEAT_BREAK, (v) => hacer(() => cambiarConector({beat: Object.assign({}, k.beat, {break: v})})), "Beat en el break")),
-    ctl("Beat en el rise", selector(k.beat.rise || "auto", Conector.BEAT_RISE, (v) => hacer(() => cambiarConector({beat: Object.assign({}, k.beat, {rise: v})})), "Beat en el rise")));
+    ctl("Beat en el rise", selector(k.beat.rise || "auto", Conector.BEAT_RISE, (v) => hacer(() => cambiarConector({beat: Object.assign({}, k.beat, {rise: v})})), "Beat en el rise")),
+    ctl("Remate del rise", selector(k.remate || "", [["", "Sin remate"], ...Conector.FILLS_ESTUDIO], (v) => hacer(() => cambiarConector({remate: v})), "Remate del rise")));
+  if (conTramos && k.remate) filas.push(
+    ctl("Largo del remate", selector(String(k.largoRemate || 16), Conector.LARGOS_FILL.map(([v, t]) => [String(v), t]), (v) => hacer(() => cambiarConector({largoRemate: +v})), "Largo del remate")));
   if (k.tipo === "corte") filas.push(
-    ctl("Fill", selector(k.fill || "caja", Conector.FILLS, (v) => hacer(() => cambiarConector({fill: v})), "Tipo de fill")),
+    ctl("Fill", selector(k.fill || "caja", [...Conector.FILLS, ...Conector.FILLS_ESTUDIO.map(([v, t]) => [v, "Estudio · " + t])], (v) => hacer(() => cambiarConector({fill: v})), "Tipo de fill")),
     ctl("Largo del fill", selector(String(k.largoFill || 8), Conector.LARGOS_FILL.map(([v, t]) => [String(v), t]), (v) => hacer(() => cambiarConector({largoFill: +v})), "Largo del fill")));
+  const fillEstudio = (conTramos && k.remate) || (k.tipo === "corte" && Conector.esDelEstudio(k.fill));
+  if (fillEstudio) filas.push(
+    ctl("Fill en", selector(k.fillEn || "", [["", "Auto (donde está la caja)"], ["c", "Circuit"], ["m", "MC-101 (con toms)"]], (v) => hacer(() => cambiarConector({fillEn: v})), "Máquina del fill")));
   // Las voces: un carril cada una (qué hace en cada tramo y su filtro dibujado).
   const voz = (pista) => (k.voces[pista] = k.voces[pista] || {});
   const cambiaVoz = (pista, campo) => (v) => hacer(() => { voz(pista)[campo] = v === "" ? null : v; return cambiarConector({voces: k.voces}); });

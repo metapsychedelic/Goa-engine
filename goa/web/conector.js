@@ -27,7 +27,12 @@
   const BEAT_RISE = [["auto", "Auto"], ["redoble", "Redoble que se acelera"], ["redoble_bombo", "Redoble + bombo"], ["bombo", "Bombo que se acelera"],
     ["entra_b", "Entra el beat de B"], ["sigue", "Sigue (el de A)"], ["nada", "Nada"]];
   const FILLS = [["caja", "Caja"], ["toms", "Toms (MC-101)"], ["caja_toms", "Caja y toms"], ["stutter", "Stutter del beat"], ["nada", "Sin fill"]];
-  const LARGOS_FILL = [[4, "1 tiempo"], [8, "2 tiempos"], [16, "1 compás"]];
+  const LARGOS_FILL = [[4, "1 tiempo"], [8, "2 tiempos"], [16, "1 compás"], [32, "2 compases"]];
+  // Los fills del compositor de beats del Estudio (goa/beats.py): el Taller los pide y los pasa en `op.fillNotas`.
+  const FILLS_ESTUDIO = [["baterista", "Baterista (bombo, caja y toms)"], ["mezcla", "Mezcla (redoblan varios)"], ["redoble", "Rise: caja y bombo que se aceleran"],
+    ["caja", "Redoble de caja con bombo de remate"], ["bombo", "Redoble de bombo"], ["bombo_corrido", "Bombo corrido"], ["bombo_caja", "Bombo y caja alternados"], ["corte", "Corte (quedan los hats)"]];
+  for (const f of FILLS_ESTUDIO) f[0] = "e:" + f[0];   // «e:caja» no se confunde con el fill de caja propio del conector
+  const esDelEstudio = (t) => FILLS_ESTUDIO.some(([k]) => k === t);
   const CRASH = [["", "Sin crash"], ["m", "Crash de la MC-101"], ["c", "Drum 4 de la Circuit"]];
   const COLAS = [["", "Nada"], ["remate", "Remate del lead"], ["eco", "Eco de un sinte"], ["sostiene", "Cola de un sinte (sostiene)"], ["reversa", "Sample en reversa"]];
   const ECOS = [[12, "Corchea"], [18, "Corchea con punto"], [24, "Negra"], [8, "Tresillo"]];
@@ -318,7 +323,7 @@
       res.tramos = {mitad};
     } else {
       // Corte con fill: A sigue; el fill ocupa el final (antes del silencio) y cada voz elige qué hace en él.
-      const largoFill = lim(op.largoFill || 8, 2, 16) * TP, ff = Math.max(0, tope - largoFill), ult = Math.max(0, tope - TC);
+      const largoFill = lim(op.largoFill || 8, 2, 32) * TP, ff = Math.max(0, tope - largoFill), ult = Math.max(0, tope - TC);
       for (const d of ["c", "m"]) res[d].push(...sigueA(A[d] || [], 0, L));
       for (const v of V) {
         if (!v.a) continue;
@@ -334,7 +339,7 @@
         } else ns = base.filter((x) => x[0] < ff).map((x) => [x[0], x[1], x[2], Math.max(1, Math.min(x[3], ff - x[0])), x[4]]);
         if (ns.length) res.inst[v.pista] = ns;
       }
-      const fill = op.fill || "caja", dCaja = maquinas(A).includes("c") ? "c" : maquinas(A)[0] || "c";
+      const fill = esDelEstudio(op.fill) ? "nada" : op.fill || "caja", dCaja = maquinas(A).includes("c") ? "c" : maquinas(A)[0] || "c";
       const pasos = Math.round((tope - ff) / TP);
       // Fill de caja: corcheas en la primera mitad y semicorcheas en la segunda, en crescendo (la seed quita alguna).
       const golpes = [];
@@ -363,6 +368,16 @@
       res.tramos = {fill: [ff / TC, tope / TC]};
     }
 
+    // Un fill del Estudio (remate del rise o el fill del corte): termina justo donde empieza el silencio y
+    // reemplaza lo que el beat tocaba ahí (en su máquina todo; en la otra, la caja).
+    const fe = op.fillNotas, usaFill = fe && fe.notas && fe.notas.length && (tipo === "corte" ? esDelEstudio(op.fill) : esDelEstudio(op.remate));
+    if (usaFill) {
+      const d = fe.d === "m" ? "m" : "c", otra = d === "m" ? "c" : "m", ini = Math.max(0, tope - fe.pasos * TP);
+      res[d] = res[d].filter((x) => x[0] < ini || x[0] >= tope);
+      res[otra] = res[otra].filter((x) => x[0] < ini || x[0] >= tope || !CAJA[otra].includes(x[1]));
+      for (const [t, n, v, du] of fe.notas) if (ini + t < tope) res[d].push([ini + t, n, v, du]);
+      res.tramos.remate = [ini / TC, tope / TC];
+    }
     unaVozPorSinte(res.inst, destinos);
     // El silencio del final (todo calla) y nada se pasa del puente.
     // (las marcas de origen solo sirven para armar: nada sale con ellas)
@@ -490,6 +505,6 @@
   }
 
   const api = {construir, unaVozPorSinte, aUnaVoz, deCurva, forma, TIPOS, CORTES, MODOS, MODOS_FILL, BEAT_BREAK, BEAT_RISE, FILLS, LARGOS_FILL,
-    CRASH, COLAS, ECOS, rol, trozo, azar, redoble};
+    CRASH, COLAS, ECOS, FILLS_ESTUDIO, esDelEstudio, rol, trozo, azar, redoble};
   if (typeof module !== "undefined") module.exports = api; else raiz.Conector = api;
 })(typeof window !== "undefined" ? window : globalThis);
