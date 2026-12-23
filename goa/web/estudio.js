@@ -3246,12 +3246,22 @@ function leerNotas(texto) {
 function panelRecorrido() {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
-  const r = E.rec || (E.rec = {notas: "", cada: 0, modo: "notas", anuncia: true, climax: -1, color: "", padFijo: false, segunda: -1});
-  const aplicar = (texto) => {
+  const r = E.rec || (E.rec = {notas: "", cada: 0, modo: "notas", anuncia: true, climax: -1, color: "", padFijo: false, segunda: -1, solo: true, alcance: "marcado"});
+  // «Lo marcado»: el tramo arrastrado en la línea; si no, el loop activo; si no, el bloque de armonía elegido.
+  const marcado = () => {
+    const lp = E.arreglo.loop || {}, b = E.arreglo.armonia[Math.min(E.armSel ?? 0, E.arreglo.armonia.length - 1)];
+    if (E.rango) return [Math.floor(E.rango.a / 16), Math.ceil(E.rango.b / 16), "tramo marcado"];
+    if (lp.activo) return [lp.desde, lp.hasta, "loop"];
+    return [b.desde, b.desde + b.compases, "bloque elegido"];
+  };
+  const [m0, m1, deQue] = marcado();
+  const aplicar = (texto, quitar) => {
     const pcs = leerNotas(texto), tonica = E.notasNombres.indexOf(E.arreglo.tema.tonica);
     if (!pcs) return aviso("Escribe notas separadas por espacio, p. ej. E D A E", true);
     const semis = pcs.map((pc) => Partes.semisDe(pc, tonica));
-    const prueba = JSON.parse(JSON.stringify(E.arreglo)), error = Partes.recorrido(prueba, semis, r.cada, r.modo, E.escalas, {anuncia: r.anuncia, climax: r.climax, color: r.color, padFijo: r.padFijo,
+    const prueba = JSON.parse(JSON.stringify(E.arreglo));
+    const [d, h] = r.alcance === "todo" ? [0, undefined] : marcado();
+    const error = Partes.recorrido(prueba, semis, r.cada, r.modo, E.escalas, {desde: d, hasta: h, solo: !quitar && r.solo, anuncia: r.anuncia, climax: r.climax, color: r.color, padFijo: r.padFijo,
       semis2: r.segunda >= 0 ? RECORRIDOS[r.segunda][1].map((g) => Partes.semisDe(E.notasNombres.indexOf(notaDeGrado(g)), tonica)) : null});
     if (error) return aviso(error, true);
     cambio((a) => { a.armonia = prueba.armonia; a.transiciones = prueba.transiciones; });
@@ -3259,6 +3269,10 @@ function panelRecorrido() {
   return el("div", {className: "arm-col"}, [
     el("div", {className: "arm-tit"}, [el("b", {textContent: "Recorrido de tónica"}), el("small", {className: "es-ayuda", textContent: `desde ${E.arreglo.tema.tonica}`})]),
     el("div", {className: "ed-campos ancho"}, [
+      grupo("Aplicar a", el("select", {"aria-label": "Aplicar a", onchange: (ev) => { r.alcance = ev.target.value; }},
+        [["marcado", `Lo marcado: compases ${m0 + 1}–${m1} (${deQue})`], ["todo", "Todo el tema"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: r.alcance === v})))),
+      el("label", {className: "ce-fila", title: "Deja la raíz fija en esos compases, para que la progresión y el giro no se sumen al recorrido"}, [
+        el("input", {type: "checkbox", checked: r.solo, onchange: (ev) => { r.solo = ev.target.checked; }}), "Solo el recorrido (sin progresión ni giro)"]),
       grupo("Cómo suena", el("div", {className: "x-chips"}, [["notas", "Mismas notas", "Las secuencias no cambian; el bajo, el pad y los remates pasan a la nueva tónica"],
         ["transportar", "Transportando", "Todo se mueve a la nueva tónica, como al cambiar la raíz en la Circuit"],
         ["mezcla", "Mezcla", "Mismas notas en todo el tema; solo el clímax se transporta (si le toca la tónica, sube un semitono)"]].map(([v, n, t]) =>
@@ -3283,7 +3297,7 @@ function panelRecorrido() {
       grupo("El tuyo", el("div", {className: "x-chips"}, [
         el("input", {value: r.notas, size: 18, placeholder: "E D A E", "aria-label": "Notas del recorrido", onchange: (ev) => { r.notas = ev.target.value; }}),
         boton("Aplicar", () => aplicar(r.notas)),
-        boton("Todo en la tónica", () => aplicar(E.arreglo.tema.tonica), {title: "Quita el recorrido (y el tono) de todo el tema"})]))]),
+        boton("Quitar recorrido", () => aplicar(E.arreglo.tema.tonica, true), {title: "Vuelve a la tónica y recupera la progresión, en lo que diga «Aplicar a»"})]))]),
     el("p", {className: "es-ayuda", textContent: "Elige las opciones y después toca un recorrido. Reemplaza el tono y el centro de los bloques. Ctrl+Z deshace."})]);
 }
 // Los controles de una armonía (la del tema o la de un bloque).

@@ -258,26 +258,30 @@
   function recorrido(a, semis, cada, modo, escalas, op) {
     op = op || {};
     const T = total(a);
-    if (!semis.length || !T) return "No hay recorrido";
+    const d = Math.max(0, Math.min(T, op.desde ?? 0)), h = Math.max(0, Math.min(T, op.hasta ?? T));
+    if (!semis.length || h <= d) return "No hay recorrido";
     // Sobre una copia sin el recorrido anterior (sus cortes se vuelven a juntar), así se puede probar uno tras otro.
     const base = JSON.parse(JSON.stringify(a));
-    for (const b of base.armonia || []) {
+    ajustarArmonia(base);
+    base.armonia = armoniaEntre(base, d, h);    // lo de fuera de [d, h) no se toca
+    for (const b of base.armonia) {
       if (b.color) b.escala = a.tema.escala;
+      if (b.prog_antes) { const [modo0, prog, acordes, giro] = b.prog_antes.split("|"); Object.assign(b, {modo: modo0, progresion: prog, acordes, giro, prog_antes: ""}); }
       Object.assign(b, {centro: 0, tono: 0, anuncia: false, pad_fijo: false, color: false, propia: true});
     }
     juntarIguales(base);
-    ajustarArmonia(base);
     const cx = op.climax >= 0 && op.climax < a.partes.length ? op.climax : climaxDe(a);
     const cA = inicio(a, cx), cB = cA + a.partes[cx].compases;
     let lista;
     if (op.semis2 && op.semis2.length && a.partes.length > 1) {
-      let mitad = 0, mejor = T;
-      for (let i = 1; i < a.partes.length; i++) { const x = inicio(a, i); if (Math.abs(x - T / 2) < mejor) { mejor = Math.abs(x - T / 2); mitad = x; } }
-      lista = [...tramos(a, semis, cada, 0, mitad, cA), ...tramos(a, op.semis2, cada, mitad, T, cA)];
-    } else lista = tramos(a, semis, cada, 0, T, cA);
-    const res = [];
+      const medio = (d + h) / 2;
+      let mitad = Math.round(medio), mejor = (h - d) / 4;
+      for (let i = 1; i < a.partes.length; i++) { const x = inicio(a, i); if (x > d && x < h && Math.abs(x - medio) < mejor) { mejor = Math.abs(x - medio); mitad = x; } }
+      lista = [...tramos(a, semis, cada, d, mitad, cA), ...tramos(a, op.semis2, cada, mitad, h, cA)];
+    } else lista = tramos(a, semis, cada, d, h, cA);
+    const res = [], previo = armoniaEntre(a, 0, d).pop();
     for (let k = 0; k < lista.length; k++) {
-      const [u, s] = lista[k], v = k + 1 < lista.length ? lista[k + 1][0] : T;
+      const [u, s] = lista[k], v = k + 1 < lista.length ? lista[k + 1][0] : h;
       // En «mezcla» el clímax es un tramo aparte, el único que se transporta.
       const cortes = [u, ...(modo === "mezcla" ? [cA, cB].filter((x) => x > u && x < v) : []), v];
       for (let t = 0; t < cortes.length - 1; t++) {
@@ -292,16 +296,17 @@
             if (centro < -4) centro += iv.length;      // el bajo no se hunde
           }
           // En la mezcla, si al clímax le toca la tónica, sube un semitono (si no, no se notaría).
-          const tono = !transporta ? 0 : modo === "mezcla" && s === 0 ? 1 : s, x = res[res.length - 1];
+          const tono = !transporta ? 0 : modo === "mezcla" && s === 0 ? 1 : s, x = res[res.length - 1] || previo;
           res.push(Object.assign(b, {propia: true, centro, tono, color, pad_fijo: !!op.padFijo && centro !== 0,
-            anuncia: !!(op.anuncia && x && (x.centro !== centro || x.tono !== tono))}));
+            anuncia: !!(op.anuncia && x && ((x.centro || 0) !== centro || x.tono !== tono))}));
+          if (op.solo) Object.assign(b, {prog_antes: [b.modo, b.progresion, b.acordes || "", b.giro || ""].join("|"), modo: "progresion", progresion: "drone_modal", acordes: "", giro: ""});
         }
       }
     }
-    a.armonia = res;
+    reemplazarArmonia(a, d, h, res);
     // Los fills del anuncio: un compás antes de cada cambio, donde no hayas puesto ya una transición. Los de un
     // recorrido anterior (id «rec…») se quitan.
-    a.transiciones = (a.transiciones || []).filter((t) => !String(t.id).startsWith("rec"));
+    a.transiciones = (a.transiciones || []).filter((t) => !(String(t.id).startsWith("rec") && t.hasta >= d * 16 && t.hasta < h * 16));
     for (const b of res.filter((x) => x.anuncia)) {
       const hasta = b.desde * 16;
       if (a.transiciones.some((t) => t.hasta === hasta)) continue;

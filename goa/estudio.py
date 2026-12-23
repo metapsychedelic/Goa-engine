@@ -897,6 +897,8 @@ def validar_bloque(b, tema):
             "anuncia": bool(b.get("anuncia")),
             # Recorrido: el pad no sigue al centro (choca a propósito con el bajo) y marca de escala cambiada por color.
             "pad_fijo": bool(b.get("pad_fijo")), "color": bool(b.get("color")),
+            # La progresión que tenía antes de que el recorrido la dejara fija («modo|progresión|acordes|giro»).
+            "prog_antes": str(b.get("prog_antes") or "")[:120],
             # Quién manda (como el «conjunto» de Yantra): con «pad» el pad guía y las secuencias y el bajo
             # se ajustan a cada acorde; con «solo», solo el pad cambia de acorde y lo demás queda en la tónica.
             "guia": "solo" if b.get("guia") == "solo" else "pad",

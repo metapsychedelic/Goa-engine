@@ -103,3 +103,18 @@ console.log("partes (marcas): TODO OK");
   assert.deepStrictEqual(a.armonia.map((b) => [b.compases, b.escala, b.color]), [[128, "frigio", false]]);
   console.log("partes (opciones): TODO OK");
 }
+
+// Recorrido solo en un tramo, sin progresión.
+{
+  const P5 = require("../goa/web/partes.js"), assert = require("assert");
+  const esc = {frigio: [0, 1, 3, 5, 7, 8, 10]};
+  const a = {tema: {tonica: "E", escala: "frigio"}, partes: Array.from({length: 4}, () => ({compases: 16})), pistas: [], regiones: [],
+    armonia: [{desde: 0, compases: 64, tonica: "E", escala: "frigio", tono: 0, modo: "progresion", progresion: "i_bII", acordes: "", giro: "bII"}], transiciones: []};
+  P5.recorrido(a, [0, -2, 0], 0, "notas", esc, {desde: 16, hasta: 40, solo: true, anuncia: true});
+  assert.ok(a.armonia.every((b) => (b.desde >= 16 && b.desde < 40) === (b.progresion === "drone_modal")));
+  assert.ok(a.armonia.every((b) => !b.centro || (b.desde >= 16 && b.desde + b.compases <= 40)));
+  assert.strictEqual(a.armonia.reduce((x, b) => { assert.strictEqual(b.desde, x); return x + b.compases; }, 0), 64);
+  P5.recorrido(a, [0], 0, "notas", esc, {});
+  assert.ok(a.armonia.every((b) => b.progresion === "i_bII" && b.giro === "bII" && !b.centro));
+  console.log("partes (tramo): TODO OK");
+}
