@@ -185,11 +185,14 @@ def _fase_de(compas, largo, fase):
 
 
 def notas(seed, celula="auto", ciclo=1, pedal=0.4, saltos=0.6, silencio=0.25, slides=0.25, fusas=0.12,
-          largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto"):
+          largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto", tonica=0.75):
     """Pasos del lead: lista de largo*16 con None o {g, v, slide, fusa, pico[, d]}, y la curva de filtro (CC por paso o None)."""
+    if tonica > 0:
+        pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, respiros, 0)
+        return _a_tonica(random.Random(f"lead90-tonica:{seed}"), pasos, tonica, fase), cc
     cuanto = CUANTO_RESPIRA.get(respiros, 0.5 if ritmo == "loco" else 0.0)
     if cuanto > 0:
-        pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, "sin")
+        pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, "sin", 0)
         return _respirar(random.Random(f"lead90-respira:{seed}"), pasos, cuanto, len(pasos) // 16, fase), cc
     if ritmo == "loco":
         return _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro)
@@ -330,8 +333,8 @@ def _largas(fuente, r):
 
 def _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro):
     r = random.Random(f"lead90-loco:{seed}")
-    sinc, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "sincopado")
-    rect, _ = notas(f"{seed}:recto", "auto", ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "straight")
+    sinc, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "sincopado", "sin", 0)
+    rect, _ = notas(f"{seed}:recto", "auto", ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, "straight", "sin", 0)
     largo = len(sinc) // 16
     plan, pasos = [], []
     for b in range(largo // 2):
@@ -377,6 +380,20 @@ def _loco(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fa
     return pasos, cc
 
 
+def _a_tonica(r, pasos, cuanto, fase="evoluciona"):
+    """Las largas y las fuertes (acentos y picos) caen en la tónica, en la octava más cercana; las quintas
+    de las cadencias de los respiros se quedan (dejan la frase abierta)."""
+    largo = len(pasos) // 16
+    for i, n in enumerate(pasos):
+        if not n or n["pedal"] or n.get("cad") or n["g"] % 7 == 0:
+            continue
+        if (n.get("d", 1) > 1 or n["v"] >= 118 or n["pico"]) and r.random() < cuanto:
+            techo = MEL + 6 if _fase_de(i // 16, largo, fase) == "hipnosis" else TOPE   # la hipnosis no sale de su octava
+            g = 7 * round(n["g"] / 7 + 0.01)
+            n["g"] = max(MEL, g if g <= techo else g - 7)
+    return pasos
+
+
 def _respirar(r, pasos, cuanto, largo, fase):
     """Huecos con intención. La última nota antes del silencio cae en un tiempo (con el bombo) y resuelve
     la frase: tónica en el 3.er compás (cierre), tónica o quinta en el 1.º y 2.º (queda abierta). A veces
@@ -397,7 +414,7 @@ def _respirar(r, pasos, cuanto, largo, fase):
     def cadencia(t, clase, d, fin):
         """Nota que resuelve en el tiempo `t` y silencio hasta `fin` (con anacrusa a veces)."""
         callar(t, fin)
-        pasos[t] = {"g": cerca(clase, t), "pedal": False, "v": r.randint(118, 126), "slide": False, "fusa": None, "pico": False, "d": d}
+        pasos[t] = {"g": cerca(clase, t), "pedal": False, "v": r.randint(118, 126), "slide": False, "fusa": None, "pico": False, "d": d, "cad": True}
         if fin % 16 == 0 and fin < len(pasos) and r.random() < 0.45 and fin - 1 > t + d:
             pasos[fin - 1] = {"g": cerca(r.choice([2, 4]), fin), "pedal": False, "v": r.randint(72, 86), "slide": False, "fusa": None, "pico": False}
 
@@ -431,9 +448,9 @@ def _respirar(r, pasos, cuanto, largo, fase):
 
 
 def patron(seed, celula="auto", ciclo=1, pedal=0.4, saltos=0.6, silencio=0.25, slides=0.25, fusas=0.12,
-           largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto"):
+           largo=32, fase="evoluciona", filtro=True, ritmo="sincopado", respiros="auto", tonica=0.75):
     """El patrón para el motor (pasos libres de la posición y de la armonía, como el lead)."""
-    pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, respiros)
+    pasos, cc = notas(seed, celula, ciclo, pedal, saltos, silencio, slides, fusas, largo, fase, filtro, ritmo, respiros, tonica)
     res = []
     for i, n in enumerate(pasos):
         if not n:

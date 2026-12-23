@@ -483,7 +483,7 @@ function extraFigura(t, o) {
       ["apertura", "Apertura"], ["climax", "Clímax"]]],
     ["lead90_celula", "Célula", "auto", [["auto", "La elige la seed"], ["3", "3 semicorcheas"], ["5", "5 semicorcheas"], ["7", "7 semicorcheas"]]],
     ["lead90_ciclo", "La célula gira", 1, [[1, "Cada compás (A A' A B estricto)"], [2, "2 compases (espiral)"], [4, "4 compases (espiral larga)"]]],
-    ["lead90_pedal", "Pedal en la raíz", 0.4, null, 60], ["lead90_saltos", "Saltos +12 / +24", 0.6],
+    ["lead90_pedal", "Pedal en la raíz", 0.4, null, 60], ["lead90_saltos", "Saltos +12 / +24", 0.6], ["lead90_tonica", "Largas y fuertes a la tónica", 0.75],
     ["lead90_silencio", "Silencios (delay 3/16)", 0.25, null, 45], ["lead90_slides", "Slides (glide)", 0.25, null, 50],
     ["lead90_fusas", "Doble golpe en fusas", 0.12, null, 40], ["lead90_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];
   if (t.estilo === "psytrance" && fig === "melodia" && o.lead_tipo) return [

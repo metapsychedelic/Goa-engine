@@ -76,6 +76,10 @@ def lead90_pruebas(cfg):
                   and (not sin[i] or any(sin[i + 1 + k] for k in range(3)))]
         bien = [i for i in nuevas if i % 4 == 0 and con[i]["g"] % 7 in (0, 4)]
         todo &= ok(nuevas and len(bien) / len(nuevas) > 0.8, f"{s}: antes de cada respiro, nota en el tiempo que resuelve ({len(bien)}/{len(nuevas)})")
+    for t, piso in ((1.0, 0.99), (0.75, 0.7)):
+        f = [n for s in ("K7", "A1") for rit in ("sincopado", "straight", "loco") for n in lead90.notas(s, ritmo=rit, tonica=t)[0]
+             if n and not n["pedal"] and not n.get("cad") and (n.get("d", 1) > 1 or n["v"] >= 118 or n["pico"])]
+        todo &= ok(sum(n["g"] % 7 == 0 for n in f) / len(f) >= piso, f"largas y fuertes a la tónica {t:.0%}: {sum(n['g'] % 7 == 0 for n in f) / len(f):.0%}")
     a = lead90.notas("Z1", celula="3", largo=16)[0]
     todo &= ok(len(a) == 256 and lead90.notas("Z1", celula="3", largo=16)[0] == a, "16 compases, determinista")
     f = lead90.notas("Z1", largo=16, fase="hipnosis")[0]
@@ -84,7 +88,7 @@ def lead90_pruebas(cfg):
     clip = estudio.capturar(cfg, "sec0", compases=32, ajustes=base, pura=True)["notas"]
     esperadas = sum(1 + (1 if n["fusa"] else 0) for n in lead90.notas("A1")[0] if n)
     todo &= ok(len(clip) == esperadas, f"en el motor suena entero, con las fusas ({len(clip)} de {esperadas})")
-    for k, v in (("lead90_celula", "7"), ("lead90_fase", "climax"), ("lead90_pedal", 0.55), ("lead90_ciclo", 2), ("lead90_slides", 0.0), ("lead90_ritmo", "straight"), ("lead90_ritmo", "loco"), ("lead90_respiros", "muchos")):
+    for k, v in (("lead90_celula", "7"), ("lead90_fase", "climax"), ("lead90_pedal", 0.55), ("lead90_ciclo", 2), ("lead90_slides", 0.0), ("lead90_ritmo", "straight"), ("lead90_ritmo", "loco"), ("lead90_respiros", "muchos"), ("lead90_tonica", 0.0)):
         otro = estudio.capturar(cfg, "sec0", compases=32, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
     return todo
