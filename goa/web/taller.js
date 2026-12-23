@@ -331,8 +331,16 @@ async function hacer(fn) {
   finally { document.body.style.cursor = ""; }
 }
 
-function selector(valor, opciones, alCambiar, rotulo) {
+function selector(valor, opciones, alCambiar, rotulo, flechas) {
   const s = el("select", {onchange: (ev) => alCambiar(ev.target.value)}, opciones.map(([v, t]) => el("option", {value: v, textContent: t})));
+  // Con `flechas`, ↓ → pasan al siguiente y ↑ ← al anterior sin abrir la lista (para ir probando patches).
+  if (flechas) s.onkeydown = (ev) => {
+    const d = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[ev.key];
+    if (!d || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    ev.preventDefault();
+    const i = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d));
+    if (i !== s.selectedIndex) { s.selectedIndex = i; alCambiar(s.value); }
+  };
   s.value = valor; s.setAttribute("aria-label", rotulo); return s;
 }
 function deslizador(valor, max, alCambiar, rotulo, ver) {
@@ -771,7 +779,7 @@ function tarjetaInst(t) {
       boton("+", () => hacer(async () => { t.octava = Math.min(4, t.octava + 1); }), {title: "Subir octava", ariaLabel: `Subir octava ${nombreInst(t)}`})]),
     el("div", {className: "ctls"}, [
       el("label", {className: "ctl"}, [el("span", {textContent: "Patch"}), selector(String(t.patch || 0), [["0", "Sin cambio"], ...[...Array(128).keys()].map((i) => [String(i + 1), String(i + 1)])],
-        (v) => hacer(async () => { t.patch = +v; if (t.patch) await midi(t, {pc: t.patch}); }), `Patch ${nombreInst(t)}`)]),
+        (v) => hacer(async () => { t.patch = +v; if (t.patch) await midi(t, {pc: t.patch}); }), `Patch ${nombreInst(t)}`, true)]),
       el("label", {className: "ctl", title: `Máquina: ${cc.maquina}`}, [el("span", {textContent: "Filtro"}), selector(t.filtro == null ? "no" : "si", [["no", "Como esté en la máquina"], ["si", "Fijar para esta escena"]],
         (v) => hacer(async () => { t.filtro = v === "si" ? 90 : null; t.reso = v === "si" ? 40 : null; if (v === "si") { await midi(t, {cc: cc.corte, valor: 90}); await midi(t, {cc: cc.reso, valor: 40}); } }), `Filtro ${nombreInst(t)}`)]),
       ...(t.filtro != null ? [barra("Corte", "filtro", cc.corte), barra("Resonancia", "reso", cc.reso)] : []),
@@ -928,22 +936,44 @@ async function aplicarSeedEscena(texto) {
   await generarJuntas();
 }
 const seedNueva = () => Math.floor(Math.random() * 0xfffff).toString(16).toUpperCase().padStart(5, "0");
+let formNuevo = null;   // {nombre, salida, canal} mientras se crea un instrumento
+function filaNuevo() {
+  const f = formNuevo;
+  if (!f) return null;
+  return el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Nuevo"}),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Nombre"}), el("input", {type: "text", value: f.nombre, maxLength: 16, size: 10,
+      ariaLabel: "Nombre del instrumento nuevo", placeholder: "opcional", oninput: (ev) => { f.nombre = ev.target.value; }})]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Destino"}), selector(f.salida, E.salidas.map((x) => [x, x]), (v) => { f.salida = v; }, "Destino del instrumento nuevo")]),
+    el("label", {className: "ctl"}, [el("span", {textContent: "Canal"}), selector(String(f.canal), [...Array(16).keys()].map((i) => [String(i + 1), String(i + 1)]), (v) => { f.canal = +v; }, "Canal del instrumento nuevo")]),
+    boton("Crear", () => hacer(async () => {
+      const r = await api("/api/estudio/instrumento", f);
+      formNuevo = null;
+      await preparar(true);
+      agregarInst(r.id);
+      await preparar(); await generarPista(S.inst[S.inst.length - 1], true);
+    }), {className: "p"}),
+    boton("Cancelar", () => { formNuevo = null; pintar(); })]);
+}
+function agregarInst(pista) {
+  let uid = "i" + Math.floor(Math.random() * 46656).toString(36);
+  while (S.inst.some((x) => x.uid === uid)) uid += "x";
+  S.inst.push(nuevoInst(uid, pista));
+}
 function cabeceraInst() {
   const usados = new Set(S.inst.map((x) => x.pista));
   const libres = E.motores.filter((x) => x.tipo === "notas" && !usados.has(x.id));
   return el("section", {className: "pista"}, [el("div", {className: "fila"}, [el("b", {textContent: "Instrumentos"}),
     selector("", [["", libres.length ? "+ Agregar instrumento…" : "No quedan motores libres"], ...libres.map((x) => [x.id, `${x.nombre} · ${x.salida} ch ${x.canal}`])], (v) => v && hacer(async () => {
-      let uid = "i" + Math.floor(Math.random() * 46656).toString(36);
-      while (S.inst.some((x) => x.uid === uid)) uid += "x";
-      const t = nuevoInst(uid, v); S.inst.push(t);
-      await preparar(); await generarPista(t, true);
+      agregarInst(v);
+      await preparar(); await generarPista(S.inst[S.inst.length - 1], true);
     }), "Agregar instrumento"),
+    boton("+ Nuevo…", () => { formNuevo = formNuevo ? null : {nombre: "", salida: E.salidas[0] || "", canal: 1}; pintar(); }, {title: "Crear un instrumento eligiendo destino y canal"}),
     boton("Otra idea de la escena", () => hacer(() => aplicarSeedEscena(seedNueva())), {className: "p", title: "Una seed nueva para el beat y cada instrumento sin candado"}),
     el("label", {className: "ctl"}, [el("span", {textContent: "Seed de la escena"}),
       el("input", {type: "text", value: S.seedEscena || "", maxLength: 12, size: 8, ariaLabel: "Seed de la escena", placeholder: "—",
         onchange: (ev) => { const v = ev.target.value.trim().toUpperCase(); if (v) hacer(() => aplicarSeedEscena(v)); }})]),
     el("span", {className: "mut", textContent: "🔒 en un instrumento (o en el beat) lo deja fijo."})]),
-    filaFormacion(), bloqueRelacion()]);
+    filaNuevo(), filaFormacion(), bloqueRelacion()]);
 }
 // Formación: una seed reparte roles y estilos entre los instrumentos sin candado (lead, contrapunto, pulso…).
 const PAPEL_DE_ROL = {lead: "protagonista", contra: "contrapunto", pulso: "pulso", climax: "melodico", adorno: "textura", canto: "textura"};
@@ -998,7 +1028,15 @@ function bloqueRelacion() {
     el("p", {className: "mut", textContent: "Solo cambian las secuencias con papel; las libres suenan igual y sirven de referencia. Prendida, las secuencias se generan juntas."})]);
 }
 let vista = "taller";   // "taller" (la escena abierta) o "tema" (todas las escenas en fila)
+// Redibuja sin perder el control que tenía el foco (si no, la flecha del teclado sirve una sola vez).
 function pintar() {
+  const foco = document.activeElement && document.activeElement.getAttribute("aria-label");
+  pintarTodo();
+  if (!foco) return;
+  const x = [...document.querySelectorAll("[aria-label]")].find((e) => e.getAttribute("aria-label") === foco);
+  if (x && x !== document.activeElement) x.focus({preventScroll: true});
+}
+function pintarTodo() {
   document.body.dataset.vista = vista;
   $("ver-taller").classList.toggle("sel", vista === "taller"); $("ver-tema").classList.toggle("sel", vista === "tema");
   if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }

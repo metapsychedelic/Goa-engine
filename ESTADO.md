@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.223.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.224.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.224.0 — Taller: patch con las flechas e instrumentos nuevos.** En el selector Patch, ↓/→ pasa al siguiente y ↑/← al anterior (sin abrir la lista) y el patch se manda al tiro; `pintar()` conserva el foco al redibujar. «+ Nuevo…» crea un instrumento con nombre, destino y canal: es una secuencia de Yantra nueva, apagada (`/api/estudio/instrumento`, máximo 8). Probado en la app simulada con un navegador; sin probar con las máquinas.
 - **0.223.0 — Generar ya no frena el reloj.** El usuario oía micro paradas y cortes al generar en el Estudio. Generar, mutar, formación e ideas del Taller van a procesos aparte de baja prioridad (`goa/calculo.py`: núcleos menos uno, a lo más 3; `GOA_CALCULO=0` los apaga; si fallan, se calcula como antes). Guardar el tema ya no apaga todo lo que suena: solo lo borrado, movido o callado (`Estudio.soltar_lo_quitado`). Las baterías y pinceles siguen en el proceso principal. Pruebas en `python3 -m pruebas.calculo`. Medido solo en simulación (atraso mediano del reloj al generar: 0,9 → 0,3 ms en 2 núcleos). Sin probar en la Raspberry.
 - **0.222.0 — Tocado en el Taller.** Un instrumento de secuencia del Taller se puede tocar en la MicroFreak («🎹 Tocar» en su tarjeta): con «Teclas: en vivo» las teclas suenan al instante en el Raspberry, en la máquina y canal de ese instrumento, con su estilo y seed y siempre en la escala y el acorde del compás de la escena que suena (sigue viaje, tono y progresión; `goa/tocado_estudio.py`, `TocadoEstudio` en el motor: en modo Estudio las teclas van ahí, no al Tocado del modo en vivo). Modos: «Una tecla» (tu ritmo, las notas las pone el estilo) y «Contorno» (la tecla sube y baja la melodía). «● Grabar» (1-32 compases) arranca en el próximo inicio del loop (lo tocado un poco antes del uno cuenta desde el uno) y guarda tus golpes crudos (inicio, largo, fuerza, tecla); el clip sale de esos golpes (`/api/estudio/tocado/clip`) con el estilo, la seed y la cuantización (estricta, suave, swing o libre), y todo eso se cambia después sin volver a tocar; «⟳ Otra variante» cambia la seed y mantiene tu ritmo. Si la toma es más corta que la escena se repite. Endpoints `/api/estudio/tocado` (config, grabar, cancelar, estado). Pruebas en `pruebas/tocado_estudio.py`; probado en la app simulada (sin teclado real). Sin probar con las máquinas.
 

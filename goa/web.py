@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
-from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
+from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
 
@@ -744,6 +744,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/probar_drum": self._probar_drum,
                 "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/midi": self._estudio_midi,
+                "/api/estudio/instrumento": self._estudio_instrumento,
                 "/api/estudio/tocado": self._estudio_tocado,
                 "/api/estudio/tocado/clip": self._estudio_tocado_clip,
                 "/api/estudio/idea": self._estudio_idea,
@@ -2141,6 +2142,35 @@ def crear_servidor(ctx, puerto):
                 if datos.get("cc") is not None:
                     ctx.motor._enviar_crudo(salida, "control_change", canal, max(0, min(127, int(datos["cc"]))), max(0, min(127, int(datos.get("valor", 64)))))
             self._json({"ok": True})
+
+        def _estudio_instrumento(self, datos):
+            """El Taller: crea un instrumento (una secuencia de Yantra) con su nombre, destino y canal:
+            {nombre, salida, canal}. Nace apagado, para que no suene solo en el modo en vivo."""
+            salida = str(datos.get("salida", "")).strip()[:60]
+            canal = int(datos.get("canal", 0))
+            if not salida or not 1 <= canal <= 16:
+                raise ValueError("Elige a qué máquina va y un canal de 1 a 16")
+            with ctx.candado:
+                filas = list(ctx.config["secuencia"])
+                if len(filas) >= MAX_SECUENCIAS:
+                    raise ValueError(f"Ya hay {MAX_SECUENCIAS} secuencias, que es el máximo: borra una en Motores")
+                usados = {s["nombre"] for s in filas}
+                letra = next(c for c in "ABCDEFGHIJ" if c not in usados)
+                fila = secuencia_nueva(filas[-1] if filas else None)
+                fila.update(nombre=str(datos.get("nombre", "")).strip()[:16] or letra, salida=salida, canal=canal,
+                            programa=0, activa=False)
+                nueva = normalizar(dict(ctx.config, secuencia=filas + [fila]))
+                Motor(nueva, lambda *a: None)  # valida antes de tocar nada
+                aviso = self._aplicar(nueva, "config")
+                ctx.version_externa += 1       # la app del teléfono se recarga y no lo pisa
+                pid = f"sec{len(filas)}"
+                # Si quedaba una pista vieja con ese mismo número, toma el destino nuevo.
+                for p in (ctx.estudio.arreglo or {}).get("pistas", []):
+                    if p["id"] == pid:
+                        p.update(nombre=f"Secuencia {fila['nombre']}", salida=salida, canal=canal)
+                        ctx.estudio.compilar()
+                        estudio.escribir(ctx.estudio.arreglo)
+            self._responder(aviso, id=pid)
 
         def _estudio_tocado(self, datos):
             """El Tocado del Taller. {accion: «config», cfg: {activo, pista, estilo, seed, modo, octava, …}}
