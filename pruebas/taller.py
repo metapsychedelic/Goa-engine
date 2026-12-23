@@ -65,6 +65,42 @@ class EscenaLarga(unittest.TestCase):
         self.assertIn(36, [n for es in e.eventos.values() for _s, _c, n, _v, _d in es])
 
 
+class ArmoniaDeLaParte(unittest.TestCase):
+    """Lo que el Taller manda a la línea sigue la armonía de su parte (viaje, tono), y al escuchar suena igual."""
+    def _arreglo(self, sigue=True, contexto=True):
+        ctx = {"tonica": "F", "escala": "frigio", "tono": 0, "raices": [0, 0, 0, 0], "pura": True}
+        clip = {"compases": 4, "notas": [[c * 96, 65, 100, 6] for c in range(4)], **({"contexto": ctx} if contexto else {})}
+        return estudio.validar({
+            "tema": {"tonica": "F", "escala": "frigio"},
+            "partes": [{"nombre": "Viaje", "compases": 4, "escena": "e1"}],
+            "pistas": [{"id": "lead", "nombre": "lead", "salida": "X", "canal": 2, "tipo": "notas"}],
+            "armonia": [{"desde": 0, "compases": 4, "tonica": "F", "escala": "frigio", "modo": "viaje", "viaje": "0 3 4 0", "cada": 1}],
+            "clips": {"tl-e1-a": clip},
+            "regiones": [{"id": "r", "pista": "lead", "clip": "tl-e1-a", "desde": 0, "pasos": 64, "sigue": sigue}]})
+
+    def _por_compas(self, e):
+        return [n for t in sorted(e.eventos) for _s, _c, n, _v, _d in e.eventos[t]]
+
+    def test_en_la_linea_sigue_el_viaje(self):
+        sin = self._por_compas(estudio.Estudio(self._arreglo(sigue=False, contexto=False)))
+        con = self._por_compas(estudio.Estudio(self._arreglo()))
+        self.assertEqual(sin, [65, 65, 65, 65])              # como antes: tal cual se grabó
+        self.assertEqual(len(set(con)), 3)                   # con el viaje: 0 · 3 · 4 · 0
+        self.assertEqual(con[0], 65)
+        self.assertEqual(con[3], 65)
+        self.assertNotEqual(con[1], 65)
+
+    def test_al_escuchar_en_el_taller_suena_igual(self):
+        a = self._arreglo()
+        linea = self._por_compas(estudio.Estudio(a))
+        e = estudio.Estudio(a)
+        e.escucha = {"pista": "lead", "notas": [], "compases": 4, "desde": 0, "pasos": 64, "loop": True, "solo": True,
+                     "junto": [{"pista": "lead", "notas": [[c * 96, 65, 100, 6] for c in range(4)],
+                                "contexto": a["clips"]["tl-e1-a"]["contexto"]}]}
+        e.compilar()
+        self.assertEqual(self._por_compas(e), linea)
+
+
 class Juntas(unittest.TestCase):
     def test_relacion_entre_secuencias(self):
         import tomllib

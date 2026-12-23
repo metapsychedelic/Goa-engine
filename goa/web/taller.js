@@ -186,10 +186,10 @@ async function generarPista(t, nueva) {
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "psy")
     t.compases = Math.max(t.compases || 8, +(c0.leadpsy_largo ?? 16));  // el lead psy: bloques de 16 con su corte
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
-    seeds: !nueva && t.seed ? [t.seed] : undefined});
+    seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaEscena(), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
-  t.seed = c.seed; t.notas = c.clip.notas;
+  t.seed = c.seed; t.notas = c.clip.notas; t.contexto = c.clip.contexto || contextoEscena();
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
 async function generarJuntas() {
@@ -198,12 +198,12 @@ async function generarJuntas() {
   for (const t of seqs) if (!t.seed) t.seed = seedAlAzar();
   const R = S.relacion, roles = Object.fromEntries(seqs.filter((t) => t.papel && t.papel !== "libre").map((t) => [t.pista, t.papel]));
   const r = await api("/api/estudio/juntas", {compases: Math.max(...seqs.map((t) => t.compases || 8)),
-    pedidos: seqs.map((t) => ({motor: t.pista, ajustes: ajustesDe(t), seed: t.seed})),
+    pedidos: seqs.map((t) => ({motor: t.pista, ajustes: ajustesDe(t), seed: t.seed})), armonia: armoniaEscena(),
     vinculo: Object.assign({roles, estilo: R.estilo || "", seed: R.seed || "vinculo", registro: R.registro ?? 0.6, densidad: R.densidad || 0}, R.ajustes || {})});
   for (const t of seqs) {
     const x = r.pistas[t.pista];
     if (!x) continue;
-    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96);
+    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96); t.contexto = x.contexto || contextoEscena();
   }
   const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
   if (juntas.length) avisar(`${juntas.join(" y ")} salen por la misma máquina y canal: en la Relación se oyen como una sola.`);
@@ -276,7 +276,9 @@ async function escuchar() {
   // Una pista que editaste a mano en la línea suena como quedó allá.
   const de = (k) => (S.editadas[k] && arreglo.clips[pre + k] ? arreglo.clips[pre + k].notas : ns[k] || []);
   const corte = (xs) => xs.filter((x) => x[0] >= a * 96 && x[0] < b * 96).map(([t, ...r]) => [t - a * 96, ...r]);
-  const junto = [{pista: kit().id, notas: corte(de("m"))}, ...S.inst.filter((t) => arreglo.pistas.some((p) => p.id === t.pista)).map((t) => ({pista: t.pista, notas: corte(de(t.uid))}))];
+  // Cada instrumento con su contexto armónico: suena con la armonía de la parte (viaje, tono, acordes), como en la línea.
+  const junto = [{pista: kit().id, notas: corte(de("m"))}, ...S.inst.filter((t) => arreglo.pistas.some((p) => p.id === t.pista))
+    .map((t) => ({pista: t.pista, notas: corte(de(t.uid)), contexto: S.editadas[t.uid] && arreglo.clips[pre + t.uid] ? arreglo.clips[pre + t.uid].contexto : (t.contexto || contextoEscena())}))];
   const desde = ((escena ? escena.desde : 0) + a) * 16;
   await api("/api/estudio/escuchar", {pista: circuit().id, notas: corte(de("c")), junto, compases: b - a, desde, pasos: (b - a) * 16, loop: true, solo: S.soloEscena !== false});
   sonando = true; seguirCursor();
@@ -1038,6 +1040,30 @@ async function cambiarTema(fn) {
     pintar();
   } catch (e) { nota(e.message); }
 }
+// La armonía de la parte de la escena (su bloque, o la del tema): con ella se genera (pura: tónica y escala)
+// y en la línea cada clip sigue lo que esa parte tenga (viaje, tono, progresión).
+function armoniaEscena() {
+  if (!arreglo) return undefined;
+  const i = escena ? escena.parte : -1;
+  const b = (i >= 0 && bloqueDe(arreglo, i)) || (typeof Partes.bloqueBase === "function" ? Partes.bloqueBase(arreglo) : null);
+  const tema = arreglo.tema || {};
+  const x = b || (tema.tonica ? {tonica: tema.tonica, escala: tema.escala || "frigio"} : null);
+  return x ? Object.assign({}, x, {desde: 0}) : undefined;
+}
+// En qué compás de su bloque de armonía empieza la escena (así el clip trae los mismos acordes que su tramo).
+function desdeBloque() {
+  if (!arreglo || !escena || escena.parte < 0) return 0;
+  const b = bloqueDe(arreglo, escena.parte);
+  return b ? Math.max(0, Partes.inicio(arreglo, escena.parte) - b.desde) : 0;
+}
+function contextoEscena() {
+  const b = armoniaEscena();
+  return b && b.tonica ? {tonica: b.tonica, escala: b.escala || "frigio", tono: b.tono || 0, raices: [0], pura: true} : null;
+}
+function ajustarContexto(ctx, compases) {
+  const r = (ctx.raices && ctx.raices.length) ? ctx.raices : [0];
+  return Object.assign({}, ctx, {raices: Array.from({length: Math.max(1, compases)}, (_, k) => r[k % r.length])});
+}
 function bloqueDe(a, i) {
   const c0 = Partes.inicio(a, i);
   return (a.armonia || []).find((b) => b.desde <= c0 && b.desde + b.compases > c0) || null;
@@ -1219,8 +1245,12 @@ async function guardarEscena() {
   for (const [k, [pista, titulo, motor]] of Object.entries(pistas)) {
     if (S.editadas[k] || !(ns[k] || []).length || !arreglo.pistas.some((p) => p.id === pista)) continue;
     const notas = ns[k].slice().sort(orden);
-    arreglo.clips[pre + k] = {nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas};
-    arreglo.regiones.push({id: "r" + pre + k, pista, clip: pre + k, desde: a0, pasos: escena.largo * 16, sigue: false});
+    const inst = S.inst.find((t) => t.uid === k), tonal = motor !== "bateria" && motor !== "kit";
+    // Con su contexto (la tónica y escala en que se generó) y «sigue»: en la línea toma la armonía de su parte
+    // (viaje, tono, progresión), como cualquier clip del Estudio. El beat no tiene altura: no sigue nada.
+    const ctx = tonal ? ((inst && inst.contexto) || contextoEscena()) : null;
+    arreglo.clips[pre + k] = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {});
+    arreglo.regiones.push({id: "r" + pre + k, pista, clip: pre + k, desde: a0, pasos: escena.largo * 16, sigue: tonal});
     S.firmas[k] = firma(notas);
   }
   const usados = new Set(arreglo.regiones.map((r) => r.clip));

@@ -2207,12 +2207,13 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
             vin = datos.get("vinculo") if isinstance(datos.get("vinculo"), dict) else None
-            res = estudio.capturar_juntas(cfg, pedidos, compases, vin)
+            res = estudio.capturar_juntas(cfg, pedidos, compases, vin,
+                                          datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
             out = {}
             for m, r in res.items():
                 dens, gate, seed = extra[m]
                 notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
-                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"]}
+                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
             self._json({"pistas": out})
 
         def _estudio_nota(self, datos):
@@ -2451,8 +2452,8 @@ def crear_servidor(ctx, puerto):
                     for j in (datos.get("junto") or [])[:12]:   # el Taller escucha la escena entera
                         if isinstance(j, dict) and j.get("pista"):
                             jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
-                            junto.append({"pista": str(j["pista"]), "notas": jn})
-                    e.escucha = {"pista": pista, "notas": notas, "compases": compases,
+                            junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto"))})
+                    e.escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
                                  "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo"))}
                 else:

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.219.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.219.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -31,6 +31,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.219.1 — Lo del Taller sigue la armonía de su parte en la línea.** Antes el Taller generaba sin saber la armonía de la parte (con la tónica de la config de Yantra) y guardaba los clips con `sigue: false` y sin contexto: en la línea sonaban tal cual (sin viaje, tono ni progresión). Ahora: genera con el bloque de armonía de la parte de la escena (`armoniaEscena`, `desde_bloque` para traer los mismos acordes que su tramo; pura o con acordes según el bloque, como el Estudio); `/api/estudio/juntas` y `capturar_juntas` aceptan `armonia` y devuelven el contexto; los clips guardan su `contexto` y las regiones de bajo y sintes quedan con `sigue: true` (el beat no tiene altura). La escucha del Taller manda el contexto de cada instrumento y `compilar` lo lleva a la armonía de la parte (suena igual que en la línea). `capturar` suma el tono del bloque también en lo puro (el contexto ya lo decía). Las escenas guardadas antes se arreglan al volver a llevarlas a la línea desde el Taller. Pruebas: `pruebas.taller` (viaje en la línea y en la escucha).
 
 - **0.219.0 — PsyGoaEngine (Gemini): escala y armonía de Yantra, y velocidad.** `psygoa_guia` (por defecto `yantra`): cada nota del original se pasa a grado de su escala (las cromáticas al grado más cercano, `psygoa._grado`) y el motor la toca con la escala del tema sobre la raíz que manda la armonía, como las demás secuencias, y con la armonía guiada si está activa (`armonia.ajustar`); `original` deja las alturas tal cual (transpuestas a la tónica, como antes). Ritmo, ataques, largos, velocidades y slides siguen siendo los del original. Velocidad (`pulso` completa, ½, ¼): los ataques dentro del paso y los largos se estiran igual; el Estudio captura el loop con su largo real (`frase_de`). Controles «Escala» y «Velocidad» en el Estudio y en el Taller. `pruebas.psygoa`: la comparación con el original corre en modo original; nuevas pruebas de la guía (todas las notas en la escala del tema, frigio y menor armónica, mismo ritmo) y de ½ (largos al doble). Sin probar con las máquinas.
 

@@ -1643,15 +1643,16 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     elif bloque is not None:
         raices = raices_de(bloque, compases + previos)[previos:]   # los compases de arranque se descartan
         contexto = {"tonica": bloque["tonica"], "escala": base_esc, "tono": bloque["tono"], "raices": raices}
-        if bloque["tono"]:
-            res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
+    if bloque is not None and bloque["tono"]:
+        # Generado en la tónica del bloque: el tono del bloque se suma aquí (el contexto lo dice), pura o no.
+        res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
     return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
             "fav": False, "compases": compases, "frase": frase, "notas": res}
 
 
-def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None):
+def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
     """Las notas de varios motores tocando juntos en una sola simulación (como suenan en vivo), para que
     la Relación entre secuencias (goa/vinculo.py) los haga escucharse. `pedidos`: [{motor, ajustes}];
     `vinculo_cfg`: {roles: {motor: papel}, estilo, seed, densidad, registro, encuentro…}. Pura: con la
@@ -1671,6 +1672,13 @@ def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None):
         c = _con_ajustes(c, str(p["motor"]), dict(p.get("ajustes") or {}))
     c = copy.deepcopy(c)
     c["musica"]["conjunto"] = "motores"
+    bloque = None
+    if armonia:
+        # La tónica y la escala de la parte donde va (pura, como capturar): al sonar sigue su armonía.
+        bloque = validar_bloque(armonia, validar_tema({"tonica": armonia.get("tonica"), "escala": armonia.get("escala")}))
+        c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], bloque["escala"]
+        if c.get("armonia_tema"):
+            c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=bloque["escala"])
     for i, s in enumerate(c.get("secuencia", [])):
         s["activa"] = f"sec{i}" in mids
     c["bajo"]["activo"] = "bajo" in mids
@@ -1743,7 +1751,11 @@ def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None):
                 lista.append([t0 - inicio, n, v0, min(dur, fin - t0)])
             elif t0 < inicio < t0 + dur:
                 lista.append([0, n, v0, min(t0 + dur, fin) - inicio])
-        res[m] = {"notas": sorted(lista), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1}
+        if bloque is not None and bloque["tono"]:
+            lista = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in lista]
+        res[m] = {"notas": sorted(lista), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1,
+                  "contexto": ({"tonica": bloque["tonica"], "escala": c["musica"]["escala"], "tono": bloque["tono"],
+                                "raices": [0] * compases, "pura": True} if bloque is not None else None)}
     return res
 
 
@@ -1863,8 +1875,13 @@ class Estudio:
                 fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
             vuelta = esc["compases"] * TICKS_POR_COMPAS
             # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
-            juntas = [(esc["pista"], esc["notas"])] + [(j["pista"], j["notas"]) for j in esc.get("junto") or [] if j.get("pista") in pistas]
-            for pid, notas_p in juntas:
+            juntas = [(esc["pista"], esc["notas"], esc.get("contexto"))] + [(j["pista"], j["notas"], j.get("contexto")) for j in esc.get("junto") or [] if j.get("pista") in pistas]
+            arm_esc, arm_esc_pura = armonia_por_compas(a), armonia_por_compas(a, pura=True)
+            for pid, notas_p, ctx_e in juntas:
+                # El Taller manda el contexto armónico de lo que prueba: suena con la armonía de la parte donde
+                # está (viaje, tono, acordes), igual que cuando queda como región en la línea de tiempo.
+                ctx_e = ctx_e if ctx_e and arm_esc and (pistas[pid].get("tipo") not in ("bateria", "samples", "kit")) else None
+                destinos_e = arm_esc if (ctx_e and (not ctx_e.get("pura") or pistas[pid].get("id") == "pads")) else arm_esc_pura
                 p = pistas[pid]
                 tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
                 slots = p.get("slots") or []
@@ -1872,6 +1889,11 @@ class Estudio:
                     for t, nota, vel, dur in notas_p:
                         if k + t >= fin:
                             continue
+                        if ctx_e is not None:
+                            cc_e = (t // TICKS_POR_COMPAS) % len(ctx_e["raices"])
+                            dest = (k + t) // TICKS_POR_COMPAS
+                            nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
+                                                          destinos_e[dest] if dest < len(destinos_e) else None)))
                         if p.get("tipo") == "samples":
                             j = nota - NOTA_SLOT
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
