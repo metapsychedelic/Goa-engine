@@ -37,7 +37,9 @@ def celda_molde(molde, prob, seed, paso, filtro=True):
 
 PIANO = ("piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
          "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango")
-LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos")
+LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
+        "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
+        "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo")
 
 
 class Secuencia:
@@ -97,7 +99,7 @@ class Secuencia:
                         # Figura «piano» (psytrance): ver generador.piano_psy.
                         "piano": {k[6:]: cfg[k] for k in PIANO if k in cfg},
                         # Figura «melodía» (psytrance): el lead (goa/lead.py); el remate usa «remate» como fuerza.
-                        "lead": {k[5:]: cfg[k] for k in LEAD if k in cfg},
+                        "lead": {(k[5:] if k.startswith("lead_") else "90_" + k[7:]): cfg[k] for k in LEAD if k in cfg},
                         # Con raga y ornamentos desde 30 %, la respuesta cierra con su frase típica.
                         "raga": cfg.get("raga", "") if float(cfg.get("ornamentos", 0.5)) >= 0.3 else ""}
         # Respuestas distintas: cada vuelta de la frase toca otra respuesta (B, C) y

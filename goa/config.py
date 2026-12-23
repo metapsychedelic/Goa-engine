@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, pads, raga
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, lead90, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -782,11 +782,23 @@ ESQUEMA_SECUENCIA = {
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
     # Figura «melodía» (psytrance): el lead, la voz cantante (goa/lead.py). El remate usa «remate» como fuerza.
-    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS),
+    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS + ("noventa",)),
     "lead_tension": (float, 0.3, 0.0, 1.0),
     "lead_resolucion": (str, "tonica", None, lead.RESOLUCIONES),
     "lead_remate": (str, "auto", None, ("auto", "") + lead.REMATES),
     "lead_adornos": (float, 0.5, 0.0, 1.0),
+    # Lead 90s (goa/lead90.py): célula impar, A A' A B, pedal y saltos, contra el bombo, aire para el delay, evolución.
+    "lead90_celula": (str, "auto", None, lead90.CELULAS),
+    "lead90_ciclo": (int, 1, 1, 4),
+    "lead90_pedal": (float, 0.4, 0.2, 0.6),
+    "lead90_saltos": (float, 0.6, 0.0, 1.0),
+    "lead90_silencio": (float, 0.25, 0.1, 0.45),
+    "lead90_slides": (float, 0.25, 0.0, 0.5),
+    "lead90_fusas": (float, 0.12, 0.0, 0.4),
+    "lead90_largo": (int, 32, 16, 32),
+    "lead90_fase": (str, "evoluciona", None, lead90.FASES),
+    "lead90_filtro": (bool, True, None, None),
+    "lead90_ritmo": (str, "sincopado", None, lead90.RITMOS),
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -920,6 +932,8 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
                  "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
+                 "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
+                 "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",

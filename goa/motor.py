@@ -1389,6 +1389,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 s.sonando[nota] = max(s.sonando[nota], inicio + duracion)
             elif "roll" in p and not slide and (p.get("ratchet", 1) > 1 or p.get("orn")):
                 self._tocar_roll(s, p, inicio, nota, velocidad, duracion, tonalidad)
+            elif not slide and p.get("fusa"):
+                # Lead 90s: doble golpe en fusas (la misma nota o medio tono arriba), nervio mecánico.
+                mitad = TICKS_POR_PASO // 2
+                self._programar(s, inicio, nota, velocidad, max(1, mitad - 1))
+                self._programar(s, inicio + mitad, nota + (1 if p["fusa"] == "semi" else 0), max(1, velocidad - 12), max(1, mitad - 1))
             elif not slide and (fusas := _fusas(s, paso, velocidad)) is not None:
                 # Remate en fusas: dos golpes de fusa en crescendo hacia el uno.
                 mitad = TICKS_POR_PASO // 2

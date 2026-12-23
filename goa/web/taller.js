@@ -170,6 +170,9 @@ const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toSt
 const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
 async function generarPista(t, nueva) {
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
+  const c0 = t.control || {};
+  if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "noventa")
+    t.compases = Math.max(t.compases || 8, +(c0.lead90_largo ?? 32));   // el lead 90s dura su evolución (16 o 32)
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
     seeds: !nueva && t.seed ? [t.seed] : undefined});
   const c = r.candidatas[0];
@@ -471,6 +474,17 @@ const REMATE_TXT = {corrida: "Corrida a la raíz", intercalada: "Intercalada con
 const RESOL_TXT = {tonica: "En la tónica", quinta: "En la quinta", colgada: "Colgada (queda abierta)"};
 function extraFigura(t, o) {
   const fig = (t.control || {}).figura;
+  if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "noventa") return [
+    ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
+    ["lead90_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (esquiva el bombo)"], ["straight", "Straight (en el tiempo)"]]],
+    ["lead90_largo", "Evolución en", 32, [[16, "16 compases"], [32, "32 compases"]]],
+    ["lead90_fase", "Fase", "evoluciona", [["evoluciona", "Evoluciona (hipnosis → clímax)"], ["hipnosis", "Hipnosis"],
+      ["apertura", "Apertura"], ["climax", "Clímax"]]],
+    ["lead90_celula", "Célula", "auto", [["auto", "La elige la seed"], ["3", "3 semicorcheas"], ["5", "5 semicorcheas"], ["7", "7 semicorcheas"]]],
+    ["lead90_ciclo", "La célula gira", 1, [[1, "Cada compás (A A' A B estricto)"], [2, "2 compases (espiral)"], [4, "4 compases (espiral larga)"]]],
+    ["lead90_pedal", "Pedal en la raíz", 0.4, null, 60], ["lead90_saltos", "Saltos +12 / +24", 0.6],
+    ["lead90_silencio", "Silencios (delay 3/16)", 0.25, null, 45], ["lead90_slides", "Slides (glide)", 0.25, null, 50],
+    ["lead90_fusas", "Doble golpe en fusas", 0.12, null, 40], ["lead90_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];
   if (t.estilo === "psytrance" && fig === "melodia" && o.lead_tipo) return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
     ["lead_tension", "Tensión", 0.3],
@@ -592,7 +606,7 @@ const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
-  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
+  ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
@@ -671,12 +685,14 @@ function tarjetaInst(t) {
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
-    tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura]) =>
+    tipo === "secuencia" ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura, tipoLead]) =>
       boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"});
+        if (figura === "melodia") t.control.lead_tipo = tipoLead || ((t.control.lead_tipo === "noventa") ? "auto" : t.control.lead_tipo || "auto");
         if (figura === "melodia") t.compases = Math.max(16, t.compases || 8);           // el lead respira en 16 compases (dos vueltas)
         if (figura === "piano") t.control.posicion = "todos";                            // el piano dice él dónde cae cada nota
         await generarPista(t, true); }),
-        {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura) ? "sel" : ""}))]) : null,
+        {className: t.estilo === estilo && (!figura || (t.control || {}).figura === figura)
+          && (figura !== "melodia" || ((t.control || {}).lead_tipo === "noventa") === !!tipoLead) ? "sel" : ""}))]) : null,
     el("div", {className: "fila"}, [el("label", {className: "ctl"}, [el("span", {textContent: "Patrón"}), selector(String(t.compases || 8), PATRONES, (v) => hacer(async () => { t.compases = +v; await generarPista(t, false); }), "Patrón " + nombreInst(t))]),
       el("label", {className: "ctl"}, [el("span", {textContent: "Seed"}), el("input", {type: "text", value: t.seed || "", maxLength: 20, size: 11, ariaLabel: `Seed ${nombreInst(t)}`,
         onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== t.seed) hacer(async () => { recordar(t); t.seed = v; await generarPista(t, false); }); }})]),

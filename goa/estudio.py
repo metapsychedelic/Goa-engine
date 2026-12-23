@@ -1085,8 +1085,9 @@ def config_de_parte(cfg, parte=None):
 
 def opciones():
     """Lo que se puede elegir al generar en el Estudio (lo valida igual `config.normalizar`)."""
-    from . import anclas, bajo, generador, lead, pads, raga
-    return {"secuencia": {"lead_tipo": [[t, lead.NOMBRES[t]] for t in lead.TIPOS], "lead_remate": list(lead.REMATES),
+    from . import anclas, bajo, generador, lead, lead90, pads, raga
+    return {"secuencia": {"lead_tipo": [[t, lead.NOMBRES[t]] for t in lead.TIPOS] + [["noventa", "Lead 90s"]],
+                          "lead90_fase": list(lead90.FASES), "lead_remate": list(lead.REMATES),
                           "lead_resolucion": list(lead.RESOLUCIONES),
                           "piano": {"forma": list(generador.FORMAS_PIANO), "ritmo": list(generador.RITMOS_PIANO),
                                     "ajuste": list(generador.AJUSTES_PIANO), "suena": list(generador.SUENA_PIANO),
@@ -1500,7 +1501,9 @@ def frase_de(c, motor_id):
             s = {}
         if s.get("estilo") in ("clasico", "psytrance"):
             largos.append(int(s.get("frase", 2)))
-            if s.get("estilo") == "psytrance" and s.get("figura") == "melodia":
+            if s.get("estilo") == "psytrance" and s.get("figura") == "melodia" and s.get("lead_tipo") == "noventa":
+                largos.append(int(s.get("lead90_largo", 32)) if int(s.get("lead90_largo", 32)) >= 32 else 16)   # su evolución
+            elif s.get("estilo") == "psytrance" and s.get("figura") == "melodia":
                 largos.append(16)           # el lead: dos vueltas de 8 compases (pregunta que queda abierta y respuesta)
             elif s.get("estilo") == "psytrance" and s.get("figura") == "piano":
                 largos.append(4)            # el piano gira en ciclos de 4 compases
@@ -1513,7 +1516,7 @@ def frase_de(c, motor_id):
     res = 1
     for x in largos:
         res = lcm(res, max(1, x))
-    return res if res <= 16 else 4
+    return res if res <= 16 or res == 32 else 4
 
 
 def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None):

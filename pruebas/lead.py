@@ -9,7 +9,7 @@ llevar sus tensiones al acorde) y que el Estudio lo capture alineado con su fras
 import sys
 from pathlib import Path
 
-from goa import estudio, generador, lead
+from goa import estudio, generador, lead, lead90
 from goa.config import cargar, normalizar
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -22,6 +22,49 @@ def ok(cond, texto):
 
 def sonando(p):
     return [(i, x["grado"] + 7 * x["octava"]) for i, x in enumerate(p) if x["suena"]]
+
+
+def lead90_pruebas(cfg):
+    """Lead 90s: las siete reglas medidas sobre varias seeds."""
+    todo = True
+    print("\nLead 90s")
+    for s in ("A1", "B2", "C3", "D4", "E5"):
+        pasos, cc = lead90.notas(s)
+        aper = pasos[8 * 16:16 * 16]
+        ns = [n for n in aper if n]
+        sil, ped = 1 - len(ns) / len(aper), sum(n["pedal"] for n in ns) / len(ns)
+        todo &= ok(0.18 <= sil <= 0.34 and 0.33 <= ped <= 0.5, f"{s} apertura: {sil:.0%} silencio, {ped:.0%} pedal")
+        bombo = [i for i, n in enumerate(pasos) if n and i % 4 == 0]
+        todo &= ok(all(i % 64 == 0 for i in bombo), f"{s}: en el bombo solo la entrada de cada frase ({len(bombo)})")
+        fuertes = [n["v"] for i, n in enumerate(pasos) if n and n["v"] >= 116 and not n["pico"]]
+        sinc = [i % 4 for i, n in enumerate(pasos) if n and n["v"] >= 116 and not n["pico"]]
+        todo &= ok(sinc.count(2) / len(sinc) > 0.7 and max(n["v"] for n in pasos if n and n["pedal"]) <= 100,
+                   f"{s}: los acentos en 3-7-11-15 ({sinc.count(2)}/{len(fuertes)}), la raíz suave")
+        picos = [i for i, n in enumerate(pasos) if n and n["pico"] and i % 16 < 13]
+        todo &= ok(all(pasos[i + 1] is None for i in picos), f"{s}: silencio después de cada pico ({len(picos)} picos)")
+        hip = [n["g"] for n in pasos[:8 * 16] if n]
+        cli = [n["g"] for n in pasos[16 * 16:] if n and not n["pedal"]]
+        todo &= ok(max(hip) <= 13 and sum(cli) / len(cli) > 13, f"{s}: hipnosis en una octava, clímax una arriba")
+        todo &= ok(cc[0] < cc[16 * 16] < cc[-1] == 127, f"{s}: el filtro abre ({cc[0]} → {cc[-1]})")
+        sl = [sum(1 for n in pasos[a * 16:(a + 8) * 16] if n and n["slide"]) / sum(1 for n in pasos[a * 16:(a + 8) * 16] if n) for a in (0, 8)]
+        todo &= ok(sl[0] < sl[1] and 0.18 <= sl[1] <= 0.34, f"{s}: slides {sl[0]:.0%} en hipnosis, {sl[1]:.0%} en apertura")
+    for s in ("A1", "B2", "C3"):
+        st = lead90.notas(s, ritmo="straight")[0]
+        tiempos = sum(1 for i, n in enumerate(st) if n and i % 4 == 0) / (len(st) // 4)
+        fuertes = [i % 4 for i, n in enumerate(st) if n and n["v"] >= 112]
+        todo &= ok(tiempos > 0.9 and fuertes.count(0) / len(fuertes) > 0.75, f"{s} straight: nota en {tiempos:.0%} de los tiempos, acentos en el tiempo")
+    a = lead90.notas("Z1", celula="3", largo=16)[0]
+    todo &= ok(len(a) == 256 and lead90.notas("Z1", celula="3", largo=16)[0] == a, "16 compases, determinista")
+    f = lead90.notas("Z1", largo=16, fase="hipnosis")[0]
+    todo &= ok(sum(1 for n in f if n) < sum(1 for n in lead90.notas("Z1", largo=16, fase="climax")[0] if n), "fase fija: hipnosis tiene menos notas que clímax")
+    base = dict(estilo="psytrance", figura="melodia", seed="A1", lead_tipo="noventa", densidad=1.0)
+    clip = estudio.capturar(cfg, "sec0", compases=32, ajustes=base, pura=True)["notas"]
+    esperadas = sum(1 + (1 if n["fusa"] else 0) for n in lead90.notas("A1")[0] if n)
+    todo &= ok(len(clip) == esperadas, f"en el motor suena entero, con las fusas ({len(clip)} de {esperadas})")
+    for k, v in (("lead90_celula", "7"), ("lead90_fase", "climax"), ("lead90_pedal", 0.55), ("lead90_ciclo", 2), ("lead90_slides", 0.0), ("lead90_ritmo", "straight")):
+        otro = estudio.capturar(cfg, "sec0", compases=32, ajustes=dict(base, **{k: v}), pura=True)["notas"]
+        todo &= ok(otro != clip, f"{k} cambia lo que suena")
+    return todo
 
 
 def main():
@@ -71,6 +114,7 @@ def main():
     for k, v in (("lead_tension", 0.9), ("lead_remate", "caida"), ("lead_tipo", "hipnotico"), ("lead_adornos", 0.0)):
         otro = estudio.capturar(cfg, "sec0", compases=16, ajustes=dict(base, **{k: v}), pura=True)["notas"]
         todo &= ok(otro != clip, f"{k} cambia lo que suena")
+    todo &= lead90_pruebas(cfg)
     print("\nTODO BIEN" if todo else "\nHAY FALLAS")
     return 0 if todo else 1
 

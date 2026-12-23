@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.214.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.215.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -9,6 +9,7 @@ MC-101, MicroFreak. App web en el celular (pestañas Tocar, Motores, Armonía,
 Canción, Ajustes).
 
 ## Archivos clave
+- `goa/lead90.py` (Lead 90s: lead hipnótico de Goa/full-on de fines de los 90, 7 reglas, sincopado o straight)
 - `goa/lead.py` (el lead: figura «melodía» del psytrance, 8 tipos con tensión, resolución, remate y adornos)
 - `goa/motor.py` (el motor: reloj, notas largas, tocar secuencias, bajo, diálogo, clips)
 - `goa/motor_forma.py` (parte de Motor: escenas, modo canción, subidas, drops, efectos de cada parte)
@@ -29,6 +30,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.215.0 — Lead 90s.** `goa/lead90.py`, `lead_tipo = "noventa"` de la figura melodía: el lead hipnótico de Goa/full-on clásico de fines de los 90, en grados (cualquier escala). Siete reglas: célula impar de 3, 5 o 7 semicorcheas que gira (reinicio cada 1, 2 o 4 compases); frase A · A' (mismo ritmo, notas 1-2 grados arriba o el pico salta la octava) · A · B (más notas y arpegio que sube o síncopas agudas al final); pedal en la raíz grave 35-45 % y saltos +12 / +24 en el pico; casi nunca en el tiempo del bombo (salvo la entrada de la frase), acentos en 3-7-11-15; 20-30 % de silencio y 1-2 semicorcheas de aire después de cada pico (delay 3/16); dinámica ácida (fuerza máxima en síncopas y picos, raíz suave), doble golpe en fusas al final de frase (paso `fusa`: misma nota o medio tono, nuevo en el motor) y 20-30 % de slides empezando por los saltos grandes; evolución en 16 o 32 compases (hipnosis → apertura → clímax: rellena los compases pares, sube el centro una octava y abre el filtro con CC por paso en vivo) o una fase fija. Ritmo «straight»: células de 4 u 8, nota en cada tiempo con el bombo, acentos en el tiempo. Ajustes `lead90_ritmo`, `_largo`, `_fase`, `_celula`, `_ciclo`, `_pedal`, `_saltos`, `_silencio`, `_slides`, `_fusas`, `_filtro`. El Estudio lo captura alineado a 32 compases (`frase_de` acepta 32). Taller: intención «Lead 90s» (patrón de 32 compases y todos esos controles). El CC del filtro suena en vivo, no queda en el clip del taller. Pruebas en `python3 -m pruebas.lead`. Sin probar con las máquinas.
 
 - **0.214.0 — Lead: la figura «Melodía» es ahora la voz cantante.** `goa/lead.py`: 16 compases en dos vueltas (la 1.ª queda abierta, la 2.ª resuelve), 8 tipos oscuros, nada alegre (Goa clásico, Pregunta y respuesta, Full-on, Hipnótico, Oriental, Secuencia que sube, Lamento, Ácido lento) en grados sobre la raíz del acorde que suena. Forma: tensión (apoyaturas y primera vuelta colgada; con mucha, el compás 7 va a nota de tensión), resolución (tónica, quinta o colgada), remate de frase (corrida a la raíz, intercalada, redoble en semicorcheas, nota larga, caída con slide; la fuerza es `remate`; el hipnótico no remata), adornos (slide, mordente, trino) y saltos de a lo más una octava. Ajustes de secuencia `lead_tipo`, `lead_tension`, `lead_resolucion`, `lead_remate`, `lead_adornos` (`generador.clasico(..., lead=)`). En el motor los pasos del lead van `libre`: no los filtra la posición (por defecto contratiempo), la armonía no lleva sus tensiones al acorde y la variación de la seed no les calla notas. El Estudio captura el lead alineado con su frase de 16 (y el piano con la de 4). Taller: intención «Lead» (16 compases, controles Tipo, Tensión, Resolución, Remate de frase, Fuerza del remate, Adornos; sin Posición) e intención «Piano» (posición «todos» y los controles `piano_*`). Pruebas: `python3 -m pruebas.lead`; `pruebas.psytrance` actualizada; huella sonora regrabada (cambia solo la melodía). Sin probar con las máquinas.
 
