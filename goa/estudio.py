@@ -334,14 +334,18 @@ def _validar(datos, salidas_validas=None):
     tema = validar_tema(datos.get("tema") or {})
     del_tema = validar_armonia_tema(datos.get("armonia_tema"), tema) if isinstance(datos.get("armonia_tema"), dict) else None
     armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128, del_tema)
+    crudos = datos.get("armonia") if isinstance(datos.get("armonia"), list) else []
+    armonia, viejos = limpiar_recorrido_viejo(crudos, armonia, tema)
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
+            "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
-            "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
+            "transiciones": [t for t in validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas})
+                             if not (viejos and t["id"].startswith("rec"))],
             "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
             **({"armonia_tema": del_tema} if del_tema else {}),
             **({"taller": _validar_taller(datos.get("taller"), partes)} if isinstance(datos.get("taller"), dict) else {})}
@@ -407,6 +411,32 @@ def _capa(d, ids, **defecto):
     return res
 
 
+def limpiar_recorrido_viejo(crudos, armonia, tema):
+    """0.228–0.229 escribían el recorrido dentro de los bloques y los cortaban. Si quedan marcas, devuelve cada
+    bloque a como estaba (progresión, escala, tono) y junta los trozos iguales. (bloques, había marcas)"""
+    def marcado(b):
+        return isinstance(b, dict) and any(b.get(k) for k in ("centro", "anuncia", "prog_antes", "color"))
+    if not any(map(marcado, crudos)):
+        return armonia, False
+    res = []
+    for b in armonia:
+        o = next((x for x in crudos if isinstance(x, dict) and _num(x.get("desde"), 0, 0, 4096) == b["desde"]), {})
+        b = dict(b)
+        if o.get("prog_antes"):
+            modo, prog, acordes, giro = (str(o["prog_antes"]).split("|") + ["", "", "", ""])[:4]
+            b.update(validar_bloque(dict(b, modo=modo, progresion=prog, acordes=acordes, giro=giro), tema))
+        if o.get("color"):
+            b["escala"] = tema["escala"]
+        if o.get("anuncia") or o.get("prog_antes"):
+            b["tono"] = 0
+        u = res[-1] if res else None
+        if u and {k: v for k, v in u.items() if k not in ("desde", "compases")} == {k: v for k, v in b.items() if k not in ("desde", "compases")}:
+            u["compases"] += b["compases"]
+        else:
+            res.append(b)
+    return res, True
+
+
 def validar_transiciones(datos, ids):
     res = []
     for t in (datos if isinstance(datos, list) else [])[:128]:
@@ -443,15 +473,52 @@ def validar_transiciones(datos, ids):
     return res
 
 
-def anunciar_cambios(a, eventos, pistas):
-    """Antes de un bloque con `anuncia` que cambia de casa (centro o tono): las tres últimas semicorcheas del bajo
-    van al semitono vecino de la nota a la que llega y el acorde nuevo del pad entra un tiempo antes."""
-    bloques = a.get("armonia") or []
-    for antes, b in zip(bloques, bloques[1:]):
-        if not b.get("anuncia") or (antes.get("centro", 0), antes["tono"]) == (b.get("centro", 0), b["tono"]):
+def validar_tonica(datos, total):
+    """Los clips de la franja «Tónica»: en cada uno la casa cambia cada `cada` compases siguiendo `notas`
+    (semitonos desde la tónica de la armonía; negativos bajan). Sin encimas: cada clip empieza donde termina el anterior
+    o después. La armonía de abajo no se toca."""
+    clips = [x for x in (datos if isinstance(datos, list) else [])[:64] if isinstance(x, dict)]
+    res, fin = [], 0
+    for x in sorted(clips, key=lambda x: _num(x.get("desde"), 0, 0, 4096)):
+        desde = max(fin, _num(x.get("desde"), 0, 0, 4096))
+        compases = _num(x.get("desde"), 0, 0, 4096) + _num(x.get("compases"), 16, 1, 1024) - desde
+        notas = [_num(n, 0, -11, 11) for n in (x.get("notas") if isinstance(x.get("notas"), list) else [])[:32]]
+        if compases < 1 or not notas:
             continue
-        B = b["desde"] * TICKS_POR_COMPAS
-        for pid in ("bajo",) if b.get("pad_fijo") else ("bajo", "pads"):
+        res.append({"id": str(x.get("id") or f"t{len(res)}")[:16], "desde": desde, "compases": compases, "notas": notas,
+                    "cada": _num(x.get("cada"), 4, 1, 64), "fase": _num(x.get("fase"), 0, 0, 4096),
+                    "modo": "transportar" if x.get("modo") == "transportar" else "notas",
+                    "acordes": bool(x.get("acordes")), "anuncia": x.get("anuncia", True) is not False})
+        fin = desde + compases
+    return res
+
+
+def casas_por_compas(arreglo):
+    """Por compás del tema: None o (clip de tónica, semitonos de la casa que toca)."""
+    res = []
+    for x in arreglo.get("tonica") or []:
+        while len(res) < x["desde"]:
+            res.append(None)
+        res.extend((x, x["notas"][((k + x.get("fase", 0)) // x["cada"]) % len(x["notas"])]) for k in range(x["compases"]))
+    return res
+
+
+def _casa(escala, semis, modo):
+    """(grados, semitonos) con que se llega a la casa. Con «mismas notas» se cuenta en grados de la escala; una
+    nota de fuera de la escala solo se puede alcanzar transportando."""
+    iv = _escalas()[escala]
+    if modo == "notas" and semis % 12 in iv:
+        g = iv.index(semis % 12) - (len(iv) if semis < 0 else 0)
+        return (g + len(iv) if g < -4 else g), 0     # el bajo no se hunde
+    return 0, semis
+
+
+def anunciar_cambios(a, eventos, pistas):
+    """Antes de cada cambio de casa de un clip con `anuncia`: las tres últimas semicorcheas del bajo van al semitono
+    vecino de la nota a la que llega y el acorde nuevo del pad entra un tiempo antes."""
+    for c in cambios_de_casa(a):
+        B = c * TICKS_POR_COMPAS
+        for pid in ("bajo", "pads"):
             p = pistas.get(pid)
             if p is None or p.get("tipo") != "notas":
                 continue
@@ -480,6 +547,29 @@ def anunciar_cambios(a, eventos, pistas):
                               for e in eventos[t] if not (suyo(e) and t >= A)]
             for corrido, e in acorde:
                 eventos.setdefault(A, []).append((e[0], e[1], e[2], e[3], e[4] + corrido))
+
+
+def cambios_de_casa(a):
+    """Los compases donde un clip con `anuncia` cambia de casa (también al entrar en él y al salir)."""
+    casas = casas_por_compas(a)
+    res = []
+    for c in range(1, len(casas) + 1):
+        antes, ahora = casas[c - 1], casas[c] if c < len(casas) else None
+        if (antes[1] if antes else 0) != (ahora[1] if ahora else 0) and any(x and x[0].get("anuncia") for x in (antes, ahora)):
+            res.append(c)
+    return res
+
+
+def fills_de_tonica(a, pistas):
+    """Un fill de un compás antes de cada cambio anunciado, donde no hayas puesto ya una transición."""
+    bateria = next((p for t in ("kit", "bateria") for p in pistas.values() if p.get("tipo") == t), None)
+    if bateria is None:
+        return []
+    ocupados = {t["hasta"] for t in a.get("transiciones") or []}
+    crash = next((f["nota"] for f in bateria.get("filas") or [] if "crash" in str(f.get("nombre", "")).lower()), -1)
+    return validar_transiciones([{"id": f"ton{c}", "desde": c * PASOS - PASOS, "hasta": c * PASOS, "receta": "redoble_crash", "seed": c,
+                                  "bateria": {"on": True, "pista": bateria["id"], "crash": crash, "bombo": True, "fill": ""}}
+                                 for c in cambios_de_casa(a) if c * PASOS not in ocupados], set(pistas))
 
 
 def aplicar_sidechain(eventos, pistas, hay_solo):
@@ -890,15 +980,6 @@ def validar_bloque(b, tema):
             "progresion": b.get("progresion") if b.get("progresion") in pads.PROGRESIONES and b.get("progresion") != "aleatoria" else "i_bII",
             "cada": _num(b.get("cada"), 2, 1, 16), "viaje": " ".join(map(str, _grados(b.get("viaje", "0 2 3 4")))),
             "tono": _num(b.get("tono"), 0, -12, 12),
-            # Recorrido de tónica con las mismas notas: el grado de la escala que el bajo y el pad toman como casa
-            # (las secuencias no se mueven; los remates resuelven ahí). Es de cada bloque, no de la armonía del tema.
-            "centro": _num(b.get("centro"), 0, -7, 7),
-            # Anunciar la entrada a este bloque: el bajo llega por semitono y el pad se adelanta un tiempo.
-            "anuncia": bool(b.get("anuncia")),
-            # Recorrido: el pad no sigue al centro (choca a propósito con el bajo) y marca de escala cambiada por color.
-            "pad_fijo": bool(b.get("pad_fijo")), "color": bool(b.get("color")),
-            # La progresión que tenía antes de que el recorrido la dejara fija («modo|progresión|acordes|giro»).
-            "prog_antes": str(b.get("prog_antes") or "")[:120],
             # Quién manda (como el «conjunto» de Yantra): con «pad» el pad guía y las secuencias y el bajo
             # se ajustan a cada acorde; con «solo», solo el pad cambia de acorde y lo demás queda en la tónica.
             "guia": "solo" if b.get("guia") == "solo" else "pad",
@@ -1047,14 +1128,22 @@ def _momento(bloque, grado, grado_sig, falta):
 def armonia_por_compas(arreglo, pura=False, centro=False):
     """Por compás del tema: (tonica, escala, grado del acorde, tono) o None. Con `pura`, el grado de
     los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí.
-    Con `centro` (bajo, pad y remates) se suma el grado que el bloque toma como casa."""
-    res = []
+    Donde hay un clip de tónica, «transportando» mueve a todos; con «mismas notas» solo lo que pida `centro`
+    (bajo, pad y remates). Sin `acordes`, la progresión, el viaje, el giro y el tono del bloque quedan en pausa."""
+    res, casas = [], casas_por_compas(arreglo)
     for b in arreglo.get("armonia") or []:
         while len(res) < b["desde"]:
             res.append(None)
         for k, g in enumerate(raices_de(b, b["compases"])):
-            res.append((b["tonica"], b["escala"], (0 if pura and b["modo"] != "viaje" else g) + (b.get("centro", 0) if centro else 0),
-                        b["tono"] + giro_en(b, k)))
+            g, tono = 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)
+            casa = casas[len(res)] if len(res) < len(casas) else None
+            if casa is not None:
+                clip, semis = casa
+                grados, st = _casa(b["escala"], semis, clip["modo"])
+                if not clip.get("acordes"):
+                    g, tono = 0, 0
+                g, tono = g + (grados if centro else 0), tono + st
+            res.append((b["tonica"], b["escala"], g, tono))
     return res
 
 
@@ -2038,7 +2127,7 @@ class Estudio:
                         bq = bloques[dest] if dest < len(bloques) else None
                         guiada = bq is not None and bq["modo"] == "progresion" and bq.get("guia", "pad") == "pad"
                         solo_pad = bq is not None and bq["modo"] == "progresion" and bq.get("guia") == "solo"
-                        de_casa = (es_pad and not (bq and bq.get("pad_fijo"))) or r["pista"] == "bajo"
+                        de_casa = es_pad or r["pista"] == "bajo"
                         if es_pad:
                             destinos = por_compas          # el pad siempre toca los acordes
                         elif solo_pad:
@@ -2092,8 +2181,9 @@ class Estudio:
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
         aplicar_sidechain(eventos, pistas, hay_solo)
-        if a.get("transiciones"):
-            aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
+        fills = fills_de_tonica(a, pistas)
+        if a.get("transiciones") or fills:
+            aplicar_transiciones(dict(a, transiciones=(a.get("transiciones") or []) + fills), eventos, mensajes, pistas, hay_solo)
         anunciar_cambios(a, eventos, pistas)
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos

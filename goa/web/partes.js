@@ -36,6 +36,7 @@
   // que termina justo ahí es la entrada de lo que se corre: se va con ello.
   function correrMarcas(a, c, n) {
     const P = c * 16, N = n * 16;
+    for (const x of a.tonica || []) { if (x.desde >= c) x.desde += n; else if (x.desde + x.compases > c) x.compases += n; }
     for (const t of a.transiciones || []) if (t.hasta >= P) { t.desde += N; t.hasta += N; }
     for (const p of a.pistas) {
       for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
@@ -46,6 +47,10 @@
   // Saca las marcas de [c, c + n) y corre hacia atrás las de después.
   function quitarMarcas(a, c, n) {
     const P = c * 16, N = n * 16, Q = P + N;
+    if (a.tonica) a.tonica = a.tonica.map((x) => {
+      const ini = x.desde < c ? x.desde : Math.max(c, x.desde - n), fin = x.desde + x.compases;
+      return Object.assign(x, {desde: ini, compases: (fin <= c ? fin : Math.max(c, fin - n)) - ini});
+    }).filter((x) => x.compases > 0);
     // Cada transición va con la parte a la que entra (donde termina). Si la que sigue a lo quitado trae la
     // suya, reemplaza a la entrada de lo que se sacó.
     const siguiente = (a.transiciones || []).some((t) => t.hasta === Q);
@@ -165,6 +170,12 @@
       if (fin > ini) bs.push(Object.assign({}, b, {desde: lugar(ini), compases: fin - ini}));
     }
     a.armonia = bs.sort((p, q) => p.desde - q.desde);
+    const ts = [];
+    for (const t of a.tonica || []) for (const [u, v] of [[0, A0], [A0, A1], [A1, B1], [B1, 1e6]]) {
+      const ini = Math.max(u, t.desde), fin = Math.min(v, t.desde + t.compases);
+      if (fin > ini) ts.push(Object.assign({}, t, {id: idNuevo("t"), desde: lugar(ini), compases: fin - ini, fase: (t.fase || 0) + ini - t.desde}));
+    }
+    if (a.tonica) a.tonica = ts.sort((p, q) => p.desde - q.desde);
     const enPasos = (u) => { const c = Math.floor(u / 16); return lugar(c) * 16 + (u - c * 16); };
     // La entrada de cada parte la sigue a su lugar nuevo; si queda primera, ya no tiene desde dónde entrar.
     const largoX = A1 - A0, largoY = B1 - A1;
@@ -221,103 +232,22 @@
     a.transiciones.push(t);
     return t;
   }
-  // Recorrido de tónica: parte la armonía en tramos y le da a cada uno su casa. `semis` son las notas del
-  // recorrido en semitonos desde la tónica del tema (≤ 0 baja). `cada`: 0 = repartido, -1 = una por parte,
-  // -2 = acelerando hacia el clímax, n = cada n compases; el último tramo toma la última nota (donde se llega).
-  // `modo` "notas": las secuencias no cambian y bajo y pad se van a ese grado (`centro`); "transportar": todo
-  // se mueve (`tono`); "mezcla": mismas notas salvo en la parte del clímax. Opciones: `anuncia`, `climax`
-  // (índice de parte), `color` (escala al volver a la tónica), `padFijo` (el pad no sigue al bajo) y `semis2`
-  // (otro recorrido desde la mitad del tema). Devuelve un texto con el problema, sin cambiar nada, o null.
-  function climaxDe(a) {
-    let i = a.partes.findIndex((p) => /cl[ií]max|drop/i.test(`${p.nombre || ""} ${p.tipo || ""}`));
-    return i >= 0 ? i : Math.floor(a.partes.length * 3 / 4);
-  }
-  // Los comienzos de cada tramo entre los compases u y v, con la nota que le toca.
-  function tramos(a, semis, cada, u, v, llegada) {
-    const L = v - u, ultima = semis[semis.length - 1], res = [];
-    if (cada === -2) {          // hacia atrás desde la llegada: 2, 4, 4, 8, 8… compases
-      const meta = llegada > u && llegada < v ? llegada : u + Math.floor(L * 3 / 4), antes = semis.slice(0, -1);
-      let x = meta;
-      for (let k = 0; k < antes.length && x > u; k++) {
-        const largo = [2, 4, 4, 8, 8][Math.min(k, 4)];
-        x = k === antes.length - 1 ? u : Math.max(u, x - largo);
-        res.unshift([x, antes[antes.length - 1 - k]]);
-      }
-      res.push([meta, ultima]);
-      return res;
+  // Franja «Tónica»: clips {desde, compases, notas, cada, fase…} que no tocan la armonía. Poner uno recorta
+  // los que se le enciman.
+  function ponerTonica(a, clip) {
+    const d = clip.desde, h = d + clip.compases, res = [];
+    for (const x of a.tonica || []) {
+      const f = x.desde + x.compases;
+      if (x.id === clip.id) continue;
+      if (f <= d || x.desde >= h) { res.push(x); continue; }
+      if (x.desde < d) res.push(Object.assign({}, x, {compases: d - x.desde}));
+      if (f > h) res.push(Object.assign({}, x, {id: idNuevo("t"), desde: h, compases: f - h, fase: (x.fase || 0) + h - x.desde}));
     }
-    let cortes = [];
-    if (cada === -1) { let x = 0; for (const p of a.partes) { if (x >= u && x < v) cortes.push(x); x += p.compases; } if (cortes[0] !== u) cortes.unshift(u); }
-    else if (cada > 0) for (let c = u; c < v; c += cada) cortes.push(c);
-    else {   // repartido, con los cambios en frases (de 8, o de 4 en temas cortos)
-      const n = Math.min(semis.length, L), paso = L / n >= 8 ? 8 : L / n >= 4 ? 4 : 1;
-      for (let k = 0; k < n; k++) cortes.push(u + Math.round(k * L / n / paso) * paso);
-    }
-    return cortes.map((c, k) => [c, k === cortes.length - 1 ? ultima : semis[k % semis.length]]);
-  }
-  function recorrido(a, semis, cada, modo, escalas, op) {
-    op = op || {};
-    const T = total(a);
-    const d = Math.max(0, Math.min(T, op.desde ?? 0)), h = Math.max(0, Math.min(T, op.hasta ?? T));
-    if (!semis.length || h <= d) return "No hay recorrido";
-    // Sobre una copia sin el recorrido anterior (sus cortes se vuelven a juntar), así se puede probar uno tras otro.
-    const base = JSON.parse(JSON.stringify(a));
-    ajustarArmonia(base);
-    base.armonia = armoniaEntre(base, d, h);    // lo de fuera de [d, h) no se toca
-    for (const b of base.armonia) {
-      if (b.color) b.escala = a.tema.escala;
-      if (b.prog_antes) { const [modo0, prog, acordes, giro] = b.prog_antes.split("|"); Object.assign(b, {modo: modo0, progresion: prog, acordes, giro, prog_antes: ""}); }
-      Object.assign(b, {centro: 0, tono: 0, anuncia: false, pad_fijo: false, color: false, propia: true});
-    }
-    juntarIguales(base);
-    const cx = op.climax >= 0 && op.climax < a.partes.length ? op.climax : climaxDe(a);
-    const cA = inicio(a, cx), cB = cA + a.partes[cx].compases;
-    let lista;
-    if (op.semis2 && op.semis2.length && a.partes.length > 1) {
-      const medio = (d + h) / 2;
-      let mitad = Math.round(medio), mejor = (h - d) / 4;
-      for (let i = 1; i < a.partes.length; i++) { const x = inicio(a, i); if (x > d && x < h && Math.abs(x - medio) < mejor) { mejor = Math.abs(x - medio); mitad = x; } }
-      lista = [...tramos(a, semis, cada, d, mitad, cA), ...tramos(a, op.semis2, cada, mitad, h, cA)];
-    } else lista = tramos(a, semis, cada, d, h, cA);
-    const res = [], previo = armoniaEntre(a, 0, d).pop();
-    for (let k = 0; k < lista.length; k++) {
-      const [u, s] = lista[k], v = k + 1 < lista.length ? lista[k + 1][0] : h;
-      // En «mezcla» el clímax es un tramo aparte, el único que se transporta.
-      const cortes = [u, ...(modo === "mezcla" ? [cA, cB].filter((x) => x > u && x < v) : []), v];
-      for (let t = 0; t < cortes.length - 1; t++) {
-        const transporta = modo === "transportar" || (modo === "mezcla" && cortes[t] >= cA && cortes[t] < cB);
-        for (const b of armoniaEntre(base, cortes[t], cortes[t + 1])) {
-          let centro = 0, color = false;
-          if (op.color && s === 0 && k > 0 && b.escala !== op.color) { b.escala = op.color; color = true; }
-          if (!transporta) {
-            const iv = escalas[b.escala] || [], i = iv.indexOf(((s % 12) + 12) % 12);
-            if (i < 0) return "Con «mismas notas» cada tónica tiene que estar en la escala; usa «transportando» para las de fuera";
-            centro = i - (s < 0 ? iv.length : 0);
-            if (centro < -4) centro += iv.length;      // el bajo no se hunde
-          }
-          // En la mezcla, si al clímax le toca la tónica, sube un semitono (si no, no se notaría).
-          const tono = !transporta ? 0 : modo === "mezcla" && s === 0 ? 1 : s, x = res[res.length - 1] || previo;
-          res.push(Object.assign(b, {propia: true, centro, tono, color, pad_fijo: !!op.padFijo && centro !== 0,
-            anuncia: !!(op.anuncia && x && ((x.centro || 0) !== centro || x.tono !== tono))}));
-          if (op.solo) Object.assign(b, {prog_antes: [b.modo, b.progresion, b.acordes || "", b.giro || ""].join("|"), modo: "progresion", progresion: "drone_modal", acordes: "", giro: ""});
-        }
-      }
-    }
-    reemplazarArmonia(a, d, h, res);
-    // Los fills del anuncio: un compás antes de cada cambio, donde no hayas puesto ya una transición. Los de un
-    // recorrido anterior (id «rec…») se quitan.
-    a.transiciones = (a.transiciones || []).filter((t) => !(String(t.id).startsWith("rec") && t.hasta >= d * 16 && t.hasta < h * 16));
-    for (const b of res.filter((x) => x.anuncia)) {
-      const hasta = b.desde * 16;
-      if (a.transiciones.some((t) => t.hasta === hasta)) continue;
-      const t = defectosReceta(a, {id: idNuevo("rec"), desde: hasta - 16, hasta, seed: b.desde, on: true}, "redoble_crash");
-      a.transiciones.push(Object.assign(t, {hueco: []}));   // el bajo sigue: es el que llega por semitono
-    }
-    return null;
+    a.tonica = [...res, clip].sort((x, y) => x.desde - y.desde);
   }
   // Semitonos desde la tónica hasta una nota: hacia abajo, salvo que quede a más de una quinta (ahí, arriba).
   const semisDe = (pc, tonica) => { let s = -((((tonica - pc) % 12) + 12) % 12); return s < -7 ? s + 12 : s + 0; };
-  const api = {recorrido, climaxDe, semisDe, correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  const api = {ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

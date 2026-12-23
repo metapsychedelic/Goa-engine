@@ -418,3 +418,8 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-mod .mod-pasos input{flex:1;min-width:0;writing-mode:vertical-lr;direction:rtl;width:auto;margin:0;padding:0}
 .es-mod .mod-matriz{border-collapse:collapse}
 .es-mod .mod-matriz td,.es-mod .mod-matriz th{border:1px solid rgba(128,128,128,.25)}
+
+/* Franja «Tónica» */
+#es-ton{position:relative;min-height:28px;height:28px}
+.es-bloque.ton{background:#3a2440;border-color:#7a4a84}
+.es-casa{position:absolute;top:3px;padding-left:4px;border-left:1px solid #7a4a84;font-size:11px;color:var(--txt);white-space:nowrap}
