@@ -274,7 +274,9 @@ function notasEscena() {
   res.c.sort((x, y) => x[0] - y[0]); res.m.sort((x, y) => x[0] - y[0]);
   return res;
 }
+let escuchaVuelta = false;   // escuchando el final del conector y el comienzo de B (para afinar el silencio)
 async function escuchar() {
+  escuchaVuelta = false;
   // El Modo Estudio puede haberse apagado en otra pantalla: se mira siempre antes de escuchar.
   const est0 = await api("/api/estudio/estado");
   if (!est0.activo) E.estado = await api("/api/estudio/modo", {activo: true});
@@ -314,7 +316,7 @@ function marcarCursor(bar) {
   if (x) x.classList.add("ahora");
 }
 async function parar() {
-  sonando = false; marcarCursor(-1);
+  sonando = false; escuchaVuelta = false; marcarCursor(-1);
   try { await api("/api/estudio/escuchar", {}); nota("Detenido."); } catch (e) { nota("No pude parar: " + e.message); }
 }
 
@@ -326,7 +328,7 @@ async function hacer(fn) {
   const mio = ++turno;
   document.body.style.cursor = "progress";
   aviso = "";
-  try { await fn(); guardarLocal(); pintar(); if (sonando && mio === turno) await escuchar(); if (aviso) nota(aviso); }
+  try { await fn(); guardarLocal(); pintar(); if (sonando && mio === turno) await (escuchaVuelta ? escucharVuelta() : escuchar()); if (aviso) nota(aviso); }
   catch (e) { nota(e.message); }
   finally { document.body.style.cursor = ""; }
 }
@@ -1337,7 +1339,7 @@ function panelTocado(t) {
 // Sus notas se arman cada vez que se abre, leyendo los clips de A y B en la línea (si las cambiaste, el conector
 // las toma con «Rehacer»). Se borra como cualquier parte y lo de después vuelve a su lugar.
 let conectado = null;   // {c, m, inst: {pista: notas}, filtro, tramos} del conector abierto
-const LARGO_CONECTOR = {drop: 16, suave: 8, corte: 2};
+const LARGO_CONECTOR = {drop: 16, halftime: 8, barrido: 8, suave: 8, corte: 2};
 // Lo que suena en una escena guardada: sus clips en su parte de la línea.
 function fuenteEscena(id) {
   const i = arreglo.partes.findIndex((p) => p.escena === id);
@@ -1364,6 +1366,9 @@ function armarConector() {
   const destinos = {};   // pista → sinte (máquina + canal): dos pistas al mismo sinte no se pisan en el puente
   for (const p of arreglo.pistas || []) if (p.salida) destinos[p.id] = `${p.salida}:${p.canal}`;
   conectado = Conector.construir(A, B, Object.assign({}, k, {largo: escena.largo, destinos}));
+  // Las voces del conector (las de A y las de B): un carril cada una en la tarjeta.
+  conectado.voces = [...new Set([...A.inst.map((x) => x.pista), ...B.inst.map((x) => x.pista)])]
+    .map((pista) => ({pista, a: A.inst.some((x) => x.pista === pista), b: B.inst.some((x) => x.pista === pista)}));
   S.inst = Object.keys(conectado.inst).map((pista) => {
     const de = A.inst.find((x) => x.pista === pista) || B.inst.find((x) => x.pista === pista);
     return Object.assign(nuevoInst("x-" + pista, pista), {compases: escena.largo, notas: conectado.inst[pista], contexto: (de && de.ctx) || ca || contextoEscena(), seed: "conector"});
@@ -1371,45 +1376,67 @@ function armarConector() {
   S.beat.off = {c: [], m: []};
 }
 // El filtro del conector (el build que abre, lo que entra en el puente suave): curvas en el tramo de la parte.
-function rampasConector(a0) {
-  const ini = a0 * 6, fin = ini + escena.largo * 96, k = S.conector;
-  const sinte = (p) => (p && p.salida ? `${p.salida}:${p.canal}` : null);
-  const valorEn = (pts, t) => {   // como el Estudio: lineal entre puntos; antes del primero, nada
-    if (!pts || !pts.length || t < pts[0][0]) return null;
-    let i = 0;
-    while (i + 1 < pts.length && pts[i + 1][0] <= t) i++;
-    if (i + 1 >= pts.length) return pts[i][1];
-    const [t0, v0] = pts[i], [t1, v1] = pts[i + 1];
-    return t1 > t0 ? Math.round(v0 + (v1 - v0) * (t - t0) / (t1 - t0)) : v1;
+// El valor de una curva en un pulso, como en el Estudio: lineal entre puntos; antes del primero, nada.
+function valorCurva(pts, t) {
+  if (!pts || !pts.length || t < pts[0][0]) return null;
+  let i = 0;
+  while (i + 1 < pts.length && pts[i + 1][0] <= t) i++;
+  if (i + 1 >= pts.length) return pts[i][1];
+  const [t0, v0] = pts[i], [t1, v1] = pts[i + 1];
+  return t1 > t0 ? Math.round(v0 + (v1 - v0) * (t - t0) / (t1 - t0)) : v1;
+}
+// Los niveles del filtro de una voz del conector, con lo que su sinte ya tenía: «antes» (su valor justo antes del
+// conector, o el Filtro elegido en A o en B; si no hay nada, 127), «despues» (con el que empieza B), «abierto»,
+// «cerrado» (55 % y nunca menos de 55) y «hondo» (el fondo del barrido: 30 %, nunca menos de 30).
+function nivelesFiltro(pista) {
+  const p = arreglo.pistas.find((x) => x.id === pista), t = S.inst.find((x) => x.pista === pista) || nuevoInst("x", pista);
+  if (!p) return null;
+  const k = S.conector, a0 = escena.desde * 16, ini = a0 * 6, fin = ini + escena.largo * 96;
+  const sinte = (q) => (q && q.salida ? `${q.salida}:${q.canal}` : null);
+  const cc = String(ccFiltro(t).corte), mismo = arreglo.pistas.filter((x) => x.id === p.id || (sinte(x) && sinte(x) === sinte(p)));
+  const ids = mismo.map((x) => x.id);
+  const fuera = (q) => ((q.auto && q.auto[cc]) || []).filter((x) => x[0] < ini || x[0] >= fin);
+  const filtroDe = (id) => {
+    const st = (arreglo.taller || {})[id], u = st && (st.inst || []).find((x) => ids.includes(x.pista) && x.filtro != null);
+    return u ? u.filtro : null;
   };
-  const filtroDe = (id, pistas) => {   // el Filtro elegido en esa escena del taller para un instrumento de ese sinte
-    const st = (arreglo.taller || {})[id];
-    const t = st && (st.inst || []).find((x) => pistas.includes(x.pista) && x.filtro != null);
-    return t ? t.filtro : null;
-  };
+  let antes = null;
+  for (const q of mismo) { const v = valorCurva(fuera(q), ini - 1); if (v != null) { antes = v; break; } }
+  antes = antes ?? filtroDe(k.de) ?? filtroDe(k.a) ?? 127;
+  const enB = mismo.map((q) => fuera(q).find((x) => x[0] >= fin && x[0] < fin + 6)).find(Boolean);
+  const despues = enB ? enB[1] : filtroDe(k.a) ?? antes;
+  return {p, cc, mismo, ini, fin, enB, antes, despues, abierto: 127,
+    cerrado: Math.max(55, Math.round(Math.min(antes, despues) * 0.55)), hondo: Math.max(30, Math.round(antes * 0.3))};
+}
+function rampasConector() {
   for (const [pista, pts] of Object.entries(conectado.filtro || {})) {
-    const p = arreglo.pistas.find((x) => x.id === pista), t = S.inst.find((x) => x.pista === pista);
-    if (!p || !t) continue;
-    const cc = String(ccFiltro(t).corte), mismo = arreglo.pistas.filter((x) => x.id === p.id || (sinte(x) && sinte(x) === sinte(p)));
-    const ids = mismo.map((x) => x.id);
+    const n = nivelesFiltro(pista), t = S.inst.find((x) => x.pista === pista);
+    if (!n || !t) continue;
+    const {p, cc, mismo, ini, fin, enB} = n;
     // Sin lo que el conector puso antes: lo que queda es lo de A, lo de B y lo demás del tema.
     for (const q of mismo) if (q.auto && q.auto[cc]) q.auto[cc] = q.auto[cc].filter((x) => x[0] < ini || x[0] >= fin);
-    const curva = (t0) => { for (const q of mismo) { const v = valorEn(q.auto && q.auto[cc], t0); if (v != null) return v; } return null; };
-    const antes = curva(ini - 1) ?? filtroDe(k.de, ids) ?? filtroDe(k.a, ids) ?? 127;
-    const enB = mismo.map((q) => ((q.auto && q.auto[cc]) || []).find((x) => x[0] >= fin && x[0] < fin + 6)).find(Boolean);
-    const despues = enB ? enB[1] : filtroDe(k.a, ids) ?? antes;
-    const nivel = {antes, despues, abierto: 127, cerrado: Math.max(55, Math.round(Math.min(antes, despues) * 0.55))};
     // Las otras pistas de este sinte se quedan quietas en el conector (un mismo CC en el mismo canal: si no, pelean).
     for (const q of mismo) {
       if (q === p || !(q.auto && q.auto[cc] && q.auto[cc].length)) continue;
-      const v = curva(ini - 1);
+      const v = valorCurva(q.auto[cc], ini - 1);
       if (v != null) q.auto[cc] = [...q.auto[cc], [ini, v], [fin - 1, v]].sort((x, y) => x[0] - y[0]);
     }
     p.auto = p.auto || {};
-    const propios = pts.map(([tk, v]) => [ini + tk, typeof v === "number" ? v : nivel[v]]);
+    const propios = pts.map(([tk, v]) => [ini + tk, typeof v === "number" ? v : n[v]]);
     // Y al llegar a B el filtro vuelve a como suena B (no queda abajo ni se desliza hacia lo que venga después).
-    const vuelta = enB ? [] : [[fin, despues]];
+    const vuelta = enB ? [] : [[fin, n.despues]];
     p.auto[cc] = [...(p.auto[cc] || []), ...propios, ...vuelta].sort((x, y) => x[0] - y[0]);
+  }
+}
+// El crash en el 1 de B: un clip corto del conector al comienzo de B (se va con el conector).
+function vueltaConector(a1) {
+  const pre = prefijo(escena.id);
+  for (const [d, pista] of [["c", circuit().id], ["m", kit().id]]) {
+    const clave = pre + "vuelta-" + d, ns = ((conectado.vuelta || {})[d] || []);
+    arreglo.regiones = arreglo.regiones.filter((r) => r.clip !== clave);
+    if (!ns.length) { delete arreglo.clips[clave]; continue; }
+    arreglo.clips[clave] = {nombre: "Crash · vuelta del conector", motor: d === "c" ? "bateria" : "kit", compases: 1, notas: ns.map((x) => x.slice())};
+    arreglo.regiones.push({id: "r" + clave, pista, clip: clave, desde: a1, pasos: 16, sigue: false});
   }
 }
 async function crearConector(i, tipo) {
@@ -1427,8 +1454,7 @@ async function crearConector(i, tipo) {
 }
 async function cambiarConector(cambios) {
   Object.assign(S.conector, cambios);
-  armarConector(); pintar(); await guardarEscena();
-  if (sonando) await escuchar();
+  armarConector(); pintar(); await guardarEscena();   // y vuelve a sonar (lo hace `hacer`)
 }
 async function largoConector(nuevo) {
   nuevo = Math.max(1, Math.min(64, Math.round(nuevo)));
@@ -1443,7 +1469,6 @@ async function largoConector(nuevo) {
   if (S.conector.break >= nuevo) S.conector.break = Math.max(1, nuevo - 1);
   await guardarArreglo();
   armarConector(); pintar(); await guardarEscena();
-  if (sonando) await escuchar();
 }
 async function quitarConector() {
   await preparar(true);
@@ -1460,30 +1485,160 @@ async function quitarConector() {
   pintar();
   nota(`Se quitó el conector «${nombre}»: lo que venía después volvió a su lugar.`);
 }
+// La vuelta en loop: los últimos compases del conector y los primeros de B (con el crash), para afinar el silencio
+// y lo que suena en él mientras escuchas. Cada cambio vuelve a sonar al tiro.
+async function escucharVuelta() {
+  const k = S.conector, B = fuenteEscena(k.a);
+  if (!B) throw new Error("La escena B ya no está en el tema.");
+  const est0 = await api("/api/estudio/estado");
+  if (!est0.activo) E.estado = await api("/api/estudio/modo", {activo: true});
+  const L = escena.largo, n = Math.min(2, L), nb = Math.min(2, B.largo), a = (L - n) * 96, ns = notasEscena();
+  const delC = (xs) => xs.filter((x) => x[0] >= a).map(([t, ...r]) => [t - a, ...r]);
+  const deB = (xs) => (xs || []).filter((x) => x[0] < nb * 96).map(([t, ...r]) => [t + n * 96, ...r]);
+  const vu = conectado.vuelta || {c: [], m: []}, crash = (d) => (vu[d] || []).map(([t, ...r]) => [t + n * 96, ...r]);
+  const junto = [{pista: kit().id, notas: [...delC(ns.m), ...deB(B.m), ...crash("m")]}];
+  for (const t of S.inst) junto.push({pista: t.pista, notas: delC(ns[t.uid] || []), contexto: t.contexto || contextoEscena()});
+  for (const x of B.inst) if (junto.length < 12) junto.push({pista: x.pista, notas: deB(x.notas), contexto: x.ctx || contextoEscena()});
+  const desde = (escena.desde + L - n) * 16;
+  await api("/api/estudio/escuchar", {pista: circuit().id, notas: [...delC(ns.c), ...deB(B.c), ...crash("c")], junto, compases: n + nb, desde, pasos: (n + nb) * 16, loop: true, solo: S.soloEscena !== false});
+  sonando = true; escuchaVuelta = true; seguirCursor();
+  nota(`Sonando la vuelta en loop: los últimos ${n} compases del conector y ${nb} de B. Cambia el silencio o lo que suena en él y se oye al tiro.`);
+}
+const nombreVoz = (pista) => (motorDe(pista) || {}).nombre || pista;
+// El pincel del filtro de una voz: un lienzo con el largo del conector (compases y tramos marcados), la curva
+// automática punteada y la tuya encima. Arrastra para dibujar; al soltar, el conector se rehace (y suena).
+function pincelFiltro(pista) {
+  const k = S.conector, L = escena.largo, N = L * 16, W = 640, H = 70;
+  const voz = (k.voces = k.voces || {})[pista] = k.voces[pista] || {};
+  const niv = nivelesFiltro(pista);
+  let curva = Array.isArray(voz.curva) && voz.curva.length ? voz.curva.slice(0, N) : null;
+  while (curva && curva.length < N) curva.push(curva[curva.length - 1] ?? null);
+  const cv = el("canvas", {width: W, height: H, className: "pincel", title: "Dibuja la curva del filtro: arrastra (arriba abre, abajo cierra)"});
+  cv.style.cssText = "display:block;width:100%;height:70px;border-radius:6px;touch-action:none;cursor:crosshair;background:#141226";
+  const tr = (conectado || {}).tramos || {};
+  const auto = () => {   // la curva automática (si no dibujaste) resuelta con los niveles de este sinte
+    const pts = !Array.isArray(voz.curva) || !voz.curva.length ? ((conectado || {}).filtro || {})[pista] : null;
+    if (!pts || !niv) return null;
+    return pts.map(([t, v]) => [t, typeof v === "number" ? v : niv[v]]);
+  };
+  const dibujar = () => {
+    const g = cv.getContext("2d"), x = (paso) => (paso / N) * W, y = (v) => H - 4 - (v / 127) * (H - 8);
+    g.clearRect(0, 0, W, H);
+    for (const [nombre, rango, col] of [["break", tr.break, "#24203d"], ["fill", tr.fill, "#3a1f2a"]]) if (rango) { g.fillStyle = col; g.fillRect(x(rango[0] * 16), 0, x((rango[1] - rango[0]) * 16), H); }
+    if (k.corte) { g.fillStyle = "#0b0a14"; g.fillRect(x(N - k.corte), 0, W, H); }
+    g.strokeStyle = "#2e2a4d"; g.lineWidth = 1;
+    for (let b = 1; b < L; b++) { g.beginPath(); g.moveTo(x(b * 16) + 0.5, 0); g.lineTo(x(b * 16) + 0.5, H); g.stroke(); }
+    const au = auto();
+    if (au && au.length) {
+      g.setLineDash([4, 4]); g.strokeStyle = "#8d86c9"; g.beginPath();
+      au.forEach(([t, v], i) => (i ? g.lineTo(x(t / 6), y(v)) : g.moveTo(x(t / 6), y(v))));
+      g.lineTo(W, y(au[au.length - 1][1])); g.stroke(); g.setLineDash([]);
+    }
+    if (curva) {
+      g.strokeStyle = "#f3b45a"; g.lineWidth = 2; g.beginPath(); let abierto = false;
+      curva.forEach((v, i) => { if (v == null) { abierto = false; return; } if (abierto) g.lineTo(x(i + 0.5), y(v)); else { g.moveTo(x(i + 0.5), y(v)); abierto = true; } });
+      g.stroke();
+    }
+    if (!au && !curva) { g.fillStyle = "#6f6a95"; g.font = "12px system-ui"; g.fillText("Sin curva: el filtro queda como está. Dibuja aquí para moverlo.", 10, H / 2 + 4); }
+  };
+  let previo = null;
+  const pintarEn = (ev) => {
+    const r = cv.getBoundingClientRect(), paso = Math.max(0, Math.min(N - 1, Math.floor(((ev.clientX - r.left) / r.width) * N)));
+    const v = Math.max(0, Math.min(127, Math.round((1 - (ev.clientY - r.top - 4) / (r.height - 8)) * 127)));
+    if (!curva) { const au = auto(); curva = Array.from({length: N}, (_, i) => (au ? valorCurva(au, i * 6) ?? null : null)); }
+    if (previo) {   // sin huecos aunque muevas rápido
+      const [p0, v0] = previo, d = paso - p0;
+      for (let i = 1; i <= Math.abs(d); i++) curva[p0 + Math.sign(d) * i] = Math.round(v0 + (v - v0) * i / Math.abs(d));
+    }
+    curva[paso] = v; previo = [paso, v]; dibujar();
+  };
+  cv.onpointerdown = (ev) => { cv.setPointerCapture(ev.pointerId); previo = null; pintarEn(ev); };
+  cv.onpointermove = (ev) => { if (ev.buttons) pintarEn(ev); };
+  cv.onpointerup = () => { previo = null; voz.curva = curva; hacer(() => cambiarConector({voces: k.voces})); };
+  setTimeout(dibujar, 0);
+  const preset = (nombre) => () => hacer(() => {
+    if (nombre === "auto") delete voz.curva;
+    else voz.curva = Conector.forma(nombre, L, niv ? niv.antes : 110, niv ? niv.despues : 127, niv ? (nombre === "cierra" ? niv.hondo : niv.cerrado) : 60);
+    return cambiarConector({voces: k.voces});
+  });
+  return el("div", {className: "pincel-fila"}, [cv, el("div", {className: "cvoz-cab"}, [
+    el("span", {className: "mut", textContent: "Filtro:"}),
+    boton("Auto", preset("auto"), {className: Array.isArray(voz.curva) ? "" : "sel", title: "La curva de la forma (punteada)"}),
+    boton("Abre", preset("abre")), boton("Cierra", preset("cierra")), boton("Cierra y abre", preset("u")), boton("Quieto", preset("quieto"))])]);
+}
 function tarjetaConector() {
   const k = S.conector, L = escena.largo, tr = (conectado || {}).tramos || {};
+  k.voces = k.voces || {}; k.beat = k.beat || {}; k.vuelta = k.vuelta || {};
   const nombreDe = (id) => ((arreglo.partes.find((p) => p.escena === id) || {}).nombre || "(ya no está)");
   const num = (valor, min, max, alCambiar, rotulo) => el("input", {type: "number", min, max, value: valor, ariaLabel: rotulo, style: "width:4.5em",
     onchange: (ev) => hacer(() => alCambiar(+ev.target.value))});
+  const ctl = (texto, hijo) => el("label", {className: "ctl"}, [el("span", {textContent: texto}), hijo]);
+  const conTramos = ["drop", "halftime", "barrido"].includes(k.tipo);
   const filas = [
-    el("label", {className: "ctl"}, [el("span", {textContent: "Forma"}), selector(k.tipo, Conector.TIPOS, (v) => hacer(() => cambiarConector({tipo: v, corte: v === "suave" ? 0 : (k.corte || 4)})), "Forma de conectar")]),
-    el("label", {className: "ctl"}, [el("span", {textContent: "Largo (compases)"}), num(L, 1, 64, largoConector, "Largo del conector")])];
-  if (k.tipo === "drop") filas.push(
-    el("label", {className: "ctl"}, [el("span", {textContent: "Break (compases)"}), num(k.break, 1, Math.max(1, L - 1), (v) => cambiarConector({break: Math.max(1, Math.min(L - 1, v))}), "Compases de break")]),
-    el("label", {className: "ctl"}, [el("span", {textContent: "Bombo en el build"}), selector(k.bomboBuild ? "1" : "", [["", "No (solo el redoble)"], ["1", "Sí, en negras"]], (v) => hacer(() => cambiarConector({bomboBuild: !!v})), "Bombo en el build")]));
-  filas.push(el("label", {className: "ctl"}, [el("span", {textContent: "Silencio antes de B"}), selector(String(k.corte || 0), Conector.CORTES.map(([v, t]) => [String(v), t]), (v) => hacer(() => cambiarConector({corte: +v})), "Silencio antes de B")]));
-  const resumen = k.tipo === "drop" ? `Break ${tr.break ? tr.break[1] : k.break} compases (sin bombo: el pad, A que se despide y el lead de B que se anuncia) · build ${L - (tr.break ? tr.break[1] : k.break)} (redoble que se acelera, el filtro abre, el lead insiste)${k.corte ? " · silencio" : ""} · drop: entra «${nombreDe(k.a)}».`
-    : k.tipo === "suave" ? `Las voces de «${nombreDe(k.de)}» van saliendo de a una y las de «${nombreDe(k.a)}» entran filtradas, abriendo; el bombo y el bajo cambian en la mitad.`
-    : `«${nombreDe(k.de)}» sigue y remata con un fill de caja en el último compás${k.corte ? " y un silencio" : ""}; «${nombreDe(k.a)}» entra de golpe.`;
+    ctl("Forma", selector(k.tipo, Conector.TIPOS, (v) => hacer(() => cambiarConector({tipo: v, corte: v === "suave" ? 0 : (k.corte || 4)})), "Forma de conectar")),
+    ctl("Largo (compases)", num(L, 1, 64, largoConector, "Largo del conector"))];
+  if (conTramos) filas.push(
+    ctl(k.tipo === "halftime" ? "Medio tiempo (compases)" : k.tipo === "barrido" ? "Antes de que entre B (compases)" : "Break (compases)",
+      num(k.break ?? Math.round(L / 2), 1, Math.max(1, L - 1), (v) => cambiarConector({break: Math.max(1, Math.min(L - 1, v))}), "Compases de break")),
+    ctl("Beat en el break", selector(k.beat.break || "auto", Conector.BEAT_BREAK, (v) => hacer(() => cambiarConector({beat: Object.assign({}, k.beat, {break: v})})), "Beat en el break")),
+    ctl("Beat en el rise", selector(k.beat.rise || "auto", Conector.BEAT_RISE, (v) => hacer(() => cambiarConector({beat: Object.assign({}, k.beat, {rise: v})})), "Beat en el rise")));
+  if (k.tipo === "corte") filas.push(
+    ctl("Fill", selector(k.fill || "caja", Conector.FILLS, (v) => hacer(() => cambiarConector({fill: v})), "Tipo de fill")),
+    ctl("Largo del fill", selector(String(k.largoFill || 8), Conector.LARGOS_FILL.map(([v, t]) => [String(v), t]), (v) => hacer(() => cambiarConector({largoFill: +v})), "Largo del fill")));
+  // Las voces: un carril cada una (qué hace en cada tramo y su filtro dibujado).
+  const voz = (pista) => (k.voces[pista] = k.voces[pista] || {});
+  const cambiaVoz = (pista, campo) => (v) => hacer(() => { voz(pista)[campo] = v === "" ? null : v; return cambiarConector({voces: k.voces}); });
+  const carriles = ((conectado || {}).voces || []).map(({pista, a, b}) => {
+    const c = voz(pista), origen = a && b ? "A y B" : a ? "solo A" : "solo B";
+    const ctls = [];
+    if (conTramos) ctls.push(
+      ctl("En el break", selector(c.break || "auto", Conector.MODOS, cambiaVoz(pista, "break"), `${nombreVoz(pista)} en el break`)),
+      ctl("En el rise", selector(c.rise || "auto", Conector.MODOS, cambiaVoz(pista, "rise"), `${nombreVoz(pista)} en el rise`)));
+    if (k.tipo === "suave") {
+      const comp = [["", "Auto"], ...Array.from({length: L + 1}, (_, i) => [String(i), `compás ${i + 1}`])];
+      if (a) ctls.push(ctl("A sale en", selector(c.sale == null ? "" : String(c.sale), comp.map(([v, t]) => [v, v === String(L) ? "no sale" : t]), cambiaVoz(pista, "sale"), `${nombreVoz(pista)}: A sale en`)));
+      if (b) ctls.push(ctl("B entra en", selector(c.entra == null ? "" : String(c.entra), comp.slice(0, L + 1), cambiaVoz(pista, "entra"), `${nombreVoz(pista)}: B entra en`)));
+    }
+    if (k.tipo === "corte" && a && Conector.rol(pista) !== "pad") ctls.push(ctl("En el fill", selector(c.fill || "auto", Conector.MODOS_FILL, cambiaVoz(pista, "fill"), `${nombreVoz(pista)} en el fill`)));
+    return el("div", {className: "cvoz"}, [
+      el("div", {className: "cvoz-cab"}, [el("b", {textContent: nombreVoz(pista)}), el("span", {className: "mut", textContent: origen}), ...ctls]),
+      Conector.rol(pista) !== "bajo" ? pincelFiltro(pista) : null]);
+  });
+  // La vuelta: silencio (botones para ir probando mientras suena), lo que suena en él y el crash en el 1.
+  const vu = k.vuelta, cambiaVuelta = (campo, num) => (v) => hacer(() => cambiarConector({vuelta: Object.assign({}, vu, {[campo]: num ? +v : v})}));
+  const silencio = el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Silencio antes de B"}),
+    ...Conector.CORTES.map(([v, t]) => boton(t, () => hacer(() => cambiarConector({corte: v})), {className: (k.corte || 0) === v ? "sel" : ""}))]);
+  const voces = ((conectado || {}).voces || []).filter((x) => Conector.rol(x.pista) === "melodia").map((x) => [x.pista, nombreVoz(x.pista)]);
+  const vuelta = [ctl("En el silencio", selector(vu.cola || "", Conector.COLAS, cambiaVuelta("cola"), "Lo que suena en el silencio"))];
+  if (["remate", "eco", "sostiene"].includes(vu.cola) && voces.length) vuelta.push(ctl("Voz", selector(vu.voz || "", [["", "La primera secuencia"], ...voces], cambiaVuelta("voz"), "Voz de la cola")));
+  if (vu.cola === "eco") vuelta.push(ctl("Eco cada", selector(String(vu.eco || 18), Conector.ECOS.map(([v, t]) => [String(v), t]), cambiaVuelta("eco", true), "Tiempo del eco")));
+  if (vu.cola === "reversa") vuelta.push(
+    ctl("Máquina", selector(vu.de || "m", [["m", "MC-101"], ["c", "Circuit"]], cambiaVuelta("de"), "Máquina del sample en reversa")),
+    ctl("Nota del sample", num(vu.nota || (vu.de === "c" ? 65 : 60), 0, 127, cambiaVuelta("nota", true), "Nota del sample en reversa")));
+  vuelta.push(ctl("En el 1 de B", selector(vu.crash || "", Conector.CRASH, cambiaVuelta("crash"), "Crash en el 1 de B")));
+  const avisoCola = vu.cola === "remate" && (k.corte || 0) < 4 ? "El remate necesita silencio: elige 1 tiempo o más." : vu.cola === "reversa" ? "Yantra solo dispara la nota: carga en esa máquina un crash al revés (en la MC-101 en FX 1 = nota 60, o en el Drum 4 de la Circuit). Empieza al comenzar el silencio y termina en el 1." : "";
+  const resumen = {
+    drop: `Break de ${tr.break ? tr.break[1] : k.break} compases, rise de ${L - (tr.break ? tr.break[1] : k.break)} y drop: entra «${nombreDe(k.a)}».`,
+    halftime: `El beat y las voces bajan a medio tiempo; el rise vuelve a tiempo completo hacia «${nombreDe(k.a)}».`,
+    barrido: `«${nombreDe(k.de)}» sigue y se va cerrando mientras el beat de «${nombreDe(k.a)}» ya entra.`,
+    suave: `Las voces de «${nombreDe(k.de)}» salen y las de «${nombreDe(k.a)}» entran: elige cuándo en cada voz.`,
+    corte: `«${nombreDe(k.de)}» sigue y remata con un fill; «${nombreDe(k.a)}» entra de golpe.`}[k.tipo] || "";
   return el("section", {className: "pista"}, [
     el("h2", {textContent: `⇢ Conector: ${nombreDe(k.de)} → ${nombreDe(k.a)}`}),
     el("p", {className: "mut", textContent: resumen}),
     el("div", {className: "controles"}, filas),
+    el("h3", {textContent: "Voces"}),
+    carriles.length ? el("div", {className: "cvoces"}, carriles) : el("p", {className: "mut", textContent: "A y B no tienen secuencias, bajo ni pad: solo suena el beat."}),
+    el("h3", {textContent: "La vuelta"}),
+    silencio,
+    el("div", {className: "controles"}, vuelta),
+    avisoCola ? el("p", {className: "mut", textContent: avisoCola}) : null,
     el("div", {className: "fila"}, [
+      boton(escuchaVuelta && sonando ? "▶ Escuchando la vuelta" : "▶ Escuchar la vuelta", () => escucharVuelta().then(pintar).catch((e) => nota(e.message)), {className: escuchaVuelta && sonando ? "sel" : "p", title: "En loop: el final del conector y el comienzo de B, con el crash"}),
       boton("⟳ Otra versión", () => hacer(() => cambiarConector({seed: (k.seed || 0) + 1}))),
       boton("Rehacer con lo que hay en A y B", () => hacer(() => cambiarConector({})), {title: "Si cambiaste A o B (aquí o en la línea), el conector lo toma"}),
       boton("Quitar conector", () => hacer(quitarConector), {title: "Saca esta parte; A, B y lo que venía después quedan como estaban"})]),
-    el("p", {className: "mut", textContent: `Suenan ${S.inst.length} instrumentos de A y B, más el beat. En la línea es una parte más: la puedes editar ahí como cualquier escena.`})]);
+    el("p", {className: "mut", textContent: "En la línea es una parte más: la puedes editar ahí como cualquier escena."})]);
 }
 
 // ---- Escenas: cada una es una parte de la línea de tiempo ----
@@ -1501,7 +1656,9 @@ function firma(ns) {
 // Clips de otras cosas en las pistas del taller dentro de la parte: el taller los reemplazaría.
 function ajenas(i, id) {
   const a = inicioDe(i) * 16, b = a + arreglo.partes[i].compases * 16, mias = pistasTaller();
-  return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && r.desde < b && r.desde + r.pasos > a);
+  // El crash de vuelta de un conector cae en el 1 de la escena siguiente: es del conector, no le estorba.
+  const conectores = Object.entries(arreglo.taller || {}).filter(([, st]) => st && st.conector).map(([k]) => prefijo(k));
+  return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && !conectores.some((c) => r.clip.startsWith(c)) && r.desde < b && r.desde + r.pasos > a);
 }
 // Patch y filtro de un instrumento en un tramo [a0, a1) en pasos: al comienzo (el filtro se mantiene hasta el final).
 function sonidoEnTramo(t, a0, a1) {
@@ -1559,7 +1716,7 @@ async function guardarEscena() {
   const usados = new Set(arreglo.regiones.map((r) => r.clip));
   for (const k of Object.keys(arreglo.clips)) if (k.startsWith(pre) && !usados.has(k)) delete arreglo.clips[k];
   for (const t of S.inst) sonidoEnTramo(t, a0, a1);
-  if (S.conector && conectado) rampasConector(a0);
+  if (S.conector && conectado) { rampasConector(); vueltaConector(a1); }
   arreglo.partes[i].escena = escena.id;
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();

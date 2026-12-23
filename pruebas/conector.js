@@ -76,6 +76,84 @@ const Ac = JSON.stringify(A), Bc = JSON.stringify(B);
   const s = C.construir(A2, B2, {tipo: "suave", largo: 8, seed: 2});
   assert(sinPisarse(s.inst.sec0), "en la misma pista, A cede a B sin superponerse");
 }
+// Carriles por voz: cada secuencia elige qué hace en el break y en el rise
+{
+  const base = {tipo: "drop", largo: 8, break: 4, corte: 4, seed: 2};
+  const con = (voces, extra) => C.construir(A, B, Object.assign({}, base, {voces}, extra || {}));
+  const enTramo = (ns, a, b) => (ns || []).filter((x) => x[0] >= a * 96 && x[0] < b * 96);
+  // sec1 (de B) igual en el rise: sus mismas notas; sec0 (de A) igual en el break: las suyas.
+  const ig = con({sec1: {rise: "igual"}, sec0: {break: "igual"}});
+  const notasB = new Set(B.inst[1].notas.map((x) => x[1])), notasA = new Set(A.inst[2].notas.map((x) => x[1]));
+  assert(enTramo(ig.inst.sec1, 4, 8).length > 8 && enTramo(ig.inst.sec1, 4, 8).every((x) => notasB.has(x[1])), "una voz «igual» en el rise no cambia sus notas");
+  assert(enTramo(ig.inst.sec0, 0, 4).length > 8 && enTramo(ig.inst.sec0, 0, 4).every((x) => notasA.has(x[1])), "otra voz «igual» en el break tampoco");
+  const ins = enTramo(con({sec1: {rise: "insiste"}}).inst.sec1, 4, 8);
+  assert(new Set(ins.map((x) => x[1])).size === 1 && porCompas(ins, 8)[7] > porCompas(ins, 8)[4], "insiste: una sola nota, cada vez más seguida");
+  const sube = enTramo(con({sec1: {rise: "sube"}}).inst.sec1, 4, 8), media = (ns) => ns.reduce((a, x) => a + x[1], 0) / ns.length;
+  assert(media(enTramo(sube, 7, 8)) > media(enTramo(sube, 4, 5)) + 5, "sube: la figura va subiendo de altura");
+  const arp = enTramo(con({sec1: {rise: "arpegio"}}).inst.sec1, 4, 8), acorde = new Set(B.inst[2].notas.filter((x) => x[0] < 96).map((x) => x[1] % 12));
+  assert(arp.length >= 60 && arp.every((x) => acorde.has(x[1] % 12)), "arpegio: solo notas del acorde con que llega B");
+  const stu = enTramo(con({sec1: {rise: "stutter"}}).inst.sec1, 4, 8);
+  assert(stu.length > 0, "stutter suena");
+  const med = enTramo(con({sec0: {break: "medio"}}).inst.sec0, 0, 4);
+  assert(med.length && med.length < enTramo(ig.inst.sec0, 0, 4).length, "a medio tiempo: la figura a la mitad de velocidad");
+  assert(!con({sec1: {break: "calla", rise: "calla"}}).inst.sec1, "calla");
+  // El beat tiene su carril
+  const bm = con({}, {beat: {break: "medio", rise: "bombo"}});
+  assert(porCompas(bm.c.filter((x) => x[1] === 60), 8).slice(0, 4).every((n) => n === 1), "beat a medio tiempo: un bombo por compás");
+  const bombos = porCompas(bm.c.filter((x) => x[1] === 60), 8);
+  assert(bombos[7] > bombos[4], "el bombo se acelera en el rise");
+}
+// Half-time y barrido de filtro
+{
+  const h = C.construir(A, B, {tipo: "halftime", largo: 8, break: 6, corte: 4, seed: 1});
+  assert(porCompas(h.c.filter((x) => x[1] === 62), 8).slice(0, 6).every((n) => n === 1), "half-time: caja solo en el 3");
+  assert(h.c.filter((x) => x[1] === 62 && x[0] >= 6 * 96).length > 4, "y redoble en el rise");
+  const b = C.construir(A, B, {tipo: "barrido", largo: 8, break: 4, corte: 0, seed: 1});
+  assert(porCompas(b.inst.sec0, 8).every((n) => n > 0), "barrido: A sigue hasta el final");
+  assert(b.c.some((x) => x[1] === 65 && x[0] >= 4 * 96) && !b.c.some((x) => x[1] === 65 && x[0] < 4 * 96), "y el beat de B entra en la segunda parte");
+  assert.deepStrictEqual(b.filtro.sec0.map((x) => x[1]), ["antes", "hondo"], "A se va cerrando");
+}
+// Puente suave: tú eliges cuándo sale cada voz de A y cuándo entra cada una de B
+{
+  const s = C.construir(A, B, {tipo: "suave", largo: 8, corte: 0, seed: 1, voces: {sec0: {sale: 3}, sec1: {entra: 5}}});
+  const a = porCompas(s.inst.sec0, 8), b = porCompas(s.inst.sec1, 8);
+  assert(a[2] > 0 && a[3] === 0 && b[4] === 0 && b[5] > 0, `sale en el 3 y entra en el 5 (${a} / ${b})`);
+}
+// Corte con fill: toms, stutter y gate
+{
+  const AM = Object.assign({}, A, {m: [...A.m, [0, 36, 100, 3]]});
+  const t = C.construir(AM, B, {tipo: "corte", largo: 2, corte: 4, seed: 1, fill: "toms", largoFill: 8});
+  assert(t.m.filter((x) => [48, 45, 41].includes(x[1])).length >= 5, "fill de toms en la MC-101");
+  const st = C.construir(A, B, {tipo: "corte", largo: 2, corte: 4, seed: 1, fill: "stutter", voces: {sec0: {fill: "stutter"}}});
+  const ult = st.inst.sec0.filter((x) => x[0] >= 192 - 24 - 48);
+  assert(ult.length >= 8 && new Set(ult.map((x) => x[1])).size === 1, "la secuencia remata en ráfaga");
+  const g = C.construir(A, B, {tipo: "corte", largo: 2, corte: 4, seed: 1, voces: {sec0: {fill: "gate"}}}).inst.sec0.filter((x) => x[0] >= 96);
+  assert(g[g.length - 1][3] < g[0][3] || g[0][3] === 1, "gate: las notas se van acortando");
+}
+// La vuelta: crash en el 1, y lo que suena en el silencio
+{
+  const v = (vuelta, corte) => C.construir(A, B, {tipo: "drop", largo: 8, break: 4, corte: corte ?? 16, seed: 3, vuelta});
+  assert.deepStrictEqual(v({crash: "m"}).vuelta.m, [[0, 49, 127, 24]], "crash de la MC-101 en el 1 de B");
+  const enSilencio = (r) => Object.values(r.inst).flat().filter((x) => x[0] >= 7 * 96);
+  assert.strictEqual(enSilencio(v({})).length, 0, "sin cola, el silencio es silencio");
+  const eco = v({cola: "eco", voz: "sec1", eco: 18});
+  assert(enSilencio(eco).length >= 2 && enSilencio(eco).every((x, i, xs) => i === 0 || x[2] < xs[i - 1][2]), "el eco suena en el silencio y se apaga");
+  for (let seed = 1; seed < 8; seed++) {
+    const rem = C.construir(A, B, {tipo: "drop", largo: 8, break: 4, corte: 16, seed, vuelta: {cola: "remate", voz: "sec1"}});
+    const fr = rem.inst.sec1.filter((x) => x[0] >= 7 * 96);
+    assert(fr.length >= 2 && fr.every((x) => x[0] + x[3] < 8 * 96), `remate del lead en el silencio, antes del 1 (seed ${seed})`);
+    assert.strictEqual(fr[fr.length - 1][1], 70, "y termina en la nota central del lead");
+  }
+  const rv = v({cola: "reversa", de: "m", nota: 62}, 8);
+  assert(rv.m.some((x) => x[1] === 62 && x[0] === 8 * 96 - 48 && x[0] + x[3] === 8 * 96), "el sample en reversa culmina en el 1");
+}
+// El filtro dibujado con el pincel
+{
+  const curva = C.forma("abre", 4, 100, 127, 40);
+  const r = C.construir(A, B, {tipo: "drop", largo: 4, break: 2, seed: 1, voces: {sec1: {curva}}});
+  assert(r.filtro.sec1.every((x) => typeof x[1] === "number") && r.filtro.sec1[0][1] === 40 && r.filtro.sec1[r.filtro.sec1.length - 1][1] === 127, "la curva dibujada manda");
+  assert.deepStrictEqual(C.deCurva([50, 50, 50, 60, null, 70], 1), [[0, 50], [12, 50], [18, 60], [30, 70]], "puntos sin repetir los iguales");
+}
 // Lo de A sigue donde A quedó, y lo de B llega a su compás 1
 {
   const marca = {largo: 4, c: [], m: [], inst: [{pista: "sec0", notas: [0, 1, 2, 3].map((b) => [b * 96, 60 + b, 100, 3])}]};
