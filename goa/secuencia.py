@@ -37,7 +37,7 @@ def celda_molde(molde, prob, seed, paso, filtro=True):
 
 PIANO = ("piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
          "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango")
-LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
+LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos", "lead_tonica",
         "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
         "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica")
 

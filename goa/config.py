@@ -787,6 +787,7 @@ ESQUEMA_SECUENCIA = {
     "lead_resolucion": (str, "tonica", None, lead.RESOLUCIONES),
     "lead_remate": (str, "auto", None, ("auto", "") + lead.REMATES),
     "lead_adornos": (float, 0.5, 0.0, 1.0),
+    "lead_tonica": (float, 0.5, 0.0, 1.0),        # largas y fuertes que caen en la tónica (sin tocar tensiones ni cierres)
     # Lead 90s (goa/lead90.py): célula impar, A A' A B, pedal y saltos, contra el bombo, aire para el delay, evolución.
     "lead90_celula": (str, "auto", None, lead90.CELULAS),
     "lead90_ciclo": (int, 1, 1, 4),
@@ -933,7 +934,7 @@ ESQUEMA_SECUENCIA = {
 TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "registro", "huecos", "pedal",
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
-                 "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos",
+                 "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos", "lead_tonica",
                  "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
                  "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",

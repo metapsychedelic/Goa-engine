@@ -489,7 +489,7 @@ def clasico(seed, figura="auto", frase=2, remate=0.5, ciclo=0, registro=2, pedal
                                  bool(n.get("filtro", True)), n.get("ritmo", "sincopado"),
                                  n.get("respiros", "auto"), float(n.get("tonica", 0.75)))
         return voz.patron(seed, aj.get("tipo", "auto"), float(aj.get("tension", 0.3)), aj.get("resolucion", "tonica"),
-                          aj.get("remate", "auto"), float(remate), float(aj.get("adornos", 0.5)))
+                          aj.get("remate", "auto"), float(remate), float(aj.get("adornos", 0.5)), float(aj.get("tonica", 0.5)))
     if familia == "psytrance":
         rng = random.Random(f"psy:{seed}")
         rr = random.Random(f"psy:{seed}:respuesta:{vuelta}") if vuelta else None

@@ -263,7 +263,7 @@ def _adornos(f, notas, cantidad):
     return sorted(notas + extra, key=lambda n: n[0])
 
 
-def notas(seed, tipo="auto", tension=0.3, resolucion="tonica", remate="auto", fuerza=0.6, adornos=0.5):
+def notas(seed, tipo="auto", tension=0.3, resolucion="tonica", remate="auto", fuerza=0.6, adornos=0.5, tonica=0.0):
     """Las notas de las dos vueltas (256 pasos): [paso, largo, grado, fuerza, adornos]."""
     f = _F(f"lead:{seed}")
     tipo = tipo if tipo in _GEN else f.r.choice(TIPOS)
@@ -286,12 +286,25 @@ def notas(seed, tipo="auto", tension=0.3, resolucion="tonica", remate="auto", fu
             b[2] -= 7
         while a[2] - b[2] > 9:
             b[2] += 7
+    if tonica > 0:
+        # Largas y fuertes a la tónica (la octava más cercana). No se tocan las apoyaturas (la tensión es a
+        # propósito) ni los cierres: el de cada vuelta (la resolución elegida) y el del compás 7 con mucha tensión.
+        r = random.Random(f"lead-tonica:{seed}")
+        cierres = {max((n[0] for n in todas if n[0] < fin), default=-1) for fin in (128, 256)}
+        if tension >= 0.6 and tipo != "hipnotico":
+            cierres.add(max((n[0] for n in todas if n[0] < 112), default=-1))
+        for n in todas:
+            if n[0] in cierres or n[4].get("apoyatura") or n[2] % 7 == 0:
+                continue
+            destino = 7 * round(n[2] / 7 + 0.01)
+            if abs(destino - n[2]) <= 2 and (n[1] >= 4 or n[3] >= 108) and r.random() < tonica:   # cerca: no rompe el canto
+                n[2] = destino
     return todas, tipo
 
 
-def patron(seed, tipo="auto", tension=0.3, resolucion="tonica", remate="auto", fuerza=0.6, adornos=0.5):
+def patron(seed, tipo="auto", tension=0.3, resolucion="tonica", remate="auto", fuerza=0.6, adornos=0.5, tonica=0.0):
     """El patrón para el motor: 256 pasos (16 compases) con grado y octava sobre la raíz que suena."""
-    lista, _tipo = notas(seed, tipo, tension, resolucion, remate, fuerza, adornos)
+    lista, _tipo = notas(seed, tipo, tension, resolucion, remate, fuerza, adornos, tonica)
     bajo = min((n[2] for n in lista), default=0)
     if bajo < 0:                                    # una frase que baja de la raíz sube entera una octava (no se hunde)
         sube = 7 * (-(bajo // 7))

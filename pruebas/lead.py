@@ -107,6 +107,14 @@ def main():
         todo &= ok(sum(d <= 2 for d in saltos) / len(saltos) > 0.6 and max(saltos) <= 12,
                    f"{tipo}: canta por grados con algún salto (máximo {max(saltos)})")
     todo &= ok(lead.patron("X1") == lead.patron("X1"), "la misma seed da el mismo lead")
+    prop = {}
+    for t in (0.0, 1.0):
+        f = [n for sd in seeds[:8] for tp in lead.TIPOS for n in lead.notas(sd, tp, tonica=t)[0] if n[1] >= 4 or n[3] >= 108]
+        prop[t] = sum(n[2] % 7 == 0 for n in f) / len(f)
+    todo &= ok(prop[1.0] > prop[0.0] + 0.25, f"largas y fuertes a la tónica: {prop[0.0]:.0%} desactivado → {prop[1.0]:.0%} al 100 % (solo las cercanas, sin romper el canto)")
+    for r_ in ("quinta", "colgada"):
+        fin = [sonando(lead.patron(sd, "goa_clasico", resolucion=r_, tonica=1.0))[-1][1] % 7 for sd in seeds]
+        todo &= ok(0 not in fin or r_ == "colgada" and fin.count(0) == 0, f"con la tónica al 100 % el cierre «{r_}» se respeta")
     todo &= ok(min(g for p in (lead.patron(s) for s in seeds) for _, g in sonando(p)) >= 0, "no baja de la raíz (sube la frase entera)")
 
     print("\nForma: resolución, tensión y remate")
