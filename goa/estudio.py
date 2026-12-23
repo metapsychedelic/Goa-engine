@@ -1948,10 +1948,10 @@ class Estudio:
         self.compilar()
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
-    # Lo que arma `compilar`: se puede preparar aparte y cambiar de una vez.
+    # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
     _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos")
 
-    def preparar(self, arreglo, escucha):
+    def compilar_aparte(self, arreglo, escucha):
         """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
         candado del reloj: compilar un tema grande en la Raspberry dura varios pulsos."""
         aparte = copy.copy(self)
@@ -1960,7 +1960,7 @@ class Estudio:
         return aparte
 
     def adoptar(self, aparte):
-        """Pone a sonar lo que dejó listo `preparar` (instantáneo)."""
+        """Pone a sonar lo que dejó listo `compilar_aparte` (instantáneo)."""
         self.arreglo, self.escucha = aparte.arreglo, aparte.escucha
         for nombre in self._COMPILADO:
             if hasattr(aparte, nombre):

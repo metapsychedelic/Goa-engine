@@ -1915,8 +1915,9 @@ def crear_servidor(ctx, puerto):
                 ctx.estudio.cfg = ctx.config
                 escucha = ctx.estudio.escucha
             try:
-                listo = ctx.estudio.preparar(nuevo, escucha)
+                listo = ctx.estudio.compilar_aparte(nuevo, escucha)
             except Exception:  # noqa: BLE001 — `poner` (abajo) explica el error y deja lo anterior
+                log.exception("No se pudo compilar aparte")
                 listo = None
             with ctx.candado:
                 if viejo():
@@ -2554,7 +2555,7 @@ def crear_servidor(ctx, puerto):
                 e = ctx.estudio
                 with ctx.candado:
                     arreglo, rev = e.arreglo, (e.arreglo or {}).get("rev", 0)
-                listo = e.preparar(arreglo, escucha)      # sin el candado: el reloj no espera
+                listo = e.compilar_aparte(arreglo, escucha)# sin el candado: el reloj no espera
                 with ctx.candado:
                     e.soltar(ctx.motor._enviar_crudo)
                     if e.arreglo is arreglo and (arreglo or {}).get("rev", 0) == rev:
