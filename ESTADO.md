@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.216.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.216.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -30,6 +30,8 @@ Canción, Ajustes).
   App simulada: `python3 -m pruebas.app` en localhost:8080.
 
 ## Hecho recientemente
+
+- **0.216.1 — PsyGoaEngine (Gemini) en el Taller.** Estilo «PsyGoaEngine (Gemini)» en la lista de estilos y botón de intención «Gemini». Controles como en el Estudio: Especialista (los 14), Compases del loop (2·4·8·16), Variación (A–D) y «Escala y macros» (los decide la seed / los elijo yo: escala del especialista y sus 5 macros como deslizadores, `pgm_<key>` en el estado y `psygoa_macros` en JSON al generar). Como en el Estudio no se mandan figura, posición, velocidad, largo, raga ni remates (el original trae su ritmo, largos y slides); la densidad del instrumento no actúa sobre él. Probado en la app simulada (14 especialistas, cambiar especialista y macros cambia lo que suena).
 
 - **0.216.0 — Lead 90s: Locura psy y respiros.** `lead90_ritmo = "loco"`: una sola secuencia que cambia de sensación cada 2 compases (sincopado, straight, medio tiempo —la primera mitad del compás estirada al doble, el 3 siempre suena— y notas largas de a lo más una corchea con puntillo, `LARGO_MAX` = 3, que cuadra con el delay de 3/16, con golpes cortos de pedal), todo de la misma seed; entra sincopado, nunca tres bloques iguales seguidos, muestra las cuatro sensaciones y el remate del 4.º compás vuelve a tiempo completo; la fase decide qué pesa más (`PESOS_LOCO`). `lead90_respiros` (auto = varios en la locura, sin en sincopado y straight; sin, pocos, varios, muchos): la última nota antes del silencio cae en un tiempo (con el bombo) y resuelve (tónica en el 3.er compás de la frase; tónica o quinta en el 1.º y 2.º), a veces vuelve con una anacrusa suave en la semicorchea antes del tiempo; tipos: media pausa (resuelve en el 3), compás que llama (una nota en el 1 o el 2), un tiempo callado y, antes del clímax, tónica en el 3 y silencio hasta que entra; más en la hipnosis, nunca en el remate. `lead90_tonica` (0-1, por defecto 0.75; en todos los ritmos; en el taller un selector Desactivado · 25 · 50 · 75 · 100 %): las largas y las fuertes (acentos y picos) caen en la tónica en la octava más cercana (la hipnosis no sale de su octava); las quintas de las cadencias de los respiros se quedan. Pasos con `sostener` en el patrón. El Lead de 8 tipos también tiene `lead_tonica` (por defecto 0.5): solo mueve largas (4+ pasos) y fuertes que están a 2 grados o menos de la tónica, sin tocar apoyaturas ni los cierres (la resolución elegida y la tensión del compás 7), así sigue cantando por grados; huella sonora regrabada (cambia la melodía). Taller: Ritmo «Locura psy», selector Respiros y «Largas y fuertes a la tónica». Pruebas en `python3 -m pruebas.lead`. Sin probar con las máquinas.
 

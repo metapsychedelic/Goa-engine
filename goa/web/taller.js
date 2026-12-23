@@ -164,6 +164,15 @@ function ajustesDe(t) {
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (!FIGURAS[t.estilo]) delete a.figura;
+  if (t.estilo === "psygoa") {
+    // PsyGoaEngine (Gemini): el original trae su ritmo, sus largos y sus slides (como en el Estudio).
+    for (const k of ["figura", "posicion", "pulso", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
+    a.psygoa_compases = a.psygoa_compases || 4;
+    const mac = {};
+    for (const k of Object.keys(a)) if (k.startsWith("pgm_")) { mac[k.slice(4)] = a[k]; delete a[k]; }
+    if (a.psygoa_vincular === false || a.psygoa_vincular === "false") { a.psygoa_vincular = false; a.psygoa_macros = JSON.stringify(mac); }
+    else { a.psygoa_vincular = true; delete a.psygoa_escala; delete a.psygoa_macros; }
+  }
   return a;
 }
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
@@ -462,8 +471,28 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
   ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3],
   ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
+// PsyGoaEngine (Gemini): sus 14 especialistas, con escala y macros de cada uno (GET /api/psygoa).
+let PSYGOA = null;
+function controlPsygoa(t) {
+  if (!PSYGOA) {
+    PSYGOA = {};
+    fetch("/api/psygoa").then((r) => r.json()).then((d) => { PSYGOA = d; pintar(); }).catch(() => { PSYGOA = {error: "No se pudo leer el PsyGoaEngine"}; pintar(); });
+  }
+  if (!PSYGOA.modos) return [];
+  const c = t.control || {}, m = PSYGOA.modos.find((x) => x.id === c.psygoa_modo) || PSYGOA.modos[0];
+  const filas = [["psygoa_modo", "Especialista", PSYGOA.modos[0].id, PSYGOA.modos.map((x) => [x.id, x.nombre + (x.polifonico ? " (acordes)" : "")])],
+    ["psygoa_compases", "Compases del loop", 4, [[2, "2"], [4, "4"], [8, "8"], [16, "16"]]],
+    ["psygoa_variacion", "Variación", "A", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]]],
+    ["psygoa_vincular", "Escala y macros", true, [[true, "Los decide la seed"], [false, "Los elijo yo"]]]];
+  if (c.psygoa_vincular === false) {
+    filas.push(["psygoa_escala", "Escala", m.escalas[0], m.escalas.map((k) => [k, k.replace(/_/g, " ")])]);
+    for (const d of m.macros) filas.push(["pgm_" + d.key, d.label.trim(), d.def, null, Math.round((d.max || 1) * 100)]);
+  }
+  return filas;
+}
 function controlSinte(t) {
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
+  if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
     (t.control || {}).figura !== "melodia" && ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
     ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA, ...extraFigura(t, o)].filter(Boolean);
@@ -605,12 +634,12 @@ const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compá
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", psygoa: "PsyGoaEngine (Gemini)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
   ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
-  ["Euclídeo", "euclidiano"], ["Ambient", "ambient"]];
+  ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
 const nombreInst = (t) => motorDe(t.pista).nombre;
 const textoEstilo = (t) => (tipoMotor(t.pista) === "pads" ? String(t.estilo).replace(/_/g, "–") : NOMBRES_ESTILO[t.estilo] || t.estilo || "");
@@ -625,7 +654,7 @@ function ccFiltro(t) {
 async function midi(t, datos) { try { await api("/api/estudio/midi", Object.assign({pista: t.pista}, datos)); } catch (e) { nota(e.message); } }
 function estilosDe(t) {
   const o = E.opciones || {}, tipo = tipoMotor(t.pista);
-  if (tipo === "secuencia") return ((o.secuencia || {}).estilo || []).filter((e) => e !== "psygoa").map((e) => [e, NOMBRES_ESTILO[e] || e]);
+  if (tipo === "secuencia") return ((o.secuencia || {}).estilo || []).map((e) => [e, NOMBRES_ESTILO[e] || e]);
   if (tipo === "bajo") return ((o.bajo || {}).estilo || []).map((e) => [e, NOMBRES_ESTILO[e] || e]);
   if (tipo === "pads") return ((o.pads || {}).progresion || []).map((e) => [e, e.replace(/_/g, "–")]);
   return [];
