@@ -3312,6 +3312,7 @@ function pintarBloquesMezcla(r) {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
         E.mzSel = t.id; E.trans = null; P = null;
         if (!movio) return pintar();
+        if (E.mzAntes) delete E.mzAntes[t.id];      // lo moviste a mano: ese es su largo
         cambio((a) => ponerMezcla(a, Object.assign({}, t, {desde: na, hasta: nb})));
         aviso(`${nombreMz(t)}: ${pasoTexto(na)} → ${pasoTexto(nb)}`);
       };
@@ -3375,7 +3376,10 @@ function borrarMezcla() {
 function pintarMezcla(cuerpo, t) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
-  const set = (k, v) => { cambio((a) => { const y = Object.assign(t, {[k]: v}); if (k === "tipo") { E.mzUltimo = v; if (CORTAS_MZ[v]) y.desde = Math.max(y.desde, y.hasta - CORTAS_MZ[v]); ponerMezcla(a, y); } }); pintar(); };
+  const set = (k, v) => { cambio((a) => { const y = Object.assign(t, {[k]: v}); if (k === "tipo") { E.mzUltimo = v; const largo = (E.mzAntes = E.mzAntes || {});
+    if (CORTAS_MZ[v]) { if (largo[y.id] === undefined) largo[y.id] = y.desde; y.desde = Math.max(largo[y.id], y.hasta - CORTAS_MZ[v]); }
+    else if (largo[y.id] !== undefined) { y.desde = largo[y.id]; delete largo[y.id]; }   // vuelve a su largo de antes
+    ponerMezcla(a, y); } }); pintar(); };
   const chips = (k, lista) => el("div", {className: "x-chips"}, lista.map(([v, n]) => boton(n, () => set(k, v), {"aria-pressed": t[k] === v ? "true" : "false"})));
   const propios = [];
   if (["suave", "meta"].includes(t.tipo)) propios.push(grupo("Sinte que cambia", el("div", {className: "x-chips"}, [boton("Con filtro (CC 74)", () => set("filtro", !t.filtro), {"aria-pressed": t.filtro ? "true" : "false"})])));
