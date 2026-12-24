@@ -37,8 +37,7 @@
   function correrMarcas(a, c, n) {
     const P = c * 16, N = n * 16;
     for (const x of a.tonica || []) { if (x.desde >= c) x.desde += n; else if (x.desde + x.compases > c) x.compases += n; }
-    for (const x of a.relevos || []) if (x.en >= c) x.en += n;
-    for (const x of a.filtros || []) { if (x.desde >= P) { x.desde += N; x.hasta += N; } else if (x.hasta > P) x.hasta += N; }
+    for (const x of a.mezcla || []) { if (x.desde >= P) { x.desde += N; x.hasta += N; } else if (x.hasta > P) x.hasta += N; }
     for (const t of a.transiciones || []) if (t.hasta >= P) { t.desde += N; t.hasta += N; }
     for (const p of a.pistas) {
       for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
@@ -50,8 +49,7 @@
   function quitarMarcas(a, c, n) {
     const P = c * 16, N = n * 16, Q = P + N;
     const corre = (v) => (v <= P ? v : v >= Q ? v - N : P);
-    if (a.filtros) a.filtros = a.filtros.map((x) => Object.assign({}, x, {desde: corre(x.desde), hasta: corre(x.hasta)})).filter((x) => x.hasta > x.desde);
-    if (a.relevos) a.relevos = a.relevos.filter((x) => x.en <= c || x.en >= c + n).map((x) => Object.assign(x, {en: x.en > c ? x.en - n : x.en}));
+    if (a.mezcla) a.mezcla = a.mezcla.map((x) => Object.assign({}, x, {desde: corre(x.desde), hasta: corre(x.hasta)})).filter((x) => x.hasta > x.desde);
     if (a.tonica) a.tonica = a.tonica.map((x) => {
       const ini = x.desde < c ? x.desde : Math.max(c, x.desde - n), fin = x.desde + x.compases;
       return Object.assign(x, {desde: ini, compases: (fin <= c ? fin : Math.max(c, fin - n)) - ini});
@@ -217,8 +215,8 @@
       t.hasta = nh * 16; t.desde = Math.max(0, t.hasta - d);
       return nh > 0 && largoX > 0;
     });
-    for (const x of a.filtros || []) { const d = x.hasta - x.desde; x.desde = enPasos(x.desde); x.hasta = x.desde + d; }
-    (a.filtros || []).sort((u, v) => u.desde - v.desde);
+    for (const x of a.mezcla || []) { const d = x.hasta - x.desde; x.desde = enPasos(x.desde); x.hasta = x.desde + d; }
+    (a.mezcla || []).sort((u, v) => u.desde - v.desde);
     for (const p of a.pistas) {
       for (const g of p.golpes || []) g[0] = enPasos(g[0]);
       (p.golpes || []).sort((u, v) => u[0] - v[0]);

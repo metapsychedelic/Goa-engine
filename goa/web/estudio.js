@@ -110,7 +110,7 @@ function silenciosRegion(r, p) {
 // Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
 const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
 function elegir(ids, principal) {
-  if (ids.length) E.trans = E.fgSel = null;
+  if (ids.length) E.trans = E.mzSel = null;
   // Elegir otra cosa descarta la opción que se estaba probando (si no, quedaba dibujada encima).
   if (P && P.enLugar && !ids.includes(P.enLugar.rid)) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
   E.sels = new Set(ids);
@@ -328,7 +328,6 @@ function pintar() {
   pintarRegla(anchoCarril);
   pintarArmonia(anchoCarril);
   pintarTonica(anchoCarril);
-  pintarRelevos(anchoCarril);
   pintarPistas(anchoCarril);
   pintarClips();
   pintarEditor();
@@ -393,7 +392,7 @@ function pintarRegla(ancho) {
       };
       const up = () => {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
-        E.trans = t.id; E.fgSel = null; P = null;
+        E.trans = t.id; E.mzSel = null; P = null;
         if (!movio) return pintar();
         cambio((x) => { const y = (x.transiciones || []).find((z) => z.id === t.id); if (y) { y.desde = na; y.hasta = nb; } });
         aviso(`Transición: ${pasoTexto(na)} → el uno en ${pasoTexto(nb)}`);
@@ -402,7 +401,7 @@ function pintarRegla(ancho) {
     });
     r.append(n);
   }
-  pintarBloquesFiltro(r);
+  pintarBloquesMezcla(r);
 }
 
 // Arrastrar el borde de una parte: la alarga o acorta (lo que sigue se corre).
@@ -505,7 +504,7 @@ function pintarPistas(ancho) {
         if (propias.some((r) => r.desde < b0 && a0 < r.desde + r.pasos)) return;
         const d = el("div", {className: "es-padvivo", style: {left: xp(a0) + "px", width: Math.max(4, xp(b0 - a0) - 2) + "px", borderColor: p.color},
           title: "Pad en vivo (clic: su armonía)"}, [el("span", {textContent: b.modo === "viaje" ? `Pad en vivo · viaje ${b.viaje}` : `Pad en vivo · ${caminoBloque(b).map(romano).join("–")}${b.propia === false ? " · del tema" : ""}`})]);
-        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = E.fgSel = null; elegir([]); E.rango = null; pintar(); });
+        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = E.mzSel = null; elegir([]); E.rango = null; pintar(); });
         carril.append(d);
       });
     }
@@ -3024,7 +3023,7 @@ function agregarTransicion() {
   else return aviso("Marca una zona en la línea de tiempo (el tramo antes del cambio) y aprieta T", true);
   const t = defectosReceta({id: id("x"), desde: a, hasta: b, seed: Math.floor(Math.random() * 65536), on: true}, b - a >= 64 ? "rise_largo" : "redoble_crash");
   cambio((x) => { x.transiciones = (x.transiciones || []).concat([t]); });
-  E.trans = t.id; E.fgSel = null; E.rango = null; pintar();
+  E.trans = t.id; E.mzSel = null; E.rango = null; pintar();
   aviso("Transición agregada · ← → cambia la seed · el crash cae en el uno, justo después de la zona");
 }
 function cambiarTrans(fn) {
@@ -3246,74 +3245,55 @@ function leerNotas(texto) {
   }
   return res.length ? res : null;
 }
-// La franja «Relevo»: mezcla una escena con la siguiente. «+» en cada cambio de parte; sus opciones van al lado.
-const ESTILOS_RELEVO = [["suave", "Suave (capas)"], ["eco", "Eco"], ["meta", "Metamorfosis"]];
-function pintarRelevos(ancho) {
-  const c = $("es-rel"), cab = $("es-rel-ops");
-  c.style.width = ancho + "px";
-  c.replaceChildren();
-  const rs = E.arreglo.relevos || [], sel = rs.find((x) => x.id === E.relSel);
-  const elige = (x) => { E.relSel = x; pintar(); };
-  for (const x of rs) {
-    const n = el("div", {className: "es-bloque rel" + (E.relSel === x.id ? " sel" : ""), style: {left: px(x.en - x.compases) + "px", width: (px(x.compases) - 2) + "px"},
-      title: "Relevo: clic para cambiarlo"}, [el("span", {className: "bt", textContent: `⇢ ${ESTILOS_RELEVO.find(([k]) => k === x.estilo)[1]} · ${x.compases} c`})]);
-    n.addEventListener("pointerdown", (ev) => { ev.preventDefault(); elige(x.id); });
-    c.append(n);
-  }
-  let en = 0;
-  for (const p of E.arreglo.partes.slice(0, -1)) {
-    en += p.compases;
-    if (rs.some((x) => x.en === en)) continue;
-    const corte = en, largo = Math.min(8, p.compases);
-    const b = el("button", {type: "button", className: "es-mas", textContent: "+", title: `Poner un relevo en el cambio del compás ${corte + 1}`, style: {left: (px(corte) - 18) + "px"}});
-    b.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault();
-      const x = {id: id("rl"), en: corte, compases: largo, estilo: "suave", filtro: false};
-      E.relSel = x.id;
-      cambio((a) => { (a.relevos = a.relevos || []).push(x); a.relevos.sort((u, v) => u.en - v.en); });
-    });
-    c.append(b);
-  }
-  if (!sel) return void cab.replaceChildren(el("span", {textContent: "+ en un cambio de parte"}));
-  const set = (k, v) => cambio(() => { sel[k] = v; });
-  cab.replaceChildren(
-    el("select", {"aria-label": "Estilo del relevo", onchange: (ev) => set("estilo", ev.target.value)},
-      ESTILOS_RELEVO.map(([v, n]) => el("option", {value: v, textContent: n, selected: sel.estilo === v}))),
-    el("select", {"aria-label": "Largo del relevo", onchange: (ev) => set("compases", +ev.target.value)},
-      [...new Set([4, 8, 16, sel.compases])].sort((a, b) => a - b).map((n) => el("option", {value: n, textContent: `${n} c`, selected: sel.compases === n}))),
-    sel.estilo === "eco" ? null : el("label", {title: "Cierra y abre el filtro (CC 74) del sinte que cambia de A a B. Termina en 127 (abierto)"}, [
-      el("input", {type: "checkbox", checked: sel.filtro, onchange: (ev) => set("filtro", ev.target.checked)}), "filtro"]),
-    el("button", {type: "button", textContent: "×", title: "Quitar el relevo (Supr)", "aria-label": "Quitar el relevo", onclick: borrarRelevo}));
-}
-function borrarRelevo() {
-  const x = E.relSel;
-  E.relSel = null;
-  cambio((a) => { a.relevos = (a.relevos || []).filter((y) => y.id !== x); });
-}
-
-// El «filtro grupal»: beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos. Es un bloque de la
-// regla, como las transiciones y en una fila propia: puede ir encima de ellas.
+// --- Mezcla: las herramientas de DJ, en un solo módulo (goa/mezcla.py). Son bloques de la regla, como las
+// transiciones, en filas propias: pueden ir encima de ellas y entre sí.
+const MEZCLA = [
+  ["Entre escenas (lo que suena → lo que viene)", [
+    ["evolucion", "Evolución", "El riff se va convirtiendo en el de la escena que viene, por etapas: primero el ritmo, después las notas."],
+    ["suave", "Relevo suave", "Las secuencias nuevas entran una a una; en la batería primero hats, luego caja y el bombo en el 1."],
+    ["meta", "Metamorfosis", "Paso a paso, cada vez más notas son de la escena que viene."],
+    ["llamada", "Llamada y respuesta", "Las dos escenas se contestan cada 2 compases, luego cada 1, hasta que queda la nueva."],
+    ["teaser", "Teaser", "Un compás del lead que viene asoma al empezar el bloque (y a la mitad si mide 8 o más). Ponlo 8 o 16 compases antes."],
+    ["eco", "Eco", "Ponlo antes del cambio: el último compás del lead sigue repitiéndose sobre la escena nueva."]]],
+  ["Tensión antes del cambio", [
+    ["roll", "Loop roll", "El comienzo del bloque se repite cada vez más corto. Mejor en 1 o 2 compases."],
+    ["echo", "Echo out", "Todo se corta y queda rebotando el último tiempo de las secuencias, apagándose sobre lo que viene."],
+    ["sinbombo", "Sin bombo", "El bombo calla en el bloque."],
+    ["medio", "Medio tiempo", "La batería va a la mitad de velocidad."],
+    ["mutacion", "Mutación", "Las secuencias se transforman solas, cada vez más: octavas, repeticiones, silencios."]]],
+  ["Efectos de máquina", [
+    ["filtro", "Filtro", "Beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos."],
+    ["scatter", "Scatter", "Aprieta un pad de Scatter de la MC-101 mientras dura el bloque."]]],
+];
+// Las que van cortas: al elegirlas, el bloque se acorta (pegado a su final). Después lo estiras si quieres.
+const CORTAS_MZ = {roll: 32, echo: 16, sinbombo: 32};
+const INFO_MZ = Object.fromEntries(MEZCLA.flatMap(([, l]) => l.map(([k, n, d]) => [k, {n, d}])));
 const FORMAS_FG = [["cierra", "Cierra ▼"], ["abre", "Abre ▲"], ["vaiven", "Vaivén ▼▲"]];
 const AYUDA_FG = "En la MC-101, en el sonido del bajo: MFX «Super Filter» pasa bajos con el corte al máximo; MFX CONTROL con Source = el CC de aquí, destino Filter Cutoff y Sens negativo";
-const fgSel = () => (E.arreglo.filtros || []).find((x) => x.id === E.fgSel) || null;
-const queFiltra = (x) => (x.tipo === "altos" ? (x.beat ? "beat · pasa altos" : "nada") : x.beat && x.bajo ? "beat+bajo" : x.beat ? "beat" : x.bajo ? "bajo" : "nada");
-// Pone (o mueve) un bloque: recorta los que quedan debajo, para que no haya dos mandando el mismo filtro.
-function ponerFiltro(a, x) {
+const mzSel = () => (E.arreglo.mezcla || []).find((x) => x.id === E.mzSel) || null;
+const nombreMz = (x) => (x.tipo === "filtro" ? `Filtro ${FORMAS_FG.find(([k]) => k === x.forma)[1]}${x.paso === "altos" ? " pasa altos" : ""}`
+  : x.tipo === "scatter" ? `Scatter ${x.pad}` : INFO_MZ[x.tipo].n);
+// Pone (o mueve) un bloque: recorta los de la misma herramienta que queden debajo.
+function ponerMezcla(a, x) {
   const res = [x];
-  for (const y of a.filtros || []) {
+  for (const y of a.mezcla || []) {
     if (y.id === x.id) continue;
-    if (y.hasta <= x.desde || y.desde >= x.hasta) res.push(y);
+    if (y.tipo !== x.tipo || y.hasta <= x.desde || y.desde >= x.hasta) res.push(y);
     else if (y.desde < x.desde) res.push(Object.assign({}, y, {hasta: x.desde}));
     else if (y.hasta > x.hasta) res.push(Object.assign({}, y, {desde: x.hasta}));
   }
-  a.filtros = res.sort((u, v) => u.desde - v.desde);
+  a.mezcla = res.sort((u, v) => u.desde - v.desde);
 }
-function elegirFiltro(fid) { E.fgSel = fid; E.trans = null; P = null; pintar(); }
-function pintarBloquesFiltro(r) {
-  for (const t of E.arreglo.filtros || []) {
-    const n = el("div", {className: "es-trans es-fg" + (t.id === E.fgSel ? " sel" : ""), style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px"},
-      title: `Filtro ${queFiltra(t)} · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} (clic: editarlo · arrastra: mover · bordes: largo)`},
-      [el("div", {className: "tr-borde izq"}), el("span", {textContent: `${FORMAS_FG.find(([k]) => k === t.forma)[1]} ${queFiltra(t)}`}), el("div", {className: "tr-borde der"})]);
+function pintarBloquesMezcla(r) {
+  const finFila = [];
+  for (const t of E.arreglo.mezcla || []) {
+    let fila = finFila.findIndex((f) => f <= t.desde);
+    if (fila < 0) fila = finFila.length;
+    finFila[fila] = t.hasta;
+    const n = el("div", {className: "es-trans es-mz" + (t.tipo === "filtro" || t.tipo === "scatter" ? " maq" : "") + (t.id === E.mzSel ? " sel" : ""),
+      style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px", top: (46 + 20 * fila) + "px"},
+      title: `${nombreMz(t)} · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} (clic: editarlo · arrastra: mover · bordes: largo)`},
+      [el("div", {className: "tr-borde izq"}), el("span", {textContent: nombreMz(t)}), el("div", {className: "tr-borde der"})]);
     n.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation(); ev.preventDefault();
       const modo = ev.target.classList.contains("izq") ? "izq" : ev.target.classList.contains("der") ? "der" : "mover";
@@ -3330,72 +3310,96 @@ function pintarBloquesFiltro(r) {
       };
       const up = () => {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
-        E.fgSel = t.id; E.trans = null; P = null;
+        E.mzSel = t.id; E.trans = null; P = null;
         if (!movio) return pintar();
-        cambio((a) => ponerFiltro(a, Object.assign({}, t, {desde: na, hasta: nb})));
-        aviso(`Filtro: ${pasoTexto(na)} → ${pasoTexto(nb)}`);
+        cambio((a) => ponerMezcla(a, Object.assign({}, t, {desde: na, hasta: nb})));
+        aviso(`${nombreMz(t)}: ${pasoTexto(na)} → ${pasoTexto(nb)}`);
       };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
     });
     r.append(n);
   }
+  const alto = 64 + 20 * Math.max(1, finFila.length);
+  r.style.height = alto + "px";
+  document.documentElement.style.setProperty("--regla-alto", (alto + 5) + "px");
 }
-function agregarFiltro() {
-  const rg = E.rango, tr = transSel(), tope = totalCompases() * 16;
-  let a, b;
-  if (rg) { a = rg.a; b = rg.b; }
-  else if (tr) { a = tr.desde; b = tr.hasta; }          // encima de la transición elegida
-  else if (E.punto) { b = Math.round(E.punto.paso / 16) * 16; a = Math.max(0, b - 128); }
-  else return aviso("Marca una zona en la línea de tiempo y aprieta Filtro", true);
-  b = Math.min(tope, b);
-  if (b <= a) return aviso("Marca una zona en la línea de tiempo y aprieta Filtro", true);
-  const x = {id: id("fg"), desde: a, hasta: b, forma: "cierra", fondo: 75, tipo: "bajos", beat: true, bajo: true};
-  E.fgSel = x.id; E.trans = null; E.rango = null;
-  cambio((y) => ponerFiltro(y, x));
+// Zona para un bloque nuevo: la marcada, la de la transición elegida o los últimos 8 compases de la parte.
+function zonaMezcla() {
+  const tr = transSel(), tope = totalCompases() * 16;
+  if (E.rango) return [E.rango.a, Math.min(tope, E.rango.b)];
+  if (tr) return [tr.desde, Math.min(tope, tr.hasta)];
+  const cortes = inicioPartes();
+  let i = E.parteSel ?? 0;
+  if (E.punto) cortes.forEach((c, k) => { if (k < E.arreglo.partes.length && c * 16 <= E.punto.paso) i = k; });
+  i = Math.max(0, Math.min(E.arreglo.partes.length - 1, i));
+  const fin = (cortes[i] + E.arreglo.partes[i].compases) * 16;
+  return [Math.max(cortes[i] * 16, fin - 128), fin];
+}
+function agregarMezcla(tipo) {
+  const [a, b] = zonaMezcla();
+  if (b <= a) return aviso("Marca una zona en la línea de tiempo y aprieta Mezcla", true);
+  // Un bloque nuevo no pisa a otro: parte con una herramienta que no esté ya en esa zona.
+  const puestas = new Set((E.arreglo.mezcla || []).filter((y) => y.desde < b && y.hasta > a).map((y) => y.tipo));
+  const libre = [tipo, E.mzUltimo, ...Object.keys(INFO_MZ)].find((k) => k && !puestas.has(k)) || "evolucion";
+  const x = {id: id("mz"), desde: a, hasta: b, tipo: libre, seed: Math.floor(Math.random() * 65536), fuerza: 75, filtro: false,
+    forma: "cierra", fondo: 75, paso: "bajos", beat: true, bajo: true, pad: 1};
+  E.mzSel = x.id; E.trans = null; E.rango = null;
+  cambio((y) => ponerMezcla(y, x));
   pintar();
+  aviso("Bloque de Mezcla agregado: elige la herramienta abajo");
 }
-function pegarFiltro(en) {
-  const c = E.copiaFg;
+function pegarMezcla(en) {
+  const c = E.copiaMz;
   if (!c) return;
   const largo = c.hasta - c.desde, b = en ?? (E.rango ? E.rango.b : E.punto ? Math.round(E.punto.paso / 16) * 16 : null);
-  if (b == null) return aviso("Haz clic donde quieres que termine el filtro y pega", true);
-  const x = Object.assign({}, c, {id: id("fg"), desde: Math.max(0, b - largo), hasta: Math.min(totalCompases() * 16, b)});
-  E.fgSel = x.id; E.trans = null;
-  cambio((y) => ponerFiltro(y, x));
+  if (b == null) return aviso("Haz clic donde quieres que termine el bloque y pega", true);
+  const x = Object.assign({}, c, {id: id("mz"), desde: Math.max(0, b - largo), hasta: Math.min(totalCompases() * 16, b)});
+  E.mzSel = x.id; E.trans = null;
+  cambio((y) => ponerMezcla(y, x));
   pintar();
 }
-function filtroEnTodosLosCambios() {
-  const t = fgSel();
+function mezclaEnTodosLosCambios() {
+  const t = mzSel();
   if (!t) return;
-  const largo = t.hasta - t.desde, cortes = inicioPartes().slice(1).map((c) => Math.round(c * 16));
-  cambio((a) => { for (const c of cortes) if (c !== t.hasta) ponerFiltro(a, Object.assign({}, t, {id: id("fg"), desde: Math.max(0, c - largo), hasta: c})); });
-  pintar(); aviso(`Filtro en los ${cortes.length} cambios de parte`);
+  const largo = t.hasta - t.desde, cortes = inicioPartes().slice(1, E.arreglo.partes.length).map((c) => Math.round(c * 16));
+  cambio((a) => { for (const c of cortes) if (c !== t.hasta) ponerMezcla(a, Object.assign({}, t, {id: id("mz"), desde: Math.max(0, c - largo), hasta: c})); });
+  pintar(); aviso(`${nombreMz(t)} en los ${cortes.length} cambios de parte`);
 }
-function copiarFiltro() { E.copiaFg = Object.assign({}, fgSel()); E.copiaTrans = null; aviso("Filtro copiado: haz clic donde termina y Ctrl+V"); }
-function borrarFiltro() {
-  const x = E.fgSel;
-  E.fgSel = null;
-  cambio((a) => { a.filtros = (a.filtros || []).filter((y) => y.id !== x); });
+function copiarMezcla() { E.copiaMz = Object.assign({}, mzSel()); E.copiaTrans = null; aviso("Bloque copiado: haz clic donde termina y Ctrl+V"); }
+function borrarMezcla() {
+  const x = E.mzSel;
+  E.mzSel = null;
+  cambio((a) => { a.mezcla = (a.mezcla || []).filter((y) => y.id !== x); });
   pintar();
 }
-function pintarFiltro(cuerpo, t) {
+function pintarMezcla(cuerpo, t) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
-  const set = (k, v) => { cambio(() => { t[k] = v; }); pintar(); };
+  const set = (k, v) => { cambio((a) => { const y = Object.assign(t, {[k]: v}); if (k === "tipo") { E.mzUltimo = v; if (CORTAS_MZ[v]) y.desde = Math.max(y.desde, y.hasta - CORTAS_MZ[v]); ponerMezcla(a, y); } }); pintar(); };
   const chips = (k, lista) => el("div", {className: "x-chips"}, lista.map(([v, n]) => boton(n, () => set(k, v), {"aria-pressed": t[k] === v ? "true" : "false"})));
-  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
-    grupo(`Filtro · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.fgSel = null; pintar(); })])),
-    grupo("Tipo", chips("tipo", [["bajos", "Pasa bajos"], ["altos", "Pasa altos (solo beat)"]])),
+  const propios = [];
+  if (["suave", "meta"].includes(t.tipo)) propios.push(grupo("Sinte que cambia", el("div", {className: "x-chips"}, [boton("Con filtro (CC 74)", () => set("filtro", !t.filtro), {"aria-pressed": t.filtro ? "true" : "false"})])));
+  if (["evolucion", "mutacion"].includes(t.tipo)) propios.push(grupo("Variante", el("div", {className: "ce-seed"}, [boton("←", () => set("seed", (t.seed + 65535) % 65536)), el("b", {textContent: hexSeed(t.seed)}), boton("→", () => set("seed", (t.seed + 1) % 65536))])));
+  if (t.tipo === "mutacion") propios.push(grupo("Cuánto muta", chips("fuerza", [25, 50, 75, 100].map((n) => [n, `${n} %`]))));
+  if (t.tipo === "scatter") propios.push(grupo("Pad de Scatter", el("select", {"aria-label": "Pad de Scatter", onchange: (ev) => set("pad", +ev.target.value)},
+    Array.from({length: 16}, (_, k) => el("option", {value: k + 1, textContent: `Pad ${k + 1}`, selected: t.pad === k + 1})))));
+  if (t.tipo === "filtro") propios.push(
+    grupo("Tipo", chips("paso", [["bajos", "Pasa bajos"], ["altos", "Pasa altos (solo beat)"]])),
     grupo("Forma", chips("forma", FORMAS_FG)),
     grupo("Cuánto cierra", chips("fondo", [25, 50, 75, 100].map((n) => [n, `${n} %`]))),
     grupo("Qué filtra", el("div", {className: "x-chips"}, [["beat", "Beat (Circuit)"], ["bajo", "Bajo (MC-101)"]].map(([k, n]) => boton(n, () => set(k, !t[k]), {"aria-pressed": t[k] ? "true" : "false"})))),
     grupo("CC del bajo", el("input", {type: "number", min: 1, max: 95, value: E.arreglo.filtro_bajo_cc || 16, title: AYUDA_FG, style: {width: "64px"},
-      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})),
-    grupo("Este filtro", el("div", {className: "x-chips"}, [
-      boton("Loop para oírlo", () => cambio((a) => { a.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 1), hasta: Math.min(totalCompases(), Math.ceil(t.hasta / 16) + 1)}; })),
-      boton("Copiar (Ctrl+C)", copiarFiltro),
-      boton("En todos los cambios de parte", filtroEnTodosLosCambios),
-      boton("Borrar (Supr)", borrarFiltro)]))]));
+      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})));
+  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
+    grupo(`Mezcla · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.mzSel = null; pintar(); })])),
+    ...MEZCLA.map(([titulo, lista]) => grupo(titulo, chips("tipo", lista.map(([k, n]) => [k, n])))),
+    el("small", {className: "es-ayuda", textContent: INFO_MZ[t.tipo].d}),
+    ...propios,
+    grupo("Este bloque", el("div", {className: "x-chips"}, [
+      boton("Loop para oírlo", () => cambio((a) => { a.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 2), hasta: Math.min(totalCompases(), Math.ceil(t.hasta / 16) + 4)}; })),
+      boton("Copiar (Ctrl+C)", copiarMezcla),
+      boton("En todos los cambios de parte", mezclaEnTodosLosCambios),
+      boton("Borrar (Supr)", borrarMezcla)]))]));
 }
 
 // La franja «Tónica»: sus clips mandan la casa sin tocar los bloques de armonía.
@@ -5104,7 +5108,7 @@ function pintarEditor0() {
         pistasDeNotas(obj && obj.pista).map((p) => el("option", {value: p.id, textContent: `→ ${p.nombre}`, selected: p.id === ARM.destino}))),
       herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
       herr("Transición", "T", agregarTransicion, !!E.rango || !!E.punto, "Abre el hueco en la zona marcada y mete fill, crash en el uno, FX y sinte"),
-      herr("Filtro", "", agregarFiltro, !!E.rango || !!E.punto || !!transSel(), "Filtra beat y bajo juntos en la zona marcada (o encima de la transición elegida)"),
+      herr("Mezcla", "", () => agregarMezcla(), true, "Herramientas de DJ en la zona marcada, encima de la transición elegida o al final de la parte"),
       herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
       herr("Copiar", "Ctrl+C", copiar, !!E.rango || rs.length > 0),
       herr("Pegar", "Ctrl+V", () => pegar(), !!E.portapapeles && !!E.punto),
@@ -5117,7 +5121,7 @@ function pintarEditor0() {
   cuerpo.replaceChildren();
   if (TAB_VIEJA[E.tab]) E.tab = TAB_VIEJA[E.tab];
   if (transSel() && !P) { pintarTransicion(cuerpo, transSel()); pintarAyuda(); return; }
-  if (fgSel() && !P) { pintarFiltro(cuerpo, fgSel()); pintarAyuda(); return; }
+  if (mzSel() && !P) { pintarMezcla(cuerpo, mzSel()); pintarAyuda(); return; }
   if (E.tab === "secuencia") pintarTabSecuencia(cuerpo, obj);
   else if (E.tab === "auto") pintarTabAuto(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
@@ -5498,7 +5502,6 @@ async function iniciar() {
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   // Supr quita un bloque de armonía solo si lo último que tocaste fue la franja de armonía (o el pad en vivo).
-  document.addEventListener("pointerdown", (ev) => { E.focoRel = !!(ev.target.closest && ev.target.closest(".es-filrel")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoTon = !!(ev.target.closest && ev.target.closest("#es-ton")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoArm = !!(ev.target.closest && ev.target.closest("#es-arm, .es-padvivo, .arm-col")); }, true);
   $("es-zmas").onclick = () => zoomEn(1.4);
@@ -5554,14 +5557,14 @@ async function iniciar() {
       if (!ctrl && k === "r" && hecho()) return seedTrans("dado");
       if (ev.key === "Escape" && hecho()) { E.trans = null; pintar(); return; }
       if ((ev.key === "Delete" || ev.key === "Backspace") && hecho()) { const id0 = E.trans; cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== id0); }); E.trans = null; pintar(); return; }
-      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); E.copiaFg = null; aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
+      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); E.copiaMz = null; aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
     }
-    if (!P && fgSel()) {      // con un filtro elegido: las teclas van a él
-      if (ev.key === "Escape") { ev.preventDefault(); E.fgSel = null; pintar(); return; }
-      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); borrarFiltro(); return; }
-      if (ctrl && k === "c") { ev.preventDefault(); copiarFiltro(); return; }
+    if (!P && mzSel()) {      // con un bloque de Mezcla elegido: las teclas van a él
+      if (ev.key === "Escape") { ev.preventDefault(); E.mzSel = null; pintar(); return; }
+      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); borrarMezcla(); return; }
+      if (ctrl && k === "c") { ev.preventDefault(); copiarMezcla(); return; }
     }
-    if (ctrl && k === "v" && E.copiaFg && !E.portapapeles && E.punto) { ev.preventDefault(); pegarFiltro(); return; }
+    if (ctrl && k === "v" && E.copiaMz && !E.portapapeles && E.punto) { ev.preventDefault(); pegarMezcla(); return; }
     if (ctrl && k === "v" && E.copiaTrans && !E.portapapeles && E.punto) { ev.preventDefault(); pegarTrans(false); return; }
     if (!P && !ctrl && k === "t") { ev.preventDefault(); agregarTransicion(); return; }
     if (!P && teclaClip(ev)) { ev.preventDefault(); return; }
@@ -5588,7 +5591,6 @@ async function iniciar() {
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
     else if (ev.key === "Delete" || ev.key === "Backspace") {
-      if (E.focoRel && (E.arreglo.relevos || []).some((x) => x.id === E.relSel)) { ev.preventDefault(); borrarRelevo(); return; }
       if (E.focoTon && clipTonica()) { ev.preventDefault(); borrarTonica(); return; }
       if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); }
       else if (E.focoArm && E.tab === "armonia" && E.arreglo.armonia[E.armSel ?? -1]) { ev.preventDefault(); quitarBloque(E.armSel); }

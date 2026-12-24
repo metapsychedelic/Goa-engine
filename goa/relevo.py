@@ -20,27 +20,6 @@ COMPAS, PASO = 96, 6
 AGUDOS = ("hat", "shaker", "ride", "open", "clap off")
 
 
-def validar(datos, total):
-    res, fin = [], 0
-    for x in sorted((d for d in (datos if isinstance(datos, list) else [])[:64] if isinstance(d, dict)),
-                    key=lambda d: _entero(d.get("en"), 0)):
-        en, largo = _entero(x.get("en"), 0), _entero(x.get("compases"), 8)
-        largo = max(1, min(32, largo, en - fin))
-        if en <= fin or en >= total or x.get("estilo") not in ESTILOS:
-            continue
-        res.append({"id": str(x.get("id") or f"rl{len(res)}")[:16], "en": en, "compases": largo,
-                    "estilo": x["estilo"], "filtro": bool(x.get("filtro"))})
-        fin = en
-    return res
-
-
-def _entero(v, defecto):
-    try:
-        return max(0, min(4096, int(v)))
-    except (TypeError, ValueError):
-        return defecto
-
-
 def _destino(p):
     return (p["salida"], p["canal"] - 1)
 

@@ -1,0 +1,81 @@
+"""python3 -m pruebas.mezcla"""
+import copy
+
+from goa import estudio, mezcla as m
+from goa.relevo import NOTAS_DRUM
+
+pistas = {"bajo": {"id": "bajo", "tipo": "notas", "salida": "c", "canal": 1}, "pads": {"id": "pads", "tipo": "notas", "salida": "c", "canal": 2},
+          "a": {"id": "a", "tipo": "notas", "salida": "s", "canal": 3},
+          "bat": {"id": "bat", "tipo": "bateria", "salida": "c", "canal": 10}}
+BOMBO, HAT = NOTAS_DRUM[1], NOTAS_DRUM[3]
+X = 16 * 96
+
+
+def tema():
+    ev = {}
+    for t in range(0, 24 * 96, 6):
+        b = t >= X
+        ev[t] = [("c", 0, 40, 100, 5), ("c", 9, HAT, 80, 3)]
+        if not b or t % 12 == 0:
+            ev[t].append(("s", 2, (70 if b else 60) + (t // 6) % 4, 100, 5))
+        if t % 24 == 0:
+            ev[t].append(("c", 9, BOMBO, 100, 3))
+    return ev
+
+
+def voz(ev, a, z, ch=2):
+    return [(t, e[2]) for t in sorted(ev) if a <= t < z for e in ev[t] if e[1] == ch]
+
+
+def aplicar(tipo, desde, hasta, **k):
+    ev, ms = tema(), {}
+    b = m.validar({"mezcla": [dict(k, tipo=tipo, desde=desde, hasta=hasta)]}, 24)
+    m.aplicar(b, ev, ms, pistas, False, lambda n, x, y: n, [0, X], ("MC", 15))
+    return ev
+
+
+base = tema()
+for tipo in m.TIPOS:                     # todas compilan, y nada cambia antes de su zona
+    ev = aplicar(tipo, 8 * 16, 16 * 16)
+    assert voz(ev, 0, 8 * 96 - 96) == voz(base, 0, 8 * 96 - 96), tipo
+    assert all(e[4] >= 1 for v in ev.values() for e in v), tipo
+    if tipo != "filtro":
+        assert ev != base, tipo
+
+ev = aplicar("evolucion", 8 * 16, 16 * 16)
+parecido = [sum(n >= 70 for _t, n in voz(ev, c * 96, (c + 2) * 96)) / max(1, len(voz(ev, c * 96, (c + 2) * 96))) for c in (8, 10, 12, 14)]
+assert parecido == sorted(parecido) and parecido[-1] > parecido[0], parecido
+assert voz(ev, 14 * 96, 15 * 96) == [(t - 96, n) for t, n in voz(ev, 15 * 96, 16 * 96)]          # cada etapa se repite
+ev = aplicar("llamada", 8 * 16, 16 * 16)
+assert voz(ev, 15 * 96, X)[0][1] >= 70 and voz(ev, 14 * 96, 15 * 96)[0][1] < 70
+ev = aplicar("sinbombo", 14 * 16, 16 * 16)
+assert not [1 for t in ev if 14 * 96 <= t < X for e in ev[t] if e[1] == 9 and e[2] == BOMBO]
+ev = aplicar("roll", 15 * 16, 16 * 16)
+assert len(voz(ev, X - 24, X)) >= 4 and len(set(n for _t, n in voz(ev, X - 24, X))) == 1
+ev = aplicar("echo", 15 * 16, 16 * 16)
+assert not [1 for t in ev if X - 96 <= t < X for e in ev[t] if e[1] in (0, 9)]
+ev = aplicar("scatter", 15 * 16, 16 * 16, pad=8)
+assert ("MC", 15, 67, 100, 96) in ev[X - 96]
+ev = aplicar("teaser", 8 * 16, 16 * 16)
+assert voz(ev, 8 * 96, 9 * 96)[0][1] >= 70 and voz(ev, 9 * 96, 10 * 96) == voz(base, 9 * 96, 10 * 96)
+
+# Lo de antes (relevos y filtros) se convierte.
+viejo = m.validar({"relevos": [{"en": 16, "compases": 8, "estilo": "suave"}], "filtros": [{"desde": 0, "hasta": 64, "tipo": "altos"}]}, 24)
+assert [(b["tipo"], b["desde"], b["hasta"], b["paso"]) for b in viejo] == [("filtro", 0, 64, "altos"), ("suave", 128, 256, "bajos")]
+
+# En el Estudio: el filtro vuelve a abierto al parar a mitad del bloque.
+e = estudio.Estudio(None)
+e.arreglo = {"activo": True, "pistas": [dict(pistas["bajo"])], "partes": [{"compases": 8}], "regiones": [], "clips": {},
+             "mezcla": m.validar({"mezcla": [{"tipo": "filtro", "desde": 0, "hasta": 32}]}, 8), "filtro_bajo_cc": 16}
+e.activo = True
+e.compilar()
+out = []
+env = lambda *a: out.append(a)
+e.start()
+for _ in range(100):
+    e.tick(env)
+assert [x for x in out if x[1] == "control_change"][-1][-1] not in (0, 64)
+out.clear()
+e.stop(env)
+assert sorted(x for x in out if x[1] == "control_change") == [("Circuit", "control_change", 15, 74, 64), ("c", "control_change", 0, 16, 0)]
+print("mezcla: TODO OK")

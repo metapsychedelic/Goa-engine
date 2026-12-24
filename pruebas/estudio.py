@@ -238,13 +238,13 @@ if __name__ == "__main__":
         return sorted((tt, s_, c, n) for tt, xs in estudio.Estudio(estudio.validar(a)).eventos.items() for (s_, c, n, _v, _d) in xs)
     sin = notas(arr4)
     for estilo in ("suave", "eco", "meta"):
-        con = notas(dict(arr4, relevos=[{"id": "x", "en": largos, "compases": 4, "estilo": estilo, "filtro": True}]))
+        con = notas(dict(arr4, mezcla=[{"id": "x", "desde": (largos - 4) * 16, "hasta": largos * 16, "tipo": estilo, "filtro": True}]))
         zona = (X, X + 384) if estilo == "eco" else (X - 384, X)
         dentro = lambda xs: [e for e in xs if zona[0] <= e[0] < zona[1]]
         todo &= ok(dentro(con) != dentro(sin) and [e for e in con if e[0] < X - 384] == [e for e in sin if e[0] < X - 384],
                    f"relevo {estilo}: cambia la mezcla solo alrededor del cambio de parte")
     fill = {"id": "t", "desde": largos * 16 - 16, "hasta": largos * 16, "hueco": ["sec0", "sec1"]}
-    con = notas(dict(arr4, relevos=[{"id": "x", "en": largos, "compases": 4, "estilo": "suave"}], transiciones=[fill]))
+    con = notas(dict(arr4, mezcla=[{"id": "x", "desde": (largos - 4) * 16, "hasta": largos * 16, "tipo": "suave"}], transiciones=[fill]))
     todo &= ok(not [e for e in con if X - 96 <= e[0] < X], "un corte puesto encima del relevo sigue mandando")
     estudio.guardar_tema(estudio.validar(arr), "Mi viaje")
     lista = estudio.temas()

@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import beats, filtro_grupal, fin_frase, forma, modulacion, relevo
+from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 
 log = logging.getLogger("goa.estudio")
 
@@ -341,9 +341,9 @@ def _validar(datos, salidas_validas=None):
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
-            "filtros": filtro_grupal.validar(datos.get("filtros"), sum(p["compases"] for p in partes) or 128),
+            "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
             "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 16, 1, 95),
-            "relevos": relevo.validar(datos.get("relevos"), sum(p["compases"] for p in partes) or 128),
+
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
@@ -2202,20 +2202,24 @@ class Estudio:
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
         aplicar_sidechain(eventos, pistas, hay_solo)
-        if a.get("relevos"):
+        bloques_mz = a.get("mezcla") or []
+        if bloques_mz:
             def a_la_armonia_de_a(nota, de, donde):
                 """Una nota que B toca en el compás `de`, llevada a la armonía del compás `donde` (de A)."""
                 if de >= len(por_compas_pura) or donde >= len(por_compas_pura):
                     return nota
                 o, d = por_compas_pura[de], por_compas_pura[donde]
                 return nota if o is None or d is None or o == d else max(0, min(127, mapear(nota, o, d)))
-            relevo.aplicar(a["relevos"], eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a)
+            cfg_sc = (getattr(self, "cfg", None) or {}).get("scatter") or {}
+            cortes = [0] + finales[:-1]
+            dj.aplicar(bloques_mz, eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a, cortes,
+                           (cfg_sc.get("salida", "MC-101"), int(cfg_sc.get("canal", 16)) - 1))
         fills = fills_de_tonica(a, pistas)
         if a.get("transiciones") or fills:
             aplicar_transiciones(dict(a, transiciones=(a.get("transiciones") or []) + fills), eventos, mensajes, pistas, hay_solo)
         anunciar_cambios(a, eventos, pistas)
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
-        self.filtro_claves = filtro_grupal.aplicar(a.get("filtros") or [], mensajes, pistas, hay_solo,
+        self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas, hay_solo,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
                                                    a.get("filtro_bajo_cc", 16))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)

@@ -14,38 +14,6 @@ FORMAS = ("cierra", "abre", "vaiven")
 COMPAS, PASO = 96, 6
 
 
-def _n(v, defecto, lo, hi):
-    try:
-        return max(lo, min(hi, int(v)))
-    except (TypeError, ValueError):
-        return defecto
-
-
-def validar(datos, total):
-    """Bloques {desde, hasta} en pasos (16 por compás), como las transiciones; sin encimarse entre ellos.
-    Los de la 0.234 venían en compases ({desde, compases}): se convierten."""
-    lista = []
-    for d in (datos if isinstance(datos, list) else [])[:128]:
-        if not isinstance(d, dict):
-            continue
-        if "hasta" not in d:
-            a = _n(d.get("desde"), 0, 0, 4096) * 16
-            d = dict(d, desde=a, hasta=a + _n(d.get("compases"), 8, 1, 256) * 16)
-        lista.append(d)
-    res, fin = [], 0
-    for x in sorted(lista, key=lambda d: _n(d.get("desde"), 0, 0, 65536)):
-        desde = max(fin, _n(x.get("desde"), 0, 0, 65536))
-        hasta = min(_n(x.get("hasta"), desde + 16, 1, 65536), total * 16)
-        if hasta <= desde:
-            continue
-        res.append({"id": str(x.get("id") or f"fg{len(res)}")[:16], "desde": desde, "hasta": hasta,
-                    "forma": x.get("forma") if x.get("forma") in FORMAS else "cierra", "fondo": _n(x.get("fondo"), 75, 10, 100),
-                    "tipo": "altos" if x.get("tipo") == "altos" else "bajos",
-                    "beat": x.get("beat", True) is not False, "bajo": x.get("bajo", True) is not False})
-        fin = hasta
-    return res
-
-
 def _cierre(forma, x):
     """Cuánto está cerrado (0-1) en el punto x (0-1) del clip."""
     if forma == "vaiven":
