@@ -78,4 +78,9 @@ assert [x for x in out if x[1] == "control_change"][-1][-1] not in (0, 64)
 out.clear()
 e.stop(env)
 assert sorted(x for x in out if x[1] == "control_change") == [("Circuit", "control_change", 15, 74, 64), ("c", "control_change", 0, 16, 0)]
+# El CC del bajo se puede mandar a otro destino, y va aunque la pista esté muteada.
+e.arreglo["pistas"][0]["mute"] = True
+e.arreglo["filtro_bajo"] = {"salida": "CH345", "canal": 6}
+e.compilar()
+assert ("CH345", "control_change", 5, 16) in [x[:4] for v in e.mensajes.values() for x in v]
 print("mezcla: TODO OK")

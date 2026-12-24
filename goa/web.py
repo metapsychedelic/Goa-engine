@@ -743,6 +743,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
+                "/api/estudio/probar_filtro": self._probar_filtro,
                 "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/midi": self._estudio_midi,
                 "/api/estudio/instrumento": self._estudio_instrumento,
@@ -2148,6 +2149,21 @@ def crear_servidor(ctx, puerto):
                     enviar(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[d], smp)
                 enviar(p["salida"], "note_on", p["canal"] - 1, bateria.NOTAS[d], 110)
                 enviar(p["salida"], "note_off", p["canal"] - 1, bateria.NOTAS[d], 0)
+            self._json({"ok": True})
+
+        def _probar_filtro(self, datos):
+            """Cierra el filtro del bajo 2 segundos y lo vuelve a abrir: para revisar la máquina sin darle Play."""
+            salida = str(datos.get("salida") or "")
+            canal, cc = max(1, min(16, int(datos.get("canal", 1)))) - 1, max(1, min(95, int(datos.get("cc", 16))))
+            if not salida:
+                raise ValueError("Elige a qué máquina va el filtro del bajo")
+            with ctx.candado:
+                ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 127)
+
+            def abrir():
+                with ctx.candado:
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 0)
+            threading.Timer(2.0, abrir).start()
             self._json({"ok": True})
 
         def _estudio_midi(self, datos):

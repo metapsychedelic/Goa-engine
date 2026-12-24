@@ -21,17 +21,19 @@ def _cierre(forma, x):
     return x ** 1.6 if forma == "cierra" else 1 - x ** 1.6
 
 
-def aplicar(clips, mensajes, pistas, hay_solo, circuit, cc_bajo):
+def aplicar(clips, mensajes, pistas, circuit, cc_bajo, destino=None):
     """`circuit` = (salida, canal 0-15). Devuelve {(salida, canal, cc): valor abierto}."""
     claves = {}
     bajo = pistas.get("bajo")
-    suena = bajo is not None and bajo.get("salida") and not bajo.get("mute") and not (hay_solo and not bajo.get("solo"))
+    # Aunque la pista Bajo esté muteada se manda igual: el bajo puede estar sonando desde la máquina.
+    if destino:
+        bajo = destino
     for c in clips:
         destinos = []
         altos = c["tipo"] == "altos"
         if c["beat"]:            # 64 = neutro; hacia abajo pasa bajos, hacia arriba pasa altos
             destinos.append((circuit[0], circuit[1], 74, lambda k, s=1 if altos else -1: 64 + s * round(k * 54), 64))
-        if c["bajo"] and suena and not altos:      # el MFX del bajo es pasa bajos: con pasa altos no se toca
+        if c["bajo"] and bajo and bajo.get("salida") and not altos:      # el MFX del bajo es pasa bajos: con pasa altos no se toca
             destinos.append((bajo["salida"], bajo["canal"] - 1, cc_bajo, lambda k: round(k * 127), 0))
         A, B = c["desde"] * PASO, c["hasta"] * PASO
         for salida, canal, cc, valor, abierto in destinos:

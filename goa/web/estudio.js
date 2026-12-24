@@ -3387,6 +3387,15 @@ function pintarMezcla(cuerpo, t) {
   if (t.tipo === "mutacion") propios.push(grupo("Cuánto muta", chips("fuerza", [25, 50, 75, 100].map((n) => [n, `${n} %`]))));
   if (t.tipo === "scatter") propios.push(grupo("Pad de Scatter", el("select", {"aria-label": "Pad de Scatter", onchange: (ev) => set("pad", +ev.target.value)},
     Array.from({length: 16}, (_, k) => el("option", {value: k + 1, textContent: `Pad ${k + 1}`, selected: t.pad === k + 1})))));
+  const fb = E.arreglo.filtro_bajo || E.arreglo.pistas.find((p) => p.id === "bajo") || {salida: E.salidas[0] || "", canal: 1};
+  const setBajo = (k, v) => { cambio((a) => { a.filtro_bajo = {salida: fb.salida, canal: fb.canal, [k]: v}; }); pintar(); };
+  if (t.tipo === "filtro") propios.push(
+    grupo("El CC del bajo va a", el("div", {className: "x-chips"}, [
+      el("select", {"aria-label": "Salida del filtro del bajo", onchange: (ev) => setBajo("salida", ev.target.value)},
+        Array.from(new Set([...E.salidas, fb.salida])).map((x) => el("option", {value: x, textContent: x, selected: x === fb.salida}))),
+      el("select", {"aria-label": "Canal del filtro del bajo", onchange: (ev) => setBajo("canal", +ev.target.value)},
+        Array.from({length: 16}, (_, k) => el("option", {value: k + 1, textContent: `ch ${k + 1}`, selected: fb.canal === k + 1}))),
+      boton("Probar bajo (2 s)", () => api("/api/estudio/probar_filtro", {salida: fb.salida, canal: fb.canal, cc: E.arreglo.filtro_bajo_cc || 16}).then(() => aviso(`CC ${E.arreglo.filtro_bajo_cc || 16} → ${fb.salida} ch ${fb.canal}: cerrado 2 s`)).catch((e) => aviso(e.message, true)))])));
   if (t.tipo === "filtro") propios.push(
     grupo("Tipo", chips("paso", [["bajos", "Pasa bajos"], ["altos", "Pasa altos (solo beat)"]])),
     grupo("Forma", chips("forma", FORMAS_FG)),
