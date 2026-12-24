@@ -3326,8 +3326,9 @@ function pintarBloquesMezcla(r) {
 }
 // Zona para un bloque nuevo: la marcada, la de la transición elegida o los últimos 8 compases de la parte.
 function zonaMezcla() {
-  const tr = transSel(), tope = totalCompases() * 16;
+  const tr = transSel(), mz = mzSel(), tope = totalCompases() * 16;
   if (E.rango) return [E.rango.a, Math.min(tope, E.rango.b)];
+  if (mz) return [mz.desde, mz.hasta];                  // encima del bloque de Mezcla elegido
   if (tr) return [tr.desde, Math.min(tope, tr.hasta)];
   const cortes = inicioPartes();
   let i = E.parteSel ?? 0;
@@ -3411,6 +3412,7 @@ function pintarMezcla(cuerpo, t) {
     el("small", {className: "es-ayuda", textContent: INFO_MZ[t.tipo].d}),
     ...propios,
     grupo("Este bloque", el("div", {className: "x-chips"}, [
+      boton("+ Otro efecto encima", () => agregarMezcla()),
       boton("Loop para oírlo", () => cambio((a) => { a.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 2), hasta: Math.min(totalCompases(), Math.ceil(t.hasta / 16) + 4)}; })),
       boton("Copiar (Ctrl+C)", copiarMezcla),
       boton("En todos los cambios de parte", mezclaEnTodosLosCambios),
