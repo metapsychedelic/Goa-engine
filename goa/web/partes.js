@@ -37,6 +37,7 @@
   function correrMarcas(a, c, n) {
     const P = c * 16, N = n * 16;
     for (const x of a.tonica || []) { if (x.desde >= c) x.desde += n; else if (x.desde + x.compases > c) x.compases += n; }
+    for (const x of a.relevos || []) if (x.en >= c) x.en += n;
     for (const t of a.transiciones || []) if (t.hasta >= P) { t.desde += N; t.hasta += N; }
     for (const p of a.pistas) {
       for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
@@ -47,6 +48,7 @@
   // Saca las marcas de [c, c + n) y corre hacia atrás las de después.
   function quitarMarcas(a, c, n) {
     const P = c * 16, N = n * 16, Q = P + N;
+    if (a.relevos) a.relevos = a.relevos.filter((x) => x.en <= c || x.en >= c + n).map((x) => Object.assign(x, {en: x.en > c ? x.en - n : x.en}));
     if (a.tonica) a.tonica = a.tonica.map((x) => {
       const ini = x.desde < c ? x.desde : Math.max(c, x.desde - n), fin = x.desde + x.compases;
       return Object.assign(x, {desde: ini, compases: (fin <= c ? fin : Math.max(c, fin - n)) - ini});

@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import beats, fin_frase, forma, modulacion
+from . import beats, fin_frase, forma, modulacion, relevo
 
 log = logging.getLogger("goa.estudio")
 
@@ -341,6 +341,7 @@ def _validar(datos, salidas_validas=None):
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
+            "relevos": relevo.validar(datos.get("relevos"), sum(p["compases"] for p in partes) or 128),
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
@@ -2199,6 +2200,14 @@ class Estudio:
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
         aplicar_sidechain(eventos, pistas, hay_solo)
+        if a.get("relevos"):
+            def a_la_armonia_de_a(nota, de, donde):
+                """Una nota que B toca en el compás `de`, llevada a la armonía del compás `donde` (de A)."""
+                if de >= len(por_compas_pura) or donde >= len(por_compas_pura):
+                    return nota
+                o, d = por_compas_pura[de], por_compas_pura[donde]
+                return nota if o is None or d is None or o == d else max(0, min(127, mapear(nota, o, d)))
+            relevo.aplicar(a["relevos"], eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a)
         fills = fills_de_tonica(a, pistas)
         if a.get("transiciones") or fills:
             aplicar_transiciones(dict(a, transiciones=(a.get("transiciones") or []) + fills), eventos, mensajes, pistas, hay_solo)

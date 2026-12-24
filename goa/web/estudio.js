@@ -328,6 +328,7 @@ function pintar() {
   pintarRegla(anchoCarril);
   pintarArmonia(anchoCarril);
   pintarTonica(anchoCarril);
+  pintarRelevos(anchoCarril);
   pintarPistas(anchoCarril);
   pintarClips();
   pintarEditor();
@@ -3244,6 +3245,51 @@ function leerNotas(texto) {
   }
   return res.length ? res : null;
 }
+// La franja «Relevo»: mezcla una escena con la siguiente. «+» en cada cambio de parte; sus opciones van al lado.
+const ESTILOS_RELEVO = [["suave", "Suave (capas)"], ["eco", "Eco"], ["meta", "Metamorfosis"]];
+function pintarRelevos(ancho) {
+  const c = $("es-rel"), cab = $("es-rel-ops");
+  c.style.width = ancho + "px";
+  c.replaceChildren();
+  const rs = E.arreglo.relevos || [], sel = rs.find((x) => x.id === E.relSel);
+  const elige = (x) => { E.relSel = x; pintar(); };
+  for (const x of rs) {
+    const n = el("div", {className: "es-bloque rel" + (E.relSel === x.id ? " sel" : ""), style: {left: px(x.en - x.compases) + "px", width: (px(x.compases) - 2) + "px"},
+      title: "Relevo: clic para cambiarlo"}, [el("span", {className: "bt", textContent: `⇢ ${ESTILOS_RELEVO.find(([k]) => k === x.estilo)[1]} · ${x.compases} c`})]);
+    n.addEventListener("pointerdown", (ev) => { ev.preventDefault(); elige(x.id); });
+    c.append(n);
+  }
+  let en = 0;
+  for (const p of E.arreglo.partes.slice(0, -1)) {
+    en += p.compases;
+    if (rs.some((x) => x.en === en)) continue;
+    const corte = en, largo = Math.min(8, p.compases);
+    const b = el("button", {type: "button", className: "es-mas", textContent: "+", title: `Poner un relevo en el cambio del compás ${corte + 1}`, style: {left: (px(corte) - 18) + "px"}});
+    b.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      const x = {id: id("rl"), en: corte, compases: largo, estilo: "suave", filtro: false};
+      E.relSel = x.id;
+      cambio((a) => { (a.relevos = a.relevos || []).push(x); a.relevos.sort((u, v) => u.en - v.en); });
+    });
+    c.append(b);
+  }
+  if (!sel) return void cab.replaceChildren(el("span", {textContent: "+ en un cambio de parte"}));
+  const set = (k, v) => cambio(() => { sel[k] = v; });
+  cab.replaceChildren(
+    el("select", {"aria-label": "Estilo del relevo", onchange: (ev) => set("estilo", ev.target.value)},
+      ESTILOS_RELEVO.map(([v, n]) => el("option", {value: v, textContent: n, selected: sel.estilo === v}))),
+    el("select", {"aria-label": "Largo del relevo", onchange: (ev) => set("compases", +ev.target.value)},
+      [...new Set([4, 8, 16, sel.compases])].sort((a, b) => a - b).map((n) => el("option", {value: n, textContent: `${n} c`, selected: sel.compases === n}))),
+    sel.estilo === "eco" ? null : el("label", {title: "Cierra y abre el filtro (CC 74) del sinte que cambia de A a B. Termina en 127 (abierto)"}, [
+      el("input", {type: "checkbox", checked: sel.filtro, onchange: (ev) => set("filtro", ev.target.checked)}), "filtro"]),
+    el("button", {type: "button", textContent: "×", title: "Quitar el relevo (Supr)", "aria-label": "Quitar el relevo", onclick: borrarRelevo}));
+}
+function borrarRelevo() {
+  const x = E.relSel;
+  E.relSel = null;
+  cambio((a) => { a.relevos = (a.relevos || []).filter((y) => y.id !== x); });
+}
+
 // La franja «Tónica»: sus clips mandan la casa sin tocar los bloques de armonía.
 const clipTonica = () => (E.arreglo.tonica || []).find((x) => x.id === E.tonSel);
 const nombreDeSemis = (s) => E.notasNombres[(E.notasNombres.indexOf(E.arreglo.tema.tonica) + s + 12) % 12];
@@ -5342,6 +5388,7 @@ async function iniciar() {
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   // Supr quita un bloque de armonía solo si lo último que tocaste fue la franja de armonía (o el pad en vivo).
+  document.addEventListener("pointerdown", (ev) => { E.focoRel = !!(ev.target.closest && ev.target.closest(".es-filrel")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoTon = !!(ev.target.closest && ev.target.closest("#es-ton")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoArm = !!(ev.target.closest && ev.target.closest("#es-arm, .es-padvivo, .arm-col")); }, true);
   $("es-zmas").onclick = () => zoomEn(1.4);
@@ -5425,6 +5472,7 @@ async function iniciar() {
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
     else if (ev.key === "Delete" || ev.key === "Backspace") {
+      if (E.focoRel && (E.arreglo.relevos || []).some((x) => x.id === E.relSel)) { ev.preventDefault(); borrarRelevo(); return; }
       if (E.focoTon && clipTonica()) { ev.preventDefault(); borrarTonica(); return; }
       if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); }
       else if (E.focoArm && E.tab === "armonia" && E.arreglo.armonia[E.armSel ?? -1]) { ev.preventDefault(); quitarBloque(E.armSel); }

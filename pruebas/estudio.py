@@ -229,6 +229,23 @@ if __name__ == "__main__":
     arr3 = dict(arr2, regiones=[dict(arr["regiones"][0], sigue=False)])
     quieto = sorted((tt, n) for tt, xs in estudio.Estudio(estudio.validar(arr3)).eventos.items() for (_s, _c, n, _v, _d) in xs)
     todo &= ok(quieto == antes, "con «sigue la armonía» apagado suena como se grabó")
+    k2 = estudio.capturar(CFG, "sec1", 4, None, {"estilo": "clasico", "seed": "H7"}, bl)
+    largos = t["partes"][0]["compases"]
+    arr4 = dict(arr, clips={"k": k, "k2": k2}, regiones=[{"id": "r", "pista": "sec0", "clip": "k", "desde": 0, "pasos": largos * 16},
+                                                         {"id": "r2", "pista": "sec1", "clip": "k2", "desde": largos * 16, "pasos": 256}])
+    X = largos * 96
+    def notas(a):
+        return sorted((tt, s_, c, n) for tt, xs in estudio.Estudio(estudio.validar(a)).eventos.items() for (s_, c, n, _v, _d) in xs)
+    sin = notas(arr4)
+    for estilo in ("suave", "eco", "meta"):
+        con = notas(dict(arr4, relevos=[{"id": "x", "en": largos, "compases": 4, "estilo": estilo, "filtro": True}]))
+        zona = (X, X + 384) if estilo == "eco" else (X - 384, X)
+        dentro = lambda xs: [e for e in xs if zona[0] <= e[0] < zona[1]]
+        todo &= ok(dentro(con) != dentro(sin) and [e for e in con if e[0] < X - 384] == [e for e in sin if e[0] < X - 384],
+                   f"relevo {estilo}: cambia la mezcla solo alrededor del cambio de parte")
+    fill = {"id": "t", "desde": largos * 16 - 16, "hasta": largos * 16, "hueco": ["sec0", "sec1"]}
+    con = notas(dict(arr4, relevos=[{"id": "x", "en": largos, "compases": 4, "estilo": "suave"}], transiciones=[fill]))
+    todo &= ok(not [e for e in con if X - 96 <= e[0] < X], "un corte puesto encima del relevo sigue mandando")
     estudio.guardar_tema(estudio.validar(arr), "Mi viaje")
     lista = estudio.temas()
     todo &= ok(any(x["nombre"] == "Mi viaje" for x in lista) and estudio.abrir_tema("Mi viaje")["tema"]["nombre"] == "Mi viaje", "guardar y abrir temas")
