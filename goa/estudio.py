@@ -120,10 +120,15 @@ def nuevo(cfg):
 def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16):
     """Un tema desde cero: partes de una plantilla (o N partes iguales), una pista por motor
     principal y un solo bloque de armonía con la tónica y la escala elegidas."""
-    from . import plantillas
+    from . import plantillas, plantillas_estudio
     base = nuevo(cfg)
     tema = validar_tema({"nombre": nombre, "tonica": tonica, "escala": escala, "bpm": bpm})
-    if plantilla:
+    vestida = plantilla in plantillas_estudio.PLANTILLAS
+    if vestida:
+        lista = plantillas_estudio.partes(plantilla)
+        base["transiciones"], base["mezcla"] = plantillas_estudio.vestir(plantilla, base["pistas"])
+        base["clips"], base["regiones"] = plantillas_estudio.clips(plantilla, base["pistas"])
+    elif plantilla:
         lista = [{"nombre": p["nombre"], "compases": p["compases"], "tipo": p.get("tipo", ""),
                   "energia": round((p.get("energia", 0.5) + p.get("energia_fin", p.get("energia", 0.5))) / 2, 2)}
                  for p in plantillas.partes_de(plantilla)]

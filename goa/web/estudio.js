@@ -5296,9 +5296,13 @@ async function abrirTemas() {
         campo("Tónica", el("select", {onchange: (ev) => { f.tonica = ev.target.value; }}, E.notasNombres.map((n) => el("option", {value: n, textContent: n, selected: n === f.tonica})))),
         campo("Escala", el("select", {onchange: (ev) => { f.escala = ev.target.value; }}, Object.keys(E.escalas).map((n) => el("option", {value: n, textContent: NOMBRE_ESCALA(n), selected: n === f.escala})))),
         campo("BPM", el("input", {type: "number", value: f.bpm, style: {width: "70px"}, oninput: (ev) => { f.bpm = parseInt(ev.target.value) || 140; }})),
-        campo("Partes", el("select", {onchange: (ev) => { f.plantilla = ev.target.value; }}, [
+        campo("Partes", el("select", {onchange: (ev) => {
+          f.plantilla = ev.target.value;
+          const p = E.plantillas.find((x) => x.clave === f.plantilla);
+          if (p && (E.vestidas || []).includes(p.clave)) { f.bpm = p.bpm; ev.target.closest("section").querySelector('input[type="number"]').value = p.bpm; }
+        }}, [
           el("option", {value: "", textContent: "Vacío: 8 partes de 16 compases"}),
-          ...E.plantillas.map((p) => el("option", {value: p.clave, textContent: `${p.nombre} (${p.partes} partes)`}))]))]),
+          ...E.plantillas.map((p) => el("option", {value: p.clave, textContent: `${(E.vestidas || []).includes(p.clave) ? "★ " : ""}${p.nombre} (${p.partes} partes)`}))]))]),
       el("button", {type: "button", className: "es-primario", textContent: "Crear el tema nuevo", onclick: async () => {
         if (!confirm("El tema que tienes abierto se reemplaza. ¿Lo guardaste? (Guardar arriba)")) return;
         try {
@@ -5495,7 +5499,7 @@ async function iniciar() {
   E.arreglo = d.arreglo;
   { const pad = d.arreglo.pistas.find((p) => p.id === "pads");
     if (pad && pad.vivo === undefined) pad.vivo = !d.arreglo.regiones.some((r) => r.pista === "pads"); }
-  E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.viajes = d.viajes || []; E.formasPad = d.formas_pad || ["quintas"]; E.plantillas = d.plantillas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
+  E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.viajes = d.viajes || []; E.formasPad = d.formas_pad || ["quintas"]; E.plantillas = d.plantillas || []; E.vestidas = d.vestidas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
   E.tab = localStorage.getItem("estudio:tab") || "estructura";
   if (sinPisadas()) { guardar(); setTimeout(() => aviso("Había regiones una encima de otra en la misma pista: quedó la última"), 800); }
   await cargarMuestrasRasp();

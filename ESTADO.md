@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.238.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.239.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.239.0 — Plantillas vestidas (Estudio).** «Portal», «Olas» y «Directo» (★ en «Tema nuevo»): estructura con rises, fills, filtro y Mezcla ya puestos (`goa/plantillas_estudio.py`), con clips vacíos por parte y pista (según la energía; el pad toca en vivo). Sin escuchar en las máquinas.
 - **0.238.1 — Mezcla: «+ Otro efecto encima».** El botón del panel apila otro bloque en la misma zona (también «Mezcla» con un bloque elegido).
 - **0.238.0 — Filtro del bajo con el knob FILTER (CC 80).** Por defecto el bajo se filtra con CC 80 desde su neutro (`filtro_bajo_reposo`, 64 o 127) hacia 0; el MFX (CC 16, 0 → 127) queda como opción. El neutro real del knob está sin confirmar en la máquina.
 - **0.237.0 — Filtro del bajo: destino y prueba.** En el bloque Filtro se elige salida y canal del CC del bajo (`arreglo.filtro_bajo`, por defecto la pista Bajo), «Probar bajo» lo cierra 2 s (`/api/estudio/probar_filtro`) y se manda aunque la pista Bajo esté muteada.

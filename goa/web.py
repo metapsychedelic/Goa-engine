@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
                      secciones_de_clip)
 from .motor import Motor
@@ -465,7 +465,8 @@ def crear_servidor(ctx, puerto):
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
-                                                "bpm": x["bpm"]} for x in plantillas.lista()]})
+                                                "bpm": x["bpm"]} for x in plantillas_estudio.lista() + plantillas.lista()],
+                                "vestidas": list(plantillas_estudio.PLANTILLAS)})
             elif self.path.split("?")[0] == "/api/estudio/muestras":
                 self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado(), "dispositivos": ctx.sampler.dispositivos()})
             elif self.path.split("?")[0] == "/api/estudio/muestra":
@@ -2473,12 +2474,16 @@ def crear_servidor(ctx, puerto):
             """Un tema desde cero: {nombre, tonica, escala, bpm, plantilla? | partes y compases}."""
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
+                antes = copy.deepcopy(ctx.estudio.arreglo) or {}
             plantilla = datos.get("plantilla") or None
-            if plantilla and plantilla not in {p["clave"] for p in plantillas.lista()}:
+            if plantilla and plantilla not in {p["clave"] for p in plantillas.lista() + plantillas_estudio.lista()}:
                 raise ValueError("Esa plantilla no existe")
             a = estudio.tema_nuevo(cfg, str(datos.get("nombre") or "Tema nuevo"), datos.get("tonica", "F"), datos.get("escala", "frigio"),
                                    datos.get("bpm", 140), plantilla, max(1, min(32, int(datos.get("partes", 8)))),
                                    max(1, min(64, int(datos.get("compases", 16)))))
+            for k in ("filtro_bajo", "filtro_bajo_cc", "filtro_bajo_reposo"):   # a dónde va el filtro del bajo se conserva
+                if antes.get(k) is not None:
+                    a[k] = antes[k]
             self._estudio_poner(a)
             self._json({"ok": True, "arreglo": a})
 
