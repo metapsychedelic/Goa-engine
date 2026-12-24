@@ -5214,6 +5214,8 @@ function pintarTabEstructura(cuerpo) {
       boton("+1", () => cambiarLargoParte(i, 1)), boton("+4", () => cambiarLargoParte(i, 4))])) : null,
     p ? grupo(`Energía ${Math.round((p.energia ?? 0.5) * 100)} %`, el("input", {type: "range", min: 0, max: 100, value: Math.round((p.energia ?? 0.5) * 100),
       onchange: (ev) => cambio(() => { p.energia = ev.target.value / 100; })})) : null,
+    p ? grupo("La energía se oye (todo el tema)", el("label", {className: "antes", title: "Al tocar, sin cambiar tus clips: 50 % deja todo igual; más o menos cambia la fuerza de secuencias, bajo y batería. Con 35 % o menos sale la capa del beat, con 20 % o menos también la caja, y con 80 % o más entra la capa a contratiempo."},
+      [el("input", {type: "checkbox", checked: !!a.energia_suena, onchange: (ev) => cambio((x) => { x.energia_suena = ev.target.checked; })}), " activada"])) : null,
     p ? grupo("Parte", el("div", {className: "x-chips"}, [
       boton("◀ Mover antes", () => moverParte(i, -1), {disabled: i === 0}), boton("Mover después ▶", () => moverParte(i, 1), {disabled: i === a.partes.length - 1}),
       boton("+ Parte nueva antes", () => agregarParte(i, false, true, cuantasPartes)),

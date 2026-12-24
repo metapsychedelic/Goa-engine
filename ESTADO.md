@@ -1,7 +1,8 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.240.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.241.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj

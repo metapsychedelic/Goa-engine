@@ -130,6 +130,7 @@ def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compa
                                         random.randrange(10 ** 6) if seed is None else seed)
         lista = c.pop("partes")
         base.update(c)
+        base["energia_suena"] = True
     elif plantilla:
         lista = [{"nombre": p["nombre"], "compases": p["compases"], "tipo": p.get("tipo", ""),
                   "energia": round((p.get("energia", 0.5) + p.get("energia_fin", p.get("energia", 0.5))) / 2, 2)}
@@ -350,6 +351,7 @@ def _validar(datos, salidas_validas=None):
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
+            "energia_suena": bool(datos.get("energia_suena")),   # los temas de antes suenan igual hasta activarla
             # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
             "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 80, 1, 95) if "filtro_bajo_reposo" in datos else 80,
             "filtro_bajo_reposo": datos["filtro_bajo_reposo"] if datos.get("filtro_bajo_reposo") in (0, 64, 127) else 64,
@@ -585,6 +587,61 @@ def fills_de_tonica(a, pistas):
     return validar_transiciones([{"id": f"ton{c}", "desde": c * PASOS - PASOS, "hasta": c * PASOS, "receta": "redoble_crash", "seed": c,
                                   "bateria": {"on": True, "pista": bateria["id"], "crash": crash, "bombo": True, "fill": ""}}
                                  for c in cambios_de_casa(a) if c * PASOS not in ocupados], set(pistas))
+
+
+def aplicar_energia(a, eventos, pistas, hay_solo):
+    """La energía de cada parte, al tocar (no cambia los clips). 50 % deja todo como está; más o menos sube o baja la
+    fuerza de secuencias, bajo y batería (±25 %). En el beat: con 35 % o menos sale la capa, con 20 % o menos también
+    la caja, y con 80 % o más entra la capa a contratiempo. El pad no se toca."""
+    import bisect
+    from .bateria import NOTAS as NOTAS_DRUM
+    partes = a.get("partes") or []
+    if not a.get("energia_suena") or not partes:
+        return
+    inicios, x = [], 0
+    for parte in partes:
+        inicios.append(x)
+        x += parte["compases"] * TICKS_POR_COMPAS
+    energia = lambda t: partes[bisect.bisect_right(inicios, t) - 1].get("energia", 0.5)   # noqa: E731
+    voces, papeles = set(), {}           # destinos con notas; destino de batería → {papel: nota}
+    for p in pistas.values():
+        if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p["id"] == "pads":
+            continue
+        d = (p["salida"], p["canal"] - 1)
+        if p.get("tipo") == "notas":
+            voces.add(d)
+        elif p.get("tipo") == "kit":
+            for f in p.get("filas") or []:
+                papeles.setdefault(d, {}).setdefault(f.get("papel"), set()).add(f["nota"])
+        elif p.get("tipo") == "bateria":
+            for k, papel in enumerate((p.get("papeles") or list(beats.PAPELES))[:4]):
+                papeles.setdefault(d, {}).setdefault(papel, set()).add(NOTAS_DRUM[k + 1])
+    for t in list(eventos):
+        if t >= x:
+            continue
+        e, quedan = energia(t), []
+        for ev in eventos[t]:
+            d = (ev[0], ev[1])
+            if d in papeles:
+                papel = next((k for k, notas in papeles[d].items() if ev[2] in notas), None)
+                if (papel == "capa" and e <= 0.35) or (papel == "caja" and e <= 0.2):
+                    continue
+            if d in papeles or d in voces:
+                ev = ev[:3] + (max(1, min(127, round(ev[3] * (1 + 0.5 * (e - 0.5))))), ev[4])
+            quedan.append(ev)
+        eventos[t] = quedan
+    for d, por_papel in papeles.items():
+        if not por_papel.get("capa") or not por_papel.get("bombo"):
+            continue
+        capa = min(por_papel["capa"])
+        con_bombo = {t // TICKS_POR_COMPAS for t, xs in eventos.items() if any((v[0], v[1]) == d and v[2] in por_papel["bombo"] for v in xs)}
+        for c in sorted(con_bombo):
+            if c * TICKS_POR_COMPAS >= x or energia(c * TICKS_POR_COMPAS) < 0.8:
+                continue
+            for paso in (2, 6, 10, 14):              # el contratiempo, si ahí no hay ya una capa
+                t = c * TICKS_POR_COMPAS + paso * TICKS_PASO
+                if not any((v[0], v[1]) == d and v[2] in por_papel["capa"] for v in eventos.get(t, [])):
+                    eventos.setdefault(t, []).append((d[0], d[1], capa, 84, TICKS_PASO))
 
 
 def aplicar_sidechain(eventos, pistas, hay_solo):
@@ -2213,6 +2270,7 @@ class Estudio:
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
+        aplicar_energia(a, eventos, pistas, hay_solo)
         aplicar_sidechain(eventos, pistas, hay_solo)
         bloques_mz = a.get("mezcla") or []
         if bloques_mz:
