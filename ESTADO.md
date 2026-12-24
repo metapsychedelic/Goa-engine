@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.234.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.235.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.235.0 — El filtro grupal es un bloque como las transiciones.** Se quita la franja «Filtro»: se crea con el botón «Filtro» (zona marcada o encima de la transición elegida), vive en una fila de la regla, se mueve y alarga, tiene su panel, copiar/pegar y «En todos los cambios de parte». `arreglo.filtros` pasa a {desde, hasta} en pasos (lo de 0.234 se convierte). Tipo pasa bajos (beat+bajo) o pasa altos (solo beat: CC 74 de 64 hacia 118).
 - **0.234.0 — Filtro grupal (Estudio).** Franja «Filtro»: beat (filtro maestro de la Circuit, CC 74 canal 16) y bajo (CC `filtro_bajo_cc`, 16, a un MFX de filtro de la MC-101 con MFX CONTROL) se cierran/abren juntos (`goa/filtro_grupal.py`, `arreglo.filtros`). Vuelve a abierto al terminar, en Stop, al saltar el loop y al editar. Sin probar con las máquinas.
 - **0.233.0 — Relevo (Estudio).** Mezcla tipo DJ entre una parte y la siguiente, sin break ni compases nuevos (`goa/relevo.py`, `arreglo.relevos`: `en`, `compases`, `estilo` suave/eco/meta, `filtro`). Franja «Relevo» con «+» en cada cambio de parte. No toca clips; actúa al compilar antes de las transiciones (rises/fills/breaks quedan encima). Lo de B que se adelanta se lleva a la armonía de A; bajo y pad no se tocan. Sin probar con las máquinas.
 - **0.232.0** — Taller, «Derivar escena» → «Copiar igual a la siguiente»: repite la escena justo después, como escena propia (`Partes.copiarEscena`).

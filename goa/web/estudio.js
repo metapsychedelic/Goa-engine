@@ -110,7 +110,7 @@ function silenciosRegion(r, p) {
 // Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
 const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
 function elegir(ids, principal) {
-  if (ids.length) E.trans = null;
+  if (ids.length) E.trans = E.fgSel = null;
   // Elegir otra cosa descarta la opción que se estaba probando (si no, quedaba dibujada encima).
   if (P && P.enLugar && !ids.includes(P.enLugar.rid)) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
   E.sels = new Set(ids);
@@ -329,7 +329,6 @@ function pintar() {
   pintarArmonia(anchoCarril);
   pintarTonica(anchoCarril);
   pintarRelevos(anchoCarril);
-  pintarFiltros(anchoCarril);
   pintarPistas(anchoCarril);
   pintarClips();
   pintarEditor();
@@ -394,7 +393,7 @@ function pintarRegla(ancho) {
       };
       const up = () => {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
-        E.trans = t.id; P = null;
+        E.trans = t.id; E.fgSel = null; P = null;
         if (!movio) return pintar();
         cambio((x) => { const y = (x.transiciones || []).find((z) => z.id === t.id); if (y) { y.desde = na; y.hasta = nb; } });
         aviso(`Transición: ${pasoTexto(na)} → el uno en ${pasoTexto(nb)}`);
@@ -403,6 +402,7 @@ function pintarRegla(ancho) {
     });
     r.append(n);
   }
+  pintarBloquesFiltro(r);
 }
 
 // Arrastrar el borde de una parte: la alarga o acorta (lo que sigue se corre).
@@ -505,7 +505,7 @@ function pintarPistas(ancho) {
         if (propias.some((r) => r.desde < b0 && a0 < r.desde + r.pasos)) return;
         const d = el("div", {className: "es-padvivo", style: {left: xp(a0) + "px", width: Math.max(4, xp(b0 - a0) - 2) + "px", borderColor: p.color},
           title: "Pad en vivo (clic: su armonía)"}, [el("span", {textContent: b.modo === "viaje" ? `Pad en vivo · viaje ${b.viaje}` : `Pad en vivo · ${caminoBloque(b).map(romano).join("–")}${b.propia === false ? " · del tema" : ""}`})]);
-        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = null; elegir([]); E.rango = null; pintar(); });
+        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = E.fgSel = null; elegir([]); E.rango = null; pintar(); });
         carril.append(d);
       });
     }
@@ -3024,7 +3024,7 @@ function agregarTransicion() {
   else return aviso("Marca una zona en la línea de tiempo (el tramo antes del cambio) y aprieta T", true);
   const t = defectosReceta({id: id("x"), desde: a, hasta: b, seed: Math.floor(Math.random() * 65536), on: true}, b - a >= 64 ? "rise_largo" : "redoble_crash");
   cambio((x) => { x.transiciones = (x.transiciones || []).concat([t]); });
-  E.trans = t.id; E.rango = null; pintar();
+  E.trans = t.id; E.fgSel = null; E.rango = null; pintar();
   aviso("Transición agregada · ← → cambia la seed · el crash cae en el uno, justo después de la zona");
 }
 function cambiarTrans(fn) {
@@ -3291,63 +3291,111 @@ function borrarRelevo() {
   cambio((a) => { a.relevos = (a.relevos || []).filter((y) => y.id !== x); });
 }
 
-// La franja «Filtro»: beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos.
+// El «filtro grupal»: beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos. Es un bloque de la
+// regla, como las transiciones y en una fila propia: puede ir encima de ellas.
 const FORMAS_FG = [["cierra", "Cierra ▼"], ["abre", "Abre ▲"], ["vaiven", "Vaivén ▼▲"]];
 const AYUDA_FG = "En la MC-101, en el sonido del bajo: MFX «Super Filter» pasa bajos con el corte al máximo; MFX CONTROL con Source = el CC de aquí, destino Filter Cutoff y Sens negativo";
-function pintarFiltros(ancho) {
-  const c = $("es-fg"), cab = $("es-fg-ops");
-  c.style.width = ancho + "px";
-  c.replaceChildren();
-  const lista = E.arreglo.filtros || [], sel = lista.find((x) => x.id === E.fgSel);
-  for (const x of lista) {
-    const n = el("div", {className: "es-bloque fg" + (sel === x ? " sel" : ""), style: {left: px(x.desde) + "px", width: (px(x.compases) - 2) + "px"},
-      title: "Filtro: arrastrar mueve, el borde derecho alarga"}, [el("div", {className: "pborde"}),
-      el("span", {className: "bt", textContent: `${FORMAS_FG.find(([k]) => k === x.forma)[1]} ${x.beat && x.bajo ? "beat+bajo" : x.beat ? "beat" : "bajo"}`})]);
-    n.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault(); ev.stopPropagation();
-      const borde = ev.target.classList.contains("pborde"), x0 = ev.clientX, total = totalCompases();
-      let d = 0;
-      const nuevo = () => borde ? {desde: x.desde, compases: Math.max(1, Math.min(total - x.desde, x.compases + d))}
-        : {desde: Math.max(0, Math.min(total - x.compases, x.desde + d)), compases: x.compases};
-      const mover = (e) => { d = Math.round((e.clientX - x0) / E.zoom); const y = nuevo(); n.style.left = px(y.desde) + "px"; n.style.width = (px(y.compases) - 2) + "px"; };
-      const soltar = () => {
-        window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar);
-        E.fgSel = x.id;
-        const y = nuevo();
-        if (y.desde !== x.desde || y.compases !== x.compases) cambio((a) => { Object.assign(x, y); a.filtros.sort((u, v) => u.desde - v.desde); }); else pintar();
-      };
-      window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
-    });
-    c.append(n);
+const fgSel = () => (E.arreglo.filtros || []).find((x) => x.id === E.fgSel) || null;
+const queFiltra = (x) => (x.tipo === "altos" ? (x.beat ? "beat · pasa altos" : "nada") : x.beat && x.bajo ? "beat+bajo" : x.beat ? "beat" : x.bajo ? "bajo" : "nada");
+// Pone (o mueve) un bloque: recorta los que quedan debajo, para que no haya dos mandando el mismo filtro.
+function ponerFiltro(a, x) {
+  const res = [x];
+  for (const y of a.filtros || []) {
+    if (y.id === x.id) continue;
+    if (y.hasta <= x.desde || y.desde >= x.hasta) res.push(y);
+    else if (y.desde < x.desde) res.push(Object.assign({}, y, {hasta: x.desde}));
+    else if (y.hasta > x.hasta) res.push(Object.assign({}, y, {desde: x.hasta}));
   }
-  c.onpointerdown = (ev) => {
-    if (ev.target !== c) return;
-    ev.preventDefault();
-    const total = totalCompases(), k = Math.floor((ev.clientX - c.getBoundingClientRect().left) / E.zoom);
-    if (k < 0 || k >= total) return;
-    const r = E.rango && k >= Math.floor(E.rango.a / 16) && k < Math.ceil(E.rango.b / 16) ? E.rango : null;
-    const desde = r ? Math.floor(r.a / 16) : Math.floor(k / 8) * 8;
-    const x = {id: id("fg"), desde, compases: Math.min(total - desde, r ? Math.ceil(r.b / 16) - desde : 8), forma: "cierra", fondo: 75, beat: true, bajo: true};
-    E.fgSel = x.id;
-    cambio((a) => { (a.filtros = a.filtros || []).push(x); a.filtros.sort((u, v) => u.desde - v.desde); });
-  };
-  if (!sel) return void cab.replaceChildren(el("span", {textContent: "clic en la franja"}));
-  const set = (k, v) => cambio(() => { sel[k] = v; });
-  const casilla = (k, texto) => el("label", {}, [el("input", {type: "checkbox", checked: sel[k], onchange: (ev) => set(k, ev.target.checked)}), texto]);
-  cab.replaceChildren(
-    el("select", {"aria-label": "Forma del filtro", onchange: (ev) => set("forma", ev.target.value)},
-      FORMAS_FG.map(([v, n]) => el("option", {value: v, textContent: n, selected: sel.forma === v}))),
-    el("select", {"aria-label": "Cuánto cierra", onchange: (ev) => set("fondo", +ev.target.value)},
-      [...new Set([25, 50, 75, 100, sel.fondo])].sort((a, b) => a - b).map((n) => el("option", {value: n, textContent: `${n} %`, selected: sel.fondo === n}))),
-    casilla("beat", "beat"), casilla("bajo", "bajo"),
-    el("label", {title: AYUDA_FG}, ["CC", el("input", {type: "number", min: 1, max: 95, value: E.arreglo.filtro_bajo_cc || 16, "aria-label": "CC del filtro del bajo",
-      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})]),
-    el("button", {type: "button", textContent: "×", title: "Quitar (Supr)", "aria-label": "Quitar el filtro", onclick: borrarFiltro}));
+  a.filtros = res.sort((u, v) => u.desde - v.desde);
 }
+function elegirFiltro(fid) { E.fgSel = fid; E.trans = null; P = null; pintar(); }
+function pintarBloquesFiltro(r) {
+  for (const t of E.arreglo.filtros || []) {
+    const n = el("div", {className: "es-trans es-fg" + (t.id === E.fgSel ? " sel" : ""), style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px"},
+      title: `Filtro ${queFiltra(t)} · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} (clic: editarlo · arrastra: mover · bordes: largo)`},
+      [el("div", {className: "tr-borde izq"}), el("span", {textContent: `${FORMAS_FG.find(([k]) => k === t.forma)[1]} ${queFiltra(t)}`}), el("div", {className: "tr-borde der"})]);
+    n.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation(); ev.preventDefault();
+      const modo = ev.target.classList.contains("izq") ? "izq" : ev.target.classList.contains("der") ? "der" : "mover";
+      const x0 = ev.clientX, a0 = t.desde, b0 = t.hasta, porPaso = E.zoom / 16, tope = totalCompases() * 16;
+      let movio = false, na = a0, nb = b0;
+      const mv = (e) => {
+        if (!movio && Math.abs(e.clientX - x0) < 4) return;
+        movio = true;
+        const d = ajustar((e.clientX - x0) / porPaso);
+        if (modo === "izq") na = Math.max(0, Math.min(b0 - 1, a0 + d));
+        else if (modo === "der") nb = Math.max(a0 + 1, Math.min(tope, b0 + d));
+        else { na = Math.max(0, Math.min(tope - (b0 - a0), a0 + d)); nb = na + (b0 - a0); }
+        n.style.left = xp(na) + "px"; n.style.width = Math.max(14, xp(nb - na)) + "px";
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        E.fgSel = t.id; E.trans = null; P = null;
+        if (!movio) return pintar();
+        cambio((a) => ponerFiltro(a, Object.assign({}, t, {desde: na, hasta: nb})));
+        aviso(`Filtro: ${pasoTexto(na)} → ${pasoTexto(nb)}`);
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    r.append(n);
+  }
+}
+function agregarFiltro() {
+  const rg = E.rango, tr = transSel(), tope = totalCompases() * 16;
+  let a, b;
+  if (rg) { a = rg.a; b = rg.b; }
+  else if (tr) { a = tr.desde; b = tr.hasta; }          // encima de la transición elegida
+  else if (E.punto) { b = Math.round(E.punto.paso / 16) * 16; a = Math.max(0, b - 128); }
+  else return aviso("Marca una zona en la línea de tiempo y aprieta Filtro", true);
+  b = Math.min(tope, b);
+  if (b <= a) return aviso("Marca una zona en la línea de tiempo y aprieta Filtro", true);
+  const x = {id: id("fg"), desde: a, hasta: b, forma: "cierra", fondo: 75, tipo: "bajos", beat: true, bajo: true};
+  E.fgSel = x.id; E.trans = null; E.rango = null;
+  cambio((y) => ponerFiltro(y, x));
+  pintar();
+}
+function pegarFiltro(en) {
+  const c = E.copiaFg;
+  if (!c) return;
+  const largo = c.hasta - c.desde, b = en ?? (E.rango ? E.rango.b : E.punto ? Math.round(E.punto.paso / 16) * 16 : null);
+  if (b == null) return aviso("Haz clic donde quieres que termine el filtro y pega", true);
+  const x = Object.assign({}, c, {id: id("fg"), desde: Math.max(0, b - largo), hasta: Math.min(totalCompases() * 16, b)});
+  E.fgSel = x.id; E.trans = null;
+  cambio((y) => ponerFiltro(y, x));
+  pintar();
+}
+function filtroEnTodosLosCambios() {
+  const t = fgSel();
+  if (!t) return;
+  const largo = t.hasta - t.desde, cortes = inicioPartes().slice(1).map((c) => Math.round(c * 16));
+  cambio((a) => { for (const c of cortes) if (c !== t.hasta) ponerFiltro(a, Object.assign({}, t, {id: id("fg"), desde: Math.max(0, c - largo), hasta: c})); });
+  pintar(); aviso(`Filtro en los ${cortes.length} cambios de parte`);
+}
+function copiarFiltro() { E.copiaFg = Object.assign({}, fgSel()); E.copiaTrans = null; aviso("Filtro copiado: haz clic donde termina y Ctrl+V"); }
 function borrarFiltro() {
   const x = E.fgSel;
   E.fgSel = null;
   cambio((a) => { a.filtros = (a.filtros || []).filter((y) => y.id !== x); });
+  pintar();
+}
+function pintarFiltro(cuerpo, t) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
+  const set = (k, v) => { cambio(() => { t[k] = v; }); pintar(); };
+  const chips = (k, lista) => el("div", {className: "x-chips"}, lista.map(([v, n]) => boton(n, () => set(k, v), {"aria-pressed": t[k] === v ? "true" : "false"})));
+  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
+    grupo(`Filtro · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.fgSel = null; pintar(); })])),
+    grupo("Tipo", chips("tipo", [["bajos", "Pasa bajos"], ["altos", "Pasa altos (solo beat)"]])),
+    grupo("Forma", chips("forma", FORMAS_FG)),
+    grupo("Cuánto cierra", chips("fondo", [25, 50, 75, 100].map((n) => [n, `${n} %`]))),
+    grupo("Qué filtra", el("div", {className: "x-chips"}, [["beat", "Beat (Circuit)"], ["bajo", "Bajo (MC-101)"]].map(([k, n]) => boton(n, () => set(k, !t[k]), {"aria-pressed": t[k] ? "true" : "false"})))),
+    grupo("CC del bajo", el("input", {type: "number", min: 1, max: 95, value: E.arreglo.filtro_bajo_cc || 16, title: AYUDA_FG, style: {width: "64px"},
+      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})),
+    grupo("Este filtro", el("div", {className: "x-chips"}, [
+      boton("Loop para oírlo", () => cambio((a) => { a.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 1), hasta: Math.min(totalCompases(), Math.ceil(t.hasta / 16) + 1)}; })),
+      boton("Copiar (Ctrl+C)", copiarFiltro),
+      boton("En todos los cambios de parte", filtroEnTodosLosCambios),
+      boton("Borrar (Supr)", borrarFiltro)]))]));
 }
 
 // La franja «Tónica»: sus clips mandan la casa sin tocar los bloques de armonía.
@@ -5056,6 +5104,7 @@ function pintarEditor0() {
         pistasDeNotas(obj && obj.pista).map((p) => el("option", {value: p.id, textContent: `→ ${p.nombre}`, selected: p.id === ARM.destino}))),
       herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
       herr("Transición", "T", agregarTransicion, !!E.rango || !!E.punto, "Abre el hueco en la zona marcada y mete fill, crash en el uno, FX y sinte"),
+      herr("Filtro", "", agregarFiltro, !!E.rango || !!E.punto || !!transSel(), "Filtra beat y bajo juntos en la zona marcada (o encima de la transición elegida)"),
       herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
       herr("Copiar", "Ctrl+C", copiar, !!E.rango || rs.length > 0),
       herr("Pegar", "Ctrl+V", () => pegar(), !!E.portapapeles && !!E.punto),
@@ -5068,6 +5117,7 @@ function pintarEditor0() {
   cuerpo.replaceChildren();
   if (TAB_VIEJA[E.tab]) E.tab = TAB_VIEJA[E.tab];
   if (transSel() && !P) { pintarTransicion(cuerpo, transSel()); pintarAyuda(); return; }
+  if (fgSel() && !P) { pintarFiltro(cuerpo, fgSel()); pintarAyuda(); return; }
   if (E.tab === "secuencia") pintarTabSecuencia(cuerpo, obj);
   else if (E.tab === "auto") pintarTabAuto(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
@@ -5448,7 +5498,6 @@ async function iniciar() {
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   // Supr quita un bloque de armonía solo si lo último que tocaste fue la franja de armonía (o el pad en vivo).
-  document.addEventListener("pointerdown", (ev) => { E.focoFg = !!(ev.target.closest && ev.target.closest(".es-filfg")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoRel = !!(ev.target.closest && ev.target.closest(".es-filrel")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoTon = !!(ev.target.closest && ev.target.closest("#es-ton")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoArm = !!(ev.target.closest && ev.target.closest("#es-arm, .es-padvivo, .arm-col")); }, true);
@@ -5505,8 +5554,14 @@ async function iniciar() {
       if (!ctrl && k === "r" && hecho()) return seedTrans("dado");
       if (ev.key === "Escape" && hecho()) { E.trans = null; pintar(); return; }
       if ((ev.key === "Delete" || ev.key === "Backspace") && hecho()) { const id0 = E.trans; cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== id0); }); E.trans = null; pintar(); return; }
-      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
+      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); E.copiaFg = null; aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
     }
+    if (!P && fgSel()) {      // con un filtro elegido: las teclas van a él
+      if (ev.key === "Escape") { ev.preventDefault(); E.fgSel = null; pintar(); return; }
+      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); borrarFiltro(); return; }
+      if (ctrl && k === "c") { ev.preventDefault(); copiarFiltro(); return; }
+    }
+    if (ctrl && k === "v" && E.copiaFg && !E.portapapeles && E.punto) { ev.preventDefault(); pegarFiltro(); return; }
     if (ctrl && k === "v" && E.copiaTrans && !E.portapapeles && E.punto) { ev.preventDefault(); pegarTrans(false); return; }
     if (!P && !ctrl && k === "t") { ev.preventDefault(); agregarTransicion(); return; }
     if (!P && teclaClip(ev)) { ev.preventDefault(); return; }
@@ -5533,7 +5588,6 @@ async function iniciar() {
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
     else if (ev.key === "Delete" || ev.key === "Backspace") {
-      if (E.focoFg && (E.arreglo.filtros || []).some((x) => x.id === E.fgSel)) { ev.preventDefault(); borrarFiltro(); return; }
       if (E.focoRel && (E.arreglo.relevos || []).some((x) => x.id === E.relSel)) { ev.preventDefault(); borrarRelevo(); return; }
       if (E.focoTon && clipTonica()) { ev.preventDefault(); borrarTonica(); return; }
       if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); }
