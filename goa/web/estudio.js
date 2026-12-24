@@ -5303,6 +5303,7 @@ async function abrirTemas() {
         }}, [
           el("option", {value: "", textContent: "Vacío: 8 partes de 16 compases"}),
           ...E.plantillas.map((p) => el("option", {value: p.clave, textContent: `${(E.vestidas || []).includes(p.clave) ? "★ " : ""}${p.nombre} (${p.partes} partes)`}))]))]),
+      el("p", {className: "es-ayuda", textContent: "★ se compone al crearla: la misma forma sale distinta cada vez (largos, capas, transiciones, armonía)."}),
       el("button", {type: "button", className: "es-primario", textContent: "Crear el tema nuevo", onclick: async () => {
         if (!confirm("El tema que tienes abierto se reemplaza. ¿Lo guardaste? (Guardar arriba)")) return;
         try {

@@ -117,7 +117,7 @@ def nuevo(cfg):
             "clips": {}, "regiones": [], "loop": {"activo": False, "desde": 0, "hasta": 16}, "desde": 0}
 
 
-def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16):
+def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16, seed=None):
     """Un tema desde cero: partes de una plantilla (o N partes iguales), una pista por motor
     principal y un solo bloque de armonía con la tónica y la escala elegidas."""
     from . import plantillas, plantillas_estudio
@@ -125,9 +125,11 @@ def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compa
     tema = validar_tema({"nombre": nombre, "tonica": tonica, "escala": escala, "bpm": bpm})
     vestida = plantilla in plantillas_estudio.PLANTILLAS
     if vestida:
-        lista = plantillas_estudio.partes(plantilla)
-        base["transiciones"], base["mezcla"] = plantillas_estudio.vestir(plantilla, base["pistas"])
-        base["clips"], base["regiones"] = plantillas_estudio.clips(plantilla, base["pistas"])
+        import random
+        c = plantillas_estudio.componer(plantilla, base["pistas"], _escalas()[tema["escala"]],
+                                        random.randrange(10 ** 6) if seed is None else seed)
+        lista = c.pop("partes")
+        base.update(c)
     elif plantilla:
         lista = [{"nombre": p["nombre"], "compases": p["compases"], "tipo": p.get("tipo", ""),
                   "energia": round((p.get("energia", 0.5) + p.get("energia_fin", p.get("energia", 0.5))) / 2, 2)}
@@ -135,7 +137,8 @@ def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compa
     else:
         lista = [{"nombre": f"Parte {i + 1}", "compases": compases, "tipo": ""} for i in range(partes)]
     total = sum(p["compases"] for p in lista)
-    return validar(dict(base, tema=tema, partes=lista, armonia=[{"desde": 0, "compases": total}], activo=False))
+    armonia = base["armonia"] if vestida else [{"desde": 0, "compases": total}]
+    return validar(dict(base, tema=tema, partes=lista, armonia=armonia, activo=False))
 
 
 # --- Temas guardados (estudio_temas/ junto al config) ---

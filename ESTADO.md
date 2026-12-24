@@ -1,6 +1,7 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.239.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+- **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
+Versión actual: **0.240.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj

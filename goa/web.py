@@ -465,7 +465,7 @@ def crear_servidor(ctx, puerto):
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
-                                                "bpm": x["bpm"]} for x in plantillas_estudio.lista() + plantillas.lista()],
+                                                "bpm": x["bpm"]} for x in plantillas_estudio.lista() + [y for y in plantillas.lista() if y["origen"] != "yantra"]],
                                 "vestidas": list(plantillas_estudio.PLANTILLAS)})
             elif self.path.split("?")[0] == "/api/estudio/muestras":
                 self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado(), "dispositivos": ctx.sampler.dispositivos()})
