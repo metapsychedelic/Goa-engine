@@ -3269,7 +3269,7 @@ const MEZCLA = [
 const CORTAS_MZ = {roll: 32, echo: 16, sinbombo: 32};
 const INFO_MZ = Object.fromEntries(MEZCLA.flatMap(([, l]) => l.map(([k, n, d]) => [k, {n, d}])));
 const FORMAS_FG = [["cierra", "Cierra ▼"], ["abre", "Abre ▲"], ["vaiven", "Vaivén ▼▲"]];
-const AYUDA_FG = "En la MC-101, en el sonido del bajo: MFX «Super Filter» pasa bajos con el corte al máximo; MFX CONTROL con Source = el CC de aquí, destino Filter Cutoff y Sens negativo";
+const AYUDA_FG = "Knob FILTER: el filtro de la pista de la MC-101 (CC 80). MFX: un «Super Filter» en el sonido del bajo con MFX CONTROL (Source = el CC, destino Filter Cutoff, Sens negativo)";
 const mzSel = () => (E.arreglo.mezcla || []).find((x) => x.id === E.mzSel) || null;
 const nombreMz = (x) => (x.tipo === "filtro" ? `Filtro ${FORMAS_FG.find(([k]) => k === x.forma)[1]}${x.paso === "altos" ? " pasa altos" : ""}`
   : x.tipo === "scatter" ? `Scatter ${x.pad}` : INFO_MZ[x.tipo].n);
@@ -3395,14 +3395,16 @@ function pintarMezcla(cuerpo, t) {
         Array.from(new Set([...E.salidas, fb.salida])).map((x) => el("option", {value: x, textContent: x, selected: x === fb.salida}))),
       el("select", {"aria-label": "Canal del filtro del bajo", onchange: (ev) => setBajo("canal", +ev.target.value)},
         Array.from({length: 16}, (_, k) => el("option", {value: k + 1, textContent: `ch ${k + 1}`, selected: fb.canal === k + 1}))),
-      boton("Probar bajo (2 s)", () => api("/api/estudio/probar_filtro", {salida: fb.salida, canal: fb.canal, cc: E.arreglo.filtro_bajo_cc || 16}).then(() => aviso(`CC ${E.arreglo.filtro_bajo_cc || 16} → ${fb.salida} ch ${fb.canal}: cerrado 2 s`)).catch((e) => aviso(e.message, true)))])));
+      boton("Probar bajo (2 s)", () => api("/api/estudio/probar_filtro", {salida: fb.salida, canal: fb.canal, cc: E.arreglo.filtro_bajo_cc ?? 80, reposo: E.arreglo.filtro_bajo_reposo ?? 64}).then(() => aviso(`CC ${E.arreglo.filtro_bajo_cc ?? 80} → ${fb.salida} ch ${fb.canal}: cerrado 2 s`)).catch((e) => aviso(e.message, true)))])));
   if (t.tipo === "filtro") propios.push(
     grupo("Tipo", chips("paso", [["bajos", "Pasa bajos"], ["altos", "Pasa altos (solo beat)"]])),
     grupo("Forma", chips("forma", FORMAS_FG)),
     grupo("Cuánto cierra", chips("fondo", [25, 50, 75, 100].map((n) => [n, `${n} %`]))),
     grupo("Qué filtra", el("div", {className: "x-chips"}, [["beat", "Beat (Circuit)"], ["bajo", "Bajo (MC-101)"]].map(([k, n]) => boton(n, () => set(k, !t[k]), {"aria-pressed": t[k] ? "true" : "false"})))),
-    grupo("CC del bajo", el("input", {type: "number", min: 1, max: 95, value: E.arreglo.filtro_bajo_cc || 16, title: AYUDA_FG, style: {width: "64px"},
-      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})));
+    grupo("El bajo se filtra con", el("div", {className: "x-chips", title: AYUDA_FG}, [["Knob FILTER (CC 80)", 80, 64], ["MFX (CC 16)", 16, 0]].map(([n, cc, rep]) =>
+      boton(n, () => { cambio((a) => { a.filtro_bajo_cc = cc; a.filtro_bajo_reposo = rep; }); pintar(); }, {"aria-pressed": (E.arreglo.filtro_bajo_cc ?? 80) === cc ? "true" : "false"})))),
+    (E.arreglo.filtro_bajo_cc ?? 80) === 80 ? grupo("Neutro del knob", el("div", {className: "x-chips"}, [64, 127].map((v) =>
+      boton(String(v), () => { cambio((a) => { a.filtro_bajo_reposo = v; }); pintar(); }, {"aria-pressed": (E.arreglo.filtro_bajo_reposo ?? 64) === v ? "true" : "false"})))) : el("span", {hidden: true}));
   cuerpo.append(el("div", {className: "ed-campos ancho"}, [
     grupo(`Mezcla · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.mzSel = null; pintar(); })])),
     ...MEZCLA.map(([titulo, lista]) => grupo(titulo, chips("tipo", lista.map(([k, n]) => [k, n])))),

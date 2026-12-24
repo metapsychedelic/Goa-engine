@@ -2154,15 +2154,16 @@ def crear_servidor(ctx, puerto):
         def _probar_filtro(self, datos):
             """Cierra el filtro del bajo 2 segundos y lo vuelve a abrir: para revisar la máquina sin darle Play."""
             salida = str(datos.get("salida") or "")
-            canal, cc = max(1, min(16, int(datos.get("canal", 1)))) - 1, max(1, min(95, int(datos.get("cc", 16))))
+            canal, cc = max(1, min(16, int(datos.get("canal", 1)))) - 1, max(1, min(95, int(datos.get("cc", 80))))
+            reposo = datos.get("reposo") if datos.get("reposo") in (0, 64, 127) else 64
             if not salida:
                 raise ValueError("Elige a qué máquina va el filtro del bajo")
             with ctx.candado:
-                ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 127)
+                ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 127 if reposo == 0 else 0)
 
             def abrir():
                 with ctx.candado:
-                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 0)
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, reposo)
             threading.Timer(2.0, abrir).start()
             self._json({"ok": True})
 

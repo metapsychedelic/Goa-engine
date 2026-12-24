@@ -21,7 +21,7 @@ def _cierre(forma, x):
     return x ** 1.6 if forma == "cierra" else 1 - x ** 1.6
 
 
-def aplicar(clips, mensajes, pistas, circuit, cc_bajo, destino=None):
+def aplicar(clips, mensajes, pistas, circuit, cc_bajo, destino=None, reposo=64):
     """`circuit` = (salida, canal 0-15). Devuelve {(salida, canal, cc): valor abierto}."""
     claves = {}
     bajo = pistas.get("bajo")
@@ -34,7 +34,8 @@ def aplicar(clips, mensajes, pistas, circuit, cc_bajo, destino=None):
         if c["beat"]:            # 64 = neutro; hacia abajo pasa bajos, hacia arriba pasa altos
             destinos.append((circuit[0], circuit[1], 74, lambda k, s=1 if altos else -1: 64 + s * round(k * 54), 64))
         if c["bajo"] and bajo and bajo.get("salida") and not altos:      # el MFX del bajo es pasa bajos: con pasa altos no se toca
-            destinos.append((bajo["salida"], bajo["canal"] - 1, cc_bajo, lambda k: round(k * 127), 0))
+            cerrado = 127 if reposo == 0 else 0      # MFX: 0 abierto → 127; knob FILTER: desde su neutro hacia 0
+            destinos.append((bajo["salida"], bajo["canal"] - 1, cc_bajo, lambda k: round(reposo + (cerrado - reposo) * k), reposo))
         A, B = c["desde"] * PASO, c["hasta"] * PASO
         for salida, canal, cc, valor, abierto in destinos:
             claves[(salida, canal, cc)] = abierto

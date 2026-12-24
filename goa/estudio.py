@@ -342,7 +342,9 @@ def _validar(datos, salidas_validas=None):
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
-            "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 16, 1, 95),
+            # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
+            "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 80, 1, 95) if "filtro_bajo_reposo" in datos else 80,
+            "filtro_bajo_reposo": datos["filtro_bajo_reposo"] if datos.get("filtro_bajo_reposo") in (0, 64, 127) else 64,
             "filtro_bajo": ({"salida": str(datos["filtro_bajo"]["salida"])[:64], "canal": _num(datos["filtro_bajo"].get("canal"), 1, 1, 16)}
                             if isinstance(datos.get("filtro_bajo"), dict) and datos["filtro_bajo"].get("salida") else None),
 
@@ -2223,7 +2225,7 @@ class Estudio:
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
         self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
-                                                   a.get("filtro_bajo_cc", 16), a.get("filtro_bajo"))
+                                                   a.get("filtro_bajo_cc", 80), a.get("filtro_bajo"), a.get("filtro_bajo_reposo", 64))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos
         self.bend_canales = bend_canales

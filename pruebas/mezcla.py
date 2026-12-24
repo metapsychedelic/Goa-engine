@@ -66,7 +66,7 @@ assert [(b["tipo"], b["desde"], b["hasta"], b["paso"]) for b in viejo] == [("fil
 # En el Estudio: el filtro vuelve a abierto al parar a mitad del bloque.
 e = estudio.Estudio(None)
 e.arreglo = {"activo": True, "pistas": [dict(pistas["bajo"])], "partes": [{"compases": 8}], "regiones": [], "clips": {},
-             "mezcla": m.validar({"mezcla": [{"tipo": "filtro", "desde": 0, "hasta": 32}]}, 8), "filtro_bajo_cc": 16}
+             "mezcla": m.validar({"mezcla": [{"tipo": "filtro", "desde": 0, "hasta": 32}]}, 8), "filtro_bajo_cc": 16, "filtro_bajo_reposo": 0}
 e.activo = True
 e.compilar()
 out = []
@@ -83,4 +83,8 @@ e.arreglo["pistas"][0]["mute"] = True
 e.arreglo["filtro_bajo"] = {"salida": "CH345", "canal": 6}
 e.compilar()
 assert ("CH345", "control_change", 5, 16) in [x[:4] for v in e.mensajes.values() for x in v]
+e.arreglo["filtro_bajo_cc"], e.arreglo["filtro_bajo_reposo"] = 80, 64
+e.compilar()
+v = [x[4] for t in sorted(e.mensajes) for x in e.mensajes[t] if x[0] == "CH345"]
+assert v[0] == 64 and min(v) < 20 and v[-1] == 64 and max(v) == 64
 print("mezcla: TODO OK")

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
-Versión actual: **0.237.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.238.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -33,6 +33,7 @@ Canción, Ajustes).
 
 ## Hecho recientemente
 
+- **0.238.0 — Filtro del bajo con el knob FILTER (CC 80).** Por defecto el bajo se filtra con CC 80 desde su neutro (`filtro_bajo_reposo`, 64 o 127) hacia 0; el MFX (CC 16, 0 → 127) queda como opción. El neutro real del knob está sin confirmar en la máquina.
 - **0.237.0 — Filtro del bajo: destino y prueba.** En el bloque Filtro se elige salida y canal del CC del bajo (`arreglo.filtro_bajo`, por defecto la pista Bajo), «Probar bajo» lo cierra 2 s (`/api/estudio/probar_filtro`) y se manda aunque la pista Bajo esté muteada.
 - **0.236.0 — Módulo «Mezcla» (Estudio).** Todas las herramientas de DJ son un solo tipo de bloque en la regla (`goa/mezcla.py`, `arreglo.mezcla`): Evolución, Relevo suave, Metamorfosis, Llamada y respuesta, Teaser, Eco, Loop roll, Echo out, Sin bombo, Medio tiempo, Mutación, Filtro y Scatter. Reemplaza la franja Relevo y el botón Filtro (lo anterior se convierte solo). Sin probar con las máquinas.
 - **0.235.0 — El filtro grupal es un bloque como las transiciones.** Se quita la franja «Filtro»: se crea con el botón «Filtro» (zona marcada o encima de la transición elegida), vive en una fila de la regla, se mueve y alarga, tiene su panel, copiar/pegar y «En todos los cambios de parte». `arreglo.filtros` pasa a {desde, hasta} en pasos (lo de 0.234 se convierte). Tipo pasa bajos (beat+bajo) o pasa altos (solo beat: CC 74 de 64 hacia 118).
