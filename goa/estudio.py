@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import beats, fin_frase, forma, modulacion, relevo
+from . import beats, filtro_grupal, fin_frase, forma, modulacion, relevo
 
 log = logging.getLogger("goa.estudio")
 
@@ -341,6 +341,8 @@ def _validar(datos, salidas_validas=None):
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
+            "filtros": filtro_grupal.validar(datos.get("filtros"), sum(p["compases"] for p in partes) or 128),
+            "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 16, 1, 95),
             "relevos": relevo.validar(datos.get("relevos"), sum(p["compases"] for p in partes) or 128),
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
@@ -1950,7 +1952,7 @@ class Estudio:
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
     # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
-    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos")
+    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves")
 
     def compilar_aparte(self, arreglo, escucha):
         """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
@@ -2212,6 +2214,10 @@ class Estudio:
         if a.get("transiciones") or fills:
             aplicar_transiciones(dict(a, transiciones=(a.get("transiciones") or []) + fills), eventos, mensajes, pistas, hay_solo)
         anunciar_cambios(a, eventos, pistas)
+        cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
+        self.filtro_claves = filtro_grupal.aplicar(a.get("filtros") or [], mensajes, pistas, hay_solo,
+                                                   (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
+                                                   a.get("filtro_bajo_cc", 16))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos
         self.bend_canales = bend_canales
@@ -2275,7 +2281,15 @@ class Estudio:
         self.dac_ult = self.pos - 1
         self.corriendo = True
 
+    def _abrir_filtros(self, enviar):
+        """Lo que el filtro grupal dejó cerrado vuelve a abierto (Stop, salto del loop, clip borrado)."""
+        movidos = getattr(self, "filtro_movido", {})
+        for (salida, canal, cc), abierto in movidos.items():
+            enviar(salida, "control_change", canal, cc, abierto)
+        movidos.clear()
+
     def soltar(self, enviar):
+        self._abrir_filtros(enviar)
         for _fin, salida, canal, nota in self.sonando:
             enviar(salida, "note_off", canal, nota, 0)
         self.sonando = []
@@ -2285,6 +2299,7 @@ class Estudio:
     def soltar_lo_quitado(self, enviar):
         """Después de cambiar el arreglo: apaga solo las notas que ya no deberían estar sonando aquí
         (borradas, movidas, calladas); las demás siguen y terminan donde diga el arreglo nuevo."""
+        self._abrir_filtros(enviar)      # si el clip de filtro sigue ahí, vuelve a cerrar en el próximo paso
         if self.sonando:
             vigentes = {}
             for t, eventos in self.eventos.items():
@@ -2360,6 +2375,14 @@ class Estudio:
                 self._patch(enviar, salida, canal, a)
                 continue
             enviar(salida, tipo, canal, a, b)
+            abierto = getattr(self, "filtro_claves", {}).get((salida, canal, a))
+            if tipo == "control_change" and abierto is not None:
+                if not hasattr(self, "filtro_movido"):
+                    self.filtro_movido = {}
+                if b == abierto:
+                    self.filtro_movido.pop((salida, canal, a), None)
+                else:
+                    self.filtro_movido[(salida, canal, a)] = abierto
         for salida, canal, nota, vel, dur in self.eventos.get(self.pos, ()):
             # La misma nota que ya suena en esa máquina: se corta antes de volver a tocarla.
             for s in [s for s in self.sonando if s[1:] == (salida, canal, nota)]:

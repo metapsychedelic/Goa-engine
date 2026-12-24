@@ -432,3 +432,13 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-bloque.rel{background:#1f3a38;border-color:#3f7a74}
 .es-mas{position:absolute;top:4px;width:18px;height:20px;padding:0;line-height:1;z-index:2}
 .es-filrel .es-cab:has(select) b{display:none}
+
+/* Franja «Filtro» */
+#es-fg{position:relative;min-height:28px;height:28px;cursor:copy}
+#es-fg-ops{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;font-size:11px}
+#es-fg-ops select,#es-fg-ops button,#es-fg-ops input[type=number]{font-size:11px;padding:1px 2px}
+#es-fg-ops input[type=number]{width:40px}
+#es-fg-ops label{display:flex;align-items:center;gap:2px}
+.es-filfg .es-cab:has(select) b{display:none}
+.es-filfg:has(select) #es-fg{height:52px}
+.es-bloque.fg{background:#3a2f1f;border-color:#8a6a35}

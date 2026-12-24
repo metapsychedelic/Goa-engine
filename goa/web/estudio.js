@@ -329,6 +329,7 @@ function pintar() {
   pintarArmonia(anchoCarril);
   pintarTonica(anchoCarril);
   pintarRelevos(anchoCarril);
+  pintarFiltros(anchoCarril);
   pintarPistas(anchoCarril);
   pintarClips();
   pintarEditor();
@@ -3290,6 +3291,65 @@ function borrarRelevo() {
   cambio((a) => { a.relevos = (a.relevos || []).filter((y) => y.id !== x); });
 }
 
+// La franja «Filtro»: beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos.
+const FORMAS_FG = [["cierra", "Cierra ▼"], ["abre", "Abre ▲"], ["vaiven", "Vaivén ▼▲"]];
+const AYUDA_FG = "En la MC-101, en el sonido del bajo: MFX «Super Filter» pasa bajos con el corte al máximo; MFX CONTROL con Source = el CC de aquí, destino Filter Cutoff y Sens negativo";
+function pintarFiltros(ancho) {
+  const c = $("es-fg"), cab = $("es-fg-ops");
+  c.style.width = ancho + "px";
+  c.replaceChildren();
+  const lista = E.arreglo.filtros || [], sel = lista.find((x) => x.id === E.fgSel);
+  for (const x of lista) {
+    const n = el("div", {className: "es-bloque fg" + (sel === x ? " sel" : ""), style: {left: px(x.desde) + "px", width: (px(x.compases) - 2) + "px"},
+      title: "Filtro: arrastrar mueve, el borde derecho alarga"}, [el("div", {className: "pborde"}),
+      el("span", {className: "bt", textContent: `${FORMAS_FG.find(([k]) => k === x.forma)[1]} ${x.beat && x.bajo ? "beat+bajo" : x.beat ? "beat" : "bajo"}`})]);
+    n.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const borde = ev.target.classList.contains("pborde"), x0 = ev.clientX, total = totalCompases();
+      let d = 0;
+      const nuevo = () => borde ? {desde: x.desde, compases: Math.max(1, Math.min(total - x.desde, x.compases + d))}
+        : {desde: Math.max(0, Math.min(total - x.compases, x.desde + d)), compases: x.compases};
+      const mover = (e) => { d = Math.round((e.clientX - x0) / E.zoom); const y = nuevo(); n.style.left = px(y.desde) + "px"; n.style.width = (px(y.compases) - 2) + "px"; };
+      const soltar = () => {
+        window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar);
+        E.fgSel = x.id;
+        const y = nuevo();
+        if (y.desde !== x.desde || y.compases !== x.compases) cambio((a) => { Object.assign(x, y); a.filtros.sort((u, v) => u.desde - v.desde); }); else pintar();
+      };
+      window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
+    });
+    c.append(n);
+  }
+  c.onpointerdown = (ev) => {
+    if (ev.target !== c) return;
+    ev.preventDefault();
+    const total = totalCompases(), k = Math.floor((ev.clientX - c.getBoundingClientRect().left) / E.zoom);
+    if (k < 0 || k >= total) return;
+    const r = E.rango && k >= Math.floor(E.rango.a / 16) && k < Math.ceil(E.rango.b / 16) ? E.rango : null;
+    const desde = r ? Math.floor(r.a / 16) : Math.floor(k / 8) * 8;
+    const x = {id: id("fg"), desde, compases: Math.min(total - desde, r ? Math.ceil(r.b / 16) - desde : 8), forma: "cierra", fondo: 75, beat: true, bajo: true};
+    E.fgSel = x.id;
+    cambio((a) => { (a.filtros = a.filtros || []).push(x); a.filtros.sort((u, v) => u.desde - v.desde); });
+  };
+  if (!sel) return void cab.replaceChildren(el("span", {textContent: "clic en la franja"}));
+  const set = (k, v) => cambio(() => { sel[k] = v; });
+  const casilla = (k, texto) => el("label", {}, [el("input", {type: "checkbox", checked: sel[k], onchange: (ev) => set(k, ev.target.checked)}), texto]);
+  cab.replaceChildren(
+    el("select", {"aria-label": "Forma del filtro", onchange: (ev) => set("forma", ev.target.value)},
+      FORMAS_FG.map(([v, n]) => el("option", {value: v, textContent: n, selected: sel.forma === v}))),
+    el("select", {"aria-label": "Cuánto cierra", onchange: (ev) => set("fondo", +ev.target.value)},
+      [...new Set([25, 50, 75, 100, sel.fondo])].sort((a, b) => a - b).map((n) => el("option", {value: n, textContent: `${n} %`, selected: sel.fondo === n}))),
+    casilla("beat", "beat"), casilla("bajo", "bajo"),
+    el("label", {title: AYUDA_FG}, ["CC", el("input", {type: "number", min: 1, max: 95, value: E.arreglo.filtro_bajo_cc || 16, "aria-label": "CC del filtro del bajo",
+      onchange: (ev) => cambio((a) => { a.filtro_bajo_cc = Math.max(1, Math.min(95, Math.round(+ev.target.value) || 16)); })})]),
+    el("button", {type: "button", textContent: "×", title: "Quitar (Supr)", "aria-label": "Quitar el filtro", onclick: borrarFiltro}));
+}
+function borrarFiltro() {
+  const x = E.fgSel;
+  E.fgSel = null;
+  cambio((a) => { a.filtros = (a.filtros || []).filter((y) => y.id !== x); });
+}
+
 // La franja «Tónica»: sus clips mandan la casa sin tocar los bloques de armonía.
 const clipTonica = () => (E.arreglo.tonica || []).find((x) => x.id === E.tonSel);
 const nombreDeSemis = (s) => E.notasNombres[(E.notasNombres.indexOf(E.arreglo.tema.tonica) + s + 12) % 12];
@@ -5388,6 +5448,7 @@ async function iniciar() {
   $("es-banco-ver").onclick = () => verBanco($("es-banco-ver").getAttribute("aria-pressed") !== "true");
   $("es-loop").onclick = () => cambio((a) => { a.loop.activo = !a.loop.activo; });
   // Supr quita un bloque de armonía solo si lo último que tocaste fue la franja de armonía (o el pad en vivo).
+  document.addEventListener("pointerdown", (ev) => { E.focoFg = !!(ev.target.closest && ev.target.closest(".es-filfg")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoRel = !!(ev.target.closest && ev.target.closest(".es-filrel")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoTon = !!(ev.target.closest && ev.target.closest("#es-ton")); }, true);
   document.addEventListener("pointerdown", (ev) => { E.focoArm = !!(ev.target.closest && ev.target.closest("#es-arm, .es-padvivo, .arm-col")); }, true);
@@ -5472,6 +5533,7 @@ async function iniciar() {
     else if (ctrl && k === "v") { ev.preventDefault(); pegar(); }
     else if (ctrl && k === "d") { ev.preventDefault(); duplicar(); }
     else if (ev.key === "Delete" || ev.key === "Backspace") {
+      if (E.focoFg && (E.arreglo.filtros || []).some((x) => x.id === E.fgSel)) { ev.preventDefault(); borrarFiltro(); return; }
       if (E.focoRel && (E.arreglo.relevos || []).some((x) => x.id === E.relSel)) { ev.preventDefault(); borrarRelevo(); return; }
       if (E.focoTon && clipTonica()) { ev.preventDefault(); borrarTonica(); return; }
       if (E.sels.size || E.rango) { ev.preventDefault(); borrar(); }
