@@ -189,7 +189,7 @@ async function generarPista(t, nueva) {
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "psy")
     t.compases = Math.max(t.compases || 8, +(c0.leadpsy_largo ?? 16));  // el lead psy: bloques de 16 con su corte
   const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
-    seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaEscena(), armonia_modo: "pura", desde_bloque: desdeBloque()});
+    seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
   t.seed = c.seed; t.notas = c.clip.notas; t.contexto = c.clip.contexto || contextoEscena();
@@ -1218,6 +1218,12 @@ function armoniaEscena() {
   const tema = arreglo.tema || {};
   const x = b || (tema.tonica ? {tonica: tema.tonica, escala: tema.escala || "frigio"} : null);
   return x ? Object.assign({}, x, {desde: 0}) : undefined;
+}
+// El bajo del Taller se compone en la tónica, sin seguir los acordes, y así suena igual aquí y en la línea en su
+// octava de siempre. Sin esto el servidor, con «El pad guía», lo generaba sobre los acordes (hasta una octava más abajo).
+function armoniaPara(t) {
+  const x = armoniaEscena();
+  return x && t.pista === "bajo" ? Object.assign(x, {guia: "solo"}) : x;
 }
 // En qué compás de su bloque de armonía empieza la escena (así el clip trae los mismos acordes que su tramo).
 function desdeBloque() {
