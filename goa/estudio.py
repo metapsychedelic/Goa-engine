@@ -210,7 +210,7 @@ def validar(datos, salidas_validas=None):
 
 
 def validar_cria(c):
-    """Opciones de «Criar desde esta escena» (goa/web/criar.js)."""
+    """Opciones de «Rellenar tramo», del Taller (goa/web/criar.js)."""
     c = c if isinstance(c, dict) else {}
     return {"seed": _num(c.get("seed"), 1, 0, 65535), "reservar": [str(x)[:24] for x in (c.get("reservar") or [])[:32]],
             "octava": bool(c.get("octava")), "sin_final": bool(c.get("sin_final")), "vaciar": bool(c.get("vaciar")),
@@ -229,8 +229,8 @@ def _validar(datos, salidas_validas=None):
         if p.get("punto"):
             partes[-1]["punto"] = _num(p.get("punto"), 0, 0, 3)   # ★1, ★2, ★3: las escenas que se componen a mano
         cr = p.get("cria")
-        if isinstance(cr, dict):      # Criar: si es la madre, su seed y su candado
-            partes[-1]["cria"] = {"madre": bool(cr.get("madre")), "seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
+        if isinstance(cr, dict):      # rellenada desde la ★ (Taller): su seed y su candado
+            partes[-1]["cria"] = {"seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
     pistas, ids = [], set()
     for p in (datos.get("pistas") or [])[:32]:
         pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"

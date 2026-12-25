@@ -1183,6 +1183,25 @@ function rellenable(i, pistas) {
   return enParte(i, pistas).every((r) => !arreglo.clips[r.clip] || intacto(arreglo.clips[r.clip]));
 }
 let ultimaVersion = {};
+const opcionesRelleno = (a) => Object.assign({seed: 1, reservar: [], octava: false, sin_final: false, vaciar: false, intruso: false}, a.cria);
+// Lo que se elige una vez para todo el tema; vale al rellenar (lo ya rellenado cambia al volver a rellenar).
+function panelRelleno(t) {
+  const op = opcionesRelleno(arreglo), poner = (k, v) => cambiarTema((x) => { x.cria = Object.assign(opcionesRelleno(x), {[k]: v}); });
+  const marca = (txt, si, fn, title) => el("label", {className: "ctl", title}, [el("input", {type: "checkbox", checked: si, onchange: (ev) => fn(ev.target.checked)}), el("span", {textContent: txt})]);
+  const otras = S.inst.filter((q) => tipoMotor(q.pista) === "secuencia").slice(1);
+  return el("details", {open: !!S.abreRelleno, ontoggle: (ev) => { S.abreRelleno = ev.target.open; }}, [
+    el("summary", {textContent: "Opciones del relleno"}),
+    el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Solo en la ★"}),
+      ...otras.map((q) => marca(nombreInst(q), op.reservar.includes(q.pista), (si) => poner("reservar", si ? [...op.reservar, q.pista] : op.reservar.filter((y) => y !== q.pista)), "Se guarda para la base: en las demás partes no suena")),
+      marca("La octava alta", op.octava, (v) => poner("octava", v), "En las demás partes lo más agudo baja una octava"),
+      !otras.length ? el("span", {className: "mut", textContent: "Agrega otra secuencia para poder guardarla (la primera siempre suena)."}) : null]),
+    el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Sorpresas"}),
+      marca("Motivo sin final", op.sin_final, (v) => poner("sin_final", v), "Antes de la ★ la primera secuencia no toca el último tiempo de su frase"),
+      marca("Vaciar antes de subir", op.vaciar, (v) => poner("vaciar", v), "Sin bombo los 2 compases antes de la ★"),
+      marca("Intruso", op.intruso, (v) => poner("intruso", v), "Una voz guardada para la ★ asoma un compás en hasta dos partes anteriores")]),
+    el("div", {className: "fila"}, [boton("🎲 Otra tirada del tramo", async () => { await cambiarTema((x) => { x.cria = Object.assign(opcionesRelleno(x), {seed: (opcionesRelleno(x).seed + 1) % 65536}); }); await alRellenar(t.base); },
+      {disabled: t.partes.length < 2, title: "Rellena de nuevo todo el tramo con otra variación. Lo hecho a mano y lo fijo no se tocan"})])]);
+}
 async function rellenar(base, solo) {
   await guardarPendiente();
   await guardarEscena();
@@ -1208,11 +1227,13 @@ async function rellenar(base, solo) {
   const armar = () => ({partes: x.partes, mezcla: [], clips: Object.assign({}, x.clips),
     pistas: claves.map(([k, pid]) => Object.assign({}, x.pistas.find((p) => p.id === pid), {id: k, papel: pid === "bajo" ? "bajo" : ""})),
     regiones: x.regiones.filter((r) => r.clip && r.clip.startsWith(suyo)).map((r) => Object.assign({}, r, {pista: r.clip.slice(suyo.length)}))});
+  const op = opcionesRelleno(x), secuencias = claves.filter(([, p]) => tipoMotor(p) === "secuencia");
+  const guardadas = secuencias.slice(1).filter(([, p]) => op.reservar.includes(p)).map(([k]) => k);
   let voces, recetas, hecho;
   const huella = () => JSON.stringify(claves.map(([k]) => { const r = voces.regiones.find((q) => q.pista === k && q.clip.startsWith(`cr${solo}_`)); return r ? voces.clips[r.clip].notas : []; }));
   for (let vez = 0; vez < 12; vez++) {
     voces = armar(); recetas = {};
-    hecho = Criar.criar(voces, base, Object.assign({seed: 1}, x.cria, {tramo: true, recetas, reservar: [], vaciar: false, intruso: false}), partes);
+    hecho = Criar.criar(voces, base, Object.assign({}, op, {recetas, reservar: guardadas}), partes);
     if (solo == null || hecho.error) break;
     const h = huella();                    // «Otra versión»: que de verdad sea otra
     const primera = !(solo in ultimaVersion);      // la primera vuelta mira cómo está ahora
@@ -1221,11 +1242,27 @@ async function rellenar(base, solo) {
     x.partes[solo].cria.seed++;
   }
   if (hecho.error) throw new Error(`«${nombreBase}» todavía no tiene notas: compónla primero.`);
+  // «Intruso»: la primera voz guardada asoma tres notas en el último compás de hasta dos partes anteriores.
+  const asoma = op.intruso && guardadas.length ? Criar.intrusas(tramo.partes, base, op.seed) : [], deIntruso = x.clips[suyo + guardadas[0]];
+  const tres = deIntruso ? deIntruso.notas.filter((q) => q[0] < 96).slice(0, 3) : [];
+  if (solo == null) {      // «Vaciar antes de subir»: sin bombo los 2 compases antes de la base
+    const cid = `cr_vaciar${tramo.n}`, hasta = inicioDe(base) * 16;
+    x.mezcla = (x.mezcla || []).filter((m) => m.id !== cid && m.id !== "cr_vaciar");
+    if (op.vaciar && base > 0 && x.partes[base - 1].compases >= 4 && !x.mezcla.some((m) => m.tipo === "sinbombo" && m.desde < hasta && m.hasta > hasta - 32))
+      x.mezcla.push({id: cid, desde: hasta - 32, hasta, tipo: "sinbombo", seed: op.seed});
+  }
   partes.forEach((i, n) => {
     const parte = x.partes[i], L = parte.compases, S0 = inicioDe(i) * 16, id = parte.escena || nuevoId() + n, pre = prefijo(id);
     const st = JSON.parse(JSON.stringify(madre)), notasDe = {};
     for (const [k, pid] of claves) {
       const r = voces.regiones.find((q) => q.pista === k && q.desde === S0 && q.clip.startsWith(`cr${i}_`));
+      if (k === guardadas[0] && asoma.includes(i) && !r && tres.length) {
+        const notas = tres.map(([t, ...v]) => [t + (L - 1) * 96, ...v]);
+        notasDe[k] = notas;
+        x.clips[pre + k] = Object.assign({}, deIntruso, {nombre: `${parte.nombre} · intruso`, origen: "cria", compases: L, notas, seed: Criar.firma(notas)}, deIntruso.contexto ? {contexto: ajustarContexto(deIntruso.contexto, L)} : {});
+        x.regiones.push({id: "r" + pre + k, pista: pid, clip: pre + k, desde: S0, pasos: L * 16, sigue: true});
+        continue;
+      }
       if (!r) { notasDe[k] = []; continue; }
       const c = voces.clips[r.clip], largoClip = c.compases * 96, notas = [];
       for (let t0 = 0; t0 < L * 96; t0 += largoClip) for (const [t, ...v] of c.notas) if (t0 + t < L * 96) notas.push([t0 + t, ...v]);
@@ -1288,8 +1325,11 @@ function tarjetaTramo() {
     el("div", {className: "fila"}, [
       soyBase ? boton(`Rellenar tramo ${t.n}`, () => alRellenar(t.base), {className: "p", disabled: t.partes.length < 2, title: "Crea las demás partes del tramo desde esta escena. Lo hecho a mano no se toca"})
         : boton(`Ir a la base «${nombre(t.base)}»`, () => abrirEscena(t.base).catch((e) => nota(e.message))),
+      S.criada && !soyBase ? boton((arreglo.partes[escena.parte].cria || {}).candado ? "🔒 Fija" : "🔓 Libre", () => cambiarTema((x) => { const p = x.partes[escena.parte]; p.cria = Object.assign({}, p.cria, {candado: !(p.cria || {}).candado}); }),
+        {title: "Con candado, «Rellenar tramo» no la cambia"}) : null,
       S.criada && !soyBase ? boton("⟳ Otra versión", () => alRellenar(t.base, escena.parte), {title: "Vuelve a derivar solo esta parte. Si la cambiaste a mano, no la toca"}) : null,
-      soyBase && antes && estadoDe(antes.base) ? boton(`Traer el bajo de «${nombre(antes.base)}»`, () => hacer(() => traerBajo(antes.base))) : null])]);
+      soyBase && antes && estadoDe(antes.base) ? boton(`Traer el bajo de «${nombre(antes.base)}»`, () => hacer(() => traerBajo(antes.base))) : null]),
+    soyBase ? panelRelleno(t) : null]);
 }
 
 // ---- Vista de escenas del tema: las partes en fila y lo global (entrada, energía, armonía, viaje, fills) ----
@@ -1370,8 +1410,12 @@ function vistaTema() {
   // Tramo: cuál es, su base (★) y rellenarlo
   celdas.push(...fila("Tramo", a.partes.map((p, i) => {
     const t = tramoDe(i), st = estadoDe(i);
-    if (!t) return el("div", {className: "vt-celda mut", textContent: "Sin ★"});
-    return el("div", {className: "vt-pila"}, [
+    const estrella = selector(String(p.punto || 0), [["0", "Sin ★"], ["1", "★1"], ["2", "★2"], ["3", "★3"]], (v) => cambiarTema((x) => {
+      x.partes.forEach((q, j) => { if (j === i || (+v && q.punto === +v)) delete q.punto; });
+      if (+v) x.partes[i].punto = +v;
+    }), `Punto de composición de ${p.nombre}`);
+    if (!t) return el("div", {className: "vt-pila"}, [estrella]);
+    return el("div", {className: "vt-pila"}, [estrella,
       el("span", {className: "mut", textContent: `${i === t.base ? "★ base" : st && st.criada ? "rellenada" : st ? "a mano" : "vacía"} · tramo ${t.n}`}),
       i === t.base ? boton(`Rellenar tramo ${t.n}`, () => alRellenar(t.base), {disabled: !st || t.partes.length < 2, title: st ? "" : "Primero compón esta escena en el taller"}) : null]);
   })));

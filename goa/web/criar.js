@@ -1,7 +1,7 @@
-// Criar el tema desde las escenas madre (las ★, la cima de cada arco): cada otra parte recibe una versión según su energía.
+// Rellenar un tramo del tema desde su base (la ★, la cima del arco): cada otra parte recibe una versión según su energía.
 // La coherencia es acumulativa: cada nota tiene una prioridad fija (según su lugar en el compás); con menos
-// energía quedan las primeras, y al subir se suman las demás. La seed de cada parte cambia cómo se deriva
-// (capas, parte de los rellenos, alguna octava), no el material. Lo que se editó a mano no se pisa.
+// energía quedan las primeras, y al subir se suman las demás. La seed de cada parte cambia cómo se deriva, no el
+// material. Lo usa solo el Taller; el Estudio lee de aquí qué partes tienen algo hecho a mano (`aMano`).
 // Funciones puras sobre el arreglo; las prueba pruebas/criar.js con node.
 "use strict";
 (function (raiz) {
@@ -49,7 +49,8 @@
   function prioridad(n, raizNota, seed, seedParte, giro) {
     const pos = n[0] % 96, segundo = giro ? 24 * (1 + Math.floor(3 * dado(giro, Math.floor(n[0] / 96) % 2))) : 48;
     let p = pos === 0 ? 0 : pos === segundo ? 0.15 : pos % 24 === 0 ? 0.3 : 0.4 + 0.6 * (0.7 * dado("n", seed, pos) + 0.3 * dado("p", seedParte, pos));
-    if (pos && (n[1] % 12 === raizNota || n[2] >= 110)) p -= 0.1;
+    const otroTiempo = giro && pos % 24 === 0 && pos !== segundo;      // con `giro`, manda el tiempo elegido
+    if (pos && !otroTiempo && (n[1] % 12 === raizNota || n[2] >= 110)) p -= 0.1;
     return p;
   }
 
@@ -97,104 +98,43 @@
     return orden(res);
   }
 
-  const giroDe = (k, sp, cr) => (k > 0 || cr.seed ? `${sp}:${k}` : "");
+  const giroDe = (k, sp, cr) => (k > 0 || cr.seed || !sp.startsWith("1:") ? `${sp}:${k}` : "");
   // Notas nuevas de un instrumento, con la misma receta con que se rellenó su parte (así no vuelve a sonar completo).
   const version = (p, notas, compases, r) => (notas.length ? derivar(p, {notas, compases}, r.nivel, {seed: r.seed, sp: r.sp, giro: r.giro, op: {}}) : []);
 
-  // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso, recetas: {} donde queda con qué se hizo
-  // cada pista de cada parte (para rehacerla con `version`)}. `solo` = índice de una sola parte.
-  function criar(a, im, op, solo) {
-    const i1 = a.partes.findIndex((p) => p.punto === 1);
-    if (!op.tramo && i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
-    const inicio = (i) => Partes.inicio(a, i) * 16;
+  // Rellena `partes` (índices) desde la parte `im`: cada pista recibe una versión según la energía de la parte.
+  // `op` = {seed, reservar: [pistas que solo suenan en la ★], octava, sin_final, recetas: {} donde queda con qué se hizo
+  // cada pista de cada parte (para rehacerla con `version`)}. Solo crea clips «cr<parte>_<pista>» donde no hay nada.
+  function criar(a, im, op, partes) {
+    const inicio = (i) => Partes.inicio(a, i) * 16, energia = (i) => a.partes[i].energia ?? 0.5;
     const S0 = inicio(im), E0 = S0 + a.partes[im].compases * 16;
-    const pistas = a.pistas.filter((p) => p.id !== "pads" && ["notas", "kit", "bateria"].includes(p.tipo));
-    const mats = new Map(pistas.map((p) => [p.id, material(a, p, S0, E0)]));
-    const conMaterial = pistas.filter((p) => mats.get(p.id));
-    if (!conMaterial.length) return {error: "La parte madre no tiene notas: llénala primero"};
-    const voces = conMaterial.filter((p) => p.tipo === "notas" && !esBajo(p)).map((p) => p.id);
-    const reservadas = (op.reservar || []).filter((x) => x !== voces[0]);
-    // Las otras ★ escritas a mano también son madres; lo que les falte sale de la principal.
-    const energia = (i) => a.partes[i].energia ?? 0.5;
-    const otras = op.tramo ? [] : a.partes.map((p, i) => i).filter((i) => i !== im && a.partes[i].punto && aMano(a, i));
-    const suyos = new Map(otras.map((j) => [j, new Map(pistas.map((p) => [p.id, material(a, p, inicio(j), inicio(j) + a.partes[j].compases * 16, true)]))]));
-    // Por arcos: cada ★ es la cima de uno, y el arco termina en la parte de menos energía antes de la ★ siguiente.
-    const cimas = op.tramo ? [im] : a.partes.map((p, i) => i).filter((i) => i === im || a.partes[i].punto);   // `tramo`: solo desde `im`
-    const valles = cimas.slice(0, -1).map((j, n) => {
-      let v = j;
-      for (let i = j + 1; i < cimas[n + 1]; i++) if (v === j || energia(i) <= energia(v)) v = i;
-      return v;
-    });
-    const arcoDe = (i) => cimas.includes(i) ? cimas.indexOf(i) : valles.filter((v) => i > v).length;
-    // Las notas de una pista salen de la ★ de su arco; si ahí no hay nada escrito, de la anterior.
-    const fuente = (i, pid) => {
-      for (let n = arcoDe(i); n >= 0; n--) if (cimas[n] !== im && suyos.has(cimas[n]) && suyos.get(cimas[n]).get(pid)) return cimas[n];
-      return im;
-    };
-    const ultima = cimas[cimas.length - 1];
-    a.partes.forEach((p) => { if (p.cria) delete p.cria.madre; });
-    a.partes[im].cria = Object.assign(a.partes[im].cria || {}, {madre: true});
-    let hechas = 0, respetadas = 0;
-    const poner = (cid, p, nombre, m, notas, desde, pasos, compases) => {
-      a.clips[cid] = {nombre: nombre.slice(0, 48), origen: "cria", motor: m.clip.motor, familia: m.clip.familia || "",
-        contexto: m.clip.contexto, mods: m.clip.mods, parte: "", compases, notas, seed: firma(notas)};
-      a.regiones.push({id: ("cr_" + cid).slice(0, 24), pista: p.id, clip: cid, desde, pasos, recorte: 0, transponer: m.transponer, sigue: true, silencios: [], calla_fin: 0});
-    };
-    a.partes.forEach((parte, i) => {
-      if (i === im || (solo != null && !(Array.isArray(solo) ? solo.includes(i) : i === solo))) return;
-      const cr = parte.cria = parte.cria || {};
-      if (cr.candado) return;
-      const sp = `${op.seed}:${i}:${cr.seed || 0}`, S = inicio(i), E = S + parte.compases * 16;
-      for (const p of conMaterial) {
-        const src = fuente(i, p.id), propio = src !== im && suyos.get(src).get(p.id);
-        const tope = propio && energia(i) < 0.8 ? 0.85 : 1;   // desde una ★2 o ★3, el tramo no es una copia
-        const nivel = Math.max(0.1, Math.min(tope, energia(i) / Math.max(0.1, energia(src))));
-        const suyas = a.regiones.filter((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S);
-        if (suyas.some((r) => !vacio(a, r) && !criado(a, r))) { respetadas++; continue; }
-        const k = voces.indexOf(p.id);
-        const pide = p.tipo !== "notas" ? 0.32 : esBajo(p) ? 0.42 : 0;      // todas las secuencias llegan a cada parte; «Guardar para el clímax» deja fuera las que se elijan
-        const m = propio || mats.get(p.id);
-        const notas = nivel < pide || (reservadas.includes(p.id) && nivel < 0.97) ? []
-          : derivar(p, m, k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0, giro: giroDe(k, sp, cr)});
-        if (op.recetas) (op.recetas[i] = op.recetas[i] || {})[p.id] = {nivel: k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, seed: op.seed, sp, giro: giroDe(k, sp, cr)};
-        if (!notas.length && parte.punto && suyas.every((r) => vacio(a, r))) continue;   // una ★ conserva sus clips por llenar
-        const res = [];
-        for (const r of a.regiones) {
-          if (!suyas.includes(r)) { res.push(r); continue; }
-          const izq = Partes.trozo(a, r, r.desde, S), der = Partes.trozo(a, r, E, r.desde + r.pasos);
-          if (izq) res.push(izq);
-          if (der) res.push(der);
-        }
-        a.regiones = res;
+    const mats = new Map(a.pistas.filter((p) => p.id !== "pads" && ["notas", "kit", "bateria"].includes(p.tipo)).map((p) => [p, material(a, p, S0, E0)]).filter(([, m]) => m));
+    if (!mats.size) return {error: "La base no tiene notas: compónla primero"};
+    const voces = [...mats.keys()].filter((p) => p.tipo === "notas" && !esBajo(p)).map((p) => p.id);
+    const reservadas = (op.reservar || []).filter((x) => x !== voces[0]);      // la primera secuencia (el lead) siempre suena
+    let hechas = 0;
+    for (const i of partes) {
+      if (i === im) continue;
+      const parte = a.partes[i], cr = parte.cria = parte.cria || {}, sp = `${op.seed}:${i}:${cr.seed || 0}`, S = inicio(i), E = S + parte.compases * 16;
+      const nivel = Math.max(0.1, Math.min(1, energia(i) / Math.max(0.1, energia(im))));
+      for (const [p, m] of mats) {
+        const k = voces.indexOf(p.id), suyo = k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, giro = giroDe(k, sp, cr);
+        if (op.recetas) (op.recetas[i] = op.recetas[i] || {})[p.id] = {nivel: suyo, seed: op.seed, sp, giro};
+        if (nivel < (p.tipo !== "notas" ? 0.32 : esBajo(p) ? 0.42 : 0) || (reservadas.includes(p.id) && nivel < 0.97)) continue;
+        if (a.regiones.some((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S && !vacio(a, r))) continue;
+        const notas = derivar(p, m, suyo, {seed: op.seed, sp, op, variante: i > im && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < im, lead: k === 0, giro});
         if (!notas.length) continue;
-        poner(`cr${i}_${p.id}`.slice(0, 20), p, `${parte.nombre} · ${p.nombre}`, m, notas, S, E - S, m.compases);
+        const cid = `cr${i}_${p.id}`;
+        a.clips[cid] = {nombre: `${parte.nombre} · ${p.nombre}`.slice(0, 48), origen: "cria", motor: m.clip.motor, familia: m.clip.familia || "",
+          contexto: m.clip.contexto, mods: m.clip.mods, parte: "", compases: m.compases, notas, seed: firma(notas)};
+        a.regiones.push({id: ("cr_" + cid).slice(0, 24), pista: p.id, clip: cid, desde: S, pasos: E - S, recorte: 0, transponer: m.transponer, sigue: true, silencios: [], calla_fin: 0});
         hechas++;
       }
-    });
-    // Sorpresas. Los bloques propios llevan «cr_» y se rehacen cada vez.
-    if (solo == null) {
-      a.mezcla = (a.mezcla || []).filter((x) => !String(x.id).startsWith("cr_"));
-      for (const [cid, c] of Object.entries(a.clips)) if (c.origen === "cria" && cid.startsWith("cri") && criado(a, {clip: cid})) {
-        a.regiones = a.regiones.filter((r) => r.clip !== cid); delete a.clips[cid];
-      }
-      if (op.vaciar && ultima > 0 && a.partes[ultima - 1].compases >= 4)
-        a.mezcla.push({id: "cr_vaciar", desde: inicio(ultima) - 32, hasta: inicio(ultima), tipo: "sinbombo", seed: op.seed});
-      const intrusa = conMaterial.find((p) => reservadas.includes(p.id) && p.tipo === "notas");
-      if (op.intruso && intrusa) {
-        const m = mats.get(intrusa.id), tres = m.notas.filter((n) => n[0] < 96).slice(0, 3);
-        const antes = [...Array(ultima).keys()].filter((i) => i > 0 && i !== im && !a.partes[i].punto && !(a.partes[i].cria || {}).candado)
-          .sort((x, y) => dado("intruso", op.seed, x) - dado("intruso", op.seed, y)).slice(0, 2);
-        for (const i of antes) {
-          const fin = inicio(i) + a.partes[i].compases * 16;
-          if (tres.length && !a.regiones.some((r) => r.pista === intrusa.id && r.desde < fin && r.desde + r.pasos > fin - 16))
-            poner(`cri${i}_${intrusa.id}`.slice(0, 20), intrusa, `${a.partes[i].nombre} · intruso`, m, tres, fin - 16, 16, 1);
-        }
-      }
     }
-    const usados = new Set(a.regiones.map((r) => r.clip));
-    for (const [cid, c] of Object.entries(a.clips)) if (!usados.has(cid) && (c.origen === "cria" || !c.notas.length) && cid.match(/^(cr|pc)/)) delete a.clips[cid];
-    return {hechas, respetadas};
+    return {hechas};
   }
+  // «Intruso»: en hasta dos partes anteriores a la base, una voz guardada asoma en el último compás.
+  const intrusas = (partes, im, seed) => partes.filter((i) => i > 0 && i < im).sort((x, y) => dado("intruso", seed, x) - dado("intruso", seed, y)).slice(0, 2);
 
   // Los tramos del tema: uno por ★ (su base), que llega hasta la parte de menos energía antes de la ★ siguiente.
   function tramos(a) {
@@ -210,6 +150,6 @@
     return res;
   }
 
-  const api = {criar, version, material, aMano, firma, tramos};
+  const api = {criar, version, intrusas, material, aMano, firma, tramos};
   if (typeof module !== "undefined") module.exports = api; else raiz.Criar = api;
 })(typeof window !== "undefined" ? window : globalThis);

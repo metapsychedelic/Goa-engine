@@ -345,11 +345,7 @@ function pintar() {
 function puntosComponer(a) {
   let marcas = a.partes.map((p, i) => ({i, n: p.punto || 0})).filter((x) => x.n).sort((x, y) => x.n - y.n);
   if (!marcas.length) {
-    let i = a.partes.findIndex((p) => p.cria && p.cria.madre);
-    if (i < 0) {
-      const es = a.partes.map((p) => p.energia ?? 0.5), max = Math.max(...es);
-      i = max > Math.min(...es) ? es.indexOf(max) : -1;       // todas iguales: no hay un clímax que señalar
-    }
+    const es = a.partes.map((p) => p.energia ?? 0.5), max = Math.max(...es), i = max > Math.min(...es) ? es.indexOf(max) : -1;   // todas iguales: no hay clímax que señalar
     marcas = i < 0 ? [] : [{i, n: 0}];
   }
   const res = new Map(marcas.map((x) => [x.i, {n: x.n || "", llena: Criar.aMano(a, x.i), ahora: false}]));
@@ -3100,7 +3096,6 @@ function filaAcordesPad(f) {
 // la regla, ← → cambia la seed, se copia y pega en otro cambio, se borra entero.
 const RECETAS_T = [["redoble_crash", "Redoble y crash"], ["corte_seco", "Corte seco"], ["rise_largo", "Rise largo"], ["drop", "Drop"], ["respiro", "Respiro"]];
 const transSel = () => (E.arreglo.transiciones || []).find((t) => t.id === E.trans) || null;
-const pistaDe = (pred) => E.arreglo.pistas.find(pred);
 const defectosReceta = (t, receta) => Partes.defectosReceta(E.arreglo, t, receta);
 function agregarTransicion() {
   const rg = E.rango;
@@ -4364,7 +4359,7 @@ function agregarParte(i, copiar, antes, cuantas = 1) {
       if (copiar) {
         copiarTramo(a, origen * 16, (origen + largo) * 16, salto);
         if (base.escena) Partes.separarEscena(a, pos + k, base.escena, "e" + Date.now().toString(36).slice(-6) + k);
-        if (base.cria) a.partes[pos + k].cria = Object.assign({}, base.cria, {madre: false});
+        if (base.cria) a.partes[pos + k].cria = Object.assign({}, base.cria);
       }
     }
     ajustarArmonia(a);
@@ -4910,7 +4905,6 @@ function pintarTabEstructura(cuerpo) {
       onchange: (ev) => cambio(() => { p.energia = ev.target.value / 100; })})) : null,
     p ? grupo("La energía se oye (todo el tema)", el("label", {className: "antes", title: "Al tocar, sin cambiar tus clips: 50 % deja todo igual; más o menos cambia la fuerza de secuencias, bajo y batería. Con 35 % o menos sale la capa del beat, con 20 % o menos también la caja, y con 80 % o más entra la capa a contratiempo."},
       [el("input", {type: "checkbox", checked: !!a.energia_suena, onchange: (ev) => cambio((x) => { x.energia_suena = ev.target.checked; })}), " activada"])) : null,
-    ...(p ? gruposCria(a, i, p, boton, grupo) : []),
     p ? grupo("Parte", el("div", {className: "x-chips"}, [
       boton("◀ Mover antes", () => moverParte(i, -1), {disabled: i === 0}), boton("Mover después ▶", () => moverParte(i, 1), {disabled: i === a.partes.length - 1}),
       boton("+ Parte nueva antes", () => agregarParte(i, false, true, cuantasPartes)),
@@ -4922,46 +4916,6 @@ function pintarTabEstructura(cuerpo) {
 }
 
 async function irAlTaller(i) { await guardarPendiente(); location.href = `/taller?parte=${i + 1}`; }
-
-// --- Criar el tema desde una escena madre (goa/web/criar.js) ---
-function gruposCria(a, i, p, boton, grupo) {
-  const op = Object.assign({seed: 1, reservar: [], octava: false, sin_final: false, vaciar: false, intruso: false}, a.cria);
-  const madre = a.partes.findIndex((x) => x.cria && x.cria.madre);
-  const uno = a.partes.findIndex((x) => x.punto === 1);
-  const correr = (im, solo, preparar) => {
-    let res;
-    cambio((x) => { if (preparar) preparar(x); x.cria = Object.assign({}, op, x.cria); res = Criar.criar(x, im, x.cria, solo); });
-    pintar();
-    aviso(res.error || `${res.hechas} clips criados${res.respetadas ? ` · ${res.respetadas} con algo hecho a mano, sin tocar` : ""}`, !!res.error);
-  };
-  const opcion = (k, v) => { cambio((x) => { x.cria = Object.assign({}, op, {[k]: v}); }); pintar(); };
-  const marca = (txt, puesta, fn, title) => el("label", {className: "antes", title: title || ""}, [el("input", {type: "checkbox", checked: puesta, onchange: (ev) => fn(ev.target.checked)}), " " + txt]);
-  const res = [grupo("Criar el tema", el("div", {className: "x-chips"}, [
-    uno >= 0 ? boton("Criar desde las ★", () => correr(uno), {title: "Cada arco sale de la ★ de su cima; si está vacía, de la anterior. Lo hecho a mano no se pisa"})
-      : boton(`Criar desde «${p.nombre}»`, () => correr(i), {title: "Esta es la madre (el clímax): las demás partes reciben una versión según su energía. Lo hecho a mano no se pisa"}),
-    ...(madre >= 0 && madre !== i ? [boton(`Volver a criar (madre: ${a.partes[madre].nombre})`, () => correr(madre))] : []),
-    boton("Otro tema (seed)", () => correr(madre >= 0 ? madre : i, undefined, (x) => { x.cria = Object.assign({}, op, {seed: (op.seed + 1) % 65536}); }))]))];
-  if (madre >= 0 && madre !== i) {
-    const cr = p.cria || {};
-    res.push(grupo("Esta parte", el("div", {className: "x-chips"}, [
-      boton("Otra versión", () => correr(madre, i, (x) => { const y = x.partes[i]; y.cria = Object.assign({}, y.cria, {seed: ((y.cria || {}).seed || 0) + 1, candado: false}); })),
-      boton(cr.candado ? "🔒 Fija" : "🔓 Libre", () => { cambio((x) => { x.partes[i].cria = Object.assign({}, x.partes[i].cria, {candado: !cr.candado}); }); pintar(); }, {title: "Con candado, volver a criar no la cambia"})])));
-  }
-  res.push(grupo("Punto de composición", el("div", {className: "x-chips"}, [0, 1, 2, 3].map((n) =>
-    boton((p.punto || 0) === n ? `● ${n ? "★" + n : "no"}` : n ? "★" + n : "no", () => {
-      cambio((x) => { x.partes.forEach((q, j) => { if (j === i || (n && q.punto === n)) delete q.punto; }); if (n) x.partes[i].punto = n; });
-      pintar();
-    }, {title: ["Se cría de las otras", "Cima del primer arco (la que se compone primero)", "Cima del segundo arco", "Cima del tercer arco"][n]})))));
-  res.push(grupo("Guardar para el clímax", el("div", {className: "x-chips"}, [
-    ...a.pistas.filter((x) => x.tipo === "notas" && x.id !== "pads" && x.id !== "bajo").map((x) => marca(x.nombre, op.reservar.includes(x.id),
-      (si) => opcion("reservar", si ? [...op.reservar, x.id] : op.reservar.filter((y) => y !== x.id)), "La primera secuencia (el lead) siempre suena")),
-    marca("la octava alta", op.octava, (v) => opcion("octava", v))])),
-    grupo("Sorpresas (al volver a criar)", el("div", {className: "x-chips"}, [
-      marca("motivo sin final", op.sin_final, (v) => opcion("sin_final", v), "Antes del clímax el lead no toca el último tiempo de su frase"),
-      marca("vaciar antes de subir", op.vaciar, (v) => opcion("vaciar", v), "Sin bombo los 2 compases antes de la madre"),
-      marca("intruso", op.intruso, (v) => opcion("intruso", v), "La primera secuencia guardada asoma 1 compás en dos partes anteriores")])));
-  return res;
-}
 
 // --- Temas: nuevo, guardar, abrir ---
 
