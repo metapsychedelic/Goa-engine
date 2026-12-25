@@ -2039,7 +2039,7 @@ class Estudio:
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
     # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
-    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves")
+    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves", "reposos")
 
     def compilar_aparte(self, arreglo, escucha):
         """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
@@ -2259,7 +2259,7 @@ class Estudio:
                         continue
                     emitidas.append([base + ini, p["salida"], p["canal"] - 1, n, vel, d])
             capa = p.get("fin") or {}
-            if capa.get("activo") and not es_pad and p.get("tipo") == "notas":
+            if capa.get("activo") and not (self.escucha or {}).get("limpio") and not es_pad and p.get("tipo") == "notas":
                 capa = dict(capa, _fines=fin_frase.fines(a.get("partes", []), capa))
                 estilo_clip = str(((clip.get("gen") or {}).get("ajustes") or {}).get("estilo") or clip.get("estilo") or "").split(" ")[0]
                 bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, armonia_en,
@@ -2282,16 +2282,16 @@ class Estudio:
                 for t, v in curva_a_mensajes(pts):
                     autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
         for p in pistas.values():
-            if p.get("tipo") == "bateria" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+            if p.get("tipo") == "bateria" and p.get("golpes") and not (self.escucha or {}).get("limpio") and not p.get("mute") and not (hay_solo and not p.get("solo")):
                 golpes_fx(eventos, mensajes, p)
-            if p.get("tipo") == "kit" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+            if p.get("tipo") == "kit" and p.get("golpes") and not (self.escucha or {}).get("limpio") and not p.get("mute") and not (hay_solo and not p.get("solo")):
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
-        limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin energía, Mezcla ni transiciones
+        limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin efectos ni modificadores
         if not limpio:
             aplicar_energia(a, eventos, pistas, hay_solo)
-        aplicar_sidechain(eventos, pistas, hay_solo)
+            aplicar_sidechain(eventos, pistas, hay_solo)
         bloques_mz = [] if limpio else a.get("mezcla") or []
         if bloques_mz:
             def a_la_armonia_de_a(nota, de, donde):
@@ -2325,6 +2325,21 @@ class Estudio:
                 if p and p.get("tipo") == "looper":
                     self.filtro_claves.setdefault((p["salida"], p["canal"] - 1, 7), p.get("nivel", 100))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
+        # El valor de reposo de cada control que mueven la modulación o las curvas: vuelve ahí al parar.
+        self.reposos = {}
+        for p in pistas.values():
+            if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
+                continue
+            base = {int(cc): pts[0][1] for cc, pts in (p.get("auto") or {}).items() if pts}
+            for f in (p.get("mod") or {}).get("filas", []):
+                if f.get("on"):
+                    base.setdefault(f["cc"], f["centro"])
+                    if f.get("espejo_cc", -1) >= 0:
+                        base.setdefault(f["espejo_cc"], f["espejo_centro"])
+            for cc, v in base.items():
+                self.reposos[(p["salida"], p["canal"] - 1, cc)] = v
+        if limpio:      # sin modificadores: los controles se quedan en su reposo
+            autos, self.curvas_mod = {}, {}
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2394,8 +2409,19 @@ class Estudio:
             enviar(salida, "control_change", canal, cc, abierto)
         movidos.clear()
 
+    def _movio(self, salida, canal, cc):
+        v = getattr(self, "reposos", {}).get((salida, canal, cc))
+        if v is not None:
+            if not hasattr(self, "mod_movido"):
+                self.mod_movido = {}
+            self.mod_movido[(salida, canal, cc)] = v
+
     def soltar(self, enviar):
         self._abrir_filtros(enviar)
+        movidos = getattr(self, "mod_movido", {})      # modulación y curvas: a su reposo
+        for (salida, canal, cc), v in movidos.items():
+            enviar(salida, "control_change", canal, cc, v)
+        movidos.clear()
         for _fin, salida, canal, nota in self.sonando:
             enviar(salida, "note_off", canal, nota, 0)
         self.sonando = []
@@ -2468,6 +2494,7 @@ class Estudio:
             if self.grabando and self._tocando(pid, cc):
                 continue      # la perilla manda: no pelear con la curva que había
             enviar(salida, "control_change", canal, cc, v)
+            self._movio(salida, canal, cc)
         if self.sonando:
             quedan = []
             for s in self.sonando:
@@ -2542,17 +2569,24 @@ class Estudio:
             vale = [x for x in (p.get("patches") or []) if x[0] * TICKS_PASO - 2 < self.pos]
             if vale:
                 self._patch(enviar, p["salida"], p["canal"] - 1, vale[-1][1] - 1)
+            if (self.escucha or {}).get("limpio"):
+                for (salida, canal, cc), v in self.reposos.items():
+                    if (salida, canal) == (p["salida"], p["canal"] - 1):
+                        enviar(salida, "control_change", canal, cc, v)
+                continue
             for cc, pts in (p.get("auto") or {}).items():
                 # Antes del primer punto vale el primero: si quedó cerrado de una escucha anterior (paraste
                 # a mitad de un break, por ejemplo), al volver a tocar la máquina recupera su valor.
                 v = valor_en(pts, self.pos) if pts and self.pos >= pts[0][0] else (pts[0][1] if pts else None)
                 if v is not None:
                     enviar(p["salida"], "control_change", p["canal"] - 1, int(cc), v)
+                    self._movio(p["salida"], p["canal"] - 1, int(cc))
             for (pid_m, cc_m), pts in self.curvas_mod.items():
                 if pid_m == p["id"]:
                     v = valor_en(pts, self.pos)
                     if v is not None:
                         enviar(p["salida"], "control_change", p["canal"] - 1, int(cc_m), v)
+                        self._movio(p["salida"], p["canal"] - 1, int(cc_m))
 
     # --- Grabar perillas (automatización) y MIDI learn ---
 

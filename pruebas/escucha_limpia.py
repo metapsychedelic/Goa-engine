@@ -36,4 +36,12 @@ assert con and min(con) < 40 and con[-1] == 127, con[-4:]
 sin = vueltas(True)
 assert not [m for m in sin if m[1] == "control_change" and m[3] == 74]
 assert len([m for m in sin if m[1] == "note_on"]) == 17, "solo las 4 notas por compás que compuse"
+# Modulación: con efectos se mueve y al parar vuelve a su centro; componiendo no actúa
+a["transiciones"] = []
+next(p for p in a["pistas"] if p["id"] == lead["id"])["mod"] = {"maquina": "libre", "filas": [{"on": True, "fuente": "lfo", "forma": "diente", "compases": 2, "cc": 71, "centro": 50, "cantidad": 60}]}
+e.poner(estudio.validar(a))
+cc71 = lambda ms: [m[4] for m in ms if m[1] == "control_change" and m[3] == 71]
+con = cc71(vueltas(False))
+assert len(set(con)) > 5 and con[-1] == 50, con[-5:]
+assert set(cc71(vueltas(True))) == {50}
 print("escucha limpia: TODO OK")
