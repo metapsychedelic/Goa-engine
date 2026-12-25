@@ -2330,16 +2330,24 @@ class Estudio:
         for p in pistas.values():
             if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
-            base = {int(cc): pts[0][1] for cc, pts in (p.get("auto") or {}).items() if pts}
+            base, curvas = {}, {int(cc) for cc, pts in (p.get("auto") or {}).items() if pts}
             for f in (p.get("mod") or {}).get("filas", []):
                 if f.get("on"):
                     base.setdefault(f["cc"], f["centro"])
                     if f.get("espejo_cc", -1) >= 0:
                         base.setdefault(f["espejo_cc"], f["espejo_centro"])
             for cc, v in base.items():
+                if cc in curvas:
+                    continue      # ese control ya lo lleva una curva (el filtro de la escena, del Taller)
                 self.reposos[(p["salida"], p["canal"] - 1, cc)] = v
-        if limpio:      # sin modificadores: los controles se quedan en su reposo
+        if limpio:      # sin modulación: esos controles se quedan en su centro. Las curvas (filtro de la escena) suenan.
             autos, self.curvas_mod = {}, {}
+            for p in pistas.values():
+                if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
+                    continue
+                for cc, pts in (p.get("auto") or {}).items():
+                    for t, v in curva_a_mensajes(pts):
+                        autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2573,7 +2581,6 @@ class Estudio:
                 for (salida, canal, cc), v in self.reposos.items():
                     if (salida, canal) == (p["salida"], p["canal"] - 1):
                         enviar(salida, "control_change", canal, cc, v)
-                continue
             for cc, pts in (p.get("auto") or {}).items():
                 # Antes del primer punto vale el primero: si quedó cerrado de una escucha anterior (paraste
                 # a mitad de un break, por ejemplo), al volver a tocar la máquina recupera su valor.

@@ -44,4 +44,10 @@ cc71 = lambda ms: [m[4] for m in ms if m[1] == "control_change" and m[3] == 71]
 con = cc71(vueltas(False))
 assert len(set(con)) > 5 and con[-1] == 50, con[-5:]
 assert set(cc71(vueltas(True))) == {50}
+# El filtro de cada escena (curva del Taller) suena al componer, y ni al parar se cambia por el de otra
+pista = next(p for p in a["pistas"] if p["id"] == lead["id"])
+pista["mod"], pista["auto"] = {"maquina": "libre", "filas": []}, {"74": [[0, 20], [383, 20], [384, 100], [767, 100]]}
+e.poner(estudio.validar(a))
+escucha["desde"] = 4 * 16
+assert set(m[4] for m in vueltas(True) if m[1] == "control_change" and m[3] == 74) == {100}
 print("escucha limpia: TODO OK")
