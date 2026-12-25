@@ -53,7 +53,7 @@ async function guardarPendiente(esperar) {
 
 // Las pistas del arreglo que usa el taller (se crean si faltan).
 async function preparar(refrescar) {
-  if (refrescar || !arreglo) { E = await api("/api/estudio"); arreglo = E.arreglo; favs = ((arreglo.taller || {})._favs || []).slice(); }
+  if (refrescar || !arreglo) { E = await api("/api/estudio"); arreglo = E.arreglo; leido = JSON.stringify(arreglo); favs = ((arreglo.taller || {})._favs || []).slice(); }
   let cambia = false;
   let kit = arreglo.pistas.find((p) => p.tipo === "kit");
   if (!kit) {
@@ -76,7 +76,12 @@ async function preparar(refrescar) {
   if (cambia) { if (escena) await guardarEscena(); else await guardarArreglo(); }
 }
 // Guarda el tema entero tal como está aquí (solo justo después de leerlo fresco: crear o abrir escenas).
+let leido = "";      // el tema tal como vino: si no cambió nada, no se vuelve a guardar (abrir una escena no cuenta como cambio)
+const igual = (a, b) => a === b || (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)
+  && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => igual(a[k], b[k])));
 const guardarArreglo = async () => {
+  if (leido && igual(JSON.parse(leido), JSON.parse(JSON.stringify(arreglo)))) return;
+  leido = "";
   const r = await api("/api/estudio", {arreglo});
   if (r.recargar) { await preparar(true); throw Object.assign(new Error("El tema cambió en otra pantalla justo ahora: vuelve a intentarlo."), {choque: true}); }
   if (r.rev) arreglo.rev = r.rev;
@@ -360,11 +365,30 @@ async function parar() {
 let aviso = "";
 const avisar = (texto) => { aviso = texto; nota(texto); };
 function hacer(fn) { const p = hacerYa(fn); haciendo = p.catch(() => {}); return p; }
+// Deshacer: cómo estaba la escena antes de cada cambio hecho aquí (al abrir otra escena se empieza de nuevo).
+let pasos = [], deshaciendo = false;
+async function deshacer() {
+  if (!pasos.length) return nota("Nada que deshacer en esta escena.");
+  deshaciendo = true;
+  try {
+    await hacer(async () => {
+      const antes = JSON.parse(pasos.pop()), puesto = Object.fromEntries(S.inst.map((t) => [t.uid, t.puesto]));
+      // Lo que se sabe de la línea de tiempo es de ahora: si no, creería que la editaste allá.
+      for (const k of ["firmas", "editadas", "quitadas"]) antes[k] = S[k];
+      for (const t of antes.inst) { if (puesto[t.uid]) t.puesto = puesto[t.uid]; else delete t.puesto; }
+      S = antes; avisar("Deshecho.");
+    });
+  } finally { deshaciendo = false; }
+}
 async function hacerYa(fn) {
   const mio = ++turno;
   document.body.style.cursor = "progress";
   aviso = "";
-  try { await fn(); guardarLocal(); pintar(); if (sonando && mio === turno) await (escuchaVuelta ? escucharVuelta() : escuchar()); if (aviso) nota(aviso); }
+  const foto_ = escena && !S.conector ? JSON.stringify(S) : "", de = escena && escena.id;
+  try {
+    await fn();
+    if (foto_ && escena && escena.id === de && !deshaciendo && JSON.stringify(S) !== foto_) { pasos.push(foto_); if (pasos.length > 40) pasos.shift(); }
+    guardarLocal(); pintar(); if (sonando && mio === turno) await (escuchaVuelta ? escucharVuelta() : escuchar()); if (aviso) nota(aviso); }
   catch (e) { nota(e.message); }
   finally { document.body.style.cursor = ""; }
 }
@@ -1334,7 +1358,7 @@ function ponerArmonia(a, i, cambios) {
 }
 function vistaTema() {
   const a = arreglo, n = a.partes.length;
-  const cols = `150px ${a.partes.map((p) => `minmax(90px, ${p.compases}fr)`).join(" ")}`;
+  const cols = `96px ${a.partes.map((p) => `minmax(132px, ${p.compases}fr)`).join(" ")}`;
   const fila = (rotulo, celdas) => [el("div", {className: "vt-rot", textContent: rotulo}), ...celdas];
   const celdas = [];
   // Escenas
@@ -1965,7 +1989,7 @@ function guardarEscena() {      // de a uno; si justo otra pantalla guardó, se 
 }
 async function guardarEscenaYa() {
   if (!escena) return;
-  const fresco = (await api("/api/estudio")).arreglo, mias = new Set(pistasTaller());
+  const fresco = (await api("/api/estudio")).arreglo, texto = JSON.stringify(fresco), mias = new Set(pistasTaller());
   for (const p of arreglo.pistas) {
     if (!mias.has(p.id)) continue;
     const f = fresco.pistas.find((x) => x.id === p.id);
@@ -1973,7 +1997,7 @@ async function guardarEscenaYa() {
     else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
   }
   const i = (fresco.partes[escena.parte] || {}).escena === escena.id ? escena.parte : fresco.partes.findIndex((p) => p.escena === escena.id);
-  arreglo = fresco;
+  arreglo = fresco; leido = texto;
   if (i < 0) { escena = null; pintarEscenas(); throw new Error("La parte de esta escena ya no está en la línea de tiempo: elige otra arriba."); }
   Object.assign(escena, {parte: i, desde: inicioDe(i), largo: arreglo.partes[i].compases});
   const pre = prefijo(escena.id), ns = notasEscena(), nombre = arreglo.partes[i].nombre || `Escena ${i + 1}`;
@@ -1985,6 +2009,7 @@ async function guardarEscenaYa() {
   const suyas = (k) => arreglo.regiones.filter((r) => r.clip === pre + k && r.desde < a1 && r.desde + r.pasos > a0);
   for (const k of Object.keys(S.rehacer || {})) { arreglo.regiones = arreglo.regiones.filter((r) => !suyas(k).includes(r)); if (!arreglo.regiones.some((r) => r.clip === pre + k)) delete arreglo.clips[pre + k]; }
   delete S.rehacer;
+  for (const m of ["firmas", "editadas", "quitadas"]) for (const k of Object.keys(S[m])) if (!pistas[k]) delete S[m][k];   // instrumentos que ya no están
   for (const k of Object.keys(pistas)) {
     const cl = arreglo.clips[pre + k];
     if (cl && !S.editadas[k] && (S.firmas[k] ? firma(cl.notas) !== S.firmas[k] : cl.origen === "cria" && !intacto(cl))) { S.editadas[k] = true; nuevas = true; }
@@ -2010,8 +2035,9 @@ async function guardarEscenaYa() {
     // (viaje, tono, progresión), como cualquier clip del Estudio. El beat no tiene altura: no sigue nada.
     const ctx = tonal ? ((inst && inst.contexto) || contextoEscena()) : null;
     const antes = arreglo.clips[pre + k], intacta = antes && antes.origen === "cria" && antes.seed === Criar.firma(notas);
-    arreglo.clips[pre + k] = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {}, intacta ? {origen: "cria", seed: antes.seed} : {},
+    const nuevo = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {}, intacta ? {origen: "cria", seed: antes.seed} : {},
       antes && antes.mods ? {mods: antes.mods} : {}, antes && antes.tarjetas ? {tarjetas: antes.tarjetas} : {});
+    if (!antes || !["nombre", "motor", "compases", "notas", "contexto"].every((c) => igual(antes[c] ?? null, nuevo[c] ?? null))) arreglo.clips[pre + k] = nuevo;
     if (!suyas(k).length) {      // nueva: ocupa la parte, menos donde ya hay algo tuyo en esa pista
       let huecos = [[a0, a1]];
       for (const r of arreglo.regiones.filter((r) => r.pista === pista && !vacia(r))) huecos = huecos.flatMap(([x, y]) => (r.desde >= y || r.desde + r.pasos <= x ? [[x, y]] : [[x, r.desde], [r.desde + r.pasos, y]].filter(([p, q]) => q > p)));
@@ -2059,7 +2085,7 @@ async function abrirEscena(i, reemplazar, yaFresco) {
   }
   S.inst = S.inst.map((t) => Object.assign(nuevoInst(t.uid, t.pista), t));
   escena = {id, parte: i, desde: inicioDe(i), largo: parte.compases};
-  tramoSel = null; S.vista = -1;
+  tramoSel = null; S.vista = -1; pasos = []; mirando = null;
   await guardarArreglo();   // la parte queda marcada como escena (y sin los clips reemplazados) antes de seguir
   await preparar();   // las pistas de los instrumentos que use esta escena
   arreglo.partes[i].escena = id;
@@ -2078,6 +2104,25 @@ async function abrirEscena(i, reemplazar, yaFresco) {
   pintar(); await guardarEscena();
   if (sonando) await escuchar();
   nota(guardado ? `Escena «${parte.nombre}» · ${parte.compases} compases.` : `«${parte.nombre}» es ahora una escena del taller · ${parte.compases} compases.`);
+}
+// Recorrer las partes (◀ ▶) no compone nada: una parte sin escena ofrece qué hacer con ella.
+let mirando = null;
+async function mirarParte(i) {
+  await guardarPendiente(true); await preparar(true);
+  const p = arreglo.partes[i], t = Criar.tramos(arreglo).find((x) => x.partes.includes(i));
+  if (p.escena) return abrirEscena(i);
+  if (sonando) await parar();
+  escena = null; mirando = i; pintarEscenas(); $("escena").value = String(i);
+  const base = t && t.base !== i && estadoDe(t.base) ? t.base : -1;
+  $("pistas").replaceChildren(el("section", {className: "pista"}, [
+    el("p", {textContent: `«${p.nombre || "Parte " + (i + 1)}» · ${p.compases} compases · todavía no es una escena del Taller.`}),
+    el("div", {className: "fila"}, [
+      base >= 0 ? boton(`Rellenar desde «${arreglo.partes[base].nombre}»`, async () => {
+        document.body.style.cursor = "progress";
+        try { const r = await rellenar(base, i); if (estadoDe(i)) await abrirEscena(i, false, true); nota(r); } catch (e) { nota(e.message); } finally { document.body.style.cursor = ""; }
+      }, {className: "p", title: "Una versión de la base según la energía de esta parte"}) : null,
+      boton("Componer aquí", () => abrirEscena(i).catch((e) => nota(e.message)), {className: base >= 0 ? "" : "p"})])]));
+  nota(`Parte ${i + 1} de ${arreglo.partes.length}.`);
 }
 async function nuevaEscena(compases) {
   await preparar(true);
@@ -2103,6 +2148,19 @@ $("efectos").checked = localStorage.getItem("taller:efectos") === "1";
 $("efectos").onchange = (ev) => hacer(async () => { localStorage.setItem("taller:efectos", ev.target.checked ? "1" : "0"); });
 
 $("tocar").onclick = () => hacer(async () => { sonando = false; await escuchar(); });
+$("deshacer").onclick = () => deshacer();
+for (const [k, d] of [["antes", -1], ["despues", 1]]) $(k).onclick = () => {
+  const i = (escena ? escena.parte : mirando ?? (d > 0 ? -1 : 1)) + d;
+  if (arreglo && arreglo.partes[i]) mirarParte(i).catch((e) => nota(e.message)); else nota(d > 0 ? "Es la última parte." : "Es la primera parte.");
+};
+// Teclado: espacio escucha o para, Ctrl+Z deshace. Los botones sueltan el foco al hacer clic, para que el espacio no los repita.
+document.addEventListener("keydown", (ev) => {
+  const x = ev.target, escribe = /^(TEXTAREA|SELECT)$/.test(x.tagName) || (x.tagName === "INPUT" && !["checkbox", "range"].includes(x.type));
+  if (escribe) return;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !ev.shiftKey) { ev.preventDefault(); deshacer(); }
+  if (ev.code === "Space" && !ev.repeat && !["BUTTON", "SUMMARY", "A"].includes(x.tagName)) { ev.preventDefault(); $(sonando ? "parar" : "tocar").click(); }
+});
+document.addEventListener("click", (ev) => { const x = ev.target.closest && ev.target.closest("button,summary"); if (x && ev.detail) x.blur(); });
 $("parar").onclick = () => parar().catch((e) => nota(e.message));
 // Al salir por un enlace (o al esconder la pestaña) lo último queda guardado; al volver, se pone al día con la línea.
 document.addEventListener("click", (ev) => {

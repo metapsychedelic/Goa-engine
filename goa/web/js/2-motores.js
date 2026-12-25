@@ -182,28 +182,6 @@ function renderSelector() {
   sel.append(el("button", {type: "button", className: "mas", textContent: "⇅", "aria-label": "Ordenar la lista", title: "Ordenar la lista", onclick: () => { ordenando = true; renderSelector(); }}));
 }
 
-// Formación: una seed para los motores marcados, con roles que se complementan (lead,
-// contrapunto, pulso, colchón, bajo…). Arma varias combinaciones por dentro, se queda con la
-// que menos se pisa y la aplica a lo que suena: queda en la escena que suena.
-const ROLES_TEXTO = {lead: "lead", contra: "contrapunto", pulso: "pulso", adorno: "adorno", bajo: "bajo", pads: "colchón",
-  dialogo: "pregunta y respuesta", fx: "efectos de fondo", texturas: "texturas"};
-let formacionHistoria = [];
-function idsFormacion() {
-  return [...cfg.secuencia.map((s, i) => ["sec" + i, s.nombre]), ["bajo", "Bajo"], ["pads", "Pads"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"], ["armonia", "Escala del tema"]]
-    .filter(([id]) => id.startsWith("sec") || id === "armonia" || cfg[id]);
-}
-async function armarFormacion(seed) {
-  const f = cfg.formacion || {};
-  const motores = String(f.motores || "").split(",").filter(Boolean);
-  if (!motores.length) { aviso("Marca al menos un motor para la formación", true); return; }
-  try {
-    await enviarPendiente();
-    aviso("Armando la formación…");
-    const d = await api("/api/formacion", {seed, motores});
-    await recargar(); await estado();
-    aviso(`${d.nombre}: ${d.roles.map((r) => `${r.nombre} ${r.rol}`).join(" · ")}`);
-  } catch (x) { aviso(x.message, true); }
-}
 function renderFormacion() {
   // La Formación vive ahora en Ideas → «Toda la parte» (una seed para las que suenan, sin pisarse).
   const caja = $("formacion_caja"); if (caja) { caja.innerHTML = ""; caja.hidden = true; }
@@ -232,8 +210,6 @@ function renderMotoresAhora() {
   }
   if (vista === "ideas" && typeof renderIdeas === "function") renderIdeas();   // la misma secuencia, en Ideas
 }
-// Nombres de antes: cualquier cambio vuelve a dibujar el motor que está a la vista.
-const renderPads = () => renderMotores(), renderBajo = () => renderMotores(), renderDialogo = () => renderMotores(), renderSecuencias = () => renderMotores();
 
 function cabMotor(titulo, sub, obj, k, extra, accion) {
   const estado = el("span", {className: "pill", "data-salida": obj.salida || "", style: "display:none"});
@@ -863,7 +839,6 @@ function nombreClipDe(id) {
   const cambio = Object.keys(c).some((k) => !IGNORAR_CLIP.has(k) && !(k === "seed" && c.con_variante === false) && k in v && v[k] !== c[k]);
   return f.clip + (cambio ? " · modificado" : "");
 }
-const nombreClipFila = (i) => nombreClipDe(`sec${i}`);
 
 function pestanaClip(id) {
   const n = nombreClipDe(id);

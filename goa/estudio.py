@@ -18,6 +18,7 @@ el bajo o los pads de una parte del tema, nota por nota, con su seed.
 """
 
 import copy
+import functools
 import json
 import math
 import logging
@@ -617,6 +618,7 @@ def aplicar_energia(a, eventos, pistas, hay_solo):
         inicios.append(x)
         x += parte["compases"] * TICKS_POR_COMPAS
     energia = lambda t: partes[bisect.bisect_right(inicios, t) - 1].get("energia", 0.5)   # noqa: E731
+    papel_de = {}                        # (destino, nota) → papel (se pregunta por cada golpe)
     voces, papeles = set(), {}           # destinos con notas; destino de batería → {papel: nota}
     for p in pistas.values():
         if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p["id"] == "pads":
@@ -637,7 +639,10 @@ def aplicar_energia(a, eventos, pistas, hay_solo):
         for ev in eventos[t]:
             d = (ev[0], ev[1])
             if d in papeles:
-                papel = next((k for k, notas in papeles[d].items() if ev[2] in notas), None)
+                clave = (d, ev[2])
+                if clave not in papel_de:
+                    papel_de[clave] = next((k for k, notas in papeles[d].items() if ev[2] in notas), None)
+                papel = papel_de[clave]
                 if (papel == "capa" and e <= 0.35) or (papel == "caja" and e <= 0.2):
                     continue
             if d in papeles or d in voces:
@@ -1163,7 +1168,6 @@ def _cerca(ctx, destino):
 
 def raices_de(bloque, compases):
     """El grado (de la escala) del acorde en cada compás del bloque."""
-    from . import pads
     return [camino_de(bloque)[(k // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
 
 
@@ -1256,6 +1260,7 @@ def _ton(tonica, escala):
     return _tons[clave]
 
 
+@functools.lru_cache(maxsize=65536)
 def mapear(n, origen, destino):
     """Una nota de un clip, de su armonía (`origen`) a la del lugar donde suena (`destino`):
     (tonica, escala, grado del acorde, tono). Conserva su distancia en grados al acorde y su
@@ -1789,7 +1794,6 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         c = con_armonia(c, bloque, motor_id)
         # Los compases de arranque que se descartan se eligen para que el clip quede con los
         # mismos acordes que el tramo donde va (empieza en el compás `desde_bloque` del bloque).
-        from . import pads
         camino = camino_de(bloque)
         vuelta = bloque["cada"] * len(camino)
         previos = max(0, int(desde_bloque or 0)) % vuelta or vuelta

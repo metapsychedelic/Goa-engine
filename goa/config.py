@@ -750,7 +750,7 @@ ESQUEMA_SECUENCIA = {
     "separar": (bool, False, None, None),     # evita segundas, séptimas y tritonos con la primera secuencia
     "raga": (str, "", None, raga.NOMBRES),     # "" = sin raga · bhairav, bhairavi, todi, marwa, hijaz
     "ornamentos": (float, 0.5, 0.0, 1.0),     # cuánto adorna la raga: kan, meend, gamak, andolan
-    "bend_rango": (int, 2, 0, 24),            # semitonos del pitch bend del sinte (0 = no usa pitch bend)
+    "bend_rango": (int, 12, 0, 24),           # semitonos del pitch bend del sinte (0 = no usa pitch bend)
     "largo": (int, 16, 2, 64),
     "gate": (float, 0.55, 0.05, 1.0),
     "pedal": (float, 0.5, 0.0, 1.0),
@@ -761,7 +761,6 @@ ESQUEMA_SECUENCIA = {
     "remate": (float, 0.5, 0.0, 1.0),
     "zenon": (float, 0.0, 0.0, 1.0),          # frases con la nota larga zenon (justo después del bombo)
     "caida": (int, 0, 0, 24),                 # semitonos que cae la nota larga con el pitch bend (0 = no cae)
-    "bend_rango": (int, 12, 1, 24),           # rango de pitch bend del sinte del bajo
     "arco": (float, 0.0, 0.0, 1.0),           # notas largas que suben y vuelven con el pitch bend
     "arco_alto": (int, 12, 1, 24),            # cuánto sube el arco (semitonos)
     "ciclo": (int, 0, 0, 7),

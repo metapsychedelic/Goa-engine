@@ -1,5 +1,6 @@
 """App web: la Pi sirve una página para controlar el motor desde el celular."""
 
+import gzip
 import copy
 import gzip
 import hashlib
@@ -16,8 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo
-from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
-                     secciones_de_clip)
+from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
 log = logging.getLogger("goa")
@@ -354,9 +354,15 @@ def crear_servidor(ctx, puerto):
             self.send_response(codigo)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            if len(cuerpo) > 20000 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                cuerpo = gzip.compress(cuerpo, 1)        # el tema entero por wifi: unas 8 veces menos
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(cuerpo)))
-            self.end_headers()
-            self.wfile.write(cuerpo)
+            try:
+                self.end_headers()
+                self.wfile.write(cuerpo)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True             # la página ya se había cerrado: lo pedido quedó hecho
 
         def _estatico(self, cuerpo, tipo, guardable):
             """Manda un archivo de la app comprimido (si el navegador acepta gzip). guardable: con

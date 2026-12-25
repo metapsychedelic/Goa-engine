@@ -79,9 +79,16 @@ button.sel,#ver-taller.sel,#ver-tema.sel{background:#3a3560;border-color:#f2b866
 .vt-energia{height:80px;background:#15132a;border:1px solid #25223f;border-radius:10px;display:flex;align-items:flex-end;cursor:pointer;overflow:hidden}
 .vt-barra{width:100%;background:#c79a5c;border-radius:6px}
 .vt-pila{display:flex;flex-direction:column;gap:4px}
-.vt select{min-width:0;width:100%}
-body[data-vista="tema"] #tocar,body[data-vista="tema"] #parar,body[data-vista="tema"] label:has(#solo){display:none}
+.vt select{min-width:0;width:100%;font-size:13px;padding:0 6px}
+.vt-rot{position:sticky;left:0;z-index:2;background:#15132a;padding-right:6px;height:100%;display:flex;align-items:center}
+body[data-vista="tema"] .toca,body[data-vista="tema"] label:has(#solo){display:none}
 .mut{color:#a7a2c4;font-size:12px}
+.toca,.irescena{display:inline-flex;gap:8px;align-items:center}
+@media (max-width:760px){
+.toca{position:fixed;left:0;right:0;bottom:0;z-index:30;justify-content:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#0b0a14ee;border-top:1px solid #25223f}
+body{padding-bottom:72px}
+.son{grid-template-columns:26px 64px 24px repeat(16,minmax(0,1fr)) !important;gap:2px !important}.son .paso{min-width:0;padding:0}
+}
 </style>
 </head>
 <body>
@@ -90,14 +97,15 @@ body[data-vista="tema"] #tocar,body[data-vista="tema"] #parar,body[data-vista="t
   <button type="button" id="ver-taller" class="sel">Taller de escena</button>
   <button type="button" id="ver-tema">Escenas del tema</button>
   <span class="nota" id="nota">Cargando…</span>
-  <label>Escena <select id="escena"><option value="">Elige una parte…</option></select></label>
+  <span class="irescena"><button type="button" id="antes" aria-label="Parte anterior" title="Parte anterior">◀</button><label>Escena <select id="escena"><option value="">Elige una parte…</option></select></label><button type="button" id="despues" aria-label="Parte siguiente" title="Parte siguiente">▶</button></span>
   <label>Nueva de <select id="largo"><option>8</option><option>16</option><option selected>32</option><option>64</option><option>128</option></select> c</label>
   <button type="button" id="nueva">+ Nueva escena</button>
   <select id="derivar" aria-label="Derivar escena"><option value="">Derivar escena…</option><option value="copia">Copiar igual a la siguiente</option><option value="mas">Siguiente con más energía</option><option value="igual">Variación (misma energía)</option><option value="menos">Siguiente con menos energía</option><optgroup label="Conectar con la siguiente escena"><option value="con:drop">⇢ Break + drop</option><option value="con:halftime">⇢ Half-time</option><option value="con:barrido">⇢ Barrido de filtro</option><option value="con:suave">⇢ Puente suave</option><option value="con:corte">⇢ Corte con fill</option></optgroup></select>
   <label title="Apagado: suenan también las otras pistas del tema en esa parte"><input type="checkbox" id="solo" checked> Solo la escena</label>
   <label title="Apagado: se oye solo lo que compones, sin modulación, sidechain, transiciones, Mezcla ni energía"><input type="checkbox" id="efectos"> Efectos y modificadores</label>
-  <button type="button" id="tocar" class="p">▶ Escuchar</button>
+  <span class="toca"><button type="button" id="tocar" class="p" title="Barra espaciadora">▶ Escuchar</button>
   <button type="button" id="parar">■ Parar</button>
+  <button type="button" id="deshacer" title="Deshacer lo último en esta escena (Ctrl+Z)">↶ Deshacer</button></span>
 </header>
 <main id="pistas"></main>
 <script src="/app/ritmo.js"></script>
