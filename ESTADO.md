@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.251.3** — Se deshacen los dos cambios de sonido de 0.251.1 y 0.251.2 (subían mucho el bajo): el bajo suena como en 0.251.0.
 - **0.251.2** — «El pad guía» también mueve lo compuesto en el Taller: el bajo va a la raíz de cada acorde (antes sonaba igual que «Solo el pad»). Las secuencias puras siguen en su lugar.
 - **0.251.1** — Viaje de tónica («mismas notas»): el bajo baja a lo más un grado bajo su casa; lo más hondo suena por arriba (antes llegaba hasta cuatro grados abajo, unos 30 Hz).
 - **0.251.0** — Taller: componer por tramos. Cada ★ se compone en el Taller y «Rellenar tramo» crea las demás partes de su tramo como escenas que abren con sus notas; «Otra versión» por parte y «Traer el bajo» de la base anterior. Los clips vacíos de la plantilla ya no piden reemplazo.
@@ -17,7 +18,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.251.2** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.251.3** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj

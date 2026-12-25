@@ -3615,7 +3615,7 @@ function controlesArmonia(b, set, bi) {
         title: "El giro cae en el último compás (o los dos últimos) de cada frase de este largo"}))])),
     grupo("Quién manda (como en Yantra)", el("div", {className: "x-chips"}, [
       boton("El pad guía", () => set({modo: "progresion", guia: "pad"}), {"aria-pressed": b.modo === "progresion" && b.guia !== "solo" ? "true" : "false",
-        title: "El pad toca la progresión; el bajo va a la raíz de cada acorde y las secuencias generadas con acordes los siguen"}),
+        title: "El pad toca la progresión y el bajo y los sintes se generan siguiendo cada acorde (si cambia, se rehacen solos)"}),
       boton("Solo el pad", () => set({modo: "progresion", guia: "solo"}), {"aria-pressed": b.modo === "progresion" && b.guia === "solo" ? "true" : "false",
         title: "Solo el pad cambia de acorde; el bajo y los sintes quedan en la tónica"}),
       boton("Viaje (el bajo conduce)", () => set({modo: "viaje"}), {"aria-pressed": b.modo === "viaje" ? "true" : "false"})])),
