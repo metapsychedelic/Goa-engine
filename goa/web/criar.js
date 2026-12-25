@@ -1,4 +1,4 @@
-// Criar el tema desde una escena madre (el clímax): cada otra parte recibe una versión según su energía.
+// Criar el tema desde las escenas madre (las ★, la cima de cada arco): cada otra parte recibe una versión según su energía.
 // La coherencia es acumulativa: cada nota tiene una prioridad fija (según su lugar en el compás); con menos
 // energía quedan las primeras, y al subir se suman las demás. La seed de cada parte cambia cómo se deriva
 // (capas, parte de los rellenos, alguna octava), no el material. Lo que se editó a mano no se pisa.
@@ -111,14 +111,20 @@
     const energia = (i) => a.partes[i].energia ?? 0.5;
     const otras = a.partes.map((p, i) => i).filter((i) => i !== im && a.partes[i].punto && aMano(a, i));
     const suyos = new Map(otras.map((j) => [j, new Map(pistas.map((p) => [p.id, material(a, p, inicio(j), inicio(j) + a.partes[j].compases * 16, true)]))]));
-    // De qué madre sale cada parte: las calmas, del valle (★2); el resto, de la cima hacia la que avanza.
-    const madreDe = (i) => {
-      if (i === 0 || suyos.has(i)) return im;
-      const valle = otras.find((j) => a.partes[j].punto === 2);
-      if (valle != null && energia(i) < 0.45) return valle;
-      const cimas = [im, ...otras.filter((j) => j !== valle)].sort((x, y) => x - y);
-      return cimas.find((j) => j > i) ?? cimas[cimas.length - 1];
+    // Por arcos: cada ★ es la cima de uno, y el arco termina en la parte de menos energía antes de la ★ siguiente.
+    const cimas = a.partes.map((p, i) => i).filter((i) => i === im || a.partes[i].punto);
+    const valles = cimas.slice(0, -1).map((j, n) => {
+      let v = j;
+      for (let i = j + 1; i < cimas[n + 1]; i++) if (v === j || energia(i) <= energia(v)) v = i;
+      return v;
+    });
+    const arcoDe = (i) => cimas.includes(i) ? cimas.indexOf(i) : valles.filter((v) => i > v).length;
+    // Las notas de una pista salen de la ★ de su arco; si ahí no hay nada escrito, de la anterior.
+    const fuente = (i, pid) => {
+      for (let n = arcoDe(i); n >= 0; n--) if (cimas[n] !== im && suyos.has(cimas[n]) && suyos.get(cimas[n]).get(pid)) return cimas[n];
+      return im;
     };
+    const ultima = cimas[cimas.length - 1];
     a.partes.forEach((p) => { if (p.cria) delete p.cria.madre; });
     a.partes[im].cria = Object.assign(a.partes[im].cria || {}, {madre: true});
     let hechas = 0, respetadas = 0;
@@ -132,10 +138,9 @@
       const cr = parte.cria = parte.cria || {};
       if (cr.candado) return;
       const sp = `${op.seed}:${i}:${cr.seed || 0}`, S = inicio(i), E = S + parte.compases * 16;
-      const elegida = madreDe(i);
       for (const p of conMaterial) {
-        const propio = elegida !== im && suyos.get(elegida).get(p.id), src = propio ? elegida : im;
-        const tope = propio && energia(i) < 0.8 ? 0.85 : 1;   // de una ★2 o ★3, el tramo no es una copia
+        const src = fuente(i, p.id), propio = src !== im && suyos.get(src).get(p.id);
+        const tope = propio && energia(i) < 0.8 ? 0.85 : 1;   // desde una ★2 o ★3, el tramo no es una copia
         const nivel = Math.max(0.1, Math.min(tope, energia(i) / Math.max(0.1, energia(src))));
         const suyas = a.regiones.filter((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S);
         if (suyas.some((r) => !vacio(a, r) && !criado(a, r))) { respetadas++; continue; }
@@ -164,12 +169,12 @@
       for (const [cid, c] of Object.entries(a.clips)) if (c.origen === "cria" && cid.startsWith("cri") && criado(a, {clip: cid})) {
         a.regiones = a.regiones.filter((r) => r.clip !== cid); delete a.clips[cid];
       }
-      if (op.vaciar && im > 0 && a.partes[im - 1].compases >= 4)
-        a.mezcla.push({id: "cr_vaciar", desde: S0 - 32, hasta: S0, tipo: "sinbombo", seed: op.seed});
+      if (op.vaciar && ultima > 0 && a.partes[ultima - 1].compases >= 4)
+        a.mezcla.push({id: "cr_vaciar", desde: inicio(ultima) - 32, hasta: inicio(ultima), tipo: "sinbombo", seed: op.seed});
       const intrusa = conMaterial.find((p) => reservadas.includes(p.id) && p.tipo === "notas");
       if (op.intruso && intrusa) {
         const m = mats.get(intrusa.id), tres = m.notas.filter((n) => n[0] < 96).slice(0, 3);
-        const antes = [...Array(im).keys()].filter((i) => i > 0 && !(a.partes[i].cria || {}).candado)
+        const antes = [...Array(ultima).keys()].filter((i) => i > 0 && i !== im && !a.partes[i].punto && !(a.partes[i].cria || {}).candado)
           .sort((x, y) => dado("intruso", op.seed, x) - dado("intruso", op.seed, y)).slice(0, 2);
         for (const i of antes) {
           const fin = inicio(i) + a.partes[i].compases * 16;

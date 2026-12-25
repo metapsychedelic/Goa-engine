@@ -363,7 +363,7 @@ function pintarRegla(ancho) {
       style: {left: px(x) + "px", width: (px(p.compases) - 2) + "px", background: COLOR_TIPO[p.tipo] || "#4a4878"}},
       [el("span", {textContent: (puntos.has(i) ? `★${puntos.get(i).n} ${puntos.get(i).ahora ? "Compón aquí · " : puntos.get(i).n > 1 && !puntos.get(i).llena ? "opcional · " : ""}` : "") + p.nombre}), el("div", {className: "pborde"})]);
     if (puntos.has(i)) {
-      const q = puntos.get(i), que = q.n === 2 ? "El valle: de aquí salen las calmas (opcional)" : q.n === 3 ? "La otra cima: de aquí sale la subida hacia ella (opcional)" : "La escena principal: compónla primero";
+      const q = puntos.get(i), que = q.n > 1 ? `Cima del arco ${q.n} (opcional): vacía, sale de la anterior` : "Cima del primer arco: compónla primero";
       n.classList.add("madre"); n.title = `${que}${q.llena ? "" : " · aún sin notas"} · ${n.title}`;
     }
     n.addEventListener("pointerdown", (ev) => {
@@ -5335,7 +5335,7 @@ function gruposCria(a, i, p, boton, grupo) {
   const opcion = (k, v) => { cambio((x) => { x.cria = Object.assign({}, op, {[k]: v}); }); pintar(); };
   const marca = (txt, puesta, fn, title) => el("label", {className: "antes", title: title || ""}, [el("input", {type: "checkbox", checked: puesta, onchange: (ev) => fn(ev.target.checked)}), " " + txt]);
   const res = [grupo("Criar el tema", el("div", {className: "x-chips"}, [
-    uno >= 0 ? boton("Criar desde las ★", () => correr(uno), {title: "La ★1 es la principal; la ★2 y la ★3, si tienen notas, alimentan sus tramos. Lo hecho a mano no se pisa"})
+    uno >= 0 ? boton("Criar desde las ★", () => correr(uno), {title: "Cada arco sale de la ★ de su cima; si está vacía, de la anterior. Lo hecho a mano no se pisa"})
       : boton(`Criar desde «${p.nombre}»`, () => correr(i), {title: "Esta es la madre (el clímax): las demás partes reciben una versión según su energía. Lo hecho a mano no se pisa"}),
     ...(madre >= 0 && madre !== i ? [boton(`Volver a criar (madre: ${a.partes[madre].nombre})`, () => correr(madre))] : []),
     boton("Otro tema (seed)", () => correr(madre >= 0 ? madre : i, undefined, (x) => { x.cria = Object.assign({}, op, {seed: (op.seed + 1) % 65536}); }))]))];
@@ -5349,7 +5349,7 @@ function gruposCria(a, i, p, boton, grupo) {
     boton((p.punto || 0) === n ? `● ${n ? "★" + n : "no"}` : n ? "★" + n : "no", () => {
       cambio((x) => { x.partes.forEach((q, j) => { if (j === i || (n && q.punto === n)) delete q.punto; }); if (n) x.partes[i].punto = n; });
       pintar();
-    }, {title: ["Se cría de las otras", "La escena principal (clímax)", "El valle", "La otra cima"][n]})))));
+    }, {title: ["Se cría de las otras", "Cima del primer arco (la que se compone primero)", "Cima del segundo arco", "Cima del tercer arco"][n]})))));
   res.push(grupo("Guardar para el clímax", el("div", {className: "x-chips"}, [
     ...a.pistas.filter((x) => x.tipo === "notas" && x.id !== "pads" && x.id !== "bajo").map((x) => marca(x.nombre, op.reservar.includes(x.id),
       (si) => opcion("reservar", si ? [...op.reservar, x.id] : op.reservar.filter((y) => y !== x.id)), "La primera secuencia (el lead) siempre suena")),

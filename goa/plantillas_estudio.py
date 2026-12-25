@@ -10,10 +10,10 @@ import random
 _C, _M, _L, _XL = (8, 16), (16, 24), (16, 32), (32, 48)
 PLANTILLAS = {
     "portal": {"nombre": "Portal · goa hipnótico, viaje largo", "bpm": 142, "partes": [
-        ("Umbral", _M, .2), ("Latido", _L, .4), ("Espiral", _XL, .6), ("Abismo", _C, .2), ("Portal", _C, .65),
+        ("Umbral", _M, .2), ("Latido", _L, .4), ("Espiral", _XL, .75), ("Abismo", _C, .2), ("Portal", _C, .65),
         ("Trance", _XL, .85), ("Mutación", _L, .8), ("Vacío", _C, .15), ("Retorno", _XL, .95), ("Salida", _M, .3)]},
     "olas": {"nombre": "Olas · progresivo, tres subidas", "bpm": 138, "partes": [
-        ("Marea", _M, .3), ("Ola 1", _L, .6), ("Resaca", _C, .35), ("Ola 2", _L, .75), ("Resaca 2", _C, .4),
+        ("Marea", _M, .3), ("Ola 1", _L, .7), ("Resaca", _C, .35), ("Ola 2", _L, .75), ("Resaca 2", _C, .4),
         ("Ola 3", _XL, .95), ("Espuma", _M, .3)]},
     "directo": {"nombre": "Directo · corto para tocar en vivo", "bpm": 144, "partes": [
         ("Golpe", (8,), .7), ("Motor", _L, .8), ("Corte", (8,), .45), ("Motor B", _L, .85), ("Sombra", _C, .3),
@@ -22,13 +22,13 @@ PLANTILLAS = {
         ("Llamado", _M, .25), ("Fuego", _L, .55), ("Danza", _XL, .75), ("Descenso", _C, .4), ("Cueva", _M, .15),
         ("Despertar", _C, .55), ("Éxtasis", _XL, .95), ("Cenizas", _M, .25)]},
     "ascenso": {"nombre": "Ascenso · sube sin parar", "bpm": 143, "partes": [
-        ("Base", _M, .3), ("Peldaño 1", _M, .45), ("Peldaño 2", _M, .55), ("Peldaño 3", _L, .7), ("Aire", (8,), .35),
+        ("Base", _M, .3), ("Peldaño 1", _M, .45), ("Peldaño 2", _M, .55), ("Peldaño 3", _L, .75), ("Aire", (8,), .35),
         ("Peldaño 4", _L, .85), ("Cumbre", _XL, 1.0), ("Bajada", _M, .35)]},
     "gemelas": {"nombre": "Gemelas · dos cimas que se contestan", "bpm": 145, "partes": [
         ("Inicio", _C, .35), ("Camino", _L, .65), ("Cima A", _XL, .9), ("Valle", _M, .25), ("Camino B", _L, .65),
         ("Cima B", _XL, 1.0), ("Final", _C, .3)]},
     "nocturno": {"nombre": "Nocturno · dark, mínimo y tenso", "bpm": 148, "partes": [
-        ("Niebla", _M, .3), ("Acecho", _L, .55), ("Pulso", _XL, .65), ("Sombra", _C, .3), ("Caza", _XL, .85),
+        ("Niebla", _M, .3), ("Acecho", _L, .55), ("Pulso", _XL, .75), ("Sombra", _C, .3), ("Caza", _XL, .85),
         ("Susurro", _C, .35), ("Jauría", _L, .95), ("Alba", _M, .2)]},
     "amanecer": {"nombre": "Amanecer · luminoso, de menos a más", "bpm": 140, "partes": [
         ("Rocío", _M, .2), ("Primera luz", _L, .45), ("Vuelo", _XL, .7), ("Nubes", _M, .3), ("Sol", _XL, .9),
@@ -36,9 +36,9 @@ PLANTILLAS = {
 }
 
 
-# Puntos de composición (índices de parte), en orden: ★1 el clímax, ★2 el valle, ★3 la otra cima.
-PUNTOS = {"portal": (8, 3, 5), "olas": (5, 2, 3), "directo": (5, 4, 1), "ritual": (6, 4, 2), "ascenso": (6, 4, 3),
-          "gemelas": (5, 3, 2), "nocturno": (6, 3, 4), "amanecer": (4, 3, 2)}
+# Puntos de composición: la cima de cada arco (índice de parte), en el orden en que suenan. ★1 es la primera.
+PUNTOS = {"portal": (2, 5, 8), "olas": (1, 3, 5), "directo": (1, 3, 5), "ritual": (2, 6), "ascenso": (3, 6),
+          "gemelas": (2, 5), "nocturno": (2, 4, 6), "amanecer": (2, 4)}
 
 
 def lista():
@@ -65,8 +65,8 @@ def _capas(pistas, energias, rng, puntos=()):
                 s = e >= 0.5 or e <= 0.3
             else:                         # cada secuencia extra pide más energía
                 s = e >= min(0.95, 0.65 + 0.15 * k) or (e >= 0.55 and rng.random() < 0.25)
-            # En un punto de composición el bajo, la batería y la melodía tienen clip para escribir.
-            suena.append(s or (i in puntos and (es_bat or p["id"] == "bajo" or k == 0)))
+            # En una ★ todas las capas tienen clip para escribir.
+            suena.append(s or i in puntos)
         res[p["id"]] = suena
     return res
 
@@ -84,11 +84,11 @@ def _regiones(pistas, partes, inicios, rng):
                 continue
             largo, a = parte["compases"], inicios[i]
             z = a + largo
-            if i and not suena[i - 1]:
+            if i and not suena[i - 1] and not parte.get("punto"):
                 corrido = rng.choice((-8, -4, 0, 0, 4, 8))
                 if corrido < 0 and partes[i - 1]["compases"] >= 16 or 0 < corrido and largo >= 16:
                     a += corrido
-            if i + 1 < len(partes) and not suena[i + 1] and largo >= 16:
+            if i + 1 < len(partes) and not suena[i + 1] and largo >= 16 and not parte.get("punto"):
                 z -= rng.choice((0, 0, 4, 8)) if z - a > 8 else 0
             cid = f"pc{i}_{pid}"[:24]
             clips[cid] = {"nombre": f"{parte['nombre']} · {nombres[pid]}"[:48], "origen": "", "notas": [],

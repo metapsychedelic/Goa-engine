@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.248.0** — Estudio por arcos: ★ = la cima de cada arco, en el orden en que suenan (★1 temprano). «Criar» saca cada arco de su ★ (si está vacía, de la anterior); el arco cierra en el valle. Reemplaza el reparto de 0.247 (★2 valle).
 - **0.247.1** — Estudio: «Compón aquí» solo en la ★1; la ★2 y la ★3 dicen «opcional» mientras no tienen notas.
 - **0.247.0** — Estudio: tres puntos de composición (★1 clímax, ★2 valle, ★3 otra cima) marcados en las plantillas, con clips de bajo, batería y melodía para escribir. «Criar desde las ★»: las calmas salen de la ★2, el resto de la cima hacia la que avanza; lo vacío sale de la ★1.
 - **0.246.0** — Estudio: la línea de tiempo marca con ★ la escena que se compone primero (la madre o la de más energía; «Compón aquí» mientras no tiene notas).
@@ -11,7 +12,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.247.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.248.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
