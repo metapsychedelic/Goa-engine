@@ -37,8 +37,8 @@ let tramoSel = null; // [a, b) en compases de la escena: lo que se escucha en lo
 // El estado de la escena va dentro del tema (arreglo.taller), sin las notas (se rehacen con las seeds).
 function estadoGuardable() {
   const x = JSON.parse(JSON.stringify(S));
-  x.beat.c = []; x.beat.m = [];
-  for (const t of x.inst) { t.notas = []; if (t.tocado) t.tocado.toma = "libre"; }
+  if (!x.beat.fijo) { x.beat.c = []; x.beat.m = []; }   // «fijo»: notas rellenadas desde la base del tramo
+  for (const t of x.inst) { if (!t.fijo) t.notas = []; if (t.tocado) t.tocado.toma = "libre"; }
   for (const t of [x.beat, ...x.inst]) t.hist = (t.hist || []).slice(-8);
   return x;
 }
@@ -93,6 +93,7 @@ function opcionesGroove() {
 // Bombo y caja (y el hat de los breaks) salen del motor; en el Groove, lo demás se compone en conjunto encima.
 async function generarBeat(nueva) {
   const b = S.beat;
+  delete b.fijo;
   if (nueva || !b.seeds) {
     if (b.seeds) b.hist.push(foto());
     b.toques = {}; b.vacio = false; b.seeds = Ritmo.mejorIdea(opcionesGroove());
@@ -179,6 +180,7 @@ function ajustesDe(t) {
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
 const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
 async function generarPista(t, nueva) {
+  delete t.fijo;
   if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
   const c0 = t.control || {};
@@ -1045,7 +1047,7 @@ function pintarTodo() {
   if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }
   if (!escena) { $("pistas").replaceChildren(el("section", {className: "pista"}, [el("p", {textContent: "Elige arriba una parte de la línea de tiempo para armarla aquí, o crea una escena nueva con el largo que quieras."})])); pintarEscenas(); return; }
   if (S.conector) { $("pistas").replaceChildren(tarjetaConector()); pintarEscenas(); return; }
-  $("pistas").replaceChildren(tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
+  $("pistas").replaceChildren(tarjetaTramo(), tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
   pintarEscenas();
 }
 
@@ -1093,6 +1095,104 @@ async function derivar(modo) {
   arreglo.taller = Object.assign({}, arreglo.taller, {[id]: estado});
   await abrirEscena(i + 1, false, true);
   nota(`«${arreglo.partes[i + 1].nombre}» quedó justo después de «${base.nombre}» (lo que venía después se corrió).`);
+}
+
+// ---- Tramos: cada ★ se compone aquí y desde ella se rellena su tramo, parte por parte ----
+function tramosTema() {
+  const t = Criar.tramos(arreglo);
+  if (t.length || !escena) return t;
+  return [{n: 1, base: escena.parte, partes: arreglo.partes.map((p, i) => i)}];     // tema sin ★: un solo tramo
+}
+const tramoDe = (i) => tramosTema().find((t) => t.partes.includes(i));
+const estadoDe = (i) => (arreglo.taller || {})[(arreglo.partes[i] || {}).escena];
+const enParte = (i, pistas) => { const a = inicioDe(i) * 16, b = a + arreglo.partes[i].compases * 16; return arreglo.regiones.filter((r) => pistas.includes(r.pista) && r.desde < b && r.desde + r.pasos > a); };
+const intacto = (c) => !c.notas.length || (c.origen === "cria" && c.seed === Criar.firma(c.notas));
+// Se puede rellenar lo vacío y lo rellenado que nadie tocó.
+function rellenable(i, pistas) {
+  const st = estadoDe(i);
+  if (st && !st.criada) return false;
+  return enParte(i, pistas).every((r) => !arreglo.clips[r.clip] || intacto(arreglo.clips[r.clip]));
+}
+async function rellenar(base, solo) {
+  clearTimeout(reloj);
+  await guardarEscena();
+  await preparar(true);
+  const x = arreglo, madre = estadoDe(base), nombreBase = x.partes[base].nombre;
+  if (!madre || madre.criada && solo == null && !x.partes[base].punto) throw new Error(`Primero abre «${nombreBase}» en el taller y compónla.`);
+  const tramo = tramoDe(base);
+  const claves = [["c", circuit().id], ["m", kit().id], ...(madre.inst || []).map((t) => [t.uid, t.pista])], pistas = claves.map(([, p]) => p);
+  const candidatas = solo != null ? [solo] : tramo.partes.filter((i) => i !== base);
+  const partes = candidatas.filter((i) => rellenable(i, pistas));
+  if (!partes.length) return `Nada que rellenar: esas partes ya tienen cosas hechas a mano.`;
+  for (const i of partes) {
+    const a = inicioDe(i) * 16, b = a + x.partes[i].compases * 16, fuera = new Set(enParte(i, pistas)), res = [];
+    for (const r of x.regiones) {
+      if (!fuera.has(r)) { res.push(r); continue; }
+      for (const t of [Partes.trozo(x, r, r.desde, a), Partes.trozo(x, r, b, r.desde + r.pasos)]) if (t) res.push(t);
+    }
+    x.regiones = res;
+    if (solo != null) x.partes[i].cria = Object.assign({}, x.partes[i].cria, {seed: ((x.partes[i].cria || {}).seed || 0) + 1});
+  }
+  const hecho = Criar.criar(x, base, Object.assign({seed: 1}, x.cria, {tramo: true, reservar: [], vaciar: false, intruso: false}), partes);
+  if (hecho.error) throw new Error(`«${nombreBase}» todavía no tiene notas: compónla primero.`);
+  partes.forEach((i, n) => {
+    const parte = x.partes[i], L = parte.compases, S0 = inicioDe(i) * 16, id = parte.escena || nuevoId() + n, pre = prefijo(id);
+    const st = JSON.parse(JSON.stringify(madre)), notasDe = {};
+    for (const [k, pid] of claves) {
+      const r = x.regiones.find((q) => q.pista === pid && q.desde === S0 && q.clip.startsWith(`cr${i}_`));
+      if (!r) { notasDe[k] = []; continue; }
+      const c = x.clips[r.clip], largoClip = c.compases * 96, notas = [];
+      for (let t0 = 0; t0 < L * 96; t0 += largoClip) for (const [t, ...v] of c.notas) if (t0 + t < L * 96) notas.push([t0 + t, ...v]);
+      notas.sort(orden); notasDe[k] = notas;
+      delete x.clips[r.clip];
+      x.clips[pre + k] = Object.assign({}, c, {compases: L, notas, seed: Criar.firma(notas)}, c.contexto ? {contexto: ajustarContexto(c.contexto, L)} : {});
+      Object.assign(r, {id: "r" + pre + k, clip: pre + k});
+    }
+    Object.assign(st, {criada: {base: nombreBase}, compases: L, firmas: {}, editadas: {}, entradas: {}, tipos: {}});
+    delete st.conector;
+    if (st.relacion) st.relacion.activa = false;
+    Object.assign(st.beat, {fijo: true, c: notasDe.c, m: notasDe.m, toques: {}, capas: {}, vacio: false, redobles: "todos", fills: {cada: 0}, hist: []});
+    for (const t of st.inst || []) {
+      Object.assign(t, {fijo: true, notas: notasDe[t.uid], compases: L, octava: 0, motivo: 0, ambito: 0, edits: {}, hist: []});
+      delete t.tocado;
+    }
+    x.taller = Object.assign({}, x.taller, {[id]: st});
+    parte.escena = id;
+  });
+  await guardarArreglo();
+  const hechas = `Rellenadas desde «${nombreBase}»: ${partes.map((i) => `«${x.partes[i].nombre}»`).join(", ")}.`;
+  return hechas + (partes.length < candidatas.length ? ` ${candidatas.length - partes.length} con cosas hechas a mano, sin tocar.` : "");
+}
+// Sin «hacer»: si se rellenó la escena abierta, se vuelve a abrir en vez de guardar lo que había en pantalla.
+async function alRellenar(base, solo) {
+  document.body.style.cursor = "progress";
+  try {
+    const id = escena && escena.id, aviso_ = await rellenar(base, solo);
+    const i = arreglo.partes.findIndex((p) => p.escena === id);
+    if (i >= 0) await abrirEscena(i, false, true);
+    pintar(); nota(aviso_);
+  } catch (e) { nota(e.message); }
+  finally { document.body.style.cursor = ""; }
+}
+async function traerBajo(de) {
+  const st = estadoDe(de), suyo = st && (st.inst || []).find((t) => tipoMotor(t.pista) === "bajo"), mio = S.inst.find((t) => tipoMotor(t.pista) === "bajo");
+  if (!suyo || !mio) throw new Error("La base anterior no tiene bajo en el taller.");
+  Object.assign(mio, JSON.parse(JSON.stringify(suyo)), {uid: mio.uid});
+  delete S.editadas[mio.uid]; delete S.firmas[mio.uid];
+  if (!mio.fijo) await generarPista(mio, false);
+}
+function tarjetaTramo() {
+  const t = tramoDe(escena.parte);
+  if (!t) return el("section", {className: "pista"});
+  const nombre = (i) => arreglo.partes[i].nombre, soyBase = t.base === escena.parte, antes = tramosTema()[t.n - 2];
+  return el("section", {className: "pista"}, [
+    el("p", {textContent: `Tramo ${t.n}: ${t.partes.map((i) => (i === t.base ? "★" : "") + nombre(i)).join(" → ")}`}),
+    S.criada && !soyBase ? el("p", {className: "mut", textContent: `Rellenada desde «${S.criada.base}». Puedes tocarla como cualquier escena; lo que cambies queda protegido.`}) : null,
+    el("div", {className: "fila"}, [
+      soyBase ? boton(`Rellenar tramo ${t.n}`, () => alRellenar(t.base), {className: "p", disabled: t.partes.length < 2, title: "Crea las demás partes del tramo desde esta escena. Lo hecho a mano no se toca"})
+        : boton(`Ir a la base «${nombre(t.base)}»`, () => abrirEscena(t.base).catch((e) => nota(e.message))),
+      S.criada && !soyBase ? boton("⟳ Otra versión", () => alRellenar(t.base, escena.parte), {title: "Vuelve a derivar solo esta parte. Si la cambiaste a mano, no la toca"}) : null,
+      soyBase && antes && estadoDe(antes.base) ? boton(`Traer el bajo de «${nombre(antes.base)}»`, () => hacer(() => traerBajo(antes.base))) : null])]);
 }
 
 // ---- Vista de escenas del tema: las partes en fila y lo global (entrada, energía, armonía, viaje, fills) ----
@@ -1153,6 +1253,14 @@ function vistaTema() {
       el("b", {textContent: p.nombre || `Parte ${i + 1}`}), el("span", {textContent: `${p.compases} comp. · E${Math.round((p.energia ?? 0.5) * 100)}${p.escena ? " · taller" : ""}`})]),
     el("div", {className: "vt-mover"}, [boton("←", () => cambiarTema((x) => Partes.moverParte(x, i, -1)), {disabled: i === 0, ariaLabel: `Mover ${p.nombre} antes`}),
       boton("→", () => cambiarTema((x) => Partes.moverParte(x, i, 1)), {disabled: i === n - 1, ariaLabel: `Mover ${p.nombre} después`})])]))));
+  // Tramo: cuál es, su base (★) y rellenarlo
+  celdas.push(...fila("Tramo", a.partes.map((p, i) => {
+    const t = tramoDe(i), st = estadoDe(i);
+    if (!t) return el("div", {className: "vt-celda mut", textContent: "Sin ★"});
+    return el("div", {className: "vt-pila"}, [
+      el("span", {className: "mut", textContent: `${i === t.base ? "★ base" : st && st.criada ? "rellenada" : st ? "a mano" : "vacía"} · tramo ${t.n}`}),
+      i === t.base ? boton(`Rellenar tramo ${t.n}`, () => alRellenar(t.base), {disabled: !st || t.partes.length < 2, title: st ? "" : "Primero compón esta escena en el taller"}) : null]);
+  })));
   // Conectar: un puente nuevo entre esta escena y la siguiente (no toca ninguna de las dos)
   celdas.push(...fila("Conectar", a.partes.map((p, i) => {
     const sig = a.partes[i + 1];
@@ -1717,12 +1825,13 @@ function firma(ns) {
   for (const x of ns) for (let i = 0; i < 4; i++) h = Math.imul(h ^ ((x[i] | 0) & 0xffff), 16777619);   // tiempo, nota, fuerza y largo
   return (h >>> 0).toString(36) + ":" + ns.length;
 }
+const vacia = (r) => !!(r.clip && arreglo.clips[r.clip] && !arreglo.clips[r.clip].notas.length);
 // Clips de otras cosas en las pistas del taller dentro de la parte: el taller los reemplazaría.
 function ajenas(i, id) {
   const a = inicioDe(i) * 16, b = a + arreglo.partes[i].compases * 16, mias = pistasTaller();
   // El crash de vuelta de un conector cae en el 1 de la escena siguiente: es del conector, no le estorba.
   const conectores = Object.entries(arreglo.taller || {}).filter(([, st]) => st && st.conector).map(([k]) => prefijo(k));
-  return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && !conectores.some((c) => r.clip.startsWith(c)) && r.desde < b && r.desde + r.pasos > a);
+  return arreglo.regiones.filter((r) => mias.includes(r.pista) && !r.clip.startsWith(prefijo(id || "-")) && !conectores.some((c) => r.clip.startsWith(c)) && !vacia(r) && r.desde < b && r.desde + r.pasos > a);
 }
 // Patch y filtro de un instrumento en un tramo [a0, a1) en pasos: al comienzo (el filtro se mantiene hasta el final).
 function sonidoEnTramo(t, a0, a1) {
@@ -1761,6 +1870,8 @@ async function guardarEscena() {
   // Un clip de esta escena que cambiaste a mano en la línea no se reescribe (hasta «Rehacer desde el taller»).
   let nuevas = false;
   for (const k of Object.keys(pistas)) { const cl = arreglo.clips[pre + k]; if (cl && S.firmas[k] && !S.editadas[k] && firma(cl.notas) !== S.firmas[k]) { S.editadas[k] = true; nuevas = true; } }
+  // Los clips por llenar de la plantilla que caen dentro de la escena dejan su lugar.
+  arreglo.regiones = arreglo.regiones.filter((r) => !(mias.has(r.pista) && vacia(r) && !r.clip.startsWith(pre) && r.desde >= a0 && r.desde + r.pasos <= a1));
   arreglo.regiones = arreglo.regiones.filter((r) => {
     if (!r.clip.startsWith(pre) || r.desde < a0 || r.desde >= a1) return true;   // otra parte (o una copia): no se toca
     const k = r.clip.slice(pre.length);
@@ -1773,7 +1884,8 @@ async function guardarEscena() {
     // Con su contexto (la tónica y escala en que se generó) y «sigue»: en la línea toma la armonía de su parte
     // (viaje, tono, progresión), como cualquier clip del Estudio. El beat no tiene altura: no sigue nada.
     const ctx = tonal ? ((inst && inst.contexto) || contextoEscena()) : null;
-    arreglo.clips[pre + k] = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {});
+    const antes = arreglo.clips[pre + k], intacta = antes && antes.origen === "cria" && antes.seed === Criar.firma(notas);
+    arreglo.clips[pre + k] = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {}, intacta ? {origen: "cria", seed: antes.seed} : {});
     arreglo.regiones.push({id: "r" + pre + k, pista, clip: pre + k, desde: a0, pasos: escena.largo * 16, sigue: tonal});
     S.firmas[k] = firma(notas);
   }
@@ -1830,9 +1942,9 @@ async function abrirEscena(i, reemplazar, yaFresco) {
     nota(`Conector «${parte.nombre}» · ${parte.compases} compases.`);
     return;
   }
-  await generarBeat(!S.beat.seeds);
+  if (!S.beat.fijo) await generarBeat(!S.beat.seeds);
   if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
-  for (const t of S.inst) if (!enRelacion(t)) await generarPista(t, !t.seed);
+  for (const t of S.inst) if (!enRelacion(t) && !t.fijo) await generarPista(t, !t.seed);
   await generarJuntas();
   pintar(); await guardarEscena();
   if (sonando) await escuchar();

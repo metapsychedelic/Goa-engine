@@ -98,7 +98,7 @@
   // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso}. `solo` = índice de una sola parte.
   function criar(a, im, op, solo) {
     const i1 = a.partes.findIndex((p) => p.punto === 1);
-    if (i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
+    if (!op.tramo && i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
     const inicio = (i) => Partes.inicio(a, i) * 16;
     const S0 = inicio(im), E0 = S0 + a.partes[im].compases * 16;
     const pistas = a.pistas.filter((p) => p.id !== "pads" && ["notas", "kit", "bateria"].includes(p.tipo));
@@ -109,10 +109,10 @@
     const reservadas = (op.reservar || []).filter((x) => x !== voces[0]);
     // Las otras ★ escritas a mano también son madres; lo que les falte sale de la principal.
     const energia = (i) => a.partes[i].energia ?? 0.5;
-    const otras = a.partes.map((p, i) => i).filter((i) => i !== im && a.partes[i].punto && aMano(a, i));
+    const otras = op.tramo ? [] : a.partes.map((p, i) => i).filter((i) => i !== im && a.partes[i].punto && aMano(a, i));
     const suyos = new Map(otras.map((j) => [j, new Map(pistas.map((p) => [p.id, material(a, p, inicio(j), inicio(j) + a.partes[j].compases * 16, true)]))]));
     // Por arcos: cada ★ es la cima de uno, y el arco termina en la parte de menos energía antes de la ★ siguiente.
-    const cimas = a.partes.map((p, i) => i).filter((i) => i === im || a.partes[i].punto);
+    const cimas = op.tramo ? [im] : a.partes.map((p, i) => i).filter((i) => i === im || a.partes[i].punto);   // `tramo`: solo desde `im`
     const valles = cimas.slice(0, -1).map((j, n) => {
       let v = j;
       for (let i = j + 1; i < cimas[n + 1]; i++) if (v === j || energia(i) <= energia(v)) v = i;
@@ -134,7 +134,7 @@
       a.regiones.push({id: ("cr_" + cid).slice(0, 24), pista: p.id, clip: cid, desde, pasos, recorte: 0, transponer: m.transponer, sigue: true, silencios: [], calla_fin: 0});
     };
     a.partes.forEach((parte, i) => {
-      if (i === im || (solo != null && i !== solo)) return;
+      if (i === im || (solo != null && !(Array.isArray(solo) ? solo.includes(i) : i === solo))) return;
       const cr = parte.cria = parte.cria || {};
       if (cr.candado) return;
       const sp = `${op.seed}:${i}:${cr.seed || 0}`, S = inicio(i), E = S + parte.compases * 16;
@@ -188,6 +188,20 @@
     return {hechas, respetadas};
   }
 
-  const api = {criar, material, aMano, firma};
+  // Los tramos del tema: uno por ★ (su base), que llega hasta la parte de menos energía antes de la ★ siguiente.
+  function tramos(a) {
+    const cimas = a.partes.map((p, i) => i).filter((i) => a.partes[i].punto);
+    const energia = (i) => a.partes[i].energia ?? 0.5;
+    const res = cimas.map((base, n) => ({n: n + 1, base, partes: []}));
+    const valles = cimas.slice(0, -1).map((j, n) => {
+      let v = j;
+      for (let i = j + 1; i < cimas[n + 1]; i++) if (v === j || energia(i) <= energia(v)) v = i;
+      return v;
+    });
+    if (res.length) a.partes.forEach((p, i) => res[cimas.includes(i) ? cimas.indexOf(i) : valles.filter((v) => i > v).length].partes.push(i));
+    return res;
+  }
+
+  const api = {criar, material, aMano, firma, tramos};
   if (typeof module !== "undefined") module.exports = api; else raiz.Criar = api;
 })(typeof window !== "undefined" ? window : globalThis);
