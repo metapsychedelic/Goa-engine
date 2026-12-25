@@ -39,4 +39,15 @@ assert.strictEqual(JSON.stringify(de(a, 1, "lead")), fijo);
 // Intruso
 a = tema(); C.criar(a, 2, Object.assign({}, op, {intruso: true}));
 assert.ok(a.regiones.some((r) => r.pista === "dos" && r.desde === 240 && r.pasos === 16));
+// Tres puntos: las calmas salen de la ★2 y lo que no se escribe en ella, de la ★1
+a = tema(); a.partes = [{nombre: "Intro", compases: 8, energia: 0.5}, {nombre: "Valle", compases: 8, energia: 0.3}, {nombre: "Calma", compases: 8, energia: 0.3}, {nombre: "Clímax", compases: 8, energia: 1, punto: 1}];
+a.partes[1].punto = 2; a.regiones.forEach((r) => { if (r.id !== "v") r.desde = 384; }); a.regiones = a.regiones.filter((r) => r.id !== "v"); delete a.clips.pc0_lead;
+a.clips.v2 = {compases: 1, notas: linea(50)}; a.regiones.push({id: "v2", pista: "lead", clip: "v2", desde: 128, pasos: 128});
+for (let vez = 0; vez < 2; vez++) {
+  C.criar(a, 1, op);
+  assert.ok(a.partes[3].cria.madre, "desde cualquier ★ manda la ★1");
+  assert.ok(de(a, 2, "lead").every((n) => n[1] < 69), "la calma sale del valle");
+  assert.ok(de(a, 0, "lead").every((n) => n[1] >= 69), "la intro sale de la ★1");
+  assert.deepStrictEqual(de(a, 1, "lead"), linea(50));
+}
 console.log("criar: TODO OK");

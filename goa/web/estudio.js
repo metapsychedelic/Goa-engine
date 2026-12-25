@@ -336,29 +336,36 @@ function pintar() {
   pintarCursor();
 }
 
-// La escena que se compone primero: la madre ya elegida o, si no, la de más energía. `llena`: ya tiene notas.
-function parteMadre(a) {
-  let i = a.partes.findIndex((p) => p.cria && p.cria.madre);
-  if (i < 0) {
-    const es = a.partes.map((p) => p.energia ?? 0.5), max = Math.max(...es);
-    if (max <= Math.min(...es)) return null;        // todas iguales: no hay un clímax que señalar
-    i = es.indexOf(max);
+// Qué escenas se componen a mano: las ★1/★2/★3 de la parte o, sin marcas, la madre o la de más energía.
+function puntosComponer(a) {
+  let marcas = a.partes.map((p, i) => ({i, n: p.punto || 0})).filter((x) => x.n).sort((x, y) => x.n - y.n);
+  if (!marcas.length) {
+    let i = a.partes.findIndex((p) => p.cria && p.cria.madre);
+    if (i < 0) {
+      const es = a.partes.map((p) => p.energia ?? 0.5), max = Math.max(...es);
+      i = max > Math.min(...es) ? es.indexOf(max) : -1;       // todas iguales: no hay un clímax que señalar
+    }
+    marcas = i < 0 ? [] : [{i, n: 0}];
   }
-  const s = a.partes.slice(0, i).reduce((t, p) => t + p.compases, 0) * 16, e = s + a.partes[i].compases * 16;
-  const llena = a.regiones.some((r) => r.pista !== "pads" && r.clip && a.clips[r.clip] && a.clips[r.clip].notas.length && r.desde < e && r.desde + r.pasos > s);
-  return {i, llena};
+  const res = new Map(marcas.map((x) => [x.i, {n: x.n || "", llena: Criar.aMano(a, x.i), ahora: false}]));
+  const sigue = [...res.values()].find((x) => !x.llena);
+  if (sigue) sigue.ahora = true;
+  return res;
 }
 function pintarRegla(ancho) {
   const r = $("es-regla");
   r.style.width = ancho + "px";
   r.replaceChildren();
   let x = 0;
-  const madre = parteMadre(E.arreglo);
+  const puntos = puntosComponer(E.arreglo);
   E.arreglo.partes.forEach((p, i) => {
     const n = el("div", {className: "es-parte" + (E.tab === "estructura" && E.parteSel === i ? " sel" : ""), title: `${p.nombre} · ${p.compases} compases · clic: editarla · borde: alargarla`,
       style: {left: px(x) + "px", width: (px(p.compases) - 2) + "px", background: COLOR_TIPO[p.tipo] || "#4a4878"}},
-      [el("span", {textContent: (madre && madre.i === i ? (madre.llena ? "★ " : "★ Compón aquí · ") : "") + p.nombre}), el("div", {className: "pborde"})]);
-    if (madre && madre.i === i) { n.classList.add("madre"); n.title = `${madre.llena ? "Escena madre: desde aquí se cría el resto" : "Compón esta escena primero (es la de más energía); después «Criar desde»"} · ${n.title}`; }
+      [el("span", {textContent: (puntos.has(i) ? `★${puntos.get(i).n} ${puntos.get(i).ahora ? "Compón aquí · " : ""}` : "") + p.nombre}), el("div", {className: "pborde"})]);
+    if (puntos.has(i)) {
+      const q = puntos.get(i), que = q.n === 2 ? "El valle: de aquí salen las calmas (opcional)" : q.n === 3 ? "La otra cima: de aquí sale la subida hacia ella (opcional)" : "La escena principal: compónla primero";
+      n.classList.add("madre"); n.title = `${que}${q.llena ? "" : " · aún sin notas"} · ${n.title}`;
+    }
     n.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation(); ev.preventDefault();
       if (ev.target.classList.contains("pborde")) return estirarParte(ev, i);
@@ -5318,6 +5325,7 @@ function pintarTabEstructura(cuerpo) {
 function gruposCria(a, i, p, boton, grupo) {
   const op = Object.assign({seed: 1, reservar: [], octava: false, sin_final: false, vaciar: false, intruso: false}, a.cria);
   const madre = a.partes.findIndex((x) => x.cria && x.cria.madre);
+  const uno = a.partes.findIndex((x) => x.punto === 1);
   const correr = (im, solo, preparar) => {
     let res;
     cambio((x) => { if (preparar) preparar(x); x.cria = Object.assign({}, op, x.cria); res = Criar.criar(x, im, x.cria, solo); });
@@ -5327,7 +5335,8 @@ function gruposCria(a, i, p, boton, grupo) {
   const opcion = (k, v) => { cambio((x) => { x.cria = Object.assign({}, op, {[k]: v}); }); pintar(); };
   const marca = (txt, puesta, fn, title) => el("label", {className: "antes", title: title || ""}, [el("input", {type: "checkbox", checked: puesta, onchange: (ev) => fn(ev.target.checked)}), " " + txt]);
   const res = [grupo("Criar el tema", el("div", {className: "x-chips"}, [
-    boton(`Criar desde «${p.nombre}»`, () => correr(i), {title: "Esta es la madre (el clímax): las demás partes reciben una versión según su energía. Lo hecho a mano no se pisa"}),
+    uno >= 0 ? boton("Criar desde las ★", () => correr(uno), {title: "La ★1 es la principal; la ★2 y la ★3, si tienen notas, alimentan sus tramos. Lo hecho a mano no se pisa"})
+      : boton(`Criar desde «${p.nombre}»`, () => correr(i), {title: "Esta es la madre (el clímax): las demás partes reciben una versión según su energía. Lo hecho a mano no se pisa"}),
     ...(madre >= 0 && madre !== i ? [boton(`Volver a criar (madre: ${a.partes[madre].nombre})`, () => correr(madre))] : []),
     boton("Otro tema (seed)", () => correr(madre >= 0 ? madre : i, undefined, (x) => { x.cria = Object.assign({}, op, {seed: (op.seed + 1) % 65536}); }))]))];
   if (madre >= 0 && madre !== i) {
@@ -5336,6 +5345,11 @@ function gruposCria(a, i, p, boton, grupo) {
       boton("Otra versión", () => correr(madre, i, (x) => { const y = x.partes[i]; y.cria = Object.assign({}, y.cria, {seed: ((y.cria || {}).seed || 0) + 1, candado: false}); })),
       boton(cr.candado ? "🔒 Fija" : "🔓 Libre", () => { cambio((x) => { x.partes[i].cria = Object.assign({}, x.partes[i].cria, {candado: !cr.candado}); }); pintar(); }, {title: "Con candado, volver a criar no la cambia"})])));
   }
+  res.push(grupo("Punto de composición", el("div", {className: "x-chips"}, [0, 1, 2, 3].map((n) =>
+    boton((p.punto || 0) === n ? `● ${n ? "★" + n : "no"}` : n ? "★" + n : "no", () => {
+      cambio((x) => { x.partes.forEach((q, j) => { if (j === i || (n && q.punto === n)) delete q.punto; }); if (n) x.partes[i].punto = n; });
+      pintar();
+    }, {title: ["Se cría de las otras", "La escena principal (clímax)", "El valle", "La otra cima"][n]})))));
   res.push(grupo("Guardar para el clímax", el("div", {className: "x-chips"}, [
     ...a.pistas.filter((x) => x.tipo === "notas" && x.id !== "pads" && x.id !== "bajo").map((x) => marca(x.nombre, op.reservar.includes(x.id),
       (si) => opcion("reservar", si ? [...op.reservar, x.id] : op.reservar.filter((y) => y !== x.id)), "La primera secuencia (el lead) siempre suena")),

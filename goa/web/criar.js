@@ -19,8 +19,8 @@
   const criado = (a, r) => { const c = r.clip && a.clips[r.clip]; return !!c && c.origen === "cria" && c.seed === firma(c.notas); };
 
   // Lo que toca la pista en la parte madre, como un clip: {compases, notas, clip, transponer} o null.
-  function material(a, p, S, E) {
-    const rs = a.regiones.filter((r) => r.pista === p.id && r.clip && !r.inactiva && a.clips[r.clip] && a.clips[r.clip].notas.length && r.desde < E && r.desde + r.pasos > S)
+  function material(a, p, S, E, soloMano) {
+    const rs = a.regiones.filter((r) => r.pista === p.id && r.clip && !r.inactiva && a.clips[r.clip] && a.clips[r.clip].notas.length && !(soloMano && criado(a, r)) && r.desde < E && r.desde + r.pasos > S)
       .sort((x, y) => x.desde - y.desde);
     if (!rs.length) return null;
     const largo = a.clips[rs[0].clip].compases;
@@ -35,6 +35,12 @@
       }
     }
     return notas.length ? {compases, notas: orden(notas), clip: a.clips[rs[0].clip], transponer: rs[0].transponer || 0} : null;
+  }
+
+  // ¿La parte tiene notas escritas a mano (no criadas)? Los pads no cuentan: tocan en vivo.
+  function aMano(a, i) {
+    const S = Partes.inicio(a, i) * 16, E = S + a.partes[i].compases * 16;
+    return a.pistas.some((p) => p.id !== "pads" && p.tipo !== "looper" && material(a, p, S, E, true));
   }
 
   // Prioridad de una nota: 0 = núcleo (el uno), después los tiempos, después el resto. Se repite por compás.
@@ -91,6 +97,8 @@
 
   // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso}. `solo` = índice de una sola parte.
   function criar(a, im, op, solo) {
+    const i1 = a.partes.findIndex((p) => p.punto === 1);
+    if (i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
     const inicio = (i) => Partes.inicio(a, i) * 16;
     const S0 = inicio(im), E0 = S0 + a.partes[im].compases * 16;
     const pistas = a.pistas.filter((p) => p.id !== "pads" && ["notas", "kit", "bateria"].includes(p.tipo));
@@ -99,7 +107,18 @@
     if (!conMaterial.length) return {error: "La parte madre no tiene notas: llénala primero"};
     const voces = conMaterial.filter((p) => p.tipo === "notas" && p.id !== "bajo").map((p) => p.id);
     const reservadas = (op.reservar || []).filter((x) => x !== voces[0]);
-    const eMadre = a.partes[im].energia ?? 0.5;
+    // Las otras ★ escritas a mano también son madres; lo que les falte sale de la principal.
+    const energia = (i) => a.partes[i].energia ?? 0.5;
+    const otras = a.partes.map((p, i) => i).filter((i) => i !== im && a.partes[i].punto && aMano(a, i));
+    const suyos = new Map(otras.map((j) => [j, new Map(pistas.map((p) => [p.id, material(a, p, inicio(j), inicio(j) + a.partes[j].compases * 16, true)]))]));
+    // De qué madre sale cada parte: las calmas, del valle (★2); el resto, de la cima hacia la que avanza.
+    const madreDe = (i) => {
+      if (i === 0 || suyos.has(i)) return im;
+      const valle = otras.find((j) => a.partes[j].punto === 2);
+      if (valle != null && energia(i) < 0.45) return valle;
+      const cimas = [im, ...otras.filter((j) => j !== valle)].sort((x, y) => x - y);
+      return cimas.find((j) => j > i) ?? cimas[cimas.length - 1];
+    };
     a.partes.forEach((p) => { if (p.cria) delete p.cria.madre; });
     a.partes[im].cria = Object.assign(a.partes[im].cria || {}, {madre: true});
     let hechas = 0, respetadas = 0;
@@ -113,10 +132,19 @@
       const cr = parte.cria = parte.cria || {};
       if (cr.candado) return;
       const sp = `${op.seed}:${i}:${cr.seed || 0}`, S = inicio(i), E = S + parte.compases * 16;
-      const nivel = Math.max(0.1, Math.min(1, (parte.energia ?? 0.5) / Math.max(0.1, eMadre)));
+      const elegida = madreDe(i);
       for (const p of conMaterial) {
+        const propio = elegida !== im && suyos.get(elegida).get(p.id), src = propio ? elegida : im;
+        const tope = propio && energia(i) < 0.8 ? 0.85 : 1;   // de una ★2 o ★3, el tramo no es una copia
+        const nivel = Math.max(0.1, Math.min(tope, energia(i) / Math.max(0.1, energia(src))));
         const suyas = a.regiones.filter((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S);
         if (suyas.some((r) => !vacio(a, r) && !criado(a, r))) { respetadas++; continue; }
+        const k = voces.indexOf(p.id);
+        const pide = p.tipo !== "notas" ? 0.32 : p.id === "bajo" ? 0.42 : k <= 0 ? 0 : Math.min(0.95, 0.6 + 0.12 * (k - 1) + 0.16 * (dado("capa", sp, p.id) - 0.5));
+        const m = propio || mats.get(p.id);
+        const notas = nivel < pide || (reservadas.includes(p.id) && nivel < 0.97) ? []
+          : derivar(p, m, nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0});
+        if (!notas.length && parte.punto && suyas.every((r) => vacio(a, r))) continue;   // una ★ conserva sus clips por llenar
         const res = [];
         for (const r of a.regiones) {
           if (!suyas.includes(r)) { res.push(r); continue; }
@@ -125,11 +153,6 @@
           if (der) res.push(der);
         }
         a.regiones = res;
-        const k = voces.indexOf(p.id);
-        const pide = p.tipo !== "notas" ? 0.32 : p.id === "bajo" ? 0.42 : k <= 0 ? 0 : Math.min(0.95, 0.6 + 0.12 * (k - 1) + 0.16 * (dado("capa", sp, p.id) - 0.5));
-        if (nivel < pide || (reservadas.includes(p.id) && nivel < 0.97)) continue;
-        const m = mats.get(p.id);
-        const notas = derivar(p, m, nivel, {seed: op.seed, sp, op, variante: i > im && nivel >= 0.97, sinFinal: op.sin_final && i < im, lead: k === 0});
         if (!notas.length) continue;
         poner(`cr${i}_${p.id}`.slice(0, 20), p, `${parte.nombre} · ${p.nombre}`, m, notas, S, E - S, m.compases);
         hechas++;
@@ -160,6 +183,6 @@
     return {hechas, respetadas};
   }
 
-  const api = {criar, material, firma};
+  const api = {criar, material, aMano, firma};
   if (typeof module !== "undefined") module.exports = api; else raiz.Criar = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -225,6 +225,8 @@ def _validar(datos, salidas_validas=None):
                        "tipo": str(p.get("tipo", ""))[:16], "energia": _num(p.get("energia"), 0.5, 0.0, 1.0, float)})
         if p.get("escena"):
             partes[-1]["escena"] = str(p["escena"])[:24]      # la escena del Taller que arma esta parte
+        if p.get("punto"):
+            partes[-1]["punto"] = _num(p.get("punto"), 0, 0, 3)   # ★1, ★2, ★3: las escenas que se componen a mano
         cr = p.get("cria")
         if isinstance(cr, dict):      # Criar: si es la madre, su seed y su candado
             partes[-1]["cria"] = {"madre": bool(cr.get("madre")), "seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}

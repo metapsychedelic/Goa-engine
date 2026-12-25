@@ -36,12 +36,17 @@ PLANTILLAS = {
 }
 
 
+# Puntos de composición (índices de parte), en orden: ★1 el clímax, ★2 el valle, ★3 la otra cima.
+PUNTOS = {"portal": (8, 3, 5), "olas": (5, 2, 3), "directo": (5, 4, 1), "ritual": (6, 4, 2), "ascenso": (6, 4, 3),
+          "gemelas": (5, 3, 2), "nocturno": (6, 3, 4), "amanecer": (4, 3, 2)}
+
+
 def lista():
     return [{"clave": k, "nombre": p["nombre"], "bpm": p["bpm"], "partes": len(p["partes"]),
              "compases": sum(x[1][-1] for x in p["partes"])} for k, p in PLANTILLAS.items()]
 
 
-def _capas(pistas, energias, rng):
+def _capas(pistas, energias, rng, puntos=()):
     """Por pista, en qué partes suena. El pad no lleva clips (toca en vivo) ni el looper."""
     notas = [p["id"] for p in pistas if p.get("tipo") == "notas" and p["id"] not in ("bajo", "pads")]
     res = {}
@@ -60,7 +65,8 @@ def _capas(pistas, energias, rng):
                 s = e >= 0.5 or e <= 0.3
             else:                         # cada secuencia extra pide más energía
                 s = e >= min(0.95, 0.65 + 0.15 * k) or (e >= 0.55 and rng.random() < 0.25)
-            suena.append(s)
+            # En un punto de composición el bajo, la batería y la melodía tienen clip para escribir.
+            suena.append(s or (i in puntos and (es_bat or p["id"] == "bajo" or k == 0)))
         res[p["id"]] = suena
     return res
 
@@ -71,7 +77,8 @@ def _regiones(pistas, partes, inicios, rng):
     clips, regiones = {}, []
     nombres = {p["id"]: p["nombre"] for p in pistas}
     tipos = {p["id"]: p.get("tipo") for p in pistas}
-    for pid, suena in _capas(pistas, energias, rng).items():
+    puntos = [i for i, p in enumerate(partes) if p.get("punto")]
+    for pid, suena in _capas(pistas, energias, rng, puntos).items():
         for i, parte in enumerate(partes):
             if not suena[i]:
                 continue
@@ -255,6 +262,8 @@ def componer(clave, pistas, intervalos, seed):
     """El tema entero de la forma `clave`: {partes, armonia, tonica, transiciones, mezcla, clips, regiones}."""
     rng = random.Random(f"{clave}:{seed}")
     partes = [{"nombre": n, "compases": rng.choice(largos), "tipo": "", "energia": e} for n, largos, e in PLANTILLAS[clave]["partes"]]
+    for n, i in enumerate(PUNTOS[clave], 1):
+        partes[i]["punto"] = n
     inicios = [sum(p["compases"] for p in partes[:i]) for i in range(len(partes))]
     clips, regiones = _regiones(pistas, partes, inicios, rng)
     trans, mezcla = _transiciones(pistas, partes, inicios, rng)
