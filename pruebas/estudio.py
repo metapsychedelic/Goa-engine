@@ -669,6 +669,15 @@ if __name__ == "__main__":
         return out
     todo &= ok(set(suena("solo", False)) == {65} and set(suena("pad", False)) != {65} and set(suena("pad", True)) == {65},
                "solo el pad: lo demás queda en la tónica; el pad guía: lo generado con acordes los sigue (lo puro no se mueve)")
+    def bajo(guia):
+        arm = [dict(a0["armonia"][0], progresion="i_bII", cada=1, guia=guia, acordes="")]
+        arr = estudio.validar(dict(a0, armonia=arm, clips={"c": {"nombre": "x", "compases": 4, "notas": [[t * 24, 41, 100, 12] for t in range(16)],
+                                   "contexto": dict(ctx_g, pura=True)}}, regiones=[{"id": "r", "pista": "bajo", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+        e = estudio.Estudio(dict(arr, activo=True)); out = []; e.start()
+        for _ in range(4 * 96):
+            e.tick(lambda *x: out.append(x[3]) if x[1] == "note_on" else None)
+        return set(out)
+    todo &= ok(bajo("solo") == {41} and bajo("pad") == {41, 42}, "el pad guía: el bajo compuesto (puro) va a la raíz de cada acorde")
     b2 = estudio.validar_bloque({"modo": "progresion", "progresion": "i_bII", "acordes": "0 3 6", "guia": "x", "forma": "sus2"}, a0["tema"])
     todo &= ok(b2["acordes"] == "0 3 6" and b2["guia"] == "pad" and b2["forma"] == "sus2" and estudio.raices_de(dict(b2, cada=1), 4) == [0, 3, 6, 0],
                "bloque con acordes propios, quién manda y la forma del pad en el viaje")

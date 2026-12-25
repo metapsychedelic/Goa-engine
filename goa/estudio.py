@@ -540,7 +540,7 @@ def _casa(escala, semis, modo):
     iv = _escalas()[escala]
     if modo == "notas" and semis % 12 in iv:
         g = iv.index(semis % 12) - (len(iv) if semis < 0 else 0)
-        return (g + len(iv) if g < -4 else g), 0     # el bajo no se hunde
+        return (g + len(iv) if g < -1 else g), 0     # el bajo no se hunde: baja a lo más un grado; más abajo, va por arriba
     return 0, semis
 
 
@@ -1244,6 +1244,10 @@ def _ton(tonica, escala):
     if clave not in _tons:
         _tons[clave] = Tonalidad(tonica, escala)
     return _tons[clave]
+
+
+def pad_guia(bloque):
+    return bloque is not None and bloque["modo"] == "progresion" and bloque.get("guia", "pad") == "pad"
 
 
 def mapear(n, origen, destino):
@@ -2133,6 +2137,7 @@ class Estudio:
                 destinos_e = ((arm_esc_c if de_casa else arm_esc) if (ctx_e and (not ctx_e.get("pura") or pid == "pads"))
                               else (arm_esc_c_pura if de_casa else arm_esc_pura))
                 p = pistas[pid]
+                bloques_e = bloques_por_compas(a)
                 tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
                 slots = p.get("slots") or []
                 for k in range(ini, fin, vuelta):
@@ -2144,6 +2149,9 @@ class Estudio:
                             dest = (k + t) // TICKS_POR_COMPAS
                             nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
                                                           destinos_e[dest] if dest < len(destinos_e) else None)))
+                            # El pad guía: el bajo va a la raíz de cada acorde (las secuencias puras no se mueven).
+                            if ctx_e.get("pura") and pid == "bajo" and dest < len(bloques_e) and pad_guia(bloques_e[dest]):
+                                nota = mapear(nota, arm_esc_c_pura[dest], arm_esc_c[dest])
                         if p.get("tipo") == "samples":
                             j = nota - NOTA_SLOT
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
@@ -2242,12 +2250,14 @@ class Estudio:
                             destinos = por_compas_pura     # solo el pad cambia: lo demás queda en la tónica
                         elif guiada:
                             # El pad guía: lo generado siguiendo los acordes va con ellos; una secuencia pura
-                            # queda en su lugar y se ajusta al acorde (abajo), como hace Yantra.
+                            # queda en su lugar y se ajusta al acorde (abajo), como hace Yantra. El bajo sí va a la raíz.
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
                         else:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
                         if de_casa:
                             destinos = con_centro_pura if destinos is por_compas_pura else con_centro
+                        if guiada and ctx.get("pura") and r["pista"] == "bajo":
+                            destinos = con_centro
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       destinos[dest] if dest < len(destinos) else None)
                     n = max(0, min(127, nota + transp))
