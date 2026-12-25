@@ -3214,7 +3214,7 @@ const NOMBRES_PROG = [
 const nombreProg = (k) => (NOMBRES_PROG.find((x) => x[0] === k) || [k, k.replace(/_/g, "–")])[1];
 const ACORDES_PAD = [["pedal", "1 nota (pedal)"], ["quinta", "2 notas: quinta"], ["octava", "2 notas: octava"], ["segunda_b", "2 notas: ♭2"],
   ["quintal", "3 abiertas: quintal"], ["cuartal", "3 abiertas: cuartal"], ["menor_abierta", "3 abiertas: menor"], ["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
-const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "giro", "giro_cada"];
+const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada"];
 function armoniaTema(a) {
   if (!a.armonia_tema) {
     const b = a.armonia[0] || {};
@@ -3511,6 +3511,8 @@ function pintarTonica(ancho) {
     c.append(n);
   }
 }
+// Pads graves para psy: [nombre, progresión, escala].
+const PADS_PROFUNDOS = [["Hipnótico", "i_bII", "frigio"], ["Con bajada", "drone_modal", "frigio"], ["Oriental", "i_bII_bVII_i", "frigio_dominante"]];
 // Los controles de una armonía (la del tema o la de un bloque).
 function controlesArmonia(b, set, bi) {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
@@ -3553,6 +3555,10 @@ function controlesArmonia(b, set, bi) {
         el("select", {"aria-label": "Pulso", title: "Sostenido o pulsado (golpes por compás)", onchange: (ev) => set("pulso", +ev.target.value)},
           [[0, "Sostenido"], [2, "Pulso 2"], [3, "Pulso 3"], [4, "Pulso 4"], [5, "Pulso 5"], [6, "Pulso 6"], [8, "Pulso 8"]].map(([v, n]) => el("option", {value: v, textContent: n, selected: (b.pulso || 0) === v}))),
         el("label", {className: "ce-fila", title: "Parte de la progresión y la va variando (como «Al azar» en la app)"}, [el("input", {type: "checkbox", checked: !!b.azar, onchange: (ev) => set("azar", ev.target.checked)}), "al azar"])])),
+    b.modo === "viaje" ? null : grupo("Pads profundos", el("div", {className: "x-chips"}, [
+      ...PADS_PROFUNDOS.map(([nombre, progresion, escala]) => boton(nombre, () => set({progresion, escala, acordes: "", cada: 8, acorde: "quintas", textura: "raiz_acorde", pulso: 0, azar: false, profundo: true, modo: "progresion"}),
+        {"aria-pressed": b.profundo && b.progresion === progresion && b.escala === escala ? "true" : "false"})),
+      el("label", {className: "ce-fila", title: "Voces juntas, una octava abajo, sin sorpresas ni suspensiones"}, [el("input", {type: "checkbox", checked: !!b.profundo, onchange: (ev) => set("profundo", ev.target.checked)}), "grave"])])),
     grupo(`Tono ${b.tono > 0 ? "+" : ""}${b.tono || 0} semitonos`, el("div", {className: "x-chips"}, [
       boton("−1", () => set("tono", Math.max(-12, (b.tono || 0) - 1))), boton("0", () => set("tono", 0)), boton("+1", () => set("tono", Math.min(12, (b.tono || 0) + 1)))]))];
 }
@@ -4621,7 +4627,8 @@ function cambiarLargoParte(i, n) {
   const p = E.arreglo.partes[i];
   const nuevo = Math.max(1, p.compases + n), d = nuevo - p.compases;
   if (!d) return;
-  cambio((a) => { const fin = inicioDe(i) + p.compases; correrDesde(a, d > 0 ? fin : fin + d, d); a.partes[i].compases = nuevo; ajustarArmonia(a); });
+  cambio((a) => { const fin = inicioDe(i) + p.compases; Partes.cambiarLargo(a, i, d); ajustarArmonia(a);
+    if (a.desde >= fin) a.desde += d; else if (a.desde > fin + d) a.desde = fin + d; });
 }
 const MAX_PARTES_TEMA = 64;
 let cuantasPartes = 1;

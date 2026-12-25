@@ -278,7 +278,86 @@
   }
   // Semitonos desde la tónica hasta una nota: hacia abajo, salvo que quede a más de una quinta (ahí, arriba).
   const semisDe = (pc, tonica) => { let s = -((((tonica - pc) % 12) + 12) % 12); return s < -7 ? s + 12 : s + 0; };
-  const api = {ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  // Alargar (n > 0) o acortar (n < 0) la parte `i`: todo lo suyo se reajusta al nuevo final.
+  //  · los clips que llegaban al final siguen hasta el nuevo (se repiten); un remate corto (≤ 1 compás) se mueve;
+  //  · transiciones, Mezcla y tónica: lo que cubre la parte entera se estira; lo pegado al final (rise, fill) va con él;
+  //  · golpes del último compás van con el final; una curva que llega al final se estira o encoge completa.
+  function cambiarLargo(a, i, n) {
+    const c0 = inicio(a, i), L = a.partes[i].compases;
+    n = Math.max(1, L + n) - L;
+    if (!n) return;
+    const C = c0 + L, S = c0 * 16, E = C * 16, N = n * 16, E2 = E + N;
+    const fin = (r) => r.desde + r.pasos;
+    const remates = a.regiones.filter((r) => r.desde > S && r.pasos <= 16 && fin(r) === E && r.desde + N >= S);
+    const antes = remates.map((m) => a.regiones.filter((r) => !remates.includes(r) && r.pista === m.pista && fin(r) === m.desde && fin(r) > S).map((r) => r.id));
+    let res = a.regiones.filter((r) => !remates.includes(r));
+    const poner = (r, x, y, base) => { const t = trozo(a, r, x, y); if (t) base.push(Object.assign(t, {id: x === r.desde ? r.id : t.id, calla_fin: y === fin(r) || y === E2 ? r.calla_fin || 0 : 0})); return t; };
+    const nuevas = [];
+    for (const r of res) {
+      if (n > 0) {
+        if (fin(r) < E || r.desde >= E) { if (r.desde >= E) r.desde += N; nuevas.push(r); continue; }
+        const sigue = fin(r) > E ? trozo(a, r, E, fin(r)) : null;
+        if (r.desde < E) { const izq = sigue ? Object.assign(trozo(a, r, r.desde, E), {id: r.id, calla_fin: 0}) : r; izq.pasos = E2 - izq.desde; nuevas.push(izq); }
+        if (sigue) nuevas.push(Object.assign(sigue, {desde: E2}));
+      } else {
+        if (fin(r) <= E2) { nuevas.push(r); continue; }
+        if (r.desde >= E) { r.desde += N; nuevas.push(r); continue; }
+        if (r.desde < E2) poner(r, r.desde, E2, nuevas);
+        if (fin(r) > E) { const t = trozo(a, r, E, fin(r)); if (t) nuevas.push(Object.assign(t, {desde: E2})); }
+      }
+    }
+    res = nuevas;
+    remates.forEach((m, k) => {
+      const x = m.desde + N, y = x + m.pasos;
+      for (const r of res.filter((r) => r.pista === m.pista)) {
+        if (antes[k].includes(r.id)) { r.pasos = x - r.desde; continue; }
+        if (r.desde < y && fin(r) > x) { if (r.desde < x) r.pasos = x - r.desde; else r.pasos = 0; }
+      }
+      res.push(Object.assign(m, {desde: x}));
+    });
+    a.regiones = res.filter((r) => r.pasos > 0);
+    // Bloques con desde/hasta, en la unidad de la lista (u = 16 pasos, 1 compás en la tónica).
+    const mover = (x, s, e, d, u) => {
+      const e2 = e + d;
+      let {desde, hasta} = x;
+      if (desde >= e) { desde += d; hasta += d; }
+      else if (hasta > e) { if (desde >= e - 2 * u) { desde = Math.max(s, desde + d); hasta += d; } else hasta = Math.max(desde + 1, hasta + d); }
+      else if (hasta === e) { if (desde > s) desde = Math.max(s, e2 - (hasta - desde)); hasta = e2; }
+      else if (hasta > e2) hasta = e2;
+      return hasta > desde ? Object.assign(x, {desde, hasta}) : null;
+    };
+    for (const k of ["transiciones", "mezcla"]) if (a[k]) a[k] = a[k].map((x) => mover(x, S, E, N, 16)).filter(Boolean);
+    if (a.tonica) a.tonica = a.tonica.map((x) => {
+      const m = mover({desde: x.desde, hasta: x.desde + x.compases}, c0, C, n, 1);
+      return m ? Object.assign(x, {desde: m.desde, compases: m.hasta - m.desde}) : null;
+    }).filter(Boolean);
+    for (const p of a.pistas) {
+      for (const k of ["patches", "golpes"]) if (p[k]) p[k] = p[k].map((z) => {
+        if (z[0] >= E || (k === "golpes" && z[0] >= E - 16 && z[0] + N >= S)) return [z[0] + N, ...z.slice(1)];
+        return z[0] < E2 ? z : null;
+      }).filter(Boolean).sort((u, v) => u[0] - v[0]);
+      for (const [cc, pts] of Object.entries(p.auto || {})) {
+        const s6 = S * 6, e6 = E * 6, llega = pts.some((z) => z[0] >= e6 - 96 && z[0] < e6) && pts.some((z) => z[0] >= s6 && z[0] < e6 - 96);
+        const xs = pts.map((z) => {
+          if (z[0] >= e6) return [z[0] + N * 6, ...z.slice(1)];
+          if (llega && z[0] >= s6) return [s6 + Math.round((z[0] - s6) * (E2 - S) / (E - S)), ...z.slice(1)];
+          return z[0] < E2 * 6 ? z : null;
+        }).filter(Boolean);
+        if (xs.length) p.auto[cc] = xs; else delete p.auto[cc];
+      }
+    }
+    for (const b of a.armonia || []) {
+      if (n > 0) { if (b.desde >= C) b.desde += n; else if (b.desde + b.compases >= C) b.compases += n; continue; }
+      const ini = Math.max(b.desde, C + n), f = Math.min(b.desde + b.compases, C);
+      if (f > ini) b.compases -= f - ini;
+      if (b.desde >= C) b.desde += n; else if (b.desde > C + n) b.desde = C + n;
+    }
+    if (a.armonia) a.armonia = a.armonia.filter((b) => b.compases > 0);
+    if (a.loop) for (const k of ["desde", "hasta"]) { if (a.loop[k] >= C) a.loop[k] += n; else if (a.loop[k] > C + n) a.loop[k] = C + n; }
+    a.partes[i].compases = L + n;
+  }
+
+  const api = {cambiarLargo, ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

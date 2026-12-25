@@ -60,3 +60,23 @@ console.log("partes (marcas): TODO OK");
   assert.strictEqual(a.armonia.reduce((s, b) => s + b.compases, 0), 32);
   console.log("partes (tónica): TODO OK");
 }
+
+// Alargar y acortar una parte: clips, remates, transiciones, Mezcla, tónica, golpes, automatización y armonía.
+const largo = () => ({partes: [{compases: 8}, {compases: 8}], clips: {a: {compases: 4}, f: {compases: 1}},
+  pistas: [{id: "s", golpes: [[127, 1]], auto: {74: [[0, 0], [767, 127]]}}],
+  regiones: [{id: "r1", pista: "s", clip: "a", desde: 0, pasos: 112}, {id: "fill", pista: "s", clip: "f", desde: 112, pasos: 16}, {id: "r2", pista: "s", clip: "a", desde: 128, pasos: 128}],
+  transiciones: [{id: "rise", desde: 64, hasta: 128}, {id: "todo", desde: 0, hasta: 128}, {id: "sig", desde: 240, hasta: 256}],
+  mezcla: [{id: "m", desde: 112, hasta: 128}], tonica: [{desde: 0, compases: 8}], armonia: [{desde: 0, compases: 8}, {desde: 8, compases: 8}], loop: {desde: 0, hasta: 8}});
+for (const n of [4, -4]) {
+  const a = largo(), e = 128 + n * 16; P.cambiarLargo(a, 0, n);
+  const rg = (id) => { const r = a.regiones.find((x) => x.id === id); return [r.desde, r.pasos]; };
+  const tr = (id) => { const t = a.transiciones.find((x) => x.id === id); return [t.desde, t.hasta]; };
+  assert.deepStrictEqual([rg("r1"), rg("fill"), rg("r2")], [[0, e - 16], [e - 16, 16], [e, 128]], "clips " + n);
+  assert.deepStrictEqual([tr("rise"), tr("todo"), tr("sig")], [[e - 64, e], [0, e], [240 + n * 16, 256 + n * 16]], "transiciones " + n);
+  assert.deepStrictEqual([a.mezcla[0].desde, a.mezcla[0].hasta, a.tonica[0].compases, a.loop.hasta], [e - 16, e, 8 + n, 8 + n]);
+  assert.strictEqual(a.pistas[0].golpes[0][0], 127 + n * 16);
+  assert.ok(Math.abs(a.pistas[0].auto[74][1][0] - e * 6) <= 2, "la curva llega al final");
+  assert.deepStrictEqual(a.armonia.map((b) => [b.desde, b.compases]), [[0, 8 + n], [8 + n, 8]]);
+  assert.strictEqual(a.partes[0].compases, 8 + n);
+}
+console.log("partes (largo): TODO OK");

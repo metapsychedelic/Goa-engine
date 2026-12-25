@@ -325,6 +325,15 @@ function panelPads() {
       (v) => { p.textura = v; renderMotores(); guardar(); }, 3)),
     ayuda(p.textura === "nota" ? "Solo la raíz de cada acorde, grave: una guía clara de la progresión para programar encima."
       : p.textura === "raiz_acorde" ? "El acorde con su raíz una octava abajo. Ocupa una voz del sinte." : "Acordes completos."),
+    campo("Pads profundos", segmentado([["i_bII|frigio", "Hipnótico"], ["drone_modal|frigio", "Con bajada"], ["i_bII_bVII_i|frigio_dominante", "Oriental"]],
+      p.octava === -1 && p.apertura === "cerrada" ? `${p.progresion}|${cfg.musica.escala}` : "", (v) => {
+        const [progresion, escala] = v.split("|");
+        Object.assign(p, {progresion, acorde: "quintas", textura: "raiz_acorde", apertura: "cerrada", octava: -1, cambia_cada: 8,
+          variacion: 0, suspensiones: 0, pulso: 0, ritmo: "euclides", azar: false, drone: false});
+        cfg.musica.escala = escala;
+        if (cfg.armonia_tema) cfg.armonia_tema.escala = escala;
+        renderMotores(); guardar(); }, 3)),
+    ayuda("Graves y sin sorpresas, un acorde cada 8 compases. También cambian la escala de todo el tema."),
     bloqueVariante(p, "pads", "pads"),
     el("div", {className: "card principales"}, [
       el("label", {className: "campo"}, ["Progresión", (() => { const s = select(PROGRESIONES, "progresion");

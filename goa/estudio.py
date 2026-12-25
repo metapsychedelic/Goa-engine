@@ -1063,6 +1063,8 @@ def validar_bloque(b, tema):
             "acorde": b.get("acorde") if b.get("acorde") in _pads_mod().ACORDES else "menor_add9",
             "textura": b.get("textura") if b.get("textura") in _pads_mod().TEXTURAS else "acordes",
             "pulso": _num(b.get("pulso"), 0, 0, 8), "azar": bool(b.get("azar")),
+            # Pad grave: voces juntas, una octava abajo, sin sorpresas ni suspensiones.
+            "profundo": bool(b.get("profundo")),
             # False: usa la armonía del tema (como «armonía propia» apagada en una escena de la app).
             "propia": b.get("propia", True) is not False,
             # Giro al cerrar la frase (como en el psy): todo se desplaza en paralelo en los últimos compases
@@ -1088,7 +1090,7 @@ def _pads_mod():
 
 
 CAMPOS_TEMA_ARMONIA = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma",
-                       "acorde", "textura", "pulso", "azar", "giro", "giro_cada")
+                       "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada")
 
 
 def validar_armonia_tema(d, tema):
@@ -1273,6 +1275,8 @@ def con_armonia(cfg, bloque, motor_id):
         c["musica"]["conjunto"] = "motores"
         c["pads"]["progresion"], c["pads"]["cambia_cada"] = bloque["progresion"], bloque["cada"]
         c["pads"]["azar"] = False
+        if bloque.get("profundo"):
+            c["pads"].update(apertura="cerrada", octava=-1, variacion=0.0, suspensiones=0.0, drone=False)
         if motor_id != "pads":
             c["pads"]["activo"], c["pads"]["suenan"] = True, False   # guían la armonía sin sonar
     return c
