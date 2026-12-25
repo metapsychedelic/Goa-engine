@@ -357,7 +357,14 @@
     a.partes[i].compases = L + n;
   }
 
-  const api = {cambiarLargo, ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  // Al cambiar los acordes de [c0, c1): los viajes de tónica de ahí los tenían en pausa (y el cambio no se oía); se sueltan.
+  function soltarAcordes(a, c0, c1) {
+    const xs = (a.tonica || []).filter((x) => !x.acordes && x.desde < c1 && x.desde + x.compases > c0);
+    for (const x of xs) x.acordes = true;
+    return xs.length;
+  }
+
+  const api = {soltarAcordes, cambiarLargo, ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1148,7 +1148,17 @@ def validar_contexto(c):
         return None
     return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
             "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0],
-            **({"pura": True} if c.get("pura") else {})}
+            **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {})}
+
+
+def _cerca(ctx, destino):
+    """El destino con el acorde por el camino más corto (♭VI baja dos grados en vez de subir cinco): lo compuesto en
+    el Taller (`cerca`) sigue los acordes sin salirse de su registro."""
+    if destino is None or not ctx.get("cerca"):
+        return destino
+    n = len(_ton(destino[0], destino[1]).intervalos)
+    g = destino[2] % n
+    return (destino[0], destino[1], g - n if g > n // 2 else g, destino[3])
 
 
 def raices_de(bloque, compases):
@@ -2123,6 +2133,7 @@ class Estudio:
             vuelta = esc["compases"] * TICKS_POR_COMPAS
             # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
             juntas = [(esc["pista"], esc["notas"], esc.get("contexto"))] + [(j["pista"], j["notas"], j.get("contexto")) for j in esc.get("junto") or [] if j.get("pista") in pistas]
+            bloques_e = bloques_por_compas(a)
             arm_esc, arm_esc_pura = armonia_por_compas(a), armonia_por_compas(a, pura=True)
             arm_esc_c, arm_esc_c_pura = armonia_por_compas(a, centro=True), armonia_por_compas(a, pura=True, centro=True)
             for pid, notas_p, ctx_e in juntas:
@@ -2142,8 +2153,11 @@ class Estudio:
                         if ctx_e is not None:
                             cc_e = (t // TICKS_POR_COMPAS) % len(ctx_e["raices"])
                             dest = (k + t) // TICKS_POR_COMPAS
+                            # «Solo el pad»: lo demás queda en la tónica, igual que en la línea de tiempo.
+                            solo_pad = pid != "pads" and dest < len(bloques_e) and (bloques_e[dest] or {}).get("modo") == "progresion" and bloques_e[dest].get("guia") == "solo"
+                            des = (arm_esc_c_pura if de_casa else arm_esc_pura) if solo_pad else destinos_e
                             nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
-                                                          destinos_e[dest] if dest < len(destinos_e) else None)))
+                                                          _cerca(ctx_e, des[dest]) if dest < len(des) else None)))
                         if p.get("tipo") == "samples":
                             j = nota - NOTA_SLOT
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
@@ -2249,7 +2263,7 @@ class Estudio:
                         if de_casa:
                             destinos = con_centro_pura if destinos is por_compas_pura else con_centro
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      destinos[dest] if dest < len(destinos) else None)
+                                      _cerca(ctx, destinos[dest]) if dest < len(destinos) else None)
                     n = max(0, min(127, nota + transp))
                     if p.get("tipo") == "samples":
                         slots = p.get("slots") or []

@@ -669,6 +669,21 @@ if __name__ == "__main__":
         return out
     todo &= ok(set(suena("solo", False)) == {65} and set(suena("pad", False)) != {65} and set(suena("pad", True)) == {65},
                "solo el pad: lo demás queda en la tónica; el pad guía: lo generado con acordes los sigue (lo puro no se mueve)")
+    # Lo del Taller (`cerca`): sigue los acordes por el camino más corto; ♭VI baja a La♭/Re♭ en vez de subir una sexta.
+    def cerca(guia, escucha):
+        arm = [dict(a0["armonia"][0], progresion="i_bVI_bVII", cada=1, guia=guia, acordes="", tonica="F", escala="frigio", tono=0)]
+        ctx_c = estudio.validar_contexto(dict(ctx_g, cerca=True))
+        arr = estudio.validar(dict(a0, armonia=arm, tonica=[], clips={} if escucha else {"c": {"nombre": "x", "compases": 4, "notas": riff, "contexto": ctx_c}},
+                                   regiones=[] if escucha else [{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+        e = estudio.Estudio(dict(arr, activo=True))
+        if escucha:
+            e.escucha = {"pista": "sec0", "notas": riff, "compases": 4, "contexto": ctx_c, "desde": 0, "pasos": 64, "loop": False, "junto": []}
+        e.compilar()
+        return [n for t in sorted(e.eventos) for _s, _c, n, _v, _d in e.eventos[t]]
+    linea = cerca("pad", False)
+    todo &= ok(set(linea[:4]) == {65} and set(linea[4:8]) == {61} and set(linea[8:12]) == {63} and linea == cerca("pad", True)
+               and set(cerca("solo", False)) == {65} and set(cerca("solo", True)) == {65},
+               "lo compuesto en el Taller sigue los acordes en su registro, igual en la línea y al escuchar")
     b2 = estudio.validar_bloque({"modo": "progresion", "progresion": "i_bII", "acordes": "0 3 6", "guia": "x", "forma": "sus2"}, a0["tema"])
     todo &= ok(b2["acordes"] == "0 3 6" and b2["guia"] == "pad" and b2["forma"] == "sus2" and estudio.raices_de(dict(b2, cada=1), 4) == [0, 3, 6, 0],
                "bloque con acordes propios, quién manda y la forma del pad en el viaje")

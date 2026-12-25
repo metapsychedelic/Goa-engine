@@ -13,6 +13,7 @@
     h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
+  const esBajo = (p) => p.id === "bajo" || p.papel === "bajo";
   const orden = (n) => n.slice().sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3]);
   const firma = (n) => "cr" + Math.floor(dado(JSON.stringify(orden(n))) * 1e12).toString(36);
   const vacio = (a, r) => r.clip && a.clips[r.clip] && !a.clips[r.clip].notas.length;
@@ -72,10 +73,10 @@
     for (const n of m.notas) veces[n[1] % 12] = (veces[n[1] % 12] || 0) + 1;
     const raizNota = +Object.keys(veces).sort((x, y) => veces[y] - veces[x])[0];
     const tope = Math.max(...m.notas.map((n) => n[1]));
-    const umbral = p.id === "bajo" ? Math.max(0.55, nivel) : nivel;
+    const umbral = esBajo(p) ? Math.max(0.55, nivel) : nivel;
     let res = m.notas.filter((n) => nivel >= 0.97 || prioridad(n, raizNota, seed, sp) <= umbral).map((n) => n.slice());
     if (!res.length) res = [m.notas[0].slice()];
-    if (p.id !== "bajo") {
+    if (!esBajo(p)) {
       for (const n of res) {
         const compas = Math.floor(n[0] / 96);
         if (op.octava && n[1] > tope - 12) n[1] -= 12;          // la octava alta se guarda para el clímax
@@ -95,7 +96,8 @@
     return orden(res);
   }
 
-  // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso}. `solo` = índice de una sola parte.
+  // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso, todas: todas las voces en cada parte (las de
+  // acompañamiento, con menos notas) en vez de que entren solo con más energía}. `solo` = índice de una sola parte.
   function criar(a, im, op, solo) {
     const i1 = a.partes.findIndex((p) => p.punto === 1);
     if (!op.tramo && i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
@@ -105,7 +107,7 @@
     const mats = new Map(pistas.map((p) => [p.id, material(a, p, S0, E0)]));
     const conMaterial = pistas.filter((p) => mats.get(p.id));
     if (!conMaterial.length) return {error: "La parte madre no tiene notas: llénala primero"};
-    const voces = conMaterial.filter((p) => p.tipo === "notas" && p.id !== "bajo").map((p) => p.id);
+    const voces = conMaterial.filter((p) => p.tipo === "notas" && !esBajo(p)).map((p) => p.id);
     const reservadas = (op.reservar || []).filter((x) => x !== voces[0]);
     // Las otras ★ escritas a mano también son madres; lo que les falte sale de la principal.
     const energia = (i) => a.partes[i].energia ?? 0.5;
@@ -145,10 +147,10 @@
         const suyas = a.regiones.filter((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S);
         if (suyas.some((r) => !vacio(a, r) && !criado(a, r))) { respetadas++; continue; }
         const k = voces.indexOf(p.id);
-        const pide = p.tipo !== "notas" ? 0.32 : p.id === "bajo" ? 0.42 : k <= 0 ? 0 : Math.min(0.95, 0.6 + 0.12 * (k - 1) + 0.16 * (dado("capa", sp, p.id) - 0.5));
+        const pide = p.tipo !== "notas" ? 0.32 : esBajo(p) ? 0.42 : k <= 0 || op.todas ? 0 : Math.min(0.95, 0.6 + 0.12 * (k - 1) + 0.16 * (dado("capa", sp, p.id) - 0.5));
         const m = propio || mats.get(p.id);
         const notas = nivel < pide || (reservadas.includes(p.id) && nivel < 0.97) ? []
-          : derivar(p, m, nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0});
+          : derivar(p, m, op.todas && k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0});
         if (!notas.length && parte.punto && suyas.every((r) => vacio(a, r))) continue;   // una ★ conserva sus clips por llenar
         const res = [];
         for (const r of a.regiones) {

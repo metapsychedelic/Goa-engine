@@ -51,4 +51,8 @@ for (let vez = 0; vez < 2; vez++) {
   assert.ok(de(a, 3, "bajo").every((n) => n[1] < 40), "el bajo que no se escribió viene de la ★1");
   assert.deepStrictEqual(de(a, 4, "lead"), linea(50));
 }
+// Rellenar tramo: todas las voces de la base llegan a cada parte, con menos notas; dos bajos/sintes por su papel
+a = tema(); C.criar(a, 2, {seed: 1, tramo: true, todas: true, reservar: []}, [0, 1]);
+for (const i of [0, 1]) assert.ok(de(a, i, "lead") && de(a, i, "dos") && de(a, i, "dos").length < 16, "todas las voces");
+assert.strictEqual(de(a, 0, "bajo"), null, "la intro sigue sin bajo");
 console.log("criar: TODO OK");

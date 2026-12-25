@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.252.0** — Armonía: las secuencias del Taller se componen en la tónica y siguen los acordes al sonar, por el camino más corto (`contexto.cerca`); suenan igual en la línea y en el Taller, sin reabrir la escena. «Solo el pad» vale también al escuchar en el Taller. Cambiar los acordes de un tramo suelta el viaje de tónica que los tenía en pausa. «Proponer progresiones» ya no queda tapado por acordes propios. «Rellenar tramo»: todas las secuencias de la base llegan a cada parte (las de acompañamiento, con menos notas); respeta las partes con candado.
 - **0.251.5** — El bajo que compone el Taller queda en la tónica (no sigue los acordes): misma octava en toda progresión y suena igual en el Estudio. Las escenas ya hechas se rehacen al abrirlas.
 - **0.251.4** — Taller: el filtro y la resonancia de cada escena vuelven a sonar al componer (desde 0.250 se reemplazaban por el valor de la primera parte, también al parar).
 - **0.251.3** — Se deshacen los dos cambios de sonido de 0.251.1 y 0.251.2 (subían mucho el bajo): el bajo suena como en 0.251.0.
@@ -20,7 +21,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.251.5** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.252.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj

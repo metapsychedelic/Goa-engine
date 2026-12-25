@@ -192,7 +192,7 @@ async function generarPista(t, nueva) {
     seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
-  t.seed = c.seed; t.notas = c.clip.notas; t.contexto = c.clip.contexto || contextoEscena();
+  t.seed = c.seed; t.notas = c.clip.notas; t.contexto = contextoDe(t, c.clip.contexto);
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
 async function generarJuntas() {
@@ -206,7 +206,7 @@ async function generarJuntas() {
   for (const t of seqs) {
     const x = r.pistas[t.pista];
     if (!x) continue;
-    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96); t.contexto = x.contexto || contextoEscena();
+    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96); t.contexto = contextoDe(t, x.contexto);
   }
   const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
   if (juntas.length) avisar(`${juntas.join(" y ")} salen por la misma máquina y canal: en la Relación se oyen como una sola.`);
@@ -1122,7 +1122,7 @@ async function rellenar(base, solo) {
   const tramo = tramoDe(base);
   const claves = [["c", circuit().id], ["m", kit().id], ...(madre.inst || []).map((t) => [t.uid, t.pista])], pistas = claves.map(([, p]) => p);
   const candidatas = solo != null ? [solo] : tramo.partes.filter((i) => i !== base);
-  const partes = candidatas.filter((i) => rellenable(i, pistas));
+  const partes = candidatas.filter((i) => rellenable(i, pistas) && !(solo == null && (x.partes[i].cria || {}).candado));
   if (!partes.length) return `Nada que rellenar: esas partes ya tienen cosas hechas a mano.`;
   for (const i of partes) {
     const a = inicioDe(i) * 16, b = a + x.partes[i].compases * 16, fuera = new Set(enParte(i, pistas)), res = [];
@@ -1131,22 +1131,26 @@ async function rellenar(base, solo) {
       for (const t of [Partes.trozo(x, r, r.desde, a), Partes.trozo(x, r, b, r.desde + r.pasos)]) if (t) res.push(t);
     }
     x.regiones = res;
-    if (solo != null) x.partes[i].cria = Object.assign({}, x.partes[i].cria, {seed: ((x.partes[i].cria || {}).seed || 0) + 1});
+    if (solo != null) x.partes[i].cria = Object.assign({}, x.partes[i].cria, {seed: ((x.partes[i].cria || {}).seed || 0) + 1, candado: false});
   }
-  const hecho = Criar.criar(x, base, Object.assign({seed: 1}, x.cria, {tramo: true, reservar: [], vaciar: false, intruso: false}), partes);
+  // Cada instrumento por separado (dos pueden compartir pista), y todos los de la base llegan a cada parte.
+  const suyo = prefijo(x.partes[base].escena);
+  const voces = {partes: x.partes, mezcla: [], clips: Object.assign({}, x.clips),
+    pistas: claves.map(([k, pid]) => Object.assign({}, x.pistas.find((p) => p.id === pid), {id: k, papel: pid === "bajo" ? "bajo" : ""})),
+    regiones: x.regiones.filter((r) => r.clip && r.clip.startsWith(suyo)).map((r) => Object.assign({}, r, {pista: r.clip.slice(suyo.length)}))};
+  const hecho = Criar.criar(voces, base, Object.assign({seed: 1}, x.cria, {tramo: true, todas: true, reservar: [], vaciar: false, intruso: false}), partes);
   if (hecho.error) throw new Error(`«${nombreBase}» todavía no tiene notas: compónla primero.`);
   partes.forEach((i, n) => {
     const parte = x.partes[i], L = parte.compases, S0 = inicioDe(i) * 16, id = parte.escena || nuevoId() + n, pre = prefijo(id);
     const st = JSON.parse(JSON.stringify(madre)), notasDe = {};
     for (const [k, pid] of claves) {
-      const r = x.regiones.find((q) => q.pista === pid && q.desde === S0 && q.clip.startsWith(`cr${i}_`));
+      const r = voces.regiones.find((q) => q.pista === k && q.desde === S0 && q.clip.startsWith(`cr${i}_`));
       if (!r) { notasDe[k] = []; continue; }
-      const c = x.clips[r.clip], largoClip = c.compases * 96, notas = [];
+      const c = voces.clips[r.clip], largoClip = c.compases * 96, notas = [];
       for (let t0 = 0; t0 < L * 96; t0 += largoClip) for (const [t, ...v] of c.notas) if (t0 + t < L * 96) notas.push([t0 + t, ...v]);
       notas.sort(orden); notasDe[k] = notas;
-      delete x.clips[r.clip];
       x.clips[pre + k] = Object.assign({}, c, {compases: L, notas, seed: Criar.firma(notas)}, c.contexto ? {contexto: ajustarContexto(c.contexto, L)} : {});
-      Object.assign(r, {id: "r" + pre + k, clip: pre + k});
+      x.regiones.push(Object.assign({}, r, {id: "r" + pre + k, pista: pid, clip: pre + k}));
     }
     Object.assign(st, {criada: {base: nombreBase}, compases: L, firmas: {}, editadas: {}, entradas: {}, tipos: {}});
     delete st.conector;
@@ -1159,6 +1163,8 @@ async function rellenar(base, solo) {
     x.taller = Object.assign({}, x.taller, {[id]: st});
     parte.escena = id;
   });
+  const usados = new Set(x.regiones.map((r) => r.clip));
+  for (const [cid, c] of Object.entries(x.clips)) if (!usados.has(cid) && (c.origen === "cria" || !c.notas.length) && /^(cr|pc)/.test(cid)) delete x.clips[cid];
   await guardarArreglo();
   const hechas = `Rellenadas desde «${nombreBase}»: ${partes.map((i) => `«${x.partes[i].nombre}»`).join(", ")}.`;
   return hechas + (partes.length < candidatas.length ? ` ${candidatas.length - partes.length} con cosas hechas a mano, sin tocar.` : "");
@@ -1219,11 +1225,18 @@ function armoniaEscena() {
   const x = b || (tema.tonica ? {tonica: tema.tonica, escala: tema.escala || "frigio"} : null);
   return x ? Object.assign({}, x, {desde: 0}) : undefined;
 }
-// El bajo del Taller se compone en la tónica, sin seguir los acordes, y así suena igual aquí y en la línea en su
-// octava de siempre. Sin esto el servidor, con «El pad guía», lo generaba sobre los acordes (hasta una octava más abajo).
+// Lo del Taller se compone siempre en la tónica (sin esto el servidor, con «El pad guía», lo hacía sobre los acordes
+// y al cambiar la armonía en la línea saltaba de octava). El bajo se queda ahí; las secuencias siguen los acordes al
+// sonar, por el camino más corto (`cerca`), y así suenan igual aquí y en la línea sin volver a abrir la escena.
 function armoniaPara(t) {
   const x = armoniaEscena();
-  return x && t.pista === "bajo" ? Object.assign(x, {guia: "solo"}) : x;
+  return x && ["bajo", "secuencia"].includes(tipoMotor(t.pista)) ? Object.assign(x, {guia: "solo"}) : x;
+}
+function contextoDe(t, ctx) {
+  const c = ctx || contextoEscena();
+  if (!c || tipoMotor(t.pista) !== "secuencia") return c;
+  const {pura, ...resto} = c;
+  return Object.assign(resto, {raices: [0], cerca: true});
 }
 // En qué compás de su bloque de armonía empieza la escena (así el clip trae los mismos acordes que su tramo).
 function desdeBloque() {
@@ -1247,6 +1260,7 @@ function ponerArmonia(a, i, cambios) {
   const c0 = Partes.inicio(a, i), L = a.partes[i].compases, previo = bloqueDe(a, i) || Partes.bloqueBase(a);
   Partes.reemplazarArmonia(a, c0, c0 + L, [Object.assign({}, previo, {desde: c0, compases: L, propia: true}, cambios)]);
   Partes.ajustarArmonia(a);
+  Partes.soltarAcordes(a, c0, c0 + L);
 }
 function vistaTema() {
   const a = arreglo, n = a.partes.length;

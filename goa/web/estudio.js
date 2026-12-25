@@ -2977,12 +2977,20 @@ function caminoBloque(b) {
   if (b.acordes) return b.acordes.split(/\s+/).map(Number);
   return (E.progresiones[b.progresion] || [0]).slice();
 }
+// Lo que cambia los acordes: si un viaje de tónica los tenía en pausa ahí, se sueltan para que el cambio se oiga.
+const CAMBIA_ACORDES = ["progresion", "acordes", "modo", "viaje", "giro", "cada", "tono", "guia"];
+function oirAcordes(a, bloques, claves) {
+  if (claves && !claves.some((k) => CAMBIA_ACORDES.includes(k))) return;
+  const n = bloques.reduce((s, b) => s + Partes.soltarAcordes(a, b.desde, b.desde + b.compases), 0);
+  if (n) aviso("El viaje de tónica de ese tramo ahora también lleva los acordes de la armonía (antes los dejaba en pausa)");
+}
 // Cambia un acorde del bloque (índice dentro de su camino): el bloque pasa a tener acordes propios.
 function cambiarAcorde(bi, k, g) {
   cambio((a) => {
     const b = a.armonia[bi], cam = caminoBloque(b);
     cam[k] = g;
     if (b.modo === "viaje") b.viaje = cam.join(" "); else b.acordes = cam.join(" ");
+    oirAcordes(a, [b]);
   });
 }
 function selectorAcorde(bi, k, g, extra) {
@@ -3048,7 +3056,7 @@ function padMueveArmonia(a0, b0, prog, cada) {
   }
   let toco = 0;
   for (const b of arm) if (b.desde >= c0 && b.desde + b.compases <= c1 && b.modo !== "viaje") {
-    b.progresion = prog; b.acordes = ""; if (cada) b.cada = cada; toco++;
+    b.progresion = prog; b.acordes = ""; if (cada) b.cada = cada; oirAcordes(E.arreglo, [b]); toco++;
   }
   if (toco) aviso(`El pad cambió la armonía de los compases ${c0 + 1}–${c1} a ${prog.replace(/_/g, "–")}`);
 }
@@ -4861,6 +4869,8 @@ function aplicarArmoniaPropuesta() {
   const o = P.opciones[P.i];
   E.arreglo.armonia[P.bloque].progresion = o.progresion;
   E.arreglo.armonia[P.bloque].modo = "progresion";
+  E.arreglo.armonia[P.bloque].acordes = "";      // si no, los acordes cambiados a mano tapaban la propuesta
+  oirAcordes(E.arreglo, [E.arreglo.armonia[P.bloque]]);
   pintar(); guardar();
 }
 
@@ -5248,8 +5258,8 @@ function pintarTabArmonia(cuerpo) {
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   if (!b) return;
   const tema = armoniaTema(E.arreglo);
-  const setTema = (k, v) => cambio((a) => { Object.assign(armoniaTema(a), typeof k === "object" ? k : {[k]: v}); });
-  const setBloque = (k, v) => cambio(() => { Object.assign(b, typeof k === "object" ? k : {[k]: v}); });
+  const setTema = (k, v) => cambio((a) => { const x = typeof k === "object" ? k : {[k]: v}; Object.assign(armoniaTema(a), x); oirAcordes(a, a.armonia.filter((y) => y.propia === false), Object.keys(x)); });
+  const setBloque = (k, v) => cambio((a) => { const x = typeof k === "object" ? k : {[k]: v}; Object.assign(b, x); oirAcordes(a, [b], Object.keys(x)); });
   const pad = E.arreglo.pistas.find((p) => p.id === "pads");
   cuerpo.append(el("div", {className: "arm-cols"}, [
     el("div", {className: "arm-col"}, [
