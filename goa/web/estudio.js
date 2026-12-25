@@ -946,6 +946,7 @@ function pintarInspector(ins) {
     el("div", {className: "botones"}, [boton("Duplicar después", duplicar, "Ctrl+D"), boton("Copiar", copiar, "Ctrl+C"),
       boton("Partir", dividir, "S · en el punto marcado"), boton("Borrar", borrar, "Supr"),
       (r.recorte || 0) || r.pasos !== clip.compases * 16 ? boton("Clip entero", () => cambio(() => { r.recorte = 0; r.pasos = clip.compases * 16; }), "Quita los recortes") : null])]);
+  datos.append(panelReparto(r));
   const roll = el("div", {className: "roll"});
   roll.style.backgroundImage = svgClip(clip, 180);
   roll.style.backgroundRepeat = "no-repeat";
@@ -1303,10 +1304,63 @@ function fuentesCC(p) {
   return caja;
 }
 
+// --- Repartir en dos voces (reparto.js) ---
+
+const REPARTO = {abierto: false, a: "", b: "", modo: "gesto", invertir: false, octava: 0};
+
+function panelReparto(r) {
+  const pistas = E.arreglo.pistas.filter((p) => (p.tipo || "notas") === "notas" && !p.vivo);
+  if (!pistas.some((p) => p.id === r.pista) || pistas.length < 2) return "";
+  if (!pistas.some((p) => p.id === REPARTO.a)) REPARTO.a = r.pista;
+  if (!pistas.some((p) => p.id === REPARTO.b) || REPARTO.b === REPARTO.a) REPARTO.b = pistas.find((p) => p.id !== REPARTO.a).id;
+  const sel = (txt, k, opciones) => el("label", {className: "fila"}, [el("span", {textContent: txt}),
+    el("select", {onchange: (ev) => { REPARTO[k] = ev.target.value; pintar(); }},
+      opciones.map(([v, t]) => el("option", {value: v, textContent: t, selected: String(REPARTO[k]) === String(v)})))]);
+  const voces = pistas.map((p) => [p.id, p.nombre]);
+  const caja = el("details", {className: "ed-plegable", open: REPARTO.abierto, ontoggle: (ev) => { REPARTO.abierto = ev.target.open; }}, [
+    el("summary", {textContent: "Repartir en dos voces"}),
+    sel("Voz A", "a", voces), sel("Voz B", "b", voces),
+    sel("Cómo", "modo", [["gesto", "slides a la A, lo suelto a la B"], ["24", "turnos de 1 tiempo"], ["48", "turnos de medio compás"], ["96", "turnos de 1 compás"], ["192", "turnos de 2 compases"]]),
+    sel("Octava de la B", "octava", [[-2, "−2"], [-1, "−1"], [0, "igual"], [1, "+1"], [2, "+2"]]),
+    el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: REPARTO.invertir, onchange: (ev) => { REPARTO.invertir = ev.target.checked; }}), el("span", {textContent: "Invertir las voces"})]),
+    el("button", {type: "button", textContent: "Repartir", onclick: () => repartirRegion(r)}),
+    el("p", {className: "es-ayuda", textContent: "Reemplaza lo que haya en ese tramo en las dos pistas. El clip original queda en el banco; Ctrl+Z deshace."})]);
+  return caja;
+}
+
+function repartirRegion(r) {
+  const clip = E.arreglo.clips[r.clip], compases = Math.ceil(r.pasos / 16);
+  if (REPARTO.a === REPARTO.b) return aviso("Elige dos pistas distintas", true);
+  if (compases > 256) return aviso("La región es muy larga: pártela primero (S)", true);
+  if (Object.keys(E.arreglo.clips).length + 2 > 500) return aviso("El banco de clips está lleno", true);
+  // Lo que se reparte es lo que suena del clip: con sus modificadores y tarjetas ya aplicados.
+  let notas = aplicarMods(clip.notas, clip.compases, clip.mods, clip.contexto || bloqueEn(r.desde));
+  if (clip.tarjetas) notas = aplicarTarjetas(notas, clip.compases, clip.tarjetas, clip.contexto);
+  const voces = repartirVoces(extenderNotas(notas, clip.compases, r.recorte || 0, r.pasos), REPARTO.modo, REPARTO.invertir);
+  if (!voces[0].length || !voces[1].length)
+    return aviso(REPARTO.modo === "gesto" ? "Ahí no hay slides y notas sueltas a la vez: usa los turnos" : "Todo caería en una sola voz: usa turnos más cortos", true);
+  const destinos = [REPARTO.a, REPARTO.b], nuevas = [];
+  cambio((a) => {
+    a.regiones = a.regiones.filter((x) => x.id !== r.id);
+    destinos.forEach((pista, k) => {
+      const cid = id("c"), copia = JSON.parse(JSON.stringify(clip));
+      delete copia.mods; delete copia.tarjetas; delete copia.gen;   // si no, al cambiar la armonía se rehacía entero
+      a.clips[cid] = Object.assign(copia, {nombre: `${clip.nombre} · ${k ? "B" : "A"}`.slice(0, 48), compases, notas: voces[k]});
+      vaciar(r.desde, r.desde + r.pasos, [pista]);
+      const extra = {pista, clip: cid, recorte: 0};
+      if (k) extra.transponer = Math.max(-24, Math.min(24, (r.transponer || 0) + 12 * +REPARTO.octava));
+      const nueva = copiaRegion(r, extra);
+      a.regiones.push(nueva);
+      nuevas.push(nueva.id);
+    });
+  });
+  elegir(nuevas); pintar();
+}
+
 // --- Capa «Fin de frase» (goa/fin_frase.py): remates, resolución y adornos al sonar ---
 
 const FIN_DEF = {activo: false, seed: "F1", frase: 4, donde: "frase", remate: false, estilo: "", var: 0.3, pack: 0, larga: 0, marca: 1,
-  fusas: 0, resolver: "tonica", llegada: "directo", zona: 8, cierre: false, raga: "hijaz", adornos: 0, bend: false, bend_rango: 2};
+  fusas: 0, resolver: "tonica", llegada: "directo", zona: 8, cierre: false, raga: "hijaz", adornos: 0, trino: 0, ligado: true, bend: false, bend_rango: 2};
 const NOMBRE_MODO_FIN = {auto: "automático", propio: "propio", sin: "sin capa", mano: "a mano (suena el clip)"};
 const NOMBRES_RAGA = {hijaz: "Hijaz (Goa israelí)", bhairav: "Bhairav", bhairavi: "Bhairavi", todi: "Todi", marwa: "Marwa"};
 function capaFin(p) {
@@ -1370,6 +1424,8 @@ function seccionFin(p) {
   caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Adornos"}),
     sel("Raga", "raga", Object.keys(NOMBRES_RAGA), NOMBRES_RAGA),
     rango("Adornos", "adornos", (v) => v ? `${pct(v)} de las notas del último compás` : "sin adornos"),
+    rango("Trino de semitono", "trino", (v) => v ? `${pct(v)} de las frases` : "apagado"),
+    c.trino ? check("Trino ligado (con mono, legato y glide en el sinte, desliza)", "ligado") : null,
     check("Pitch bend (meend y andolan; vuelve siempre a 0)", "bend"),
     c.bend ? grupo("Rango de bend del sinte", el("span", {className: "auto-fila"}, [
       el("input", {type: "number", min: 1, max: 48, value: c.bend_rango, style: {width: "60px"}, onchange: (ev) => set("bend_rango", Math.max(1, Math.min(48, parseInt(ev.target.value) || 2)))}),
@@ -1395,6 +1451,7 @@ function seccionFin(p) {
           [["", "no"], ["tonica", "tónica"], ["raiz", "raíz"], ["quinta", "quinta"], ["tension", "tensión"]].map(([v, t]) => el("option", {value: v, textContent: t, selected: (zp.resolver ?? c.resolver) === v})))),
         el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!(zp.cierre ?? c.cierre), onchange: (ev) => setZ("cierre", ev.target.checked)}), "cierre de la raga"]),
         grupo(`Adornos ${pct(zp.adornos ?? c.adornos)}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: zp.adornos ?? c.adornos, onchange: (ev) => setZ("adornos", parseFloat(ev.target.value))})),
+        grupo(`Trino ${pct(zp.trino ?? c.trino)}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: zp.trino ?? c.trino, onchange: (ev) => setZ("trino", parseFloat(ev.target.value))})),
         grupo(`Fusas ${pct(zp.fusas ?? c.fusas)}`, el("input", {type: "range", min: 0, max: 1, step: 0.05, value: zp.fusas ?? c.fusas, onchange: (ev) => setZ("fusas", parseFloat(ev.target.value))}))]));
     }
     if (modo === "mano") caja.append(el("p", {className: "es-ayuda", textContent: "Aquí suena el clip tal cual: edita sus notas en la pestaña Clip."}));

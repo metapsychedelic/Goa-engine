@@ -12,6 +12,8 @@ Cada pista de notas puede tener una capa (`pista["fin"]`) que se aplica en cada 
 - **Adornos** (`goa/raga.py`): kan (nota de gracia), trino en las notas que la raga hace temblar y,
   con pitch bend, meend (deslizarse desde otra nota) y andolan (oscilación lenta). El pitch bend
   siempre vuelve a 0 (centro) al terminar cada gesto, y el reproductor lo deja en 0 al parar.
+- **Trino de semitono**: ráfaga de fusas entre una nota del final de la frase y su vecina a un
+  semitono en la escala del momento (arriba si la hay, si no abajo). No depende de la raga.
 
 Cada fin de frase tiene su seed (la de la capa + dónde cae), y en `arreglo["fines"]` se puede
 cambiar por zona: auto (la capa), propio (sus ajustes y su seed), sin (nada) o a mano (nada: suena
@@ -40,7 +42,7 @@ RANGO_DEFECTO = 2
 DEFECTO = {"activo": False, "seed": "F1", "frase": 4, "donde": "frase",
            "remate": False, "estilo": "", "var": 0.3, "pack": 0.0, "larga": 0.0, "marca": 1.0,
            "fusas": 0.0, "resolver": "tonica", "llegada": "directo", "zona": 8,
-           "cierre": False, "raga": "hijaz", "adornos": 0.0, "bend": False, "bend_rango": RANGO_DEFECTO,
+           "cierre": False, "raga": "hijaz", "adornos": 0.0, "trino": 0.0, "ligado": True, "bend": False, "bend_rango": RANGO_DEFECTO,
            "usada": False}   # usada: la app ya le puso lo de su máquina (remate en el bajo, rango de bend)
 CAMPOS = tuple(k for k in DEFECTO if k != "activo")
 
@@ -68,12 +70,12 @@ def _campos(d, base):
         c["frase"] = _i(d["frase"], base["frase"], 1, 16)
     if d.get("donde") in DONDE:
         c["donde"] = d["donde"]
-    for k in ("remate", "cierre", "bend", "usada"):
+    for k in ("remate", "cierre", "bend", "usada", "ligado"):
         if k in d:
             c[k] = bool(d[k])
     if "estilo" in d:
         c["estilo"] = d["estilo"] if d["estilo"] in REMATES else ""
-    for k in ("var", "pack", "larga", "marca", "fusas", "adornos"):
+    for k in ("var", "pack", "larga", "marca", "fusas", "adornos", "trino"):
         if k in d:
             c[k] = _f(d[k], base[k])
     if d.get("resolver") in RESOLVER:
@@ -216,6 +218,9 @@ def _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends):
     # 4) Adornos de la raga en el último compás de la frase.
     if c["adornos"] and c["raga"] in R.RAGAS:
         _adornos(emitidas, ini_compas, fin, c, rng, tonica, bends)
+    # 5) Trino de semitono. Azar propio: subirlo no cambia lo demás de la frase.
+    if c["trino"] and random.Random(f"{seed}:trino").random() < c["trino"]:
+        _trino(emitidas, fin, c["ligado"], ton)
 
 
 def _remate_bajo(emitidas, ini, fin, c, rng, raiz_pc, ton, estilo, salida, canal):
@@ -284,3 +289,29 @@ def _adornos(emitidas, ini, fin, c, rng, tonica, bends):
                 # Kan: nota de gracia breve y suave antes de la principal.
                 emitidas.append([t, n[1], n[2], g, max(1, n[4] - 30), 2])
                 n[0], n[5] = t + 2, dur - 2
+
+
+def _trino(emitidas, fin, ligado, ton):
+    """La última nota de la frase (últimos 8 pasos) que tenga vecina a un semitono alterna con
+    ella en fusas durante hasta un tiempo, y termina en la nota. La ráfaga reemplaza lo que
+    empezaba dentro de ella. `ligado`: cada fusa pisa la siguiente un pulso, para que un sinte
+    mono con legato y glide deslice."""
+    escala = set(ton.notas)
+    fusa = TICKS_PASO // 2
+    for n in reversed(_en(emitidas, fin - 8 * TICKS_PASO, fin)):
+        t, nota = n[0], n[3]
+        vecina = next((v for v in (nota + 1, nota - 1) if v in escala), None)
+        veces = min(4 * TICKS_PASO, fin - t) // fusa
+        veces -= 1 - veces % 2          # impar: empieza y termina en la nota
+        if vecina is None or veces < 3:
+            continue
+        hasta = t + veces * fusa
+        for x in [x for x in emitidas if t < x[0] < hasta]:
+            emitidas.remove(x)
+        dur = fusa + 1 if ligado else fusa
+        cola = max(fusa, t + n[5] - (hasta - fusa))   # si la nota seguía sonando, la última la completa
+        n[5] = dur
+        for k in range(1, veces):
+            emitidas.append([t + k * fusa, n[1], n[2], vecina if k % 2 else nota,
+                             max(1, n[4] - 12), dur if k < veces - 1 else cola])
+        return

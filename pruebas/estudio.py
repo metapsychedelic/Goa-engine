@@ -786,5 +786,13 @@ if __name__ == "__main__":
     todo &= ok(any(m[1] == "pitchwheel" and m[3] == 0 for m in enviados), "al parar, el pitch bend vuelve a 0")
     _e, ev6, pb6, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "adornos": 1, "raga": "hijaz", "bend": False}, clip_notas=largas)
     todo &= ok(not pb6 and len(ev6) > 8, "sin pitch bend: kan y trino como notas")
+    base = {"activo": True, "frase": 4, "resolver": "tonica"}
+    _e, sin, _pb, _px = compilar_con(base)
+    _e, con, _pb, _px = compilar_con(dict(base, trino=1))
+    ventana = lambda ev: [(t, n) for t, n in ev if 3 * TPC + 8 * TP <= t < 4 * TPC]
+    raf = [n for t, n in ventana(con)][-7:]
+    todo &= ok(len(ventana(con)) > len(ventana(sin)) and {n % 12 for n in raf} == {4, 5} and raf[-1] % 12 == 4,
+               "trino de semitono: en E frigio alterna E y F al final de la frase y termina en E")
+    todo &= ok([x for x in con if x[0] < 3 * TPC] == [x for x in sin if x[0] < 3 * TPC], "el trino no toca el resto de la frase")
 
     print("TODO OK" if todo else "HAY FALLAS")
