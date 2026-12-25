@@ -364,7 +364,22 @@
     return xs.length;
   }
 
-  const api = {soltarAcordes, cambiarLargo, ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
+  // La parte `i` trae clips de la escena `viejo` del Taller (se duplicó en la línea): pasan a ser suyos, como `nuevo`,
+  // con sus notas y su estado, para que cambiar una no cambie la otra.
+  function separarEscena(a, i, viejo, nuevo) {
+    const x = inicio(a, i) * 16, y = x + a.partes[i].compases * 16, de = `tl-${viejo}-`, hacia = `tl-${nuevo}-`, copia = (z) => JSON.parse(JSON.stringify(z));
+    let n = 0;
+    for (const r of a.regiones) {
+      if (!r.clip || !r.clip.startsWith(de) || r.desde < x || r.desde >= y || !a.clips[r.clip]) continue;
+      const cid = hacia + r.clip.slice(de.length);
+      if (!a.clips[cid]) a.clips[cid] = copia(a.clips[r.clip]);
+      r.clip = cid; r.id = `r${nuevo}${n++}`;
+    }
+    if (a.taller && a.taller[viejo]) a.taller = Object.assign({}, a.taller, {[nuevo]: copia(a.taller[viejo])});
+    a.partes[i].escena = nuevo;
+  }
+
+  const api = {separarEscena, soltarAcordes, cambiarLargo, ponerTonica, semisDe, correrMarcas, quitarMarcas, insertarDespues, copiarEscena, insertarConector, juntarIguales, quitarBloque, quitarCompases, quitarParte, inicio, total, trozo, insertarCompases, ajustarArmonia, armoniaEntre, reemplazarArmonia, moverParte, bloqueBase,
     entradaDe, RECETAS, recetaAuto, defectosReceta, ponerEntrada};
   if (typeof module !== "undefined") module.exports = api; else raiz.Partes = api;
 })(typeof window !== "undefined" ? window : globalThis);

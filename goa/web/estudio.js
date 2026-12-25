@@ -53,15 +53,27 @@ function cambio(fn) {
   pintar();
   guardar();
 }
+// Se guarda de a uno y desde la versión que se conoce (E.rev): si el Taller u otra pantalla guardó antes, no se le pisa.
 function guardar() {
   clearTimeout(E.guardando);
-  E.guardando = setTimeout(async () => {
+  E.guardando = setTimeout(() => { E.guardando = null; guardarYa(); }, 350);
+}
+function guardarYa() {
+  E.cola = (E.cola || Promise.resolve()).then(async () => {
+    E.guardandoAhora = true;
     try {
-      const r = await api("/api/estudio", {arreglo: E.arreglo});
-      if (r.recargar) { aviso(r.error, true); recargarArreglo(); }
+      const r = await api("/api/estudio", {arreglo: Object.assign({}, E.arreglo, {rev: E.rev || 0})});
+      if (r.recargar) { await recargarArreglo(); aviso("El tema cambió en otra pantalla justo antes: quedó lo de allá. Repite tu último cambio.", true); }
+      else if (r.rev) E.rev = r.rev;
     }
     catch (e) { aviso("No se guardó: " + e.message, true); }
-  }, 350);
+    finally { E.guardandoAhora = false; }
+  });
+  return E.cola;
+}
+// Antes de salir a otra pantalla: lo pendiente queda guardado.
+async function guardarPendiente() {
+  if (E.guardando) { clearTimeout(E.guardando); E.guardando = null; await guardarYa(); } else await E.cola;
 }
 function deshacer() {
   const prev = E.historia.pop();
@@ -951,8 +963,11 @@ function pintarInspector(ins) {
     return;
   }
   const clip = E.arreglo.clips[r.clip];
+  const parteTl = r.clip.startsWith("tl-") ? E.arreglo.partes.findIndex((p) => p.escena && r.clip.startsWith(`tl-${p.escena}-`)) : -1;
   const datos = el("div", {className: "datos"}, [
     el("b", {textContent: clip.nombre}),
+    ...(parteTl >= 0 ? [el("p", {className: "es-ayuda", textContent: "Viene del Taller. Lo que cambies aquí (notas, recorte, silencios, transposición) se respeta allá."}),
+      el("div", {className: "botones"}, [boton("Abrir en el Taller", () => irAlTaller(parteTl), "Volver a la escena donde se compuso")])] : []),
     fila("Empieza", pasoTexto(r.desde), () => cambio(() => { r.desde = Math.max(0, r.desde - q); }), () => cambio(() => { r.desde += q; })),
     fila("Largo", largoTexto(r.pasos), () => cambio(() => { r.pasos = Math.max(1, r.pasos - q); }), () => cambio(() => { r.pasos += q; })),
     el("label", {className: "fila es-check", title: "Las notas se reacomodan por grados a la armonía del tema donde suena (apagado: como se grabó)"}, [
@@ -1242,7 +1257,11 @@ async function sondear() {
       : `${e.bpm ? e.bpm + " BPM · " : ""}${e.activo ? `compás ${Math.floor(e.compas) + 1}` : "Estudio apagado: Yantra genera"}`;
     pintarCursor();
     pintarGrabar();
-    if ((e.rev || 0) > (E.arreglo.rev || 0) && !E.guardandoAhora) { aviso("Toma guardada en el arreglo"); recargarArreglo(); }
+    const foco = document.activeElement, escribe = foco && /^(INPUT|TEXTAREA)$/.test(foco.tagName) && !["checkbox", "range"].includes(foco.type);
+    if ((e.rev || 0) > (E.rev || 0) && !E.guardandoAhora && !E.guardando && !E.apretado && !escribe) {
+      await recargarArreglo(); aviso("Al día con lo que cambió en otra pantalla");
+    }
+    $("es-taller-suena").hidden = !(e.escuchando && e.escucha_solo && !P);
     if (E.tab === "auto") pintarMonitor();
   } catch (_) { $("es-reloj").textContent = "Sin conexión con Yantra"; }
   setTimeout(sondear, E.estado && E.estado.activo && E.estado.corriendo ? 120 : 700);
@@ -1631,7 +1650,7 @@ async function grabarPerillas(si, modo) {
   try {
     const r = await api("/api/estudio/grabar", {grabando: si, modo: modo || $("es-modo-toma").value});
     E.estado = Object.assign(E.estado || {}, r);
-    if (!si && r.arreglo && r.arreglo.rev > (E.arreglo.rev || 0)) recargarArreglo(r.arreglo);
+    if (!si && r.arreglo && r.arreglo.rev > (E.rev || 0)) recargarArreglo(r.arreglo);
     pintarGrabar();
     aviso(si ? "Grabando perillas: dale Play y mueve las perillas de la máquina de cada pista (● en la pista = solo esas)" : "Grabación cerrada");
   } catch (e) { aviso(e.message, true); }
@@ -1645,9 +1664,14 @@ function pintarGrabar() {
   if (e.modo_toma && document.activeElement !== $("es-modo-toma")) $("es-modo-toma").value = e.modo_toma;
 }
 async function recargarArreglo(a) {
-  if (!a) a = (await api("/api/estudio")).arreglo;
-  E.historia.push(JSON.stringify(E.arreglo));
-  E.arreglo = a;
+  // Una toma grabada aquí se puede deshacer; lo que llega de otra pantalla no: deshacerlo borraría ese trabajo.
+  if (a) E.historia.push(JSON.stringify(E.arreglo));
+  else { a = (await api("/api/estudio")).arreglo; E.historia = []; }
+  P = null;
+  E.arreglo = a; E.rev = a.rev || 0;
+  const ids = new Set(a.regiones.map((r) => r.id));
+  E.sels = new Set([...E.sels].filter((x) => ids.has(x)));
+  if (E.sel && !ids.has(E.sel)) E.sel = null;
   pintar();
 }
 
@@ -4741,7 +4765,11 @@ function agregarParte(i, copiar, antes, cuantas = 1) {
       const ini = donde + largo * k, salto = (ini - origen) * 16;
       a.partes.splice(pos + k, 0, {nombre: copiar ? `${base.nombre} ${k + 2}` : "Parte nueva", compases: largo, tipo: copiar ? base.tipo : "", energia: base.energia ?? 0.5});
       reemplazarArmonia(a, ini, ini + largo, propia.map((b) => Object.assign({}, b, {desde: b.desde + ini - c0})));
-      if (copiar) copiarTramo(a, origen * 16, (origen + largo) * 16, salto);
+      if (copiar) {
+        copiarTramo(a, origen * 16, (origen + largo) * 16, salto);
+        if (base.escena) Partes.separarEscena(a, pos + k, base.escena, "e" + Date.now().toString(36).slice(-6) + k);
+        if (base.cria) a.partes[pos + k].cria = Object.assign({}, base.cria, {madre: false});
+      }
     }
     ajustarArmonia(a);
   });
@@ -5311,6 +5339,8 @@ function pintarTabEstructura(cuerpo) {
       boton("◀", () => { E.parteSel = Math.max(0, i - 1); pintar(); }, {disabled: i === 0}),
       boton("▶", () => { E.parteSel = Math.min(a.partes.length - 1, i + 1); pintar(); }, {disabled: i === a.partes.length - 1})])) : null,
     p ? grupo("Nombre", el("input", {value: p.nombre, onchange: (ev) => cambio(() => { p.nombre = ev.target.value.slice(0, 32); })})) : null,
+    p ? grupo("Escena del Taller", el("div", {className: "x-chips"}, [
+      boton(p.escena ? "Abrir en el Taller" : "Componer en el Taller", () => irAlTaller(i), {title: "Beat, bajo y sintes de esta parte"})])) : null,
     p ? grupo("Tipo", el("select", {onchange: (ev) => cambio(() => { p.tipo = ev.target.value; })},
       TIPOS_PARTE.map(([v, n]) => el("option", {value: v, textContent: n, selected: (p.tipo || "") === v})))) : null,
     p ? grupo(`Largo ${p.compases} compases`, el("div", {className: "x-chips"}, [
@@ -5330,6 +5360,8 @@ function pintarTabEstructura(cuerpo) {
       boton("Borrar con todo", () => borrarParte(i))])) : null,
     el("p", {className: "es-ayuda", textContent: "Cambiar el largo, mover, duplicar o borrar una parte corre todo lo que sigue (regiones y armonía)."})]));
 }
+
+async function irAlTaller(i) { await guardarPendiente(); location.href = `/taller?parte=${i + 1}`; }
 
 // --- Criar el tema desde una escena madre (goa/web/criar.js) ---
 function gruposCria(a, i, p, boton, grupo) {
@@ -5455,7 +5487,7 @@ async function abrirTemas() {
         if (!confirm("El tema que tienes abierto se reemplaza. ¿Lo guardaste? (Guardar arriba)")) return;
         try {
           const r = await api("/api/estudio/nuevo", f);
-          E.arreglo = r.arreglo; E.historia = []; elegir([]); E.rango = null; E.parteSel = 0; E.armSel = 0; E.tab = "estructura";
+          E.arreglo = r.arreglo; E.rev = r.arreglo.rev || 0; E.historia = []; elegir([]); E.rango = null; E.parteSel = 0; E.armSel = 0; E.tab = "estructura";
           cerrar(); pintar(); aviso(`Tema nuevo: «${r.arreglo.tema.nombre}»`);
         } catch (e) { aviso(e.message, true); }
       }})]),
@@ -5465,7 +5497,7 @@ async function abrirTemas() {
         if (!confirm(`¿Abrir «${x.nombre}»? El tema abierto se reemplaza (guárdalo antes).`)) return;
         try {
           const r = await api("/api/estudio/tema/abrir", {archivo: x.archivo});
-          E.arreglo = r.arreglo; E.historia = []; elegir([]); E.rango = null; cerrar(); pintar(); aviso(`Abierto «${x.nombre}»`);
+          E.arreglo = r.arreglo; E.rev = r.arreglo.rev || 0; E.historia = []; elegir([]); E.rango = null; cerrar(); pintar(); aviso(`Abierto «${x.nombre}»`);
         } catch (e) { aviso(e.message, true); }
       }}, [el("b", {textContent: x.nombre}), el("span", {textContent: ` ${x.tonica || ""} ${x.escala ? NOMBRE_ESCALA(x.escala) : ""} · ${x.compases} compases`})])))
         : el("p", {className: "es-ayuda", textContent: "Todavía no hay temas guardados."})])]));
@@ -5644,7 +5676,7 @@ function clipVacio() {
 
 async function iniciar() {
   const d = await api("/api/estudio");
-  E.arreglo = d.arreglo;
+  E.arreglo = d.arreglo; E.rev = d.arreglo.rev || 0;
   { const pad = d.arreglo.pistas.find((p) => p.id === "pads");
     if (pad && pad.vivo === undefined) pad.vivo = !d.arreglo.regiones.some((r) => r.pista === "pads"); }
   E.escala = d.escala || []; E.opciones = d.opciones || {}; E.escalas = d.escalas || {}; E.notasNombres = d.notas || []; E.progresiones = d.progresiones || {}; E.viajes = d.viajes || []; E.formasPad = d.formas_pad || ["quintas"]; E.plantillas = d.plantillas || []; E.vestidas = d.vestidas || []; E.beats = d.beats || {}; E.fills = d.fills || {}; E.muestras = d.muestras || []; E.bancos = d.bancos || {}; E.bancoDefecto = d.banco_defecto; E.kitYantra = d.kit_yantra || [-1, -1, -1, -1]; E.armSel = 0; E.parteSel = 0; E.motores = d.motores; E.partesTema = d.partesTema || d.partes_tema; E.salidas = d.salidas; E.estado = d.estado;
@@ -5787,6 +5819,18 @@ async function iniciar() {
   }, true);
   // Las teclas del clip (Supr, flechas, Ctrl+D…) solo cuando trabajas en el clip.
   document.addEventListener("pointerdown", (ev) => { CE.activo = !!ev.target.closest(".ce-roll, .ex-lado, .ex-main"); }, true); pintarEditor();
+  // Enlaces dentro de Yantra: primero se guarda lo pendiente. Al esconder la pestaña, también.
+  document.addEventListener("click", (ev) => {
+    const x = ev.target.closest && ev.target.closest("a[href^='/']");
+    if (!x || x.target || ev.ctrlKey || ev.metaKey || !E.guardando) return;
+    ev.preventDefault(); guardarPendiente().then(() => { location.href = x.href; });
+  }, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) guardarPendiente(); });
+  addEventListener("pointerdown", () => { E.apretado = true; }, true);
+  for (const x of ["pointerup", "pointercancel", "blur", "dragend"]) addEventListener(x, () => { E.apretado = false; }, true);
+  $("es-taller-suena").onclick = () => api("/api/estudio/escuchar", {}).catch((e) => aviso(e.message, true));
+  { const n = +new URLSearchParams(location.search).get("parte");
+    if (n && E.arreglo.partes[n - 1]) { E.parteSel = n - 1; pintar(); $("es-scroll").scrollLeft = Math.max(0, px(inicioDe(n - 1)) - 40); } }
   sondear();
 }
 

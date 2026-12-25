@@ -65,6 +65,22 @@ def main():
     arreglo = r.get("arreglo", r)
     r = pide("/api/estudio", {"arreglo": arreglo})
     revisa("guardar el tema", r.get("ok") is True, r)
+    # Dos pantallas: quien guarda desde una copia vieja no pisa lo nuevo, y puede volver a guardar con la versión al día.
+    rev = r["rev"]
+    otro = dict(arreglo, tema=dict(arreglo["tema"], nombre="Desde la otra"))
+    revisa("una copia vieja no pisa", pide("/api/estudio", {"arreglo": otro}).get("recargar") is True)
+    r = pide("/api/estudio", {"arreglo": dict(otro, rev=rev)})
+    revisa("con la versión al día guarda", r.get("ok") is True and r["rev"] == rev + 1 and pide("/api/estudio")["arreglo"]["tema"]["nombre"] == "Desde la otra", r)
+    # El Taller escucha su clip como está puesto en la línea (recorte y transposición)
+    a = pide("/api/estudio")["arreglo"]
+    a["clips"]["tl-x-s"] = {"compases": 2, "notas": [[0, 60, 90, 6], [96, 62, 90, 6]]}
+    a["regiones"] = [{"id": "z", "pista": "sec0", "clip": "tl-x-s", "desde": 0, "pasos": 16, "transponer": 12, "sigue": True}]
+    pide("/api/estudio", {"arreglo": a})
+    pide("/api/estudio/escuchar", {"pista": "sec0", "clip": "tl-x-s", "corte": 0, "largo": 2, "compases": 2, "notas": [[0, 64, 90, 6], [96, 62, 90, 6]],
+                                   "desde": 0, "pasos": 32, "solo": True, "loop": True, "limpio": True})
+    suena = [(t, x[2]) for t, l in sorted(ctx.estudio.eventos.items()) for x in l]
+    revisa("se escucha con el recorte y la transposición de la línea", suena == [(0, 76)], suena)
+    pide("/api/estudio/escuchar", {})
     revisa("sin errores en el registro", not errores, errores)
     sys.exit(1 if fallas else 0)
 

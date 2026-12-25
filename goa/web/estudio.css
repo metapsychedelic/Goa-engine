@@ -431,3 +431,7 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 .es-filarm ~ .es-filarm{position:relative;top:auto;z-index:auto}
 .es-trans.es-mz{background:#6fd3c6cc}
 .es-trans.es-mz.maq{background:#e3c65ccc}
+
+/* Los bloques de la regla pasan por debajo de los nombres de pista al desplazarse */
+.es-regla .es-cab,.es-filarm .es-cab{z-index:6}
+#es-taller-suena{border-color:#f0a46b;color:#f0a46b}

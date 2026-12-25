@@ -79,4 +79,14 @@ for (const n of [4, -4]) {
   assert.deepStrictEqual(a.armonia.map((b) => [b.desde, b.compases]), [[0, 8 + n], [8 + n, 8]]);
   assert.strictEqual(a.partes[0].compases, 8 + n);
 }
+{ // Duplicar en la línea una parte con escena del Taller: la copia tiene sus propios clips y estado
+  const a = {partes: [{nombre: "A", compases: 4, escena: "x"}, {nombre: "B", compases: 4}], armonia: [], pistas: [],
+    clips: {"tl-x-bajo": {compases: 4, notas: [[0, 40, 100, 6]]}}, taller: {x: {firmas: {bajo: "f"}}},
+    regiones: [{id: "1", pista: "bajo", clip: "tl-x-bajo", desde: 0, pasos: 64}, {id: "2", pista: "bajo", clip: "tl-x-bajo", desde: 64, pasos: 32, transponer: 12}]};
+  P.separarEscena(a, 1, "x", "y");
+  a.clips["tl-y-bajo"].notas[0][1] = 50;
+  const as = require("assert");
+  as.strictEqual(a.clips["tl-x-bajo"].notas[0][1], 40); as.strictEqual(a.regiones[1].clip, "tl-y-bajo"); as.strictEqual(a.regiones[1].transponer, 12);
+  as.strictEqual(a.partes[1].escena, "y"); as.deepStrictEqual(a.taller.y, a.taller.x); as.strictEqual(a.regiones[0].clip, "tl-x-bajo");
+}
 console.log("partes (largo): TODO OK");

@@ -1907,7 +1907,7 @@ def crear_servidor(ctx, puerto):
             def viejo():
                 return nuevo["rev"] < (ctx.estudio.arreglo or {}).get("rev", 0)
 
-            recargar = {"ok": False, "recargar": True, "error": "El arreglo cambió en Yantra (una toma grabada): se recarga"}
+            recargar = {"ok": False, "recargar": True, "error": "El tema cambió en otra pantalla: se recarga con lo último"}
             with ctx.candado:
                 if viejo():
                     # Mientras editabas se grabó una toma (o se aprendió una perilla): la app recarga.
@@ -1926,6 +1926,7 @@ def crear_servidor(ctx, puerto):
                     self._json(recargar)
                     return
                 nuevo["activo"] = ctx.estudio.activo
+                nuevo["rev"] = (ctx.estudio.arreglo or {}).get("rev", 0) + 1     # quien guarde desde una copia anterior, recarga
                 kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
                 bend_antes = set(getattr(ctx.estudio, "bend_canales", ()))
                 if listo is None or ctx.estudio.escucha is not escucha:
@@ -1941,7 +1942,7 @@ def crear_servidor(ctx, puerto):
                             if b >= 0 and a != b:
                                 ctx.motor._enviar_crudo(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[k + 1], b)
             estudio.escribir(nuevo)
-            self._json({"ok": True})
+            self._json({"ok": True, "rev": nuevo["rev"]})
 
         def _estudio_capturar(self, datos):
             """Lo que toca un motor (sec0…, bajo, pads) en una parte del tema, como clip."""
@@ -2207,6 +2208,7 @@ def crear_servidor(ctx, puerto):
                 for p in (ctx.estudio.arreglo or {}).get("pistas", []):
                     if p["id"] == pid:
                         p.update(nombre=f"Secuencia {fila['nombre']}", salida=salida, canal=canal)
+                        ctx.estudio.arreglo["rev"] = ctx.estudio.arreglo.get("rev", 0) + 1
                         ctx.estudio.compilar()
                         estudio.escribir(ctx.estudio.arreglo)
             self._responder(aviso, id=pid)
@@ -2465,6 +2467,7 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 e = ctx.estudio
                 arreglo["activo"] = e.activo
+                arreglo["rev"] = (e.arreglo or {}).get("rev", 0) + 1
                 e.soltar(ctx.motor._enviar_crudo)
                 e.escucha = None
                 e.poner(arreglo)
@@ -2565,16 +2568,16 @@ def crear_servidor(ctx, puerto):
                 escucha = None
                 if pista:
                     compases = max(1, min(64, int(datos.get("compases", 1))))
-                    notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
-                    junto = []
+                    notas = estudio.validar({"clips": {"x": {"compases": int(datos.get("largo") or compases), "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+                    junto, en_linea = [], lambda x: {"clip": str(x.get("clip") or "")[:64], "corte": max(0, int(x.get("corte") or 0))}
                     for j in (datos.get("junto") or [])[:12]:   # el Taller escucha la escena entera
                         if isinstance(j, dict) and j.get("pista"):
-                            jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
-                            junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto"))})
+                            jn = estudio.validar({"clips": {"x": {"compases": int(j.get("largo") or compases), "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
+                            junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto")), **en_linea(j)})
                     escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
                                  "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo")),
-                                 "limpio": bool(datos.get("limpio"))}
+                                 "limpio": bool(datos.get("limpio")), **en_linea(datos)}
                 e = ctx.estudio
                 with ctx.candado:
                     arreglo, rev = e.arreglo, (e.arreglo or {}).get("rev", 0)
@@ -2594,6 +2597,7 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 a = copy.deepcopy(ctx.estudio.arreglo)
                 a["partes"] = estudio.partes_de(ctx.config)
+                a["rev"] = a.get("rev", 0) + 1
                 ctx.estudio.poner(a)
             estudio.escribir(a)
             self._json({"ok": True, "partes": a["partes"]})

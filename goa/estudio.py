@@ -2014,6 +2014,33 @@ def silencios_de(r, pista, finales):
     return sorted(res)
 
 
+def como_en_la_linea(a, voz, pista, ini, vuelta, finales):
+    """Lo que el Taller prueba, tal como está puesto en la línea: si su clip ya tiene regiones ahí, con el recorte, los
+    silencios, la transposición y los modificadores que les pusiste. [(pulso, nota, vel, dur, pulso en el clip, transponer)]"""
+    regiones = [r for r in a.get("regiones") or [] if voz.get("clip") and r.get("clip") == voz["clip"] and not r.get("inactiva")
+                and r["desde"] * TICKS_PASO < ini + vuelta and (r["desde"] + r["pasos"]) * TICKS_PASO > ini]
+    corte = voz.get("corte") or 0
+    clip = (a.get("clips") or {}).get(voz.get("clip")) or {}
+    if not regiones or not clip.get("compases"):
+        return [(t - corte, n, v, d, t, 0) for t, n, v, d in voz["notas"] if 0 <= t - corte < (vuelta if voz.get("clip") else 10 ** 9)]
+    sin_tono = pista.get("tipo") in ("bateria", "samples", "kit")
+    notas, comp, res = voz["notas"], clip["compases"], []
+    if clip.get("mods"):
+        notas = aplicar_mods(notas, comp, clip["mods"], clip.get("contexto"))
+    if clip.get("tarjetas"):
+        notas = aplicar_tarjetas(notas, comp, clip["tarjetas"], clip.get("contexto"))
+    for r in regiones:
+        base, largo, calla = r["desde"] * TICKS_PASO, r["pasos"] * TICKS_PASO, silencios_de(r, pista, finales)
+        for k in range(-r.get("recorte", 0) * TICKS_PASO, largo, comp * TICKS_POR_COMPAS):
+            for t, n, v, d in notas:
+                x = k + t
+                if not 0 <= x < largo or not ini <= base + x < ini + vuelta or any(p <= x < q for p, q in calla):
+                    continue
+                d = min([d, largo - x] + [p - x for p, _q in calla if p > x])
+                res.append((base + x - ini, n, v, d, t, 0 if sin_tono else r.get("transponer", 0)))
+    return sorted(res)
+
+
 # --- El reproductor ---
 
 class Estudio:
@@ -2132,7 +2159,8 @@ class Estudio:
                 fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
             vuelta = esc["compases"] * TICKS_POR_COMPAS
             # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
-            juntas = [(esc["pista"], esc["notas"], esc.get("contexto"))] + [(j["pista"], j["notas"], j.get("contexto")) for j in esc.get("junto") or [] if j.get("pista") in pistas]
+            juntas = [(v["pista"], como_en_la_linea(a, v, pistas[v["pista"]], ini, vuelta, finales), v.get("contexto"))
+                      for v in [esc] + [j for j in esc.get("junto") or [] if j.get("pista") in pistas]]
             bloques_e = bloques_por_compas(a)
             arm_esc, arm_esc_pura = armonia_por_compas(a), armonia_por_compas(a, pura=True)
             arm_esc_c, arm_esc_c_pura = armonia_por_compas(a, centro=True), armonia_por_compas(a, pura=True, centro=True)
@@ -2147,17 +2175,19 @@ class Estudio:
                 tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
                 slots = p.get("slots") or []
                 for k in range(ini, fin, vuelta):
-                    for t, nota, vel, dur in notas_p:
+                    for t, nota, vel, dur, t_clip, transp in notas_p:
                         if k + t >= fin:
                             continue
                         if ctx_e is not None:
-                            cc_e = (t // TICKS_POR_COMPAS) % len(ctx_e["raices"])
+                            cc_e = (t_clip // TICKS_POR_COMPAS) % len(ctx_e["raices"])
                             dest = (k + t) // TICKS_POR_COMPAS
                             # «Solo el pad»: lo demás queda en la tónica, igual que en la línea de tiempo.
                             solo_pad = pid != "pads" and dest < len(bloques_e) and (bloques_e[dest] or {}).get("modo") == "progresion" and bloques_e[dest].get("guia") == "solo"
                             des = (arm_esc_c_pura if de_casa else arm_esc_pura) if solo_pad else destinos_e
                             nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
                                                           _cerca(ctx_e, des[dest]) if dest < len(des) else None)))
+                        if transp:
+                            nota = max(0, min(127, nota + transp))
                         if p.get("tipo") == "samples":
                             j = nota - NOTA_SLOT
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
