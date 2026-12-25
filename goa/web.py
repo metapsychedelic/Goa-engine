@@ -2573,7 +2573,8 @@ def crear_servidor(ctx, puerto):
                             junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto"))})
                     escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
-                                 "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo"))}
+                                 "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo")),
+                                 "limpio": bool(datos.get("limpio"))}
                 e = ctx.estudio
                 with ctx.candado:
                     arreglo, rev = e.arreglo, (e.arreglo or {}).get("rev", 0)

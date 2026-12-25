@@ -2288,9 +2288,11 @@ class Estudio:
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
-        aplicar_energia(a, eventos, pistas, hay_solo)
+        limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin energía, Mezcla ni transiciones
+        if not limpio:
+            aplicar_energia(a, eventos, pistas, hay_solo)
         aplicar_sidechain(eventos, pistas, hay_solo)
-        bloques_mz = a.get("mezcla") or []
+        bloques_mz = [] if limpio else a.get("mezcla") or []
         if bloques_mz:
             def a_la_armonia_de_a(nota, de, donde):
                 """Una nota que B toca en el compás `de`, llevada a la armonía del compás `donde` (de A)."""
@@ -2302,14 +2304,26 @@ class Estudio:
             cortes = [0] + finales[:-1]
             dj.aplicar(bloques_mz, eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a, cortes,
                            (cfg_sc.get("salida", "MC-101"), int(cfg_sc.get("canal", 16)) - 1))
-        fills = fills_de_tonica(a, pistas)
-        if a.get("transiciones") or fills:
-            aplicar_transiciones(dict(a, transiciones=(a.get("transiciones") or []) + fills), eventos, mensajes, pistas, hay_solo)
-        anunciar_cambios(a, eventos, pistas)
+        fills = [] if limpio else fills_de_tonica(a, pistas)
+        transiciones = [] if limpio else a.get("transiciones") or []
+        if transiciones or fills:
+            aplicar_transiciones(dict(a, transiciones=transiciones + fills), eventos, mensajes, pistas, hay_solo)
+        if not limpio:
+            anunciar_cambios(a, eventos, pistas)
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
         self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
                                                    a.get("filtro_bajo_cc", 80), a.get("filtro_bajo"), a.get("filtro_bajo_reposo", 64))
+        # Lo que mueve una transición también vuelve a su sitio al parar o al saltar el loop: su mensaje de
+        # vuelta cae justo al final, y si ahí termina el loop no alcanzaba a salir.
+        for tr in transiciones:
+            cl, p = tr.get("filtro") or {}, pistas.get((tr.get("filtro") or {}).get("pista"))
+            if tr.get("on", True) and cl.get("on") and p and p.get("salida"):
+                self.filtro_claves.setdefault((p["salida"], p["canal"] - 1, cl["cc"]), max(0, cl.get("final", 127)))
+            for pid in tr.get("hueco") or []:
+                p = pistas.get(pid)
+                if p and p.get("tipo") == "looper":
+                    self.filtro_claves.setdefault((p["salida"], p["canal"] - 1, 7), p.get("nivel", 100))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
         self.autos = autos
         self.bend_canales = bend_canales

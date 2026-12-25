@@ -288,7 +288,8 @@ async function escuchar() {
   const junto = [{pista: kit().id, notas: corte(de("m"))}, ...S.inst.filter((t) => arreglo.pistas.some((p) => p.id === t.pista))
     .map((t) => ({pista: t.pista, notas: corte(de(t.uid)), contexto: S.editadas[t.uid] && arreglo.clips[pre + t.uid] ? arreglo.clips[pre + t.uid].contexto : (t.contexto || contextoEscena())}))];
   const desde = ((escena ? escena.desde : 0) + a) * 16;
-  await api("/api/estudio/escuchar", {pista: circuit().id, notas: corte(de("c")), junto, compases: b - a, desde, pasos: (b - a) * 16, loop: true, solo: S.soloEscena !== false});
+  await api("/api/estudio/escuchar", {pista: circuit().id, notas: corte(de("c")), junto, compases: b - a, desde, pasos: (b - a) * 16, loop: true, solo: S.soloEscena !== false,
+    limpio: !S.conector && !$("efectos").checked});
   sonando = true; seguirCursor();
   const est = await api("/api/estudio/estado");
   nota(est.reloj ? (tramoSel ? `Sonando en loop del compás ${a + 1} al ${b}.` : "Sonando en loop.") : "Listo, pero sin reloj: dale play a la Circuit.");
@@ -1857,6 +1858,8 @@ $("derivar").onchange = (ev) => { const v = ev.target.value; ev.target.value = "
 $("escena").onchange = (ev) => ev.target.value !== "" && abrirEscena(+ev.target.value).catch((e) => nota(e.message));
 $("nueva").onclick = () => nuevaEscena(+$("largo").value).catch((e) => nota(e.message));
 $("solo").onchange = (ev) => hacer(async () => { S.soloEscena = ev.target.checked; });
+$("efectos").checked = localStorage.getItem("taller:efectos") === "1";
+$("efectos").onchange = (ev) => hacer(async () => { localStorage.setItem("taller:efectos", ev.target.checked ? "1" : "0"); });
 
 $("tocar").onclick = () => hacer(async () => { sonando = false; await escuchar(); });
 $("parar").onclick = () => parar().catch((e) => nota(e.message));
