@@ -168,6 +168,7 @@ kbd{font-family:"Plex Mono Local",monospace;font-size:10px;color:var(--mut);bord
 .es-parte{cursor:pointer;display:flex;align-items:center}
 .es-parte span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .es-parte.sel{box-shadow:0 0 0 2px #fff}
+.es-parte.madre{border:2px solid #ffd76a;color:#ffe7a8;font-weight:600}
 .pborde{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:ew-resize}
 .pborde:hover{background:#ffffff40}
 .es-filarm{position:sticky;top:49px;z-index:4;background:var(--bg)}

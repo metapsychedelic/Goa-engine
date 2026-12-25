@@ -336,15 +336,29 @@ function pintar() {
   pintarCursor();
 }
 
+// La escena que se compone primero: la madre ya elegida o, si no, la de más energía. `llena`: ya tiene notas.
+function parteMadre(a) {
+  let i = a.partes.findIndex((p) => p.cria && p.cria.madre);
+  if (i < 0) {
+    const es = a.partes.map((p) => p.energia ?? 0.5), max = Math.max(...es);
+    if (max <= Math.min(...es)) return null;        // todas iguales: no hay un clímax que señalar
+    i = es.indexOf(max);
+  }
+  const s = a.partes.slice(0, i).reduce((t, p) => t + p.compases, 0) * 16, e = s + a.partes[i].compases * 16;
+  const llena = a.regiones.some((r) => r.pista !== "pads" && r.clip && a.clips[r.clip] && a.clips[r.clip].notas.length && r.desde < e && r.desde + r.pasos > s);
+  return {i, llena};
+}
 function pintarRegla(ancho) {
   const r = $("es-regla");
   r.style.width = ancho + "px";
   r.replaceChildren();
   let x = 0;
+  const madre = parteMadre(E.arreglo);
   E.arreglo.partes.forEach((p, i) => {
     const n = el("div", {className: "es-parte" + (E.tab === "estructura" && E.parteSel === i ? " sel" : ""), title: `${p.nombre} · ${p.compases} compases · clic: editarla · borde: alargarla`,
       style: {left: px(x) + "px", width: (px(p.compases) - 2) + "px", background: COLOR_TIPO[p.tipo] || "#4a4878"}},
-      [el("span", {textContent: p.nombre}), el("div", {className: "pborde"})]);
+      [el("span", {textContent: (madre && madre.i === i ? (madre.llena ? "★ " : "★ Compón aquí · ") : "") + p.nombre}), el("div", {className: "pborde"})]);
+    if (madre && madre.i === i) { n.classList.add("madre"); n.title = `${madre.llena ? "Escena madre: desde aquí se cría el resto" : "Compón esta escena primero (es la de más energía); después «Criar desde»"} · ${n.title}`; }
     n.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation(); ev.preventDefault();
       if (ev.target.classList.contains("pborde")) return estirarParte(ev, i);
