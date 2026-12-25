@@ -45,9 +45,10 @@
   }
 
   // Prioridad de una nota: 0 = núcleo (el uno), después los tiempos, después el resto. Se repite por compás.
-  function prioridad(n, raizNota, seed, seedParte) {
-    const pos = n[0] % 96;
-    let p = pos === 0 ? 0 : pos % 48 === 0 ? 0.15 : pos % 24 === 0 ? 0.3 : 0.4 + 0.6 * (0.7 * dado("n", seed, pos) + 0.3 * dado("p", seedParte, pos));
+  // `giro`: qué tiempo acompaña al uno (en las calmas casi no quedan más notas: así cada voz y cada versión es distinta).
+  function prioridad(n, raizNota, seed, seedParte, giro) {
+    const pos = n[0] % 96, segundo = giro ? 24 * (1 + Math.floor(3 * dado(giro, Math.floor(n[0] / 96) % 2))) : 48;
+    let p = pos === 0 ? 0 : pos === segundo ? 0.15 : pos % 24 === 0 ? 0.3 : 0.4 + 0.6 * (0.7 * dado("n", seed, pos) + 0.3 * dado("p", seedParte, pos));
     if (pos && (n[1] % 12 === raizNota || n[2] >= 110)) p -= 0.1;
     return p;
   }
@@ -59,7 +60,7 @@
   }
 
   function derivar(p, m, nivel, ctx) {
-    const {seed, sp, op, variante, sinFinal, lead} = ctx;
+    const {seed, sp, op, variante, sinFinal, lead, giro} = ctx;
     if (p.tipo === "kit" || p.tipo === "bateria") {
       return m.notas.filter((n) => {
         const papel = papelDe(p, n[1]);
@@ -74,7 +75,7 @@
     const raizNota = +Object.keys(veces).sort((x, y) => veces[y] - veces[x])[0];
     const tope = Math.max(...m.notas.map((n) => n[1]));
     const umbral = esBajo(p) ? Math.max(0.55, nivel) : nivel;
-    let res = m.notas.filter((n) => nivel >= 0.97 || prioridad(n, raizNota, seed, sp) <= umbral).map((n) => n.slice());
+    let res = m.notas.filter((n) => nivel >= 0.97 || prioridad(n, raizNota, seed, sp, esBajo(p) ? "" : giro) <= umbral).map((n) => n.slice());
     if (!res.length) res = [m.notas[0].slice()];
     if (!esBajo(p)) {
       for (const n of res) {
@@ -96,8 +97,12 @@
     return orden(res);
   }
 
-  // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso, todas: todas las voces en cada parte (las de
-  // acompañamiento, con menos notas) en vez de que entren solo con más energía}. `solo` = índice de una sola parte.
+  const giroDe = (k, sp, cr) => (k > 0 || cr.seed ? `${sp}:${k}` : "");
+  // Notas nuevas de un instrumento, con la misma receta con que se rellenó su parte (así no vuelve a sonar completo).
+  const version = (p, notas, compases, r) => (notas.length ? derivar(p, {notas, compases}, r.nivel, {seed: r.seed, sp: r.sp, giro: r.giro, op: {}}) : []);
+
+  // `op` = {seed, reservar: [pistas], octava, sin_final, vaciar, intruso, recetas: {} donde queda con qué se hizo
+  // cada pista de cada parte (para rehacerla con `version`)}. `solo` = índice de una sola parte.
   function criar(a, im, op, solo) {
     const i1 = a.partes.findIndex((p) => p.punto === 1);
     if (!op.tramo && i1 >= 0 && a.partes[im].punto) im = i1;                 // desde cualquier ★, la principal es la ★1
@@ -147,10 +152,11 @@
         const suyas = a.regiones.filter((r) => r.pista === p.id && r.desde < E && r.desde + r.pasos > S);
         if (suyas.some((r) => !vacio(a, r) && !criado(a, r))) { respetadas++; continue; }
         const k = voces.indexOf(p.id);
-        const pide = p.tipo !== "notas" ? 0.32 : esBajo(p) ? 0.42 : k <= 0 || op.todas ? 0 : Math.min(0.95, 0.6 + 0.12 * (k - 1) + 0.16 * (dado("capa", sp, p.id) - 0.5));
+        const pide = p.tipo !== "notas" ? 0.32 : esBajo(p) ? 0.42 : 0;      // todas las secuencias llegan a cada parte; «Guardar para el clímax» deja fuera las que se elijan
         const m = propio || mats.get(p.id);
         const notas = nivel < pide || (reservadas.includes(p.id) && nivel < 0.97) ? []
-          : derivar(p, m, op.todas && k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0});
+          : derivar(p, m, k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, {seed: op.seed, sp, op, variante: i > src && nivel >= 0.97 && energia(i) >= 0.8, sinFinal: op.sin_final && i < src, lead: k === 0, giro: giroDe(k, sp, cr)});
+        if (op.recetas) (op.recetas[i] = op.recetas[i] || {})[p.id] = {nivel: k > 0 && nivel < 0.97 ? nivel * 0.85 : nivel, seed: op.seed, sp, giro: giroDe(k, sp, cr)};
         if (!notas.length && parte.punto && suyas.every((r) => vacio(a, r))) continue;   // una ★ conserva sus clips por llenar
         const res = [];
         for (const r of a.regiones) {
@@ -204,6 +210,6 @@
     return res;
   }
 
-  const api = {criar, material, aMano, firma, tramos};
+  const api = {criar, version, material, aMano, firma, tramos};
   if (typeof module !== "undefined") module.exports = api; else raiz.Criar = api;
 })(typeof window !== "undefined" ? window : globalThis);

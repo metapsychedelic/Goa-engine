@@ -92,8 +92,13 @@ function opcionesGroove() {
 }
 // Bombo y caja (y el hat de los breaks) salen del motor; en el Groove, lo demás se compone en conjunto encima.
 async function generarBeat(nueva) {
+  await generarBeatEntero(nueva);
+  const b = S.beat, k = b.receta;      // en una parte rellenada, mantiene su intensidad
+  if (k) for (const [d, p] of [["c", circuit()], ["m", kit()]]) if (k[d]) b[d] = Criar.version(p, b[d], S.compases, k[d]);
+}
+async function generarBeatEntero(nueva) {
   const b = S.beat;
-  delete b.fijo;
+  soltarFijoBeat(S);
   if (nueva || !b.seeds) {
     if (b.seeds) b.hist.push(foto());
     b.toques = {}; b.vacio = false; b.seeds = Ritmo.mejorIdea(opcionesGroove());
@@ -179,8 +184,27 @@ function ajustesDe(t) {
 }
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
 const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
+// Una parte rellenada trae las notas ya hechas; al generar de nuevo vuelven los ajustes de la base que iban dentro.
+function soltarFijo(t) {
+  const v = t.fijo && t.previo;
+  if (v) {
+    const edits = Object.fromEntries(Object.entries(v.edits || {}).filter(([, x]) => x === 0));
+    for (const [k, x] of Object.entries(t.edits || {})) { const [paso, alt] = k.split(":").map(Number); edits[`${paso}:${alt - 12 * (v.octava || 0)}`] = x; }
+    Object.assign(t, {octava: tope((t.octava || 0) + (v.octava || 0), -4, 4), motivo: t.motivo || v.motivo || 0, ambito: t.ambito || v.ambito || 0,
+      edits, compases: t.compases === v.L ? v.compases : t.compases});
+    if (v.tocado) t.tocado = v.tocado;
+  }
+  delete t.fijo; delete t.previo;
+}
+function soltarFijoBeat(x) {
+  const b = x.beat, v = b.fijo && b.previo;
+  if (v) { b.capas = v.capas; b.redobles = v.redobles; if (x.compases === v.L) x.compases = v.compases; }
+  delete b.fijo; delete b.previo;
+}
+// En una parte rellenada, lo que se genera de nuevo mantiene su intensidad (la receta del relleno).
+const segunReceta = (t, notas) => (t.receta ? Criar.version({id: t.uid, papel: tipoMotor(t.pista), tipo: "notas"}, notas, t.compases || 8, t.receta) : notas);
 async function generarPista(t, nueva) {
-  delete t.fijo;
+  soltarFijo(t);
   if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
   const c0 = t.control || {};
@@ -192,7 +216,7 @@ async function generarPista(t, nueva) {
     seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
-  t.seed = c.seed; t.notas = c.clip.notas; t.contexto = contextoDe(t, c.clip.contexto);
+  t.seed = c.seed; t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
 async function generarJuntas() {
@@ -206,7 +230,7 @@ async function generarJuntas() {
   for (const t of seqs) {
     const x = r.pistas[t.pista];
     if (!x) continue;
-    t.seed = x.seed; t.notas = x.notas.filter((n) => n[0] < (t.compases || 8) * 96); t.contexto = contextoDe(t, x.contexto);
+    t.seed = x.seed; t.notas = segunReceta(t, x.notas.filter((n) => n[0] < (t.compases || 8) * 96)); t.contexto = contextoDe(t, x.contexto);
   }
   const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
   if (juntas.length) avisar(`${juntas.join(" y ")} salen por la misma máquina y canal: en la Relación se oyen como una sola.`);
@@ -1062,8 +1086,11 @@ function mutarEstado(x, modo) {
     if (modo === "igual" && b.seeds) { const nuevas = Ritmo.semillas(); b.seeds = Object.assign({}, nuevas, {bombo: b.seeds.bombo, caja: b.seeds.caja}); }
     b.hist = []; b.toques = d < 0 ? b.toques : b.toques;
   }
+  const otra = (r) => r && Object.assign({}, r, {nivel: tope(r.nivel + 0.2 * d, 0.1, 1)}, modo === "igual" ? {sp: r.sp + "v", giro: (r.giro || r.sp) + "v"} : {});
+  if (!b.candado && b.receta) { b.receta = {c: otra(b.receta.c), m: otra(b.receta.m)}; soltarFijoBeat(x); }
   for (const t of x.inst) {
     if (t.candado) continue;
+    if (t.receta) { t.receta = otra(t.receta); soltarFijo(t); }
     t.densidad = tope(t.densidad + 15 * d, 10, 100);
     if (t.filtro != null) t.filtro = tope(t.filtro + 20 * d, 0, 127);
     if (modo === "igual") { t.seed = null; t.edits = {}; }
@@ -1138,7 +1165,8 @@ async function rellenar(base, solo) {
   const voces = {partes: x.partes, mezcla: [], clips: Object.assign({}, x.clips),
     pistas: claves.map(([k, pid]) => Object.assign({}, x.pistas.find((p) => p.id === pid), {id: k, papel: pid === "bajo" ? "bajo" : ""})),
     regiones: x.regiones.filter((r) => r.clip && r.clip.startsWith(suyo)).map((r) => Object.assign({}, r, {pista: r.clip.slice(suyo.length)}))};
-  const hecho = Criar.criar(voces, base, Object.assign({seed: 1}, x.cria, {tramo: true, todas: true, reservar: [], vaciar: false, intruso: false}), partes);
+  const recetas = {};
+  const hecho = Criar.criar(voces, base, Object.assign({seed: 1}, x.cria, {tramo: true, recetas, reservar: [], vaciar: false, intruso: false}), partes);
   if (hecho.error) throw new Error(`«${nombreBase}» todavía no tiene notas: compónla primero.`);
   partes.forEach((i, n) => {
     const parte = x.partes[i], L = parte.compases, S0 = inicioDe(i) * 16, id = parte.escena || nuevoId() + n, pre = prefijo(id);
@@ -1151,6 +1179,14 @@ async function rellenar(base, solo) {
       notas.sort(orden); notasDe[k] = notas;
       x.clips[pre + k] = Object.assign({}, c, {compases: L, notas, seed: Criar.firma(notas)}, c.contexto ? {contexto: ajustarContexto(c.contexto, L)} : {});
       x.regiones.push(Object.assign({}, r, {id: "r" + pre + k, pista: pid, clip: pre + k}));
+    }
+    const rec = recetas[i] || {}, S1 = S0 + L * 16;
+    // `previo`: los ajustes de la base que ya van dentro de las notas; vuelven si el instrumento se genera de nuevo.
+    st.beat.previo = {L, compases: st.compases, capas: st.beat.capas, redobles: st.beat.redobles}; st.beat.receta = {c: rec.c, m: rec.m};
+    for (const t of st.inst || []) {
+      t.previo = {octava: t.octava, motivo: t.motivo, ambito: t.ambito, compases: t.compases, edits: t.edits, tocado: t.tocado, L};
+      t.receta = rec[t.uid];
+      sonidoEnTramo(t, S0, S1);
     }
     Object.assign(st, {criada: {base: nombreBase}, compases: L, firmas: {}, editadas: {}, entradas: {}, tipos: {}});
     delete st.conector;
@@ -1425,7 +1461,7 @@ async function clipTocado(t, nueva) {
   if (!k.golpes.length) { t.notas = []; t.seed = k.seed; return; }
   const r = await api("/api/estudio/tocado/clip", {cfg: cfgTocado(t), golpes: k.golpes, largo: k.largo, cuantizar: k.cuantizar,
     compases: escena ? escena.largo : 8, armonia: armoniaEscena()});
-  t.notas = r.notas; t.contexto = r.contexto; t.seed = k.seed; t.compases = escena ? escena.largo : 8;
+  t.notas = segunReceta(t, r.notas); t.contexto = r.contexto; t.seed = k.seed; t.compases = escena ? escena.largo : 8;
 }
 async function grabarTocado(t) {
   if (tocadoVivo !== t.uid) await vivoTocado(t, true);

@@ -52,7 +52,11 @@ for (let vez = 0; vez < 2; vez++) {
   assert.deepStrictEqual(de(a, 4, "lead"), linea(50));
 }
 // Rellenar tramo: todas las voces de la base llegan a cada parte, con menos notas; dos bajos/sintes por su papel
-a = tema(); C.criar(a, 2, {seed: 1, tramo: true, todas: true, reservar: []}, [0, 1]);
+a = tema(); C.criar(a, 2, {seed: 1, tramo: true, reservar: [], recetas: (globalThis.rec = {})}, [0, 1]);
 for (const i of [0, 1]) assert.ok(de(a, i, "lead") && de(a, i, "dos") && de(a, i, "dos").length < 16, "todas las voces");
 assert.strictEqual(de(a, 0, "bajo"), null, "la intro sigue sin bajo");
+assert.deepStrictEqual(C.version({id: "x", tipo: "notas"}, linea(76), 1, rec[1].dos), de(a, 1, "dos"), "la receta rehace lo mismo");
+const calmas = new Set();
+for (let s = 0; s < 8; s++) { a = tema(); a.partes[0].cria = {seed: s}; C.criar(a, 2, {seed: 1, tramo: true, reservar: []}, [0]); calmas.add(JSON.stringify([de(a, 0, "lead"), de(a, 0, "dos")])); }
+assert.ok(calmas.size >= 4, "«Otra versión» cambia también las partes tranquilas");
 console.log("criar: TODO OK");
