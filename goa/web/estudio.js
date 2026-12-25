@@ -3261,12 +3261,21 @@ const MEZCLA = [
     ["sinbombo", "Sin bombo", "El bombo calla en el bloque."],
     ["medio", "Medio tiempo", "La batería va a la mitad de velocidad."],
     ["mutacion", "Mutación", "Las secuencias se transforman solas, cada vez más: octavas, repeticiones, silencios."]]],
+  ["Por dentro", [
+    ["entrada", "Entrada a mitad", "Una voz espera y entra donde termina el bloque (ponlo hasta la mitad de un compás), con un respiro del bajo y un crash suave."],
+    ["hueco", "Hueco y respuesta", "El bajo calla y la caja contesta. Mejor en 4 a 8 pasos."],
+    ["rafaga", "Ráfaga", "La melodía remata repitiendo su última nota en semicorcheas que crecen."],
+    ["crece", "Crece", "La secuencia parte con los apoyos y suma notas en 4 etapas; al final sube algunas de octava."]]],
+  ["Sutiles", [
+    ["aparece", "Aparece", "Lo que suena entra de muy suave a su fuerza (el bombo no cambia). Para sintes que respondan a la fuerza."],
+    ["platillo", "Platillo", "Un crash suave y largo al empezar el bloque."],
+    ["anticipa", "Pad adelantado", "El pad toca antes el acorde que empieza donde termina el bloque."]]],
   ["Efectos de máquina", [
     ["filtro", "Filtro", "Beat (filtro maestro de la Circuit) y bajo (MFX de la MC-101) juntos."],
     ["scatter", "Scatter", "Aprieta un pad de Scatter de la MC-101 mientras dura el bloque."]]],
 ];
 // Las que van cortas: al elegirlas, el bloque se acorta (pegado a su final). Después lo estiras si quieres.
-const CORTAS_MZ = {roll: 32, echo: 16, sinbombo: 32};
+const CORTAS_MZ = {roll: 32, echo: 16, sinbombo: 32, entrada: 8, hueco: 4, rafaga: 4, anticipa: 8, platillo: 16};
 const INFO_MZ = Object.fromEntries(MEZCLA.flatMap(([, l]) => l.map(([k, n, d]) => [k, {n, d}])));
 const FORMAS_FG = [["cierra", "Cierra ▼"], ["abre", "Abre ▲"], ["vaiven", "Vaivén ▼▲"]];
 const AYUDA_FG = "Knob FILTER: el filtro de la pista de la MC-101 (CC 80). MFX: un «Super Filter» en el sonido del bajo con MFX CONTROL (Source = el CC, destino Filter Cutoff, Sens negativo)";

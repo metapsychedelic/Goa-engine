@@ -111,8 +111,23 @@ def _transiciones(pistas, partes, inicios, rng):
                       "sinte": {"on": bool(modo and lead), "pista": lead, "modo": modo or "swell"},
                       "pivote": {"on": bool(pivote and lead), "pista": lead, "de": "b"}})
 
+    def en_pasos(a, z, tipo, **k):
+        # Dos bloques de la misma herramienta no se enciman.
+        if a >= 0 and not any(m["tipo"] == tipo and m["desde"] < z and m["hasta"] > a for m in mezcla):
+            mezcla.append(dict(k, id=f"pm{len(mezcla)}", desde=a, hasta=z, tipo=tipo, seed=rng.randrange(65536)))
+
     def bloque(fin, compases, tipo, **k):
-        mezcla.append(dict(k, id=f"pm{len(mezcla)}", desde=(fin - compases) * 16, hasta=fin * 16, tipo=tipo, seed=rng.randrange(65536)))
+        en_pasos(int((fin - compases) * 16), int(fin * 16), tipo, **k)
+
+    def detalle(x, e):
+        """Algo chico a nivel de pasos, alrededor del compás `x`."""
+        cosa = rng.choice(("entrada", "hueco", "rafaga", "platillo") if e >= 0.6 else ("entrada", "hueco", "platillo"))
+        if cosa == "entrada":
+            en_pasos(x * 16, x * 16 + 8, cosa)
+        elif cosa == "platillo":
+            en_pasos(x * 16, x * 16 + 16, cosa)
+        else:
+            en_pasos(x * 16 - rng.choice((4, 4, 8)), x * 16, cosa)
 
     def filtro(fin, compases, forma, paso="bajos"):
         bloque(fin, compases, "filtro", forma=forma, fondo=rng.choice((50, 75, 90)), paso=paso)
@@ -122,12 +137,28 @@ def _transiciones(pistas, partes, inicios, rng):
         ini, largo, e = inicios[i], parte["compases"], parte["energia"]
         # Dentro de la parte: algo pasa cada 8 o 16 compases para que no se quede quieta.
         cada = 8 if e >= 0.8 else 16
+        suave = i == 0 or e <= 0.35
+        if suave:                                          # intro y calmas: cosas que casi no se notan
+            en_pasos(ini * 16, (ini + min(8, largo)) * 16, "aparece")
+            if largo >= 16:
+                en_pasos((ini + 8) * 16, (ini + 9) * 16, "platillo")
+            if i + 1 < len(partes):
+                en_pasos((ini + largo) * 16 - 8, (ini + largo) * 16, "anticipa")
+        else:
+            if e < 0.8 and largo >= 16 and rng.random() < 0.5:
+                en_pasos(ini * 16, (ini + min(16, largo)) * 16, "crece")
+            for c in range(8, largo - 3, 8):               # entre medio de los eventos grandes
+                detalle(ini + c, e)
+            if e >= 0.8:
+                for c in range(4, largo - 3, 8):
+                    if rng.random() < 0.4:
+                        en_pasos((ini + c) * 16 - 4, (ini + c) * 16, rng.choice(("hueco", "rafaga")))
         for c in range(cada, largo - 7, cada):
             cosa = rng.choice(("fill", "fill", "vaiven", "mutacion", "teaser" if i + 1 < len(partes) else "fill",
                                "scatter" if e >= 0.8 else "fill", "altos" if e >= 0.6 else "vaiven"))
             x = ini + c
             if cosa == "fill":
-                transicion(x, 0.5, "redoble_crash", fill=rng.choice(("caja", "bombo_caja", "redoble", "baterista", "corte")), crash=c % 16 == 0)
+                transicion(x, 0.5, "redoble_crash", fill=rng.choice(("caja", "bombo_caja", "redoble", "bombo", "corte")), crash=c % 16 == 0)
             elif cosa == "vaiven":
                 filtro(x, 4, "vaiven")
             elif cosa == "altos":
@@ -146,6 +177,11 @@ def _transiciones(pistas, partes, inicios, rng):
         como = rng.choice([o for o in opciones if o != antes])
         antes = como
         n = min(8, largo)
+        if salto >= 0.2:                                   # unión por capas: aviso, hueco y aterrizaje
+            if largo >= 16:
+                bloque(fin - 4, 4, "teaser")
+            en_pasos(fin * 16 - 4, fin * 16, "hueco")
+            en_pasos(fin * 16, fin * 16 + 16, "platillo")
         if como == "rise":
             transicion(fin, rng.choice((n, min(4, n))), "rise_largo", modo="swell", pivote=rng.random() < 0.4)
             bloque(fin, 1, "sinbombo")
@@ -176,7 +212,7 @@ def _transiciones(pistas, partes, inicios, rng):
         elif como == "llamada":
             bloque(fin, n, "llamada")
         elif como == "fill":
-            transicion(fin, 1, "redoble_crash", fill=rng.choice(("redoble", "bombo_caja", "baterista", "mezcla")))
+            transicion(fin, 1, "redoble_crash", fill=rng.choice(("redoble", "bombo_caja", "bombo")))
         elif como == "corte":
             transicion(fin, 0.5, "corte_seco", hueco=ids)
         else:

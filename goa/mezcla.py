@@ -6,14 +6,18 @@ transiciones (así los rises, fills y breaks quedan encima). A es lo que suena e
 
 Entre escenas:   evolucion, suave, eco, meta (goa/relevo.py), llamada, teaser
 Antes del cambio: roll, echo, sinbombo, medio, mutacion
+Por dentro:       entrada (una voz entra a mitad de compás), hueco (calla el bajo y contesta la caja),
+                  rafaga (la melodía remata en semicorcheas), crece (la secuencia suma notas por etapas)
+Sutiles:          aparece (de suave a fuerte), platillo, anticipa (el pad adelanta el acorde que viene)
 De máquina:       filtro (goa/filtro_grupal.py), scatter (MC-101)
 """
 import random
 
-from . import filtro_grupal, relevo
+from . import beats, filtro_grupal, relevo
 from .relevo import COMPAS, PASO
 
-TIPOS = ("evolucion", "suave", "eco", "meta", "llamada", "teaser", "roll", "echo", "sinbombo", "medio", "mutacion", "filtro", "scatter")
+TIPOS = ("evolucion", "suave", "eco", "meta", "llamada", "teaser", "roll", "echo", "sinbombo", "medio", "mutacion", "filtro", "scatter",
+         "crece", "aparece", "anticipa", "entrada", "hueco", "rafaga", "platillo")
 RELEVOS = ("suave", "eco", "meta")
 
 
@@ -82,6 +86,8 @@ class _Tema:
         self.voces = [d for d in dict.fromkeys(relevo._destino(p) for p in vivas if p.get("tipo") == "notas") if d not in fijos]
         self.fijos = list(fijos)
         self.bombos = relevo._bombos(self.baterias)
+        self.bajo = [relevo._destino(p) for p in vivas if p["id"] == "bajo"]
+        self.pad = [relevo._destino(p) for p in vivas if p["id"] == "pads"]
 
     def zona(self, d, a, b):
         return [(t, e) for t in sorted(self.ev) if a <= t < b for e in self.ev[t] if (e[0], e[1]) == d]
@@ -89,6 +95,21 @@ class _Tema:
     def quitar(self, d, a, b):
         for t in [t for t in self.ev if a <= t < b]:
             self.ev[t] = [e for e in self.ev[t] if (e[0], e[1]) != d]
+
+    def cortar(self, d, a, b):
+        """Calla `d` en [a, b): quita lo que empieza ahí y acorta lo que venía sonando."""
+        for t in [t for t in self.ev if t < a]:
+            self.ev[t] = [e[:4] + (a - t,) if (e[0], e[1]) == d and t + e[4] > a else e for e in self.ev[t]]
+        self.quitar(d, a, b)
+
+    def crash(self, t, largo, fuerza):
+        for p in self.baterias:
+            if p.get("tipo") != "kit":
+                continue
+            nota = next((f["nota"] for f in p.get("filas") or [] if "crash" in str(f.get("nombre", "")).lower()), None)
+            if nota is not None:
+                self.ev.setdefault(t, []).append((*relevo._destino(p), nota, fuerza, largo))
+                return
 
     def poner(self, d, a, b, nuevos):
         self.quitar(d, a, b)
@@ -242,10 +263,98 @@ def _mutacion(b, tema, A, Z):
         tema.poner(d, A, Z, nuevos)
 
 
+def _crece(b, tema, A, Z):
+    """La secuencia parte con los apoyos y suma notas en 4 etapas; al final sube algunas de octava."""
+    for d in tema.voces:
+        nuevos = []
+        for t, e in tema.zona(d, A, Z):
+            pos = (t - A) % COMPAS
+            etapa = min(3, (t - A) * 4 // (Z - A))
+            orden = 0.0 if pos == 0 else 0.25 if pos % (COMPAS // 4) == 0 else _dado("crece", b["seed"], pos)
+            if orden > (etapa + 1) / 4:
+                continue
+            nota = e[2]
+            if etapa == 3 and pos % (COMPAS // 4) and nota <= 115 and _dado("sube", b["seed"], pos) < 0.2 * b["fuerza"] / 100:
+                nota += 12
+            nuevos.append((t, (e[0], e[1], nota, e[3], e[4])))
+        tema.poner(d, A, Z, nuevos)
+
+
+def _aparece(b, tema, A, Z):
+    """Lo que suena en el bloque entra de muy suave a su fuerza (el bombo no se toca)."""
+    for t in [t for t in tema.ev if A <= t < Z]:
+        k = 0.25 + 0.75 * (t - A) / (Z - A)
+        tema.ev[t] = [e if (e[0], e[1]) not in tema.voces + tema.drums or ((e[0], e[1]), e[2]) in tema.bombos
+                      else e[:3] + (max(1, int(e[3] * k)),) + e[4:] for e in tema.ev[t]]
+
+
+def _anticipa(b, tema, A, Z):
+    """El pad toca antes el acorde que empieza donde termina el bloque."""
+    for d in tema.pad:
+        nuevos = [(A + t - Z, e[:4] + (Z - A,)) for t, e in tema.zona(d, Z, Z + PASO * 2)]
+        if nuevos:
+            tema.cortar(d, A, Z)
+            for t, e in nuevos:
+                if t < Z:
+                    tema.ev.setdefault(t, []).append(e[:4] + (Z - t,))
+
+
+def _entrada(b, tema, A, Z):
+    """Una voz espera hasta el final del bloque (a mitad de compás) y entra con apoyo: el bajo respira
+    dos pasos antes y suena un crash suave."""
+    voces = [d for d in tema.voces if tema.zona(d, Z, Z + COMPAS)]
+    if not voces:
+        return
+    voz = voces[int(_dado("entra", b["seed"]) * len(voces))]
+    tema.cortar(voz, A, Z)
+    for d in tema.bajo:
+        tema.cortar(d, max(A, Z - 2 * PASO), Z)
+    tema.crash(Z, PASO * 4, 88)
+
+
+def _hueco(b, tema, A, Z):
+    """El bajo calla y la caja contesta en el espacio que deja."""
+    for d in tema.bajo:
+        tema.cortar(d, A, Z)
+    for p in tema.baterias:
+        if p.get("tipo") == "kit":
+            filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES]
+            papeles, notas = [f["papel"] for f in filas], [f["nota"] for f in filas]
+        else:
+            papeles, notas = list(p.get("papeles") or beats.PAPELES), None
+        if "caja" not in papeles:
+            continue
+        pasos = max(4, min(16, (Z - A) // PASO))
+        for t, n, v, dur in beats.fill("caja", pasos, f"hueco:{b['seed']}", papeles, notas=notas):
+            u = Z - pasos * PASO + t
+            if u >= A:
+                tema.ev.setdefault(u, []).append((*relevo._destino(p), n, v, dur))
+        return
+
+
+def _rafaga(b, tema, A, Z):
+    """La melodía remata repitiendo su última nota en semicorcheas que crecen."""
+    lead = max(tema.voces, key=lambda d: len(tema.zona(d, max(0, A - COMPAS), Z)), default=None)
+    notas = tema.zona(lead, max(0, A - COMPAS), Z) if lead else []
+    if not notas:
+        return
+    previas = [x for x in notas if x[0] <= A]
+    _t, e = previas[-1] if previas else notas[0]
+    tema.cortar(lead, A, Z)
+    n = max(1, (Z - A) // PASO)
+    for k in range(n):
+        tema.ev.setdefault(A + k * PASO, []).append((e[0], e[1], e[2], int(60 + 55 * (k + 1) / n), PASO - 1))
+
+
+def _platillo(b, tema, A, Z):
+    tema.crash(A, Z - A, 70)
+
+
 def aplicar(bloques, eventos, mensajes, pistas, hay_solo, ajustar, cortes, scatter):
     """`cortes` = pulsos donde empieza cada parte; `scatter` = (salida, canal 0-15) de la MC-101."""
     tema = _Tema(eventos, pistas, hay_solo)
-    orden = {t: i for i, t in enumerate(("teaser", "evolucion", "suave", "eco", "meta", "mutacion", "llamada", "medio", "sinbombo", "roll", "echo"))}
+    orden = {t: i for i, t in enumerate(("teaser", "evolucion", "suave", "eco", "meta", "crece", "mutacion", "llamada", "medio", "sinbombo", "roll", "echo",
+                                       "anticipa", "entrada", "hueco", "rafaga", "platillo", "aparece"))}
     for b in sorted(bloques, key=lambda b: (orden.get(b["tipo"], 99), b["desde"])):
         tipo, A, Z = b["tipo"], b["desde"] * PASO, b["hasta"] * PASO
         if tipo in RELEVOS + ("evolucion", "llamada"):      # van por compases enteros: B empieza en un uno
@@ -263,4 +372,6 @@ def aplicar(bloques, eventos, mensajes, pistas, hay_solo, ajustar, cortes, scatt
             nota = 59 + b["pad"]                  # pads 1-16 = notas 60-75, suenan mientras se aprietan
             eventos.setdefault(A, []).append((scatter[0], scatter[1], nota, 100, Z - A))
         elif tipo != "filtro":
-            {"roll": _roll, "echo": _echo, "sinbombo": _sinbombo, "medio": _medio, "mutacion": _mutacion}[tipo](b, tema, A, Z)
+            {"roll": _roll, "echo": _echo, "sinbombo": _sinbombo, "medio": _medio, "mutacion": _mutacion,
+             "crece": _crece, "aparece": _aparece, "anticipa": _anticipa, "entrada": _entrada, "hueco": _hueco,
+             "rafaga": _rafaga, "platillo": _platillo}[tipo](b, tema, A, Z)

@@ -35,7 +35,8 @@ def aplicar(tipo, desde, hasta, **k):
 
 
 base = tema()
-for tipo in m.TIPOS:                     # todas compilan, y nada cambia antes de su zona
+NUEVAS = ("crece", "aparece", "anticipa", "entrada", "hueco", "rafaga", "platillo")
+for tipo in [t for t in m.TIPOS if t not in NUEVAS]:   # todas compilan, y nada cambia antes de su zona
     ev = aplicar(tipo, 8 * 16, 16 * 16)
     assert voz(ev, 0, 8 * 96 - 96) == voz(base, 0, 8 * 96 - 96), tipo
     assert all(e[4] >= 1 for v in ev.values() for e in v), tipo
@@ -88,3 +89,21 @@ e.compilar()
 v = [x[4] for t in sorted(e.mensajes) for x in e.mensajes[t] if x[0] == "CH345"]
 assert v[0] == 64 and min(v) < 20 and v[-1] == 64 and max(v) == 64
 print("mezcla: TODO OK")
+
+# Las de dentro del compás y las sutiles
+pistas["kit"] = {"id": "kit", "tipo": "kit", "salida": "k", "canal": 8, "filas": [{"papel": "crash", "nombre": "Crash", "nota": 49}, {"papel": "caja", "nombre": "Caja", "nota": 38}]}
+for tipo in NUEVAS:
+    ev = aplicar(tipo, 8 * 16, 8 * 16 + 8)
+    assert voz(ev, 0, 8 * 96 - 96) == voz(base, 0, 8 * 96 - 96), tipo
+    assert all(e[4] >= 1 and 1 <= e[3] <= 127 for v in ev.values() for e in v), tipo
+A = 8 * 96
+ev = aplicar("entrada", 8 * 16, 8 * 16 + 8)
+assert not voz(ev, A, A + 48) and voz(ev, A + 48, A + 96) == voz(base, A + 48, A + 96)
+assert not voz(ev, A + 36, A + 48, 0) and any(e[2] == 49 for e in ev[A + 48])
+ev = aplicar("hueco", 9 * 16 - 8, 9 * 16)
+assert not voz(ev, 9 * 96 - 48, 9 * 96, 0) and NOTAS_DRUM[2] in [n for _t, n in voz(ev, 9 * 96 - 48, 9 * 96, 9)]
+ev = aplicar("rafaga", 9 * 16 - 4, 9 * 16)
+assert len(voz(ev, 9 * 96 - 24, 9 * 96)) == 4
+ev = aplicar("crece", 8 * 16, 16 * 16)
+assert len(voz(ev, A, A + 96)) < len(voz(ev, X - 96, X))
+print("mezcla (por dentro y sutiles): TODO OK")
