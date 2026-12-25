@@ -348,8 +348,8 @@ function puntosComponer(a) {
     marcas = i < 0 ? [] : [{i, n: 0}];
   }
   const res = new Map(marcas.map((x) => [x.i, {n: x.n || "", llena: Criar.aMano(a, x.i), ahora: false}]));
-  const sigue = [...res.values()].find((x) => !x.llena);
-  if (sigue) sigue.ahora = true;
+  const uno = [...res.values()][0];                          // solo la principal pide componerse; ★2 y ★3 son opcionales
+  if (uno && !uno.llena) uno.ahora = true;
   return res;
 }
 function pintarRegla(ancho) {
@@ -361,7 +361,7 @@ function pintarRegla(ancho) {
   E.arreglo.partes.forEach((p, i) => {
     const n = el("div", {className: "es-parte" + (E.tab === "estructura" && E.parteSel === i ? " sel" : ""), title: `${p.nombre} · ${p.compases} compases · clic: editarla · borde: alargarla`,
       style: {left: px(x) + "px", width: (px(p.compases) - 2) + "px", background: COLOR_TIPO[p.tipo] || "#4a4878"}},
-      [el("span", {textContent: (puntos.has(i) ? `★${puntos.get(i).n} ${puntos.get(i).ahora ? "Compón aquí · " : ""}` : "") + p.nombre}), el("div", {className: "pborde"})]);
+      [el("span", {textContent: (puntos.has(i) ? `★${puntos.get(i).n} ${puntos.get(i).ahora ? "Compón aquí · " : puntos.get(i).n > 1 && !puntos.get(i).llena ? "opcional · " : ""}` : "") + p.nombre}), el("div", {className: "pborde"})]);
     if (puntos.has(i)) {
       const q = puntos.get(i), que = q.n === 2 ? "El valle: de aquí salen las calmas (opcional)" : q.n === 3 ? "La otra cima: de aquí sale la subida hacia ella (opcional)" : "La escena principal: compónla primero";
       n.classList.add("madre"); n.title = `${que}${q.llena ? "" : " · aún sin notas"} · ${n.title}`;
