@@ -5289,6 +5289,7 @@ function pintarTabEstructura(cuerpo) {
       onchange: (ev) => cambio(() => { p.energia = ev.target.value / 100; })})) : null,
     p ? grupo("La energía se oye (todo el tema)", el("label", {className: "antes", title: "Al tocar, sin cambiar tus clips: 50 % deja todo igual; más o menos cambia la fuerza de secuencias, bajo y batería. Con 35 % o menos sale la capa del beat, con 20 % o menos también la caja, y con 80 % o más entra la capa a contratiempo."},
       [el("input", {type: "checkbox", checked: !!a.energia_suena, onchange: (ev) => cambio((x) => { x.energia_suena = ev.target.checked; })}), " activada"])) : null,
+    ...(p ? gruposCria(a, i, p, boton, grupo) : []),
     p ? grupo("Parte", el("div", {className: "x-chips"}, [
       boton("◀ Mover antes", () => moverParte(i, -1), {disabled: i === 0}), boton("Mover después ▶", () => moverParte(i, 1), {disabled: i === a.partes.length - 1}),
       boton("+ Parte nueva antes", () => agregarParte(i, false, true, cuantasPartes)),
@@ -5297,6 +5298,39 @@ function pintarTabEstructura(cuerpo) {
         onchange: (ev) => { cuantasPartes = Math.max(1, Math.min(32, parseInt(ev.target.value) || 1)); ev.target.value = cuantasPartes; }})]),
       boton("Borrar con todo", () => borrarParte(i))])) : null,
     el("p", {className: "es-ayuda", textContent: "Cambiar el largo, mover, duplicar o borrar una parte corre todo lo que sigue (regiones y armonía)."})]));
+}
+
+// --- Criar el tema desde una escena madre (goa/web/criar.js) ---
+function gruposCria(a, i, p, boton, grupo) {
+  const op = Object.assign({seed: 1, reservar: [], octava: false, sin_final: false, vaciar: false, intruso: false}, a.cria);
+  const madre = a.partes.findIndex((x) => x.cria && x.cria.madre);
+  const correr = (im, solo, preparar) => {
+    let res;
+    cambio((x) => { if (preparar) preparar(x); x.cria = Object.assign({}, op, x.cria); res = Criar.criar(x, im, x.cria, solo); });
+    pintar();
+    aviso(res.error || `${res.hechas} clips criados${res.respetadas ? ` · ${res.respetadas} con algo hecho a mano, sin tocar` : ""}`, !!res.error);
+  };
+  const opcion = (k, v) => { cambio((x) => { x.cria = Object.assign({}, op, {[k]: v}); }); pintar(); };
+  const marca = (txt, puesta, fn, title) => el("label", {className: "antes", title: title || ""}, [el("input", {type: "checkbox", checked: puesta, onchange: (ev) => fn(ev.target.checked)}), " " + txt]);
+  const res = [grupo("Criar el tema", el("div", {className: "x-chips"}, [
+    boton(`Criar desde «${p.nombre}»`, () => correr(i), {title: "Esta es la madre (el clímax): las demás partes reciben una versión según su energía. Lo hecho a mano no se pisa"}),
+    ...(madre >= 0 && madre !== i ? [boton(`Volver a criar (madre: ${a.partes[madre].nombre})`, () => correr(madre))] : []),
+    boton("Otro tema (seed)", () => correr(madre >= 0 ? madre : i, undefined, (x) => { x.cria = Object.assign({}, op, {seed: (op.seed + 1) % 65536}); }))]))];
+  if (madre >= 0 && madre !== i) {
+    const cr = p.cria || {};
+    res.push(grupo("Esta parte", el("div", {className: "x-chips"}, [
+      boton("Otra versión", () => correr(madre, i, (x) => { const y = x.partes[i]; y.cria = Object.assign({}, y.cria, {seed: ((y.cria || {}).seed || 0) + 1, candado: false}); })),
+      boton(cr.candado ? "🔒 Fija" : "🔓 Libre", () => { cambio((x) => { x.partes[i].cria = Object.assign({}, x.partes[i].cria, {candado: !cr.candado}); }); pintar(); }, {title: "Con candado, volver a criar no la cambia"})])));
+  }
+  res.push(grupo("Guardar para el clímax", el("div", {className: "x-chips"}, [
+    ...a.pistas.filter((x) => x.tipo === "notas" && x.id !== "pads" && x.id !== "bajo").map((x) => marca(x.nombre, op.reservar.includes(x.id),
+      (si) => opcion("reservar", si ? [...op.reservar, x.id] : op.reservar.filter((y) => y !== x.id)), "La primera secuencia (el lead) siempre suena")),
+    marca("la octava alta", op.octava, (v) => opcion("octava", v))])),
+    grupo("Sorpresas (al volver a criar)", el("div", {className: "x-chips"}, [
+      marca("motivo sin final", op.sin_final, (v) => opcion("sin_final", v), "Antes del clímax el lead no toca el último tiempo de su frase"),
+      marca("vaciar antes de subir", op.vaciar, (v) => opcion("vaciar", v), "Sin bombo los 2 compases antes de la madre"),
+      marca("intruso", op.intruso, (v) => opcion("intruso", v), "La primera secuencia guardada asoma 1 compás en dos partes anteriores")])));
+  return res;
 }
 
 // --- Temas: nuevo, guardar, abrir ---

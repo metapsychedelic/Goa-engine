@@ -208,6 +208,14 @@ def validar(datos, salidas_validas=None):
         raise ValueError(f"El tema trae un dato con un formato raro ({type(e).__name__}: {e}); no se guardó. Avísale a Claude con este texto") from e
 
 
+def validar_cria(c):
+    """Opciones de «Criar desde esta escena» (goa/web/criar.js)."""
+    c = c if isinstance(c, dict) else {}
+    return {"seed": _num(c.get("seed"), 1, 0, 65535), "reservar": [str(x)[:24] for x in (c.get("reservar") or [])[:32]],
+            "octava": bool(c.get("octava")), "sin_final": bool(c.get("sin_final")), "vaciar": bool(c.get("vaciar")),
+            "intruso": bool(c.get("intruso"))}
+
+
 def _validar(datos, salidas_validas=None):
     if not isinstance(datos, dict):
         raise ValueError("El arreglo tiene que ser un objeto")
@@ -217,6 +225,9 @@ def _validar(datos, salidas_validas=None):
                        "tipo": str(p.get("tipo", ""))[:16], "energia": _num(p.get("energia"), 0.5, 0.0, 1.0, float)})
         if p.get("escena"):
             partes[-1]["escena"] = str(p["escena"])[:24]      # la escena del Taller que arma esta parte
+        cr = p.get("cria")
+        if isinstance(cr, dict):      # Criar: si es la madre, su seed y su candado
+            partes[-1]["cria"] = {"madre": bool(cr.get("madre")), "seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
     pistas, ids = [], set()
     for p in (datos.get("pistas") or [])[:32]:
         pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"
@@ -352,6 +363,7 @@ def _validar(datos, salidas_validas=None):
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
             "energia_suena": bool(datos.get("energia_suena")),   # los temas de antes suenan igual hasta activarla
+            "cria": validar_cria(datos.get("cria")),
             # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
             "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 80, 1, 95) if "filtro_bajo_reposo" in datos else 80,
             "filtro_bajo_reposo": datos["filtro_bajo_reposo"] if datos.get("filtro_bajo_reposo") in (0, 64, 127) else 64,

@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.245.0** — Estudio, «Criar desde esta escena» (`goa/web/criar.js`, panel de la parte): desde la madre (clímax) las demás partes reciben versiones según su energía, acumulativas; seed y candado por parte, reservas para el clímax y sorpresas. Lo hecho a mano no se pisa. Sin escuchar en las máquinas.
 - **0.244.0** — Fin de frase (Estudio): «Trino de semitono», ráfaga de fusas con la vecina a un semitono en la escala del momento, por pista o por zona, apagado por defecto; «ligado» para el glide. Sin escuchar en las máquinas.
   También: «Repartir en dos voces» (inspector de una región, `goa/web/reparto.js`): slides a una pista y lo suelto a otra, o por turnos; cualquier pista de notas. Prueba: `pruebas.reparto`.
 - **0.243.0** — Mezcla por dentro y sutil: Entrada a mitad, Hueco y respuesta, Ráfaga, Crece, Aparece, Platillo, Pad adelantado. Las plantillas los reparten (detalles cada 8, uniones por capas al subir, intro sutil) y ya no usan fills con toms. Sin escuchar en las máquinas.
@@ -7,7 +8,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.244.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.245.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
