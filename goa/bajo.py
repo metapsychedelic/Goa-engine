@@ -48,6 +48,7 @@ class Golpe:
     caida: bool = False  # nota larga zenon: el pitch bend la hace caer mientras suena
     acento: bool = False   # acento escrito (goa 90)
     desliza: bool = False  # slide escrito hacia la nota siguiente (goa 90)
+    fuerza: object = None  # nota en el bombo: su fuerza (parte de la del bajo), sin acentos ni azar
     lead: object = None    # la nota del lead que adelanta (conversación): se lleva al registro del bajo
 
 
@@ -163,6 +164,8 @@ FORMAS = _formas_goa90()
 GOA90 = {"goa90", *FORMAS}
 RESPUESTAS_GOA90 = (1, -1, 3, 4, 7)   # ♭2, ♭7, 4, 5 y octava: lo que contesta a la raíz
 CASA = {"goa90_capas": 7, "goa90_alta": 7}   # el grado donde descansa la línea (la capa alta, en la octava)
+# Nota en el bombo: en qué tiempos del compás.
+DONDE_BOMBO = {"todos": (0, 4, 8, 12), "medios": (0, 8), "uno": (0,)}
 # Conversación con el lead: con qué contesta, y los estilos que no conversan (notas largas o base).
 CONTESTA = (1, -1, 4, 3)              # ♭2, ♭7, 5 y 4
 SIN_CONVERSA = ("dub", "sub", "zenon", "goa90_grave")
@@ -292,6 +295,12 @@ class Bajo:
         # compás siguiente. `lead_en(paso)` lo pone el motor: la nota del lead en ese paso, o None.
         self.conversa = 0.0 if self.estilo in SIN_CONVERSA else _fraccion(cfg.get("conversa", 0.0))
         self.casa = CASA.get(self.estilo, 0)
+        # Nota en el bombo (opcional): llena el paso del bombo con la raíz, con su propia fuerza; en los
+        # estilos que ya tocan ahí, manda la fuerza de esas notas. 0 = como lo escribe el estilo.
+        self.en_bombo = _fraccion(cfg.get("en_bombo", 0.0)) if self.estilo in PSY | GOA90 else 0.0
+        self.en_bombo_donde = DONDE_BOMBO.get(cfg.get("en_bombo_donde", "todos"), DONDE_BOMBO["todos"])
+        # Parejo (straight): acerca la fuerza y el largo de todas las notas, y quita el swing.
+        self.parejo = _fraccion(cfg.get("parejo", 0.0))
         self.lead_en = None
         self._contesto = None
         # Dos capas en dos canales: la alta la toca otro bajo por `capa_canal` y este queda con la grave.
@@ -303,6 +312,7 @@ class Bajo:
         self.octava = int(cfg.get("octava", 0))
         self.transponer = int(cfg.get("transponer", 0))
         self.gate = max(0.05, min(1.0, float(cfg.get("gate", 0.6))))
+        self.gate += max(0.0, 0.9 - self.gate) * self.parejo
         self.velocidad = int(cfg.get("velocidad", 100))
         self.vel_random = float(cfg.get("vel_random", 0.1))
         self.sigue_lead = max(0.0, min(1.0, float(cfg.get("sigue_lead", 0.0))))
@@ -312,7 +322,7 @@ class Bajo:
         self.evolucion = _fraccion(cfg.get("evolucion", 0.0))
         self.mutar_cada = max(1, int(cfg.get("mutar_cada", 4)))
         self.densidad = _fraccion(cfg.get("densidad", 1.0))
-        self.swing = max(0.0, min(0.5, float(cfg.get("swing", 0.0))))
+        self.swing = max(0.0, min(0.5, float(cfg.get("swing", 0.0)))) * (1 - self.parejo)
         self.slide = _fraccion(cfg.get("slide", 0.0))
         self.acentos = _fraccion(cfg.get("acentos", 0.2))
         self.fantasmas = _fraccion(cfg.get("fantasmas", 0.0))
@@ -537,7 +547,19 @@ class Bajo:
             for lugar, grado in remate.items():
                 molde = (BASES[self.estilo] or self.base).get(lugar, Golpe(12 if self.estilo == "dub" else 6))
                 golpes[lugar] = replace(molde, grado=grado)
-        return self._fusas(golpes, compas)
+        return self._con_bombo(self._fusas(golpes, compas))
+
+    def _con_bombo(self, golpes):
+        """La nota en el bombo: no corta una nota larga que viene sonando por encima."""
+        if not self.en_bombo:
+            return golpes
+        golpes = dict(golpes)
+        for l in self.en_bombo_donde:
+            if l in golpes:
+                golpes[l] = replace(golpes[l], fuerza=self.en_bombo)
+            elif not any(k < l and (l - k) * TICKS_POR_PASO < g.retraso + g.dur for k, g in golpes.items()):
+                golpes[l] = Golpe(6, 0, self.casa, fuerza=self.en_bombo)
+        return golpes
 
     def zenon_en(self, compas):
         """Si este compás lleva la nota larga zenon: el anterior al que cierra la frase
@@ -804,6 +826,10 @@ class Bajo:
         if en_remate and not (self.estilo == "offbeat" and lugar % 4 in (1, 3)):
             # Acento suave y parejo: no se suma a los acentos al azar (antes llegaba a 127).
             vel = min(127, min(vel, self.velocidad) + round(6 * self.remate_marca))
+        if self.parejo and not (golpe.dur == 4 and lugar not in self.patron):   # las fantasma siguen suaves
+            vel = max(1, round(vel + (self.velocidad - vel) * self.parejo))
+        if golpe.fuerza is not None:
+            vel = max(1, min(127, round(self.velocidad * golpe.fuerza)))
         if self.filtro and self.filtro_nota and not self._ligada(nota, inicio):
             # Envolvente de filtro por nota: el filtro se abre en el ataque y vuelve a su
             # lugar al rato (las notas ligadas de un slide no lo vuelven a abrir).

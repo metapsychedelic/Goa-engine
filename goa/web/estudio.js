@@ -1088,7 +1088,7 @@ const GEN_FABRICA = {
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
     frase: 2, remate: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
-    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, conversa: 0, conversa_con: ""},
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, conversa: 0, conversa_con: "", en_bombo: 0, en_bombo_donde: "todos", parejo: 0},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
@@ -1164,6 +1164,9 @@ function pintarGenerar(cont, obj) {
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
     cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
       rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
+    cont.append(rango("Nota en el bombo", "en_bombo", 0, 1, 0.05, (v) => v ? `fuerza ${Math.round(v * 100)} %` : "como el estilo"));
+    if (aj.en_bombo > 0) cont.append(sel("En qué bombos", "en_bombo_donde", ["todos", "medios", "uno"], {todos: "Cada bombo", medios: "1 y 3", uno: "Solo el 1"}));
+    cont.append(rango("Parejo (straight)", "parejo", 0, 1, 0.05, (v) => v ? `${Math.round(v * 100)} %` : "apagado"));
     // Conversación: contesta donde calla el lead de ese tramo y adelanta su próxima nota.
     const voces = pistasLead();
     cont.append(rango("Conversa con el lead", "conversa", 0, 1, 0.05, (v) => v ? `${Math.round(v * 100)} %` : "apagado"));

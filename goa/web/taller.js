@@ -180,7 +180,8 @@ function ajustesDe(t) {
   const tipo = tipoMotor(t.pista);
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
-  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0};
+  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0,
+    en_bombo: (t.control || {}).en_bombo || 0, en_bombo_donde: (t.control || {}).en_bombo_donde || "todos", parejo: (t.control || {}).parejo || 0};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (!FIGURAS[t.estilo]) delete a.figura;
@@ -610,6 +611,10 @@ const SIN_CONVERSA = ["dub", "sub", "zenon", "goa90_grave"];
 const conversa = (t) => motorGen(t) === "bajo" && !SIN_CONVERSA.includes(t.estilo) && ((t.control || {}).conversa || 0) > 0;
 const vocesDe = (t) => S.inst.filter((x) => x !== t && tipoMotor(x.pista) === "secuencia" && motorGen(x) !== "bajo");
 const leadDe = (t) => { const v = vocesDe(t); return v.find((x) => x.uid === (t.control || {}).conversa_con) || v.find((x) => x.papel === "protagonista") || v[0]; };
+// Nota en el bombo (llena el hueco de cada golpe, con su fuerza) y Parejo (menos bombeo).
+const controlBombo = (t) => [!["dub", "sub"].includes(t.estilo) && ["en_bombo", "Nota en el bombo (fuerza)", 0],
+  !["dub", "sub"].includes(t.estilo) && (t.control || {}).en_bombo > 0 && ["en_bombo_donde", "En qué bombos", "todos", [["todos", "Cada bombo"], ["medios", "1 y 3"], ["uno", "Solo el 1"]]],
+  ["parejo", "Parejo (straight)", 0]].filter(Boolean);
 function controlConversa(t) {
   if (SIN_CONVERSA.includes(t.estilo)) return [];
   const voces = vocesDe(t);
@@ -620,7 +625,7 @@ async function rehacerConversa(cambiados) {
   for (const b of S.inst) if (conversa(b) && b.seed && !b.fijo && !b.tocado && cambiados.includes(leadDe(b))) await generarPista(b, false, true);
 }
 function controlSinte(t) {
-  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlConversa(t)];
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlBombo(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
@@ -888,7 +893,7 @@ function tarjetaInst(t) {
     r.step = 1;
     return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
   };
-  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlConversa(t)] : [];
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlBombo(t), ...controlConversa(t)] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
