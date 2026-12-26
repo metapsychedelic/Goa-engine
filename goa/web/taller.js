@@ -1502,7 +1502,6 @@ function ponerArmonia(a, i, cambios) {
   Partes.soltarAcordes(a, c0, c0 + L);
 }
 // Combinaciones seguras (combinaciones.js): escala y acordes que calzan, por carácter; el bajo se mueve con los sintes.
-const COMBOS = () => Combinaciones.LISTA.map((c) => [c.clave, `${c.nombre} · ${c.caracter.toLowerCase()}`]);
 const progresionesDe = (b) => { const s = Combinaciones.separar((b || arreglo.tema).escala, PROGS()), t = (x) => x.replace(/_/g, "–");
   return [...s.firmes.map((x) => [x, t(x)]), ...s.tensas.map((x) => [x, `${t(x)} · tensa`])]; };
 async function cambiarArmonia(cambios) {
@@ -1515,8 +1514,7 @@ function tarjetaArmonia() {
   return el("section", {className: "pista"}, [el("details", {open: !!S.abreArmonia, ontoggle: (ev) => { S.abreArmonia = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: "Armonía de la escena"}), el("span", {className: "mut", textContent: ` · ${b.tonica} ${escala} · ${c ? c.nombre : viaje ? "viaje" : b.progresion.replace(/_/g, "–")}`})]),
     el("div", {className: "ctls"}, [
-      el("label", {className: "ctl"}, [el("span", {textContent: "Combinación segura"}), selector(puesta, [["", "Elegir por carácter…"], ...COMBOS()],
-        (v) => v && cambiarArmonia(Combinaciones.bloque(Combinaciones.de(v))), "Combinación segura de la escena")]),
+      el("div", {className: "ctl"}, [el("span", {textContent: "Combinación segura"}), Combinaciones.menu(puesta, (x) => cambiarArmonia(Combinaciones.bloque(x)), "Combinación segura de la escena")]),
       el("label", {className: "ctl"}, [el("span", {textContent: "Bajo y sintes en armonía"}), selector(b.junto ? "si" : "no", [["si", "Prendido"], ["no", "Apagado"]],
         (v) => cambiarArmonia({junto: v === "si"}), "Bajo y sintes en armonía")])]),
     el("span", {className: "mut", textContent: c ? `${c.nombre}: ${c.texto}. Cambia la escala y los acordes de esta parte, no la tónica.`
@@ -1579,7 +1577,7 @@ function vistaTema() {
   celdas.push(...fila("Combinación segura", a.partes.map((p, i) => {
     const b = bloqueDe(a, i);
     return el("div", {className: "vt-pila"}, [
-      selector(Combinaciones.puesta(b), [["", "Elegir…"], ...COMBOS()], (v) => v && cambiarTema((x) => ponerArmonia(x, i, Combinaciones.bloque(Combinaciones.de(v)))), `Combinación segura de ${p.nombre}`),
+      Combinaciones.menu(Combinaciones.puesta(b), (c) => cambiarTema((x) => ponerArmonia(x, i, Combinaciones.bloque(c))), `Combinación segura de ${p.nombre}`),
       selector(b && b.junto ? "si" : "no", [["si", "Bajo y sintes juntos"], ["no", "Bajo por su lado"]], (v) => cambiarTema((x) => ponerArmonia(x, i, {junto: v === "si"})), `Bajo y sintes de ${p.nombre}`)]);
   })));
   // Viaje

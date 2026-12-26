@@ -3633,11 +3633,8 @@ function controlesArmonia(b, set, bi) {
     lista.map((v) => el("option", {value: v, textContent: nombre ? nombre(v) : String(v), selected: String(b[k]) === String(v)})));
   const puesta = Combinaciones.puesta(b), sep = Combinaciones.separar(b.escala, Object.keys(E.progresiones));
   return [
-    grupo("Combinaciones seguras", el("div", {className: "x-chips"}, [
-      el("select", {"aria-label": "Combinaciones seguras", className: "prog-sel", title: "Escala y acordes que calzan, por carácter. La tónica no cambia.",
-        onchange: (ev) => { const c = Combinaciones.de(ev.target.value); if (c) set(Combinaciones.bloque(c)); }},
-        [el("option", {value: "", textContent: "Elegir por carácter…"}), ...Combinaciones.CARACTERES.map((t) => el("optgroup", {label: t},
-          Combinaciones.LISTA.filter((c) => c.caracter === t).map((c) => el("option", {value: c.clave, textContent: `${c.nombre} · ${c.texto}`, selected: c.clave === puesta}))))])])),
+    grupo("Combinaciones seguras", Combinaciones.menu(puesta, (c) => set(Combinaciones.bloque(c)), "Combinaciones seguras")),
+    puesta ? el("p", {className: "es-ayuda", textContent: `${Combinaciones.de(puesta).nombre}: ${Combinaciones.de(puesta).texto}. La tónica no cambia.`}) : null,
     grupo("Bajo y sintes", el("label", {className: "ce-fila", title: "Si los sintes siguen los acordes, el bajo también; y si una nota generada del bajo choca con ellos, va a la raíz o a la quinta"}, [
       el("input", {type: "checkbox", checked: !!b.junto, onchange: (ev) => set("junto", ev.target.checked)}), "en armonía (se mueven juntos)"])),
     grupo("Tónica y escala", el("div", {className: "x-chips"}, [sel("tonica", E.notasNombres), sel("escala", Object.keys(E.escalas), NOMBRE_ESCALA)])),

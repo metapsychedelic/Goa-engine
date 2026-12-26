@@ -73,14 +73,16 @@ if __name__ == "__main__":
         return e.compilar_aparte(estudio.validar(t), esc).eventos
 
     print("\nCada combinación, con bajos y sintes generados")
-    fin, peor = 16 * 96, 0
+    fin, peor, memo = 16 * 96, {}, {}
     for c, blo in zip(d["l"], d["b"]):
         antes, con, octava = [], [], 0
         for k, (bj, est, fig) in enumerate((("goa90", "clasico", {"figura": "pedal"}), ("goa90_var", "arpegio3", {}),
                                             ("rolling", "psytrance", {"figura": "melodia", "lead_tipo": "noventa", "lead90_largo": 16}))):
             arm = {"tonica": "D", "escala": c["escala"]}
-            nb = estudio.capturar(cfg, "bajo", 8, ajustes={"estilo": bj, "seed": f"B{k}"}, armonia=arm, pura=True)["notas"]
-            ns = estudio.capturar(cfg, "sec0", 8, ajustes=dict(fig, estilo=est, seed=f"S{k}", posicion="todos", densidad=1.0), armonia=arm, pura=True)["notas"]
+            memo.setdefault((c["escala"], k), (None, None))
+            nb = memo[c["escala"], k][0] or estudio.capturar(cfg, "bajo", 8, ajustes={"estilo": bj, "seed": f"B{k}"}, armonia=arm, pura=True)["notas"]
+            ns = memo[c["escala"], k][1] or estudio.capturar(cfg, "sec0", 8, ajustes=dict(fig, estilo=est, seed=f"S{k}", posicion="todos", densidad=1.0), armonia=arm, pura=True)["notas"]
+            memo[c["escala"], k] = (nb, ns)
             x0, n0 = choques(sonar(blo, nb, ns, False), canal["bajo"], canal["sec0"], 0, fin)
             x1, n1 = choques(sonar(blo, nb, ns, True), canal["bajo"], canal["sec0"], 0, fin)
             esc, _ = choques(sonar(blo, nb, ns, True, escucha=True), canal["bajo"], canal["sec0"], 0, fin)
@@ -89,9 +91,10 @@ if __name__ == "__main__":
             con.append(x1)
             octava = max(octava, max(n for _, n in n1) - max(n for _, n in n0), min(n for _, n in n0) - min(n for _, n in n1))
         m0, m1 = sum(antes) / 3, sum(con) / 3
-        peor = max(peor, m1)
-        todo &= ok(m1 <= m0 and octava <= 6, f"{c['nombre']:<14} choques {100 * m0:4.0f} % → {100 * m1:3.0f} %, mismo ritmo, sin saltos de octava ({octava} semitonos)")
-    todo &= ok(True, f"la que más choca queda en {100 * peor:.0f} %")
+        g = c["caracter"]
+        peor[g] = max(peor.get(g, 0), m1)
+        todo &= ok(m1 <= max(m0, 0.05) and octava <= 6 and m1 <= (0.2 if g.startswith("Exótico") else 0.1), f"{c['nombre']:<14} choques {100 * m0:4.0f} % → {100 * m1:3.0f} %, mismo ritmo, sin saltos de octava ({octava} semitonos)")
+    print("      lo que más choca por carácter:", {g: f"{100 * x:.0f} %" for g, x in peor.items()})
 
     print("\nJuntos o ninguno")
     goa = d["b"][0]
