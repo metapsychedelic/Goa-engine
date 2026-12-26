@@ -181,7 +181,7 @@ function ajustesDe(t) {
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
   if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0,
-    en_bombo: (t.control || {}).en_bombo || 0, en_bombo_donde: (t.control || {}).en_bombo_donde || "todos", parejo: (t.control || {}).parejo || 0};
+    nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (!FIGURAS[t.estilo]) delete a.figura;
@@ -611,10 +611,10 @@ const SIN_CONVERSA = ["dub", "sub", "zenon", "goa90_grave"];
 const conversa = (t) => motorGen(t) === "bajo" && !SIN_CONVERSA.includes(t.estilo) && ((t.control || {}).conversa || 0) > 0;
 const vocesDe = (t) => S.inst.filter((x) => x !== t && tipoMotor(x.pista) === "secuencia" && motorGen(x) !== "bajo");
 const leadDe = (t) => { const v = vocesDe(t); return v.find((x) => x.uid === (t.control || {}).conversa_con) || v.find((x) => x.papel === "protagonista") || v[0]; };
-// Nota en el bombo (llena el hueco de cada golpe, con su fuerza) y Parejo (menos bombeo).
-const controlBombo = (t) => [!["dub", "sub"].includes(t.estilo) && ["en_bombo", "Nota en el bombo (fuerza)", 0],
-  !["dub", "sub"].includes(t.estilo) && (t.control || {}).en_bombo > 0 && ["en_bombo_donde", "En qué bombos", "todos", [["todos", "Cada bombo"], ["medios", "1 y 3"], ["uno", "Solo el 1"]]],
-  ["parejo", "Parejo (straight)", 0]].filter(Boolean);
+// Solo los Goa 90: una nota en cada bombo, con su velocidad.
+const VELS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 127].map((v) => [v, String(v)]);
+const controlUno = (t) => (!String(t.estilo).startsWith("goa90") ? [] : [["nota_uno", "Nota en el 1", false, [[false, "Como el estilo"], [true, "Con nota en cada bombo"]]],
+  (t.control || {}).nota_uno && ["nota_uno_vel", "Velocidad de la nota en el 1", 90, VELS]].filter(Boolean));
 function controlConversa(t) {
   if (SIN_CONVERSA.includes(t.estilo)) return [];
   const voces = vocesDe(t);
@@ -625,7 +625,7 @@ async function rehacerConversa(cambiados) {
   for (const b of S.inst) if (conversa(b) && b.seed && !b.fijo && !b.tocado && cambiados.includes(leadDe(b))) await generarPista(b, false, true);
 }
 function controlSinte(t) {
-  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlBombo(t), ...controlConversa(t)];
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
@@ -852,6 +852,26 @@ function editorNotas(t) {
 function rehacerClip(k) { delete S.editadas[k]; delete S.quitadas[k]; delete S.firmas[k]; S.rehacer = Object.assign({}, S.rehacer, {[k]: true}); }
 const avisoQuitada = (k, quien) => el("div", {className: "fila aviso"}, [el("span", {textContent: `${quien} se borró de esta parte en la línea de tiempo: aquí tampoco suena.`}),
   boton("Volver a ponerlo", () => hacer(async () => rehacerClip(k)))]);
+// ---- Sidechain del bombo: el mismo de la pista en la línea de tiempo (vale en todo el tema). Baja la velocidad de las
+// notas que vienen con el golpe o justo después; se oye también con «Efectos y modificadores» apagado.
+const scTocado = new Set();     // pistas cuyo sidechain cambiaste aquí: al guardar, solo esas se escriben
+function panelSidechain(t) {
+  const p = arreglo.pistas.find((x) => x.id === t.pista);
+  if (!p) return null;
+  const sc = Object.assign({on: false, fuente: "", profundidad: 60, recuperacion: 4}, p.sidechain);
+  const conBombo = ["c", "m"].filter((d) => APARATOS[d][1].some(([, n, papel]) => papel === "bombo" && !S.beat.off[d].includes(n)));
+  const poner = (cambios) => hacer(async () => { p.sidechain = Object.assign(sc, cambios); scTocado.add(p.id); });
+  const [baja, bv] = deslizador(sc.profundidad, 100, (v) => poner({profundidad: v}), `Sidechain ${nombreInst(t)}`, (v) => v + "%");
+  return el("details", {open: !!t.abreSide, ontoggle: (ev) => { t.abreSide = ev.target.open; }}, [
+    el("summary", {textContent: `Sidechain del bombo · ${sc.on ? `baja ${sc.profundidad} %` : "apagado"}`}),
+    el("div", {className: "ctls"}, [
+      el("label", {className: "ctl"}, [el("span", {textContent: "Sidechain"}), selector(sc.on ? "si" : "no", [["no", "Apagado"], ["si", "Prendido"]],
+        (v) => poner({on: v === "si", fuente: sc.fuente || APARATOS[conBombo[0] || "c"][2]().id}), `Prender sidechain ${nombreInst(t)}`)]),
+      ...(sc.on ? [el("label", {className: "ctl"}, [el("span", {textContent: "Cuánto baja"}), baja, bv]),
+        el("label", {className: "ctl"}, [el("span", {textContent: "Vuelve en"}), selector(String(sc.recuperacion), [1, 2, 3, 4, 6, 8].map((n) => [String(n), `${n} paso${n > 1 ? "s" : ""}`]), (v) => poner({recuperacion: +v}), `Recuperación ${nombreInst(t)}`)]),
+        el("label", {className: "ctl"}, [el("span", {textContent: "Bombo de"}), selector(sc.fuente, [circuit(), kit()].filter(Boolean).map((q) => [q.id, q.nombre]), (v) => poner({fuente: v}), `Fuente ${nombreInst(t)}`)])] : [])]),
+    el("span", {className: "mut", textContent: "Baja la velocidad de las notas en cada bombo (el sinte debe responder a la velocidad). Es el de la pista: vale en todo el tema."})]);
+}
 // ---- Modulación de la escena: LFO y matriz de cada instrumento. Va dentro de su clip (goa/modulacion.py): suena solo
 // en esta parte, encima del filtro de la escena, y se mueve, duplica y rellena con él.
 const prendidas = (m) => ((m || {}).filas || []).filter((f) => f.on && f.cantidad);
@@ -893,7 +913,7 @@ function tarjetaInst(t) {
     r.step = 1;
     return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
   };
-  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlBombo(t), ...controlConversa(t)] : [];
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
@@ -937,6 +957,7 @@ function tarjetaInst(t) {
           (v) => hacer(async () => { t.motivo = +v; }), `Motivo ${nombreInst(t)}`)]),
         el("label", {className: "ctl"}, [el("span", {textContent: "Ámbito"}), selector(String(t.ambito || 0), [["0", "Libre"], ["24", "Dos octavas"], ["12", "Una octava"]],
           (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
+    tipo !== "pads" ? panelSidechain(t) : null,
     panelModula(t),
     tipo === "secuencia" ? filaIdeas(t) : el("div", {className: "fila"}, [filaFavs(t)]),
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
@@ -2120,6 +2141,7 @@ async function guardarEscenaYa() {
   for (const p of arreglo.pistas) {
     if (!mias.has(p.id)) continue;
     const f = fresco.pistas.find((x) => x.id === p.id);
+    if (f && scTocado.has(p.id)) f.sidechain = p.sidechain;
     if (!f) fresco.pistas.push(JSON.parse(JSON.stringify(p)));
     else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
   }

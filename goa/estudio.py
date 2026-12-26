@@ -2362,7 +2362,7 @@ class Estudio:
         limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin efectos ni modificadores
         if not limpio:
             aplicar_energia(a, eventos, pistas, hay_solo)
-            aplicar_sidechain(eventos, pistas, hay_solo)
+        aplicar_sidechain(eventos, pistas, hay_solo)   # también componiendo en el Taller: ahí está su control
         bloques_mz = [] if limpio else a.get("mezcla") or []
         if bloques_mz:
             def a_la_armonia_de_a(nota, de, donde):

@@ -50,4 +50,13 @@ pista["mod"], pista["auto"] = {"maquina": "libre", "filas": []}, {"74": [[0, 20]
 e.poner(estudio.validar(a))
 escucha["desde"] = 4 * 16
 assert set(m[4] for m in vueltas(True) if m[1] == "control_change" and m[3] == 74) == {100}
+# Sidechain: su control está en el Taller, así que se oye también componiendo
+bat = next(p for p in a["pistas"] if p["tipo"] == "bateria")
+escucha["junto"] = [{"pista": bat["id"], "notas": [[k * 24, 60, 127, 6] for k in range(4)]}]
+vel = lambda ms: {m[4] for m in ms if m[1] == "note_on" and m[3] == 69}
+antes = vel(vueltas(True))
+pista["sidechain"] = {"on": True, "fuente": bat["id"], "profundidad": 60, "recuperacion": 4}
+e.poner(estudio.validar(a))
+con = vel(vueltas(True))
+assert antes == {100} and con == {40}, (antes, con)
 print("escucha limpia: TODO OK")
