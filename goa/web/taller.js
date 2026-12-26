@@ -854,13 +854,14 @@ const avisoQuitada = (k, quien) => el("div", {className: "fila aviso"}, [el("spa
   boton("Volver a ponerlo", () => hacer(async () => rehacerClip(k)))]);
 // ---- Sidechain del bombo: el mismo de la pista en la línea de tiempo (vale en todo el tema). Baja la velocidad de las
 // notas que vienen con el golpe o justo después; se oye también con «Efectos y modificadores» apagado.
-const scTocado = new Set();     // pistas cuyo sidechain cambiaste aquí: al guardar, solo esas se escriben
+const scCambios = new Map();    // pista -> lo que cambiaste aquí: al guardar va solo eso, encima de lo que tenga el tema
 function panelSidechain(t) {
   const p = arreglo.pistas.find((x) => x.id === t.pista);
   if (!p) return null;
   const sc = Object.assign({on: false, fuente: "", profundidad: 60, recuperacion: 4}, p.sidechain);
   const conBombo = ["c", "m"].filter((d) => APARATOS[d][1].some(([, n, papel]) => papel === "bombo" && !S.beat.off[d].includes(n)));
-  const poner = (cambios) => hacer(async () => { p.sidechain = Object.assign(sc, cambios); scTocado.add(p.id); });
+  const poner = (cambios) => hacer(async () => {   // se guarda de una vez: al escuchar, manda lo guardado en el tema
+    scCambios.set(p.id, Object.assign({}, scCambios.get(p.id), cambios)); await guardarEscena(); });
   const [baja, bv] = deslizador(sc.profundidad, 100, (v) => poner({profundidad: v}), `Sidechain ${nombreInst(t)}`, (v) => v + "%");
   return el("details", {open: !!t.abreSide, ontoggle: (ev) => { t.abreSide = ev.target.open; }}, [
     el("summary", {textContent: `Sidechain del bombo · ${sc.on ? `baja ${sc.profundidad} %` : "apagado"}`}),
@@ -2141,7 +2142,7 @@ async function guardarEscenaYa() {
   for (const p of arreglo.pistas) {
     if (!mias.has(p.id)) continue;
     const f = fresco.pistas.find((x) => x.id === p.id);
-    if (f && scTocado.has(p.id)) f.sidechain = p.sidechain;
+    if (f && scCambios.has(p.id)) f.sidechain = Object.assign({profundidad: 60, recuperacion: 4}, f.sidechain, scCambios.get(p.id));
     if (!f) fresco.pistas.push(JSON.parse(JSON.stringify(p)));
     else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
   }
@@ -2207,6 +2208,7 @@ async function guardarEscenaYa() {
   arreglo.partes[i].escena = escena.id;
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();
+  scCambios.clear();
   try { localStorage.setItem("taller:escena", escena.id); } catch (e) { /* sin memoria del navegador */ }
   if (!nuevas && enLinea() !== linea0) pintar();
   if (nuevas) { pintar(); nota("Esta escena tiene cambios hechos en la línea de tiempo: se respetan (mira el aviso en cada instrumento)."); }

@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.261.1** — Taller, sidechain: los cambios de cantidad se guardan y ya no pisan lo que ajustes en el Estudio.
 - **0.261.0** — Taller: «Sidechain del bombo» en cada instrumento (cuánto baja, en cuántos pasos vuelve y qué bombo). Es el mismo de la pista en el Estudio (vale en todo el tema) y se oye también con «Efectos y modificadores» apagado.
 - **0.260.1** — Bajos Goa 90: «Nota en el 1» (`nota_uno`) con su velocidad (`nota_uno_vel`), en la app, Estudio y Taller. Una nota en cada bombo; en los ligados, la nota larga que lo cruza se vuelve a atacar en la misma altura. Reemplaza a «Nota en el bombo» y «Parejo» de 0.260.0, que se quitaron. Los demás estilos no lo tienen. Prueba: `pruebas/nota_uno.py`.
 - **0.260.0** — Bajo más «straight» (app, Estudio y Taller; todo en 0 = como antes): `en_bombo` pone la raíz en el paso del bombo con su propia fuerza (o fija la fuerza si el estilo ya toca ahí), en cada bombo, en 1 y 3 o solo en el 1 (`en_bombo_donde`); no corta notas largas. `parejo` acerca la fuerza y el largo de las notas y quita el swing. Prueba: `pruebas/bajo_parejo.py`. Sin escuchar en las máquinas.
@@ -33,7 +34,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.261.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.261.1** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
