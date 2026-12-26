@@ -329,8 +329,9 @@ if __name__ == "__main__":
         return [bb.golpes(c) for c in range(32)]
     for e in gb.FORMAS:
         f = forma(e)
-        todo &= ok(f[:16] == list(gb.FORMAS[e]) and f[:16] == f[16:] and f[0] != f[4] != f[8] != f[12],
-                   f"{e}: con movimiento 0 toca la forma escrita, cambia cada 4 compases y vuelve en el 17")
+        n = len(gb.FORMAS[e])
+        todo &= ok(f == list(gb.FORMAS[e]) * (32 // n) and any(c != f[0] for c in f[:n]),
+                   f"{e}: con movimiento 0 toca la forma escrita y vuelve cada {n} compases")
         todo &= ok(forma(e, mov=0.5) != forma(e, "B-0777", 0.5), f"{e}: con movimiento, otra seed cambia las respuestas")
         bb = Bajo({"activo": True, "estilo": e, "evolucion": 1.0, "mutar_cada": 1}, T("D", "frigio"))
         antes = bb.golpes(5)

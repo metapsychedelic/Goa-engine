@@ -71,7 +71,8 @@ const FORMAS_TEXTO = {entrelazado: "La respuesta toca solo en los huecos que dej
 const ESTILOS_BAJO = [["sincopado","Sincopado","· · B B · · B ·"],["rolling","Rolling","K B B B"],["fullon","Full-on","K B B B ♪"],["tresillo","Tresillo","K ³B B"],
   ["galope","Galope","K · B B"],["saltado","Saltado","K B · B"],["offbeat","Offbeat","K · B ·"],
   ["chillgressive","Chillgressive","K B b B"],["trote","Trote 3-3-2","· B · B · · B ·"],["zenon","Zenon / swampy","· B— · B——"],["dub","Dub","B · · b"],["sub","Sub","B — —"],
-  ["goa90","Goa 90 · du du dum","B B B—"],["goa90_var","Goa 90 · variado","B B B— ♪"],["goa90_mezcla","Goa 90 · mezcla","B—B B—B B—"]];
+  ["goa90","Goa 90 · du du dum","B B B—"],["goa90_var","Goa 90 · variado","B B B— ♪"],["goa90_mezcla","Goa 90 · mezcla","B—B B—B B—"],
+  ["goa90_lsd","Goa 90 · ligado (LSD)","B—BB—BB—"],["goa90_303","Goa 90 · línea 303","BB♪B BB♪B"]];
 const LFO_FORMAS = [["seno","Seno"],["triangulo","Triángulo"],["azar","Al azar"],["sube","Sube"],["baja","Baja"]];
 const LFO_CICLOS = [["0.25","1 tiempo"],["0.5","2 tiempos"],["1","1 compás"],["2","2 compases"],["4","4 compases"],["8","8 compases"],["16","16 compases"],["32","32 compases"]];
 const TEXTO_BAJO = {rolling: "Bombo, bajo, bajo, bajo: el rolling clásico del Goa y el full-on.",
@@ -88,7 +89,9 @@ const TEXTO_BAJO = {rolling: "Bombo, bajo, bajo, bajo: el rolling clásico del G
   sub: "Una nota grave por acorde, ligada: casi un drone.",
   goa90: "Du du dum: dos cortas y una larga en cada tiempo, también sobre el bombo. El galope del Goa de los 90.",
   goa90_var: "El du du dum que cambia cada 4 compases (octavas, ♭2, ♭7, la figura dada vuelta y slides), en una vuelta de 16. Movimiento en 0: tal como está escrito.",
-  goa90_mezcla: "Notas ligadas sobre el bombo, du du dum y línea 303, en una vuelta de 16 compases. Movimiento en 0: tal como está escrito."};
+  goa90_mezcla: "Notas ligadas sobre el bombo, du du dum y línea 303, en una vuelta de 16 compases. Movimiento en 0: tal como está escrito.",
+  goa90_lsd: "Notas ligadas que cruzan el bombo: dos compases en la raíz y dos que contestan en la segunda de la escala. Movimiento en 0: tal como está escrito.",
+  goa90_303: "Semicorcheas en la raíz con acentos, octavas, ♭7, ♭2, 4, 5 y slides. El final cambia cada compás. Movimiento en 0: tal como está escrito."};
 
 let cfg = null, temporizador = null, uid = 0, ultimoEstado = null;
 const $ = (id) => document.getElementById(id);

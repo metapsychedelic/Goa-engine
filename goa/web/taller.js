@@ -758,7 +758,7 @@ const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compá
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", psygoa: "PsyGoaEngine (Gemini)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
   ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Lead Psy", "psytrance", "melodia", "psy"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],

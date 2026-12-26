@@ -149,7 +149,7 @@ BAJO = {
 # Estilos de bajo que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_BAJO_POR_GENERO = {
     "goa": ("rolling", "fullon", "tresillo", "galope", "saltado", "offbeat",
-            "goa90", "goa90_var", "goa90_mezcla"),
+            "goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303"),
     "psytrance": ("rolling", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote", "zenon"),
     "psy_chill": ("galope", "offbeat", "saltado", "dub", "zenon"),
     "chillgressive": ("chillgressive", "rolling", "offbeat", "galope", "sincopado", "trote"),

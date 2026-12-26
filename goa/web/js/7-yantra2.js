@@ -26,7 +26,7 @@ const COLOR_MOTOR_TB = {bajo: "#7d6bd6", pads: "#4a4f86", dialogo: "#ff9ad9", fx
 
 const ESTILOS_TEMA = [["", "Al azar"], ["goa", "Goa melódico"], ["oriental", "Oriental"], ["fullon", "Full-on"],
   ["acido", "Ácido"], ["oscuro", "Oscuro minimal"], ["progresivo", "Psy progresivo"]];
-const ESTILOS_BAJO_TB = ["rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub", "goa90", "goa90_var", "goa90_mezcla"];
+const ESTILOS_BAJO_TB = ["rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub", "goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303"];
 const GIROS_TIPOS = [["polimetro", "Polímetros"], ["medio", "Medio tiempo"], ["corrido", "Corrimientos"], ["doble", "Voz doblada"], ["eco", "Eco"]];
 function leerJSONTb(k, d) { try { const v = JSON.parse(leerLocal(k, "")); return v && typeof v === "object" ? v : d; } catch (e) { return d; } }
 let variedad = leerJSONTb("tab:variedad4", {arco2: "otro_tema", tono2: 2, bajo: "fijo", bajo_estilos: [], giros: "no",

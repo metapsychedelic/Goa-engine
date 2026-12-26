@@ -31,7 +31,7 @@ PASOS_POR_COMPAS = 16
 TICKS_POR_COMPAS = TICKS_POR_PASO * PASOS_POR_COMPAS
 
 ESTILOS = ("rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub",
-           "goa90", "goa90_var", "goa90_mezcla")
+           "goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303")
 ALIAS = {"psy_chill": "galope", "deepnotic": "offbeat"}  # nombres que tuvo (0.18) o estilos que se sacaron (0.45)
 # La nota larga zenonesque (con su caída) solo va en estos estilos.
 ESTILOS_NOTA_LARGA = ("zenon",)
@@ -77,6 +77,8 @@ BASES = {
     "goa90": {t * 4 + l: Golpe(12 if l == 2 else 6, acento=l == 2) for t in range(4) for l in (0, 1, 2)},
     "goa90_var": None,     # formas de 16 compases: ver FORMAS
     "goa90_mezcla": None,
+    "goa90_lsd": None,
+    "goa90_303": None,
 }
 
 
@@ -98,6 +100,12 @@ def _ligado(grado=0):
     """Notas ligadas por encima del tiempo: x-xx-xx-|xxxx-xx- (corcheas en `grado`)."""
     figura = ((0, 2), (2, 1), (3, 2), (5, 1), (6, 2), (8, 1), (9, 1), (10, 1), (11, 2), (13, 1), (14, 2))
     return {l: Golpe(d * 6, 0, grado if d == 2 else 0, acento=l in (0, 8)) for l, d in figura}
+
+
+def _linea303(ultima):
+    """Compás entero de la línea 303: semicorcheas en la raíz, octavas, ♭7, ♭2 y dos slides."""
+    grados = {2: 7, 5: -1, 7: 1}
+    return {**{l: Golpe(6, 0, grados.get(l, 0), acento=l in (2, 7), desliza=l == 6) for l in range(8)}, **_acido(ultima)}
 
 
 def _acido(ultima):
@@ -127,10 +135,12 @@ def _formas_goa90():
         return {**_celda(0, "du"), **_celda(1, "oct"), **_acido(g)}
     mezcla = [_ligado(), _ligado(), a(1), a(-1), b(1), b(-1), b(1), a(3), c(1), c(-1), c(1), c(4),
               a(1), b(-1), c(1), _compas(("run", 1), ("oct",), ("du", 1), ("run", -1))]
-    return {"goa90_var": var, "goa90_mezcla": mezcla}
+    return {"goa90_var": var, "goa90_mezcla": mezcla,
+            "goa90_lsd": [_ligado(), _ligado(), _ligado(1), _ligado(1)],   # vuelta de 4 compases
+            "goa90_303": [_linea303(-1), _linea303(1)]}                    # vuelta de 2
 
 
-# Estilos que no son un compás que se repite, sino una forma de 16 compases que cambia cada 4.
+# Estilos que no son un compás que se repite, sino una forma de varios compases (16, 4 o 2).
 FORMAS = _formas_goa90()
 GOA90 = {"goa90", *FORMAS}
 RESPUESTAS_GOA90 = (1, -1, 3, 4, 7)   # ♭2, ♭7, 4, 5 y octava: lo que contesta a la raíz
@@ -157,6 +167,8 @@ REMATES = {
     "goa90": ({12: 0, 13: 0, 14: 1}, {12: 0, 13: 0, 14: -1}),   # el último «dum» contesta en ♭2 o ♭7
     "goa90_var": ({}, {}),      # el cierre ya está escrito en la forma
     "goa90_mezcla": ({}, {}),
+    "goa90_lsd": ({}, {}),
+    "goa90_303": ({}, {}),
 }
 # Zenonesque / swampy: notas largas, a veces sincopadas (empiezan en la «y» o la «a» y se
 # sostienen por encima del bombo). Nunca empiezan en el bombo. (lugar, largo en pasos[, grado]);
@@ -232,6 +244,8 @@ MOVIMIENTOS = {
     "goa90": [(lambda l: l % 4 == 2, 1, 0.25), (lambda l: l % 4 == 2, -1, 0.25)],
     "goa90_var": [],     # el movimiento cambia las respuestas de la forma: ver _forma
     "goa90_mezcla": [],
+    "goa90_lsd": [],
+    "goa90_303": [],
 }
 
 GRADOS_MUTACION = (0, 4, 7, 1, -1, 3)
@@ -343,7 +357,7 @@ class Bajo:
         return base
 
     def _forma(self, compas):
-        """Compás de la forma de 16 (goa 90). Con «movimiento», la seed cambia algunas de las
+        """Compás de la forma (goa 90). Con «movimiento», la seed cambia algunas de las
         notas que contestan a la raíz; en 0 suena tal como está escrita."""
         k = compas % len(FORMAS[self.estilo])
         forma = dict(FORMAS[self.estilo][k])
