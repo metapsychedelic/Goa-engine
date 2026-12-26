@@ -297,6 +297,10 @@ class Bajo:
         # nota larga lo cruza, la vuelve a atacar. Apagado = como lo escribe el estilo.
         self.nota_uno = (max(1, min(127, int(cfg.get("nota_uno_vel", 90))))
                          if self.estilo in GOA90 and cfg.get("nota_uno", False) else 0)
+        # En armonía (opcional): si su nota choca con lo que tocan los sintes, va a la raíz o a la quinta.
+        # `suenan()` lo pone el motor: las notas que tienen los sintes en este paso.
+        self.en_armonia = bool(cfg.get("en_armonia", False))
+        self.suenan = None
         self.lead_en = None
         self._contesto = None    # (compás, tiempo) en que ya contestó
         # Dos capas en dos canales: la alta la toca otro bajo por `capa_canal` y este queda con la grave.
@@ -754,12 +758,29 @@ class Bajo:
                     nota = self.tonalidad.nota(meta, -1 if meta > nota else 1, "escala")
         return max(0, min(127, nota))
 
+    def _calzar(self, nota, raiz):
+        """La nota, o la raíz del acorde (o su quinta) en el mismo registro si choca con los sintes."""
+        casa = self._nota(raiz, 0, None, False, False)
+        if (nota - casa) % 12 == 0:
+            return nota
+        otras = self.suenan()
+
+        def choca(n):
+            return any((m - n) % 12 in (1, 6, 11) for m in otras)
+        if not choca(nota):
+            return nota
+        base = nota - (nota - casa) % 12
+        base = base + 12 if nota - base > 6 else base
+        quinta = base + 7
+        en_escala = (quinta - self.tonalidad.tonica) % 12 in self.tonalidad.intervalos
+        return quinta if choca(base) and en_escala and not choca(quinta) else base
+
     # --- Tiempo ---
 
     def paso(self, paso, tick, raiz, momento, anticipar, enviar):
         """Llamado en cada paso. `raiz`: raíz del acorde (o la nota larga), ya en su registro."""
         if self.alta is not None:
-            self.alta.lead_en = self.lead_en
+            self.alta.lead_en, self.alta.suenan = self.lead_en, self.suenan
             self.alta.paso(paso, tick, raiz, momento, anticipar, enviar)
         if not self.activo or raiz is None:
             return
@@ -784,6 +805,8 @@ class Bajo:
         if golpe.lead is not None:
             casa = self._nota(raiz, self.casa, None, False, False)
             nota = min(127, casa + (golpe.lead - casa) % 12)
+        elif self.en_armonia and self.suenan is not None and not (ultima and anticipar and momento is not None and momento.cambia_pronto):
+            nota = self._calzar(nota, raiz)
         retraso = golpe.retraso
         if self.swing and lugar % 2 == 1 and not retraso:
             retraso = round(self.swing * TICKS_POR_PASO)

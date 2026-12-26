@@ -1027,6 +1027,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         raiz = self.disparos[self.bajo.disparo].raiz
         if raiz is None:
             return
+        if self.bajo.en_armonia:
+            self.bajo.suenan = lambda: [n for s in self.secuencias if s.activa for n, fin in s.sonando.items() if fin > self.tick]
         if self.lead_externo is not None:
             self.bajo.lead_en = self.lead_externo      # Estudio: conversa con las notas del clip que le pasan
         elif self.bajo.conversa or self.bajo.alta is not None:

@@ -161,7 +161,8 @@
     bs.splice(i, 1);
     return true;
   }
-  const bloqueBase = (a) => ({tonica: a.tema.tonica, escala: a.tema.escala, modo: "progresion", progresion: "i_bII", cada: 2, viaje: "0 2 3 4", tono: 0});
+  const bloqueBase = (a) => ({tonica: a.tema.tonica, escala: a.tema.escala, modo: "progresion", progresion: "i_bII", cada: 2, viaje: "0 2 3 4", tono: 0,
+    junto: (a.armonia || []).length ? a.armonia.some((b) => b.junto) : true});   // en un tema de antes sigue apagado
   // La armonía cubre justo el tema, sin huecos ni encimas.
   function ajustarArmonia(a) {
     const T = total(a);

@@ -114,7 +114,7 @@ def nuevo(cfg):
     partes = partes_de(cfg)
     total = sum(p["compases"] for p in partes)
     armonia = [validar_bloque({"desde": 0, "compases": total, "progresion": (cfg.get("pads") or {}).get("progresion", "i_bII"),
-                               "cada": 2}, tema)]
+                               "cada": 2, "junto": True}, tema)]
     return {"version": 1, "activo": False, "tema": tema, "armonia": armonia, "partes": partes, "pistas": pistas,
             "clips": {}, "regiones": [], "loop": {"activo": False, "desde": 0, "hasta": 16}, "desde": 0}
 
@@ -140,7 +140,7 @@ def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compa
     else:
         lista = [{"nombre": f"Parte {i + 1}", "compases": compases, "tipo": ""} for i in range(partes)]
     total = sum(p["compases"] for p in lista)
-    armonia = base["armonia"] if vestida else [{"desde": 0, "compases": total}]
+    armonia = [dict(b, junto=True) for b in (base["armonia"] if vestida else [{"desde": 0, "compases": total}])]
     return validar(dict(base, tema=tema, partes=lista, armonia=armonia, activo=False))
 
 
@@ -666,6 +666,58 @@ def aplicar_energia(a, eventos, pistas, hay_solo):
                     eventos.setdefault(t, []).append((d[0], d[1], capa, 84, TICKS_PASO))
 
 
+def compases_del_bajo(a, pistas, suenan, bloques):
+    """Los compases donde el bajo se mueve con los acordes: donde el bloque lo pide (`junto`, el pad guía) y en
+    esa parte algún sinte los sigue. Si los sintes se quedan en la tónica, el bajo también: juntos o ninguno.
+    `suenan`: [(pista, contexto, desde, hasta)] en compases."""
+    sigue = [(d, h) for pid, ctx, d, h in suenan if ctx and not ctx.get("pura") and pid not in ("bajo", "pads")
+             and (pistas.get(pid) or {}).get("tipo") == "notas" and not pistas[pid].get("mute")]
+    res, x = set(), 0
+    for p in a.get("partes", []):
+        y = x + p["compases"]
+        if any(d < y and h > x for d, h in sigue):
+            res |= {c for c in range(x, min(y, len(bloques))) if (b := bloques[c]) is not None and b.get("junto")
+                    and b["modo"] == "progresion" and b.get("guia", "pad") == "pad"}
+        x = y
+    return res
+
+
+def bajo_en_armonia(eventos, pistas, armonia_en, generadas, bloques):
+    """El bajo sale de la raíz solo si calza: si su nota queda a medio tono o en tritono de lo que tocan los sintes
+    mientras suena, va a la raíz del acorde (o a su quinta, si la raíz también choca) en el mismo registro. Solo
+    donde el bloque lo pide y solo en lo generado (`generadas`: {(pulso, nota)}): lo escrito a mano no se toca."""
+    import bisect
+    b = pistas.get("bajo")
+    if b is None or not generadas:
+        return
+    propio = (b["salida"], b["canal"] - 1)
+    voces = {(p["salida"], p["canal"] - 1) for i, p in pistas.items() if p.get("tipo") == "notas" and i not in ("bajo", "pads")} - {propio}
+    otras = sorted((t, t + e[4], e[2]) for t, xs in eventos.items() for e in xs if (e[0], e[1]) in voces)
+    inicios, largo = [o[0] for o in otras], max((o[1] - o[0] for o in otras), default=0)
+    for t, n in generadas:
+        c = t // TICKS_POR_COMPAS
+        if c >= len(bloques) or not (bloques[c] or {}).get("junto"):
+            continue
+        arm = armonia_en(c)
+        if arm is None or n % 12 == arm[1]:
+            continue
+        for k, e in enumerate(eventos.get(t, [])):
+            if (e[0], e[1]) != propio or e[2] != n:
+                continue
+            cerca = otras[bisect.bisect_left(inicios, t - largo):bisect.bisect_left(inicios, t + e[4])]
+            suenan = [m for x, y, m in cerca if y > t]
+
+            def choca(x):
+                return any((m - x) % 12 in (1, 6, 11) for m in suenan)
+            if not choca(n):
+                continue
+            raiz = n - (n - arm[1]) % 12
+            raiz = raiz + 12 if n - raiz > 6 else raiz
+            quinta = raiz + 7
+            firme = (quinta - arm[0]) % 12 in arm[2].intervalos
+            eventos[t][k] = (e[0], e[1], quinta if choca(raiz) and firme and not choca(quinta) else raiz, e[3], e[4])
+
+
 def aplicar_sidechain(eventos, pistas, hay_solo):
     """Sidechain por velocidad de nota (opcional por pista): cada golpe de bombo de la fuente baja la fuerza de las
     notas de la pista que vienen justo después, tanto más cuanto más fuerte es el golpe, y la fuerza vuelve en
@@ -1092,7 +1144,10 @@ def validar_bloque(b, tema):
             # Giro al cerrar la frase (como en el psy): todo se desplaza en paralelo en los últimos compases
             # de cada frase de `giro_cada` y vuelve a la i (♭II, ♭VI→♭II, ♭VII→♭II o tritono sin resolver).
             "giro": b.get("giro") if b.get("giro") in GIROS else "",
-            "giro_cada": 16 if b.get("giro_cada") == 16 else 8}
+            "giro_cada": 16 if b.get("giro_cada") == 16 else 8,
+            # Bajo y sintes en armonía: si los sintes siguen los acordes, el bajo también; y si una nota suya
+            # choca con ellos, vuelve a la raíz o a la quinta (ver bajo_en_armonia). Apagado en lo de antes.
+            "junto": bool(b.get("junto"))}
 
 
 # Giros de cierre: (compases antes del fin de la frase, semitonos que se desplaza todo).
@@ -1112,7 +1167,7 @@ def _pads_mod():
 
 
 CAMPOS_TEMA_ARMONIA = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma",
-                       "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada")
+                       "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada", "junto")
 
 
 def validar_armonia_tema(d, tema):
@@ -1142,7 +1197,7 @@ def validar_armonia(lista, tema, total, del_tema=None):
         res.append(b)
         x = b["desde"] + b["compases"]
     if not res:
-        res = [validar_bloque({"desde": 0, "compases": total}, tema)]
+        res = [validar_bloque({"desde": 0, "compases": total, "junto": True}, tema)]
     elif x < total:
         res[-1]["compases"] += total - x   # el último llega hasta el final del tema
     return res
@@ -2172,6 +2227,16 @@ class Estudio:
             if not (sigue is not None and sigue["desde"] == r["desde"] + r["pasos"] and sigue["pista"] == r["pista"]):
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
         esc = self.escucha
+        # Bajo y sintes en armonía: dónde el bajo sigue los acordes y qué notas suyas son generadas.
+        bloques_b, junto_en, del_bajo = bloques_por_compas(a), set(), set()
+        if any((b or {}).get("junto") for b in a.get("armonia") or []):
+            clips_b = a.get("clips") or {}
+            suenan_b = [(r["pista"], (clips_b.get(r.get("clip")) or {}).get("contexto") if r.get("sigue", True) else None,
+                         r["desde"] / PASOS, (r["desde"] + r["pasos"]) / PASOS) for r in a.get("regiones", []) if not r.get("inactiva")]
+            if esc and esc.get("pasos"):
+                suenan_b += [(v["pista"], v.get("contexto"), esc["desde"] / PASOS, (esc["desde"] + esc["pasos"]) / PASOS)
+                             for v in [esc] + (esc.get("junto") or [])]
+            junto_en = compases_del_bajo(a, pistas, suenan_b, bloques_b)
         dac_esc = {}
         tapas = {}   # pista → (desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
         if esc and esc["pista"] in pistas:
@@ -2211,8 +2276,13 @@ class Estudio:
                             # «Solo el pad»: lo demás queda en la tónica, igual que en la línea de tiempo.
                             solo_pad = pid != "pads" and dest < len(bloques_e) and (bloques_e[dest] or {}).get("modo") == "progresion" and bloques_e[dest].get("guia") == "solo"
                             des = (arm_esc_c_pura if de_casa else arm_esc_pura) if solo_pad else destinos_e
+                            ctx_n = ctx_e
+                            if pid == "bajo" and dest in junto_en and ctx_e.get("pura"):
+                                des, ctx_n = arm_esc_c, {"cerca": True}   # con los sintes, por el camino más corto
                             nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
-                                                          _cerca(ctx_e, des[dest]) if dest < len(des) else None)))
+                                                          _cerca(ctx_n, des[dest]) if dest < len(des) else None)))
+                            if pid == "bajo" and not transp % 12:
+                                del_bajo.add((k + t, max(0, min(127, nota + transp))))
                         if transp:
                             nota = max(0, min(127, nota + transp))
                         if p.get("tipo") == "samples":
@@ -2319,8 +2389,13 @@ class Estudio:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
                         if de_casa:
                             destinos = con_centro_pura if destinos is por_compas_pura else con_centro
+                        ctx_n = ctx
+                        if r["pista"] == "bajo" and dest in junto_en and ctx.get("pura"):
+                            destinos, ctx_n = con_centro, {"cerca": True}   # con los sintes, por el camino más corto
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      _cerca(ctx, destinos[dest]) if dest < len(destinos) else None)
+                                      _cerca(ctx_n, destinos[dest]) if dest < len(destinos) else None)
+                        if r["pista"] == "bajo" and not transp % 12:
+                            del_bajo.add((base + ini, max(0, min(127, nota + transp))))
                     n = max(0, min(127, nota + transp))
                     if p.get("tipo") == "samples":
                         slots = p.get("slots") or []
@@ -2359,6 +2434,7 @@ class Estudio:
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
+        bajo_en_armonia(eventos, pistas, armonia_en, del_bajo, bloques_b)
         limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin efectos ni modificadores
         if not limpio:
             aplicar_energia(a, eventos, pistas, hay_solo)

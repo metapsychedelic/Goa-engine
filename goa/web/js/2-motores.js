@@ -312,7 +312,10 @@ function panelPads() {
     ayuda("Graves y sin sorpresas, un acorde cada 8 compases. También cambian la escala de todo el tema."),
     bloqueVariante(p, "pads", "pads"),
     el("div", {className: "card principales"}, [
-      el("label", {className: "campo"}, ["Progresión", (() => { const s = select(PROGRESIONES, "progresion");
+      el("label", {className: "campo"}, ["Progresión", (() => {
+        const sep = Combinaciones.separar(cfg.musica.escala, PROGRESIONES.map((x) => x[0])), s = el("select", {onchange: () => { p.progresion = s.value; guardar(); }},
+          [["Firmes en esta escala", sep.firmes], ["Tensas en esta escala (algún acorde inestable)", sep.tensas]].filter(([, ks]) => ks.length).map(([t, ks]) => el("optgroup", {label: t},
+            PROGRESIONES.filter((x) => ks.includes(x[0])).map(([v, n]) => el("option", {value: v, textContent: n, selected: v === p.progresion})))));
         s.addEventListener("change", () => renderMotores()); return s; })()]),
       casilla(p, "azar", "Al azar", "Parte de la progresión elegida y la va variando: la primera vuelta suena tal cual y después cambia uno o dos acordes por otros de la escala.", () => renderMotores()),
       p.azar ? campo("Nueva variación cada (vueltas de la progresión)", segmentado([["1","1"],["2","2"],["4","4"]], String(p.azar_cada || 2), (v) => { p.azar_cada = parseInt(v); guardar(); }, 3)) : null,
@@ -395,6 +398,7 @@ function panelBajo() {
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
       !b.estilo.startsWith("goa90") ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
       b.estilo.startsWith("goa90") && b.nota_uno ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
+      casilla(b, "en_armonia", "En armonía con los sintes", "Si una nota del bajo choca con lo que tocan, va a la raíz o a la quinta del acorde"),
       ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : deslizador(b, "conversa", "Conversa con el lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),
       ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : ayuda("El bajo contesta donde calla el lead (la primera secuencia activa) y, al final del compás, adelanta la nota con que parte el siguiente. En 0 suena como siempre."),
       b.estilo === "goa90_capas" ? numeroDe(b, "capa_canal", "Canal de la capa alta (0 = junto con el bajo)", 0, 16, renderMotores) : null,

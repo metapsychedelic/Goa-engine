@@ -3317,7 +3317,7 @@ const NOMBRES_PROG = [
 const nombreProg = (k) => (NOMBRES_PROG.find((x) => x[0] === k) || [k, k.replace(/_/g, "–")])[1];
 const ACORDES_PAD = [["pedal", "1 nota (pedal)"], ["quinta", "2 notas: quinta"], ["octava", "2 notas: octava"], ["segunda_b", "2 notas: ♭2"],
   ["quintal", "3 abiertas: quintal"], ["cuartal", "3 abiertas: cuartal"], ["menor_abierta", "3 abiertas: menor"], ["menor_add9", "Menor add9"], ["quintas", "Quintas"], ["sus2", "sus2"], ["sus4", "sus4"], ["triada", "Tríada"], ["cluster", "Cluster"], ["septima", "Séptima"], ["novena", "Novena"]];
-const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada"];
+const CAMPOS_TEMA = ["tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada", "junto"];
 function armoniaTema(a) {
   if (!a.armonia_tema) {
     const b = a.armonia[0] || {};
@@ -3631,7 +3631,15 @@ function controlesArmonia(b, set, bi) {
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   const sel = (k, lista, nombre) => el("select", {onchange: (ev) => set(k, isNaN(+ev.target.value) || ev.target.value === "" ? ev.target.value : +ev.target.value)},
     lista.map((v) => el("option", {value: v, textContent: nombre ? nombre(v) : String(v), selected: String(b[k]) === String(v)})));
+  const puesta = Combinaciones.puesta(b), sep = Combinaciones.separar(b.escala, Object.keys(E.progresiones));
   return [
+    grupo("Combinaciones seguras", el("div", {className: "x-chips"}, [
+      el("select", {"aria-label": "Combinaciones seguras", className: "prog-sel", title: "Escala y acordes que calzan, por carácter. La tónica no cambia.",
+        onchange: (ev) => { const c = Combinaciones.de(ev.target.value); if (c) set(Combinaciones.bloque(c)); }},
+        [el("option", {value: "", textContent: "Elegir por carácter…"}), ...Combinaciones.CARACTERES.map((t) => el("optgroup", {label: t},
+          Combinaciones.LISTA.filter((c) => c.caracter === t).map((c) => el("option", {value: c.clave, textContent: `${c.nombre} · ${c.texto}`, selected: c.clave === puesta}))))])])),
+    grupo("Bajo y sintes", el("label", {className: "ce-fila", title: "Si los sintes siguen los acordes, el bajo también; y si una nota generada del bajo choca con ellos, va a la raíz o a la quinta"}, [
+      el("input", {type: "checkbox", checked: !!b.junto, onchange: (ev) => set("junto", ev.target.checked)}), "en armonía (se mueven juntos)"])),
     grupo("Tónica y escala", el("div", {className: "x-chips"}, [sel("tonica", E.notasNombres), sel("escala", Object.keys(E.escalas), NOMBRE_ESCALA)])),
     grupo("Giro al cerrar la frase", el("div", {className: "x-chips"}, [
       sel("giro", ["", "bII", "bVI_bII", "bVII_bII", "tritono"], (v) => ({"": "Sin giro", bII: "♭II → i (cae un semitono)", bVI_bII: "♭VI → ♭II → i",
@@ -3653,7 +3661,8 @@ function controlesArmonia(b, set, bi) {
         el("input", {value: b.viaje, size: 10, title: "Camino del bajo en grados (0 = i, 1 = ♭II…)", onchange: (ev) => set("viaje", ev.target.value.trim() || "0")})]))
       : grupo("Progresión del pad", el("div", {className: "x-chips"}, [
         el("select", {"aria-label": "Progresión", className: "prog-sel", onchange: (ev) => set({progresion: ev.target.value, acordes: ""})},
-          Object.keys(E.progresiones).map((k) => el("option", {value: k, textContent: nombreProg(k), selected: b.progresion === k}))),
+          [["Firmes en esta escala", sep.firmes], ["Tensas en esta escala (algún acorde inestable)", sep.tensas]].filter(([, ks]) => ks.length).map(([t, ks]) => el("optgroup", {label: t},
+            ks.map((k) => el("option", {value: k, textContent: nombreProg(k), selected: b.progresion === k}))))),
         b.acordes ? boton("Volver a la progresión", () => set("acordes", ""), {title: "Quita los acordes cambiados a mano"}) : null])),
     grupo("Acordes" + (bi != null ? " (clic para cambiar uno)" : ""), el("div", {className: "x-chips"}, caminoBloque(b).map((g, k) => bi != null ? selectorAcorde(bi, k, g)
       : el("select", {className: "acorde-sel", onchange: (ev) => { const cam = caminoBloque(b); cam[k] = +ev.target.value; set(b.modo === "viaje" ? {viaje: cam.join(" ")} : {acordes: cam.join(" ")}); }},

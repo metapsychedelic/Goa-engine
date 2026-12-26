@@ -1216,7 +1216,7 @@ function pintarTodo() {
   if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }
   if (!escena) { $("pistas").replaceChildren(el("section", {className: "pista"}, [el("p", {textContent: "Elige arriba una parte de la línea de tiempo para armarla aquí, o crea una escena nueva con el largo que quieras."})])); pintarEscenas(); return; }
   if (S.conector) { $("pistas").replaceChildren(tarjetaConector()); pintarEscenas(); return; }
-  $("pistas").replaceChildren(tarjetaTramo(), tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
+  $("pistas").replaceChildren(tarjetaTramo(), tarjetaArmonia(), tarjetaBeat(), cabeceraInst(), ...S.inst.map(tarjetaInst), tarjetaEntradas());
   pintarEscenas();
 }
 
@@ -1501,6 +1501,27 @@ function ponerArmonia(a, i, cambios) {
   Partes.ajustarArmonia(a);
   Partes.soltarAcordes(a, c0, c0 + L);
 }
+// Combinaciones seguras (combinaciones.js): escala y acordes que calzan, por carácter; el bajo se mueve con los sintes.
+const COMBOS = () => Combinaciones.LISTA.map((c) => [c.clave, `${c.nombre} · ${c.caracter.toLowerCase()}`]);
+const progresionesDe = (b) => { const s = Combinaciones.separar((b || arreglo.tema).escala, PROGS()), t = (x) => x.replace(/_/g, "–");
+  return [...s.firmes.map((x) => [x, t(x)]), ...s.tensas.map((x) => [x, `${t(x)} · tensa`])]; };
+async function cambiarArmonia(cambios) {
+  await cambiarTema((x) => ponerArmonia(x, escena.parte, cambios));
+  if (sonando) await escuchar();
+}
+function tarjetaArmonia() {
+  const b = bloqueDe(arreglo, escena.parte) || Partes.bloqueBase(arreglo), puesta = Combinaciones.puesta(b), c = Combinaciones.de(puesta);
+  const escala = b.escala.replace(/_/g, " "), viaje = b.modo === "viaje";
+  return el("section", {className: "pista"}, [el("details", {open: !!S.abreArmonia, ontoggle: (ev) => { S.abreArmonia = ev.target.open; }}, [
+    el("summary", {}, [el("b", {textContent: "Armonía de la escena"}), el("span", {className: "mut", textContent: ` · ${b.tonica} ${escala} · ${c ? c.nombre : viaje ? "viaje" : b.progresion.replace(/_/g, "–")}`})]),
+    el("div", {className: "ctls"}, [
+      el("label", {className: "ctl"}, [el("span", {textContent: "Combinación segura"}), selector(puesta, [["", "Elegir por carácter…"], ...COMBOS()],
+        (v) => v && cambiarArmonia(Combinaciones.bloque(Combinaciones.de(v))), "Combinación segura de la escena")]),
+      el("label", {className: "ctl"}, [el("span", {textContent: "Bajo y sintes en armonía"}), selector(b.junto ? "si" : "no", [["si", "Prendido"], ["no", "Apagado"]],
+        (v) => cambiarArmonia({junto: v === "si"}), "Bajo y sintes en armonía")])]),
+    el("span", {className: "mut", textContent: c ? `${c.nombre}: ${c.texto}. Cambia la escala y los acordes de esta parte, no la tónica.`
+      : "Si los sintes siguen los acordes, el bajo también; y si una nota generada del bajo choca con ellos, va a la raíz o a la quinta."})])]);
+}
 function vistaTema() {
   const a = arreglo, n = a.partes.length;
   const cols = `96px ${a.partes.map((p) => `minmax(132px, ${p.compases}fr)`).join(" ")}`;
@@ -1550,9 +1571,16 @@ function vistaTema() {
   celdas.push(...fila("Armonía", a.partes.map((p, i) => {
     const b = bloqueDe(a, i), valor = !b || b.propia === false ? "tema" : b.modo === "viaje" ? "viaje" : b.progresion;
     return el("div", {className: "vt-pila"}, [
-      selector(valor, [["tema", "La del tema"], ...(valor === "viaje" ? [["viaje", "Viaje (abajo)"]] : []), ["drone_modal", "Fija (drone)"], ...PROGS().map((x) => [x, x.replace(/_/g, "–")])],
+      selector(valor, [["tema", "La del tema"], ...(valor === "viaje" ? [["viaje", "Viaje (abajo)"]] : []), ["drone_modal", "Fija (drone)"], ...progresionesDe(b)],
         (v) => v !== "viaje" && cambiarTema((x) => ponerArmonia(x, i, v === "tema" ? {propia: false} : {modo: "progresion", progresion: v})), `Armonía de ${p.nombre}`),
       selector((b && b.giro) || "", GIROS, (v) => cambiarTema((x) => ponerArmonia(x, i, {giro: v})), `Giro de ${p.nombre}`)]);
+  })));
+  // Combinaciones seguras y el bajo con los sintes
+  celdas.push(...fila("Combinación segura", a.partes.map((p, i) => {
+    const b = bloqueDe(a, i);
+    return el("div", {className: "vt-pila"}, [
+      selector(Combinaciones.puesta(b), [["", "Elegir…"], ...COMBOS()], (v) => v && cambiarTema((x) => ponerArmonia(x, i, Combinaciones.bloque(Combinaciones.de(v)))), `Combinación segura de ${p.nombre}`),
+      selector(b && b.junto ? "si" : "no", [["si", "Bajo y sintes juntos"], ["no", "Bajo por su lado"]], (v) => cambiarTema((x) => ponerArmonia(x, i, {junto: v === "si"})), `Bajo y sintes de ${p.nombre}`)]);
   })));
   // Viaje
   celdas.push(...fila("Viaje", a.partes.map((p, i) => {

@@ -200,6 +200,7 @@ ESQUEMA_SECCIONES["bajo"] = {
     # Del hilo de Gearspace (X-Dream): el bajo en semicorcheas con acentos que siguen el ritmo del
     # lead (la primera secuencia activa): más fuerte donde ella ataca, más suave donde calla.
     "sigue_lead": (float, 0.0, 0.0, 1.0),
+    "en_armonia": (bool, False, None, None),   # si choca con los sintes, va a la raíz o a la quinta del acorde
     "nota_uno": (bool, False, None, None),   # Goa 90: una nota en cada bombo (apagado = como lo escribe el estilo)
     "nota_uno_vel": (int, 90, 1, 127),       # su velocidad
     "conversa": (float, 0.0, 0.0, 1.0),   # contesta donde el lead calla y adelanta su próxima nota (0 = no)
