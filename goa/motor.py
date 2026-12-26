@@ -73,6 +73,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.pads = None
         self.dialogo = None
         self.bajo = None
+        self.lead_externo = None   # Estudio: paso -> nota del lead con que conversa el bajo (goa/estudio.py)
         self.config = None
         self.config_aplicada = None
         self.config_en_cola = None  # cambios que entran en el próximo compás
@@ -1026,6 +1027,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         raiz = self.disparos[self.bajo.disparo].raiz
         if raiz is None:
             return
+        if self.lead_externo is not None:
+            self.bajo.lead_en = self.lead_externo      # Estudio: conversa con las notas del clip que le pasan
+        elif self.bajo.conversa or self.bajo.alta is not None:
+            hay = any(s.activa for s in self.secuencias)   # sin lead no hay con quién conversar
+            self.bajo.lead_en = (lambda p, r=raiz: self._lead_en(p, paso, r)) if hay else None
         modo = {"viaje": "guiada", "solo_pad": "libre"}.get(self.conjunto) or self._modo_armonia(self.bajo.armonia)
         if modo == "guiada":
             momento = self._momento(paso, raiz)
@@ -1034,6 +1040,26 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             self.bajo.paso(paso, self.tick, raiz, momento, self.anticipar, self.enviar)
         else:
             self.bajo.paso(paso, self.tick, raiz, None, False, self.enviar)
+
+    def _lead_en(self, p, ahora, raiz):
+        """La nota del lead (la primera secuencia activa) en el paso `p`, o None si no ataca. En el
+        paso de ahora es lo que de verdad tocó; hacia adelante, lo que dice su patrón (la clase de
+        la nota, sobre la raíz que manda la armonía)."""
+        s = next((x for x in self.secuencias if x.activa), None)
+        if s is None:
+            return None
+        if p == ahora:
+            return s.toco[1] if s.toco is not None and s.toco[0] == p else None
+        if not s.patron or s.canon or s.bib_exactas or (s.pulso > 1 and (p - s.corrimiento) % s.pulso):
+            return None
+        i = _indice(s, p)
+        n = s.patron[i]
+        x = s.extra[n.get("fuente", i) % len(s.extra)]
+        if ("psygoa" in n or "grado" not in n or not n["suena"] or x["densidad"] >= s.densidad
+                or not (n.get("libre") or generador.pasa_posicion(s.posicion, p // s.pulso))
+                or celda_molde(s.molde_vivo, s.molde_prob, s.seed, p // s.pulso, s.filtro) == "-"):
+            return None
+        return (s.tonalidad or self.tonalidad).nota(raiz, n["grado"] + s.relacion, "escala")
 
     def _raiz_con_pads(self, raiz):
         if raiz is not None and self.seguir_pads and self.pads.activo and self.pads.raiz_acorde is not None:

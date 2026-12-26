@@ -180,6 +180,7 @@ function ajustesDe(t) {
   const tipo = tipoMotor(t.pista);
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
+  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (!FIGURAS[t.estilo]) delete a.figura;
@@ -196,7 +197,7 @@ function ajustesDe(t) {
   return a;
 }
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
-const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia";
+const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia" && motorGen(t) !== "bajo";
 // Una parte rellenada trae las notas ya hechas; al generar de nuevo vuelven los ajustes de la base que iban dentro.
 function soltarFijo(t) {
   const v = t.fijo && t.previo;
@@ -240,11 +241,14 @@ async function generarPista(t, nueva, conservar) {
     t.compases = Math.max(t.compases || 8, +(c0.lead90_largo ?? 32));   // el lead 90s dura su evolución (16 o 32)
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "psy")
     t.compases = Math.max(t.compases || 8, +(c0.leadpsy_largo ?? 16));  // el lead psy: bloques de 16 con su corte
-  const r = await api("/api/estudio/generar", {motor: t.pista, compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
+  const lead = conversa(t) ? leadDe(t) : null;
+  const r = await api("/api/estudio/generar", {motor: motorGen(t), compases: t.compases || 8, ajustes: ajustesDe(t), cuantas: 1,
+    lead: lead && lead.notas.length ? {notas: notasInst(lead), compases: lead.compases || 8} : undefined,
     seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
   t.seed = c.seed; t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
+  if (motorGen(t) !== "bajo" && tipoMotor(t.pista) === "secuencia") await rehacerConversa([t]);
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
 async function generarJuntas(conservar) {
@@ -261,6 +265,7 @@ async function generarJuntas(conservar) {
     if (!x) continue;
     t.seed = x.seed; t.notas = segunReceta(t, x.notas.filter((n) => n[0] < (t.compases || 8) * 96)); t.contexto = contextoDe(t, x.contexto);
   }
+  await rehacerConversa(seqs);
   const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
   if (juntas.length) avisar(`${juntas.join(" y ")} salen por la misma máquina y canal: en la Relación se oyen como una sola.`);
 }
@@ -597,7 +602,25 @@ function controlPsygoa(t) {
   }
   return filas;
 }
+// La capa alta del bajo «dos capas» se puede poner en otro instrumento: la genera el motor del bajo.
+const CAPA_ALTA = "goa90_alta";
+const motorGen = (t) => (tipoMotor(t.pista) === "secuencia" && t.estilo === CAPA_ALTA ? "bajo" : t.pista);
+// Conversación: el bajo contesta donde calla el lead y adelanta su próxima nota.
+const SIN_CONVERSA = ["dub", "sub", "zenon", "goa90_grave"];
+const conversa = (t) => motorGen(t) === "bajo" && !SIN_CONVERSA.includes(t.estilo) && ((t.control || {}).conversa || 0) > 0;
+const vocesDe = (t) => S.inst.filter((x) => x !== t && tipoMotor(x.pista) === "secuencia" && motorGen(x) !== "bajo");
+const leadDe = (t) => { const v = vocesDe(t); return v.find((x) => x.uid === (t.control || {}).conversa_con) || v.find((x) => x.papel === "protagonista") || v[0]; };
+function controlConversa(t) {
+  if (SIN_CONVERSA.includes(t.estilo)) return [];
+  const voces = vocesDe(t);
+  return [["conversa", "Conversa con el lead", 0], conversa(t) && voces.length > 1 && ["conversa_con", "Lead", "", [["", "Automático"], ...voces.map((x) => [x.uid, nombreInst(x)])]]].filter(Boolean);
+}
+// Cambió un lead: los bajos que conversan con él se rehacen con su misma seed.
+async function rehacerConversa(cambiados) {
+  for (const b of S.inst) if (conversa(b) && b.seed && !b.fijo && !b.tocado && cambiados.includes(leadDe(b))) await generarPista(b, false, true);
+}
 function controlSinte(t) {
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
@@ -758,7 +781,7 @@ const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compá
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
   ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Lead Psy", "psytrance", "melodia", "psy"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
@@ -781,7 +804,7 @@ function ccFiltro(t) {
 async function midi(t, datos) { try { await api("/api/estudio/midi", Object.assign({pista: t.pista}, datos)); } catch (e) { nota(e.message); } }
 function estilosDe(t) {
   const o = E.opciones || {}, tipo = tipoMotor(t.pista);
-  if (tipo === "secuencia") return ((o.secuencia || {}).estilo || []).map((e) => [e, NOMBRES_ESTILO[e] || e]);
+  if (tipo === "secuencia") return [...((o.secuencia || {}).estilo || []), CAPA_ALTA].map((e) => [e, NOMBRES_ESTILO[e] || e]);
   if (tipo === "bajo") return ((o.bajo || {}).estilo || []).map((e) => [e, NOMBRES_ESTILO[e] || e]);
   if (tipo === "pads") return ((o.pads || {}).progresion || []).map((e) => [e, e.replace(/_/g, "–")]);
   return [];
@@ -865,7 +888,7 @@ function tarjetaInst(t) {
     r.step = 1;
     return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
   };
-  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA] : [];
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlConversa(t)] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),

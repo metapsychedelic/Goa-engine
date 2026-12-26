@@ -54,7 +54,7 @@ let motorSel = leerLocal("motor", "pads");
 // marcan qué motores cambiaron: editando, contra cómo estaba la escena al entrar; si no,
 // contra la última escena que lanzaste.
 let edicion = null;   // {escena, nombre, original (datos de la escena al entrar)}
-const RUTEO = new Set(["salida", "canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe", "puerto", "borrador", "reloj", "presets"]);
+const RUTEO = new Set(["salida", "canal", "capa_canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe", "puerto", "borrador", "reloj", "presets"]);
 function referenciaEscena() {
   if (edicion) return edicion.original;
   const i = cfg && cfg.forma.escena;
@@ -393,6 +393,9 @@ function panelBajo() {
       ["dub", "sub"].includes(b.estilo) ? null : campo("Ciclo de alturas", segmentado([["0","Sin ciclo"],["5","De 5"],["7","De 7"]], String(b.ciclo || 0),
         (v) => { b.ciclo = parseInt(v); guardar(); renderMotores(); }, 3)),
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
+      ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : deslizador(b, "conversa", "Conversa con el lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),
+      ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : ayuda("El bajo contesta donde calla el lead (la primera secuencia activa) y, al final del compás, adelanta la nota con que parte el siguiente. En 0 suena como siempre."),
+      b.estilo === "goa90_capas" ? numeroDe(b, "capa_canal", "Canal de la capa alta (0 = junto con el bajo)", 0, 16, renderMotores) : null,
       deslizador(b, "evolucion", "Evolución", 0, 1, 0.05,
         (x) => x === 0 ? "fijo" : x < 0.4 ? `cambia de a poco (${porcentaje(x)})` : x < 0.7 ? `va cambiando (${porcentaje(x)})` : `cambia mucho (${porcentaje(x)})`),
       deslizador(b, "transponer", "Transponer", -7, 7, 1, (x) => x === 0 ? "desde la raíz" : `${x > 0 ? "+" : ""}${x} grado${Math.abs(x) > 1 ? "s" : ""}${x === 4 ? " (la quinta)" : x === 2 ? " (la tercera)" : ""}`),
@@ -791,7 +794,7 @@ function renderBibliotecaAjustes() {
     ayuda("En el PC: python3 herramientas/biblioteca_midi.py \"D:/produccion_musica/midi\" arma biblioteca.json en _Yantra_aprendizaje (cada pista de un MIDI multipista queda como un clip propio, con su tipo y su tonalidad). Súbelo aquí: reemplaza el anterior. En una secuencia, estilo «Biblioteca»."));
 }
 const FAMILIAS_BAJO = [["Rodantes", ["rolling","fullon","galope","tresillo"]], ["Con aire", ["offbeat","saltado","sincopado","trote","chillgressive"]], ["Largas", ["zenon"]],
-  ["Goa 90", ["goa90","goa90_var","goa90_mezcla","goa90_lsd","goa90_303"]], ["Lentos", ["dub","sub"]]];
+  ["Goa 90", ["goa90","goa90_var","goa90_mezcla","goa90_lsd","goa90_303","goa90_capas","goa90_grave","goa90_alta"]], ["Lentos", ["dub","sub"]]];
 
 // --- Variante y clips: un solo componente para todos los motores ---
 // Variante plegable: cerrada, la seed que suena, el clip y «Otra»; abierta, A/B, favoritas, la
@@ -808,7 +811,7 @@ async function cargarFabrica(motor) {
 async function intentar(f) { try { await f(); } catch (e) { aviso(e.message, true); } }
 async function aplicarAntes() { clearTimeout(temporizador); await api("/api/config", cfg); }
 
-const IGNORAR_CLIP = new Set(["nombre", "con_variante", "fabrica", "activa", "activo", "disparo", "salida", "canal", "filtro_cc",
+const IGNORAR_CLIP = new Set(["nombre", "con_variante", "fabrica", "activa", "activo", "disparo", "salida", "canal", "capa_canal", "filtro_cc",
   "llamada_salida", "llamada_canal", "respuesta_salida", "respuesta_canal"]);
 // Qué motor es cada id: «sec0», «bajo», «pads», «dialogo».
 const motorDeId = (id) => id.startsWith("sec") ? "secuencia" : id;

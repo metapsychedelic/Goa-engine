@@ -1768,11 +1768,28 @@ def frase_de(c, motor_id):
     return res if res <= 16 or res == 32 else 4
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None):
+def _lead_de_clip(lead, previos, tono):
+    """Función paso -> nota del lead (o None) desde las notas de un clip, que se repite cada tantos
+    compases. `previos`: compases de arranque que se descartan. Si caen varias, la más aguda."""
+    if not isinstance(lead, dict) or not lead.get("notas"):
+        return None        # sin clip: conversa con la secuencia de la app, como en vivo
+    vuelta = _num(lead.get("compases"), 8, 1, MAX_COMPASES_CLIP) * 16
+    notas = {}
+    for n in (lead.get("notas") or [])[:20000]:
+        try:
+            paso, alt = round(float(n[0]) / TICKS_PASO) % vuelta, int(n[1]) - tono
+        except (TypeError, ValueError, IndexError):
+            continue
+        notas[paso] = max(notas.get(paso, 0), alt)
+    return lambda p: notas.get((p - previos * 16) % vuelta)
+
+
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None, lead=None):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
-    sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes."""
+    sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes.
+    `lead`: {notas, compases} del clip con que conversa el bajo (si su «conversa» está sobre 0)."""
     from .motor import Motor
     compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
     c = config_de_parte(cfg, parte)
@@ -1822,6 +1839,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         c["secuencia"][int(motor_id[3:])]["activa"] = True
     elif motor_id == "bajo":
         c["bajo"]["activo"] = True
+        c["bajo"]["capa_canal"] = 0   # el clip es de una pista: las dos capas juntas (o elige «grave» y «alta»)
     elif motor_id == "pads":
         c["pads"]["activo"] = True
         c["pads"]["suenan"] = True
@@ -1844,6 +1862,8 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
 
     m = Motor(c, enviar)
     ref["m"] = m
+    if motor_id == "bajo":
+        m.lead_externo = _lead_de_clip(lead, previos, bloque["tono"] if bloque else 0)
     m.start()
     total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):

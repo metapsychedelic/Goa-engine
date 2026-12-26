@@ -2026,6 +2026,8 @@ def crear_servidor(ctx, puerto):
             largo_nota = ajustes.pop("gate", None)
             if dens is not None:
                 ajustes["densidad"] = 1.0
+            if motor_id == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):
+                ajustes["conversa"] = 0.0     # sin lead en ese tramo no hay con quién conversar
             compases = int(datos.get("compases", 4))
             fijas = [str(x)[:20] for x in (datos.get("seeds") or [])][:12]   # las mismas opciones con otros ajustes
             if fijas:
@@ -2035,7 +2037,8 @@ def crear_servidor(ctx, puerto):
             en_parte = None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte"))
             clips = calculo.mapear(estudio.capturar, [
                 (cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=s), armonia,
-                 int(datos.get("desde_bloque") or 0), pura, en_parte) for s in seeds])
+                 int(datos.get("desde_bloque") or 0), pura, en_parte,
+                 datos.get("lead") if motor_id == "bajo" else None) for s in seeds])
             for seed, clip in zip(seeds, clips):
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,

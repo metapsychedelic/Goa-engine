@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.259.0** — Bajo: «Conversa con el lead» (`conversa`, 0 por defecto = como antes): en los tiempos 2 y 3 contesta donde el lead no ataca y la última semicorchea del compás adelanta su próxima nota (`Bajo._conversar`; `Motor._lead_en` mira el patrón de la primera secuencia activa; en Estudio y Taller va el clip del lead en `lead` de /api/estudio/generar, y el Taller rehace el bajo al cambiar el lead). Los remates y el cambio de acorde mandan. Bajo en dos capas: `goa90_capas` (juntas, o en dos canales con `capa_canal`), `goa90_grave` y `goa90_alta`; en el Taller, la alta también se elige en otro instrumento. Prueba: `pruebas/conversa.py`. Sin escuchar en las máquinas.
 - **0.258.0** — Dos bajos más en la familia «Goa 90»: `goa90_lsd` (notas ligadas sobre el bombo, vuelta de 4 compases) y `goa90_303` (línea ácida con acentos, octavas y slides, vuelta de 2). Sin tresillos. Sin escuchar en las máquinas.
 - **0.257.0** — Bajo «Goa 90», tres estilos (app, Estudio y Taller; familia propia, género Goa): `goa90` (du du dum), `goa90_var` (cambia cada 4 compases) y `goa90_mezcla` (ligadas sobre el bombo + du du dum + 303). Los dos últimos son formas de 16 compases (`bajo.FORMAS`), con acentos y slides escritos (`Golpe.acento`, `Golpe.desliza`). Tocan sobre el bombo y no llevan tresillos. «Movimiento» en 0 = tal como están escritas; más alto, la seed cambia las respuestas. Sin escuchar en las máquinas.
 - **0.256.1** — Taller, partes rellenadas: lo que se genera a mano (Otra idea, estilo, densidad, seed, beat…) sale completo; antes quedaba siempre recortado a la energía de la parte (la receta de 0.252.1), sin que se viera. La receta solo se aplica al abrir y al derivar. Cada instrumento y el beat dicen a qué porcentaje se rellenaron, con «Completar» y «Reducir a la energía». En un beat rellenado ya no se pierden los cambios por capa ni los redobles al generar.
@@ -29,7 +30,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.258.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.259.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj

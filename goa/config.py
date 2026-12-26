@@ -200,6 +200,8 @@ ESQUEMA_SECCIONES["bajo"] = {
     # Del hilo de Gearspace (X-Dream): el bajo en semicorcheas con acentos que siguen el ritmo del
     # lead (la primera secuencia activa): más fuerte donde ella ataca, más suave donde calla.
     "sigue_lead": (float, 0.0, 0.0, 1.0),
+    "conversa": (float, 0.0, 0.0, 1.0),   # contesta donde el lead calla y adelanta su próxima nota (0 = no)
+    "capa_canal": (int, 0, 0, 16),        # estilo «dos capas»: canal de la capa alta (0 = las dos por el del bajo)
     "seed": (str, "B-0001", None, None),
     "calla_antes": (int, 0, 0, 16),   # calla los últimos N pasos antes del cambio de parte/escena (0 = no)
 }
@@ -995,7 +997,7 @@ ESQUEMA_CLIP = dict({k: v for k, v in ESQUEMA_SECUENCIA.items() if k not in CLAV
 
 # Clips del bajo y de los pads: sus valores musicales (sin salida, canal ni nota larga), un
 # nombre y si traen la variante (seed). Viven en clip_bajo y clip_pads.
-RUTEO_MOTOR = ("activo", "salida", "canal", "disparo", "filtro_cc")
+RUTEO_MOTOR = ("activo", "salida", "canal", "disparo", "filtro_cc", "capa_canal")
 LISTA_CLIPS = {"bajo": "clip_bajo", "pads": "clip_pads"}
 ESQUEMA_CLIP_MOTOR = {m: dict({"nombre": (str, "Clip", None, None)},
                               **{k: v for k, v in ESQUEMA_SECCIONES[m].items() if k not in RUTEO_MOTOR},

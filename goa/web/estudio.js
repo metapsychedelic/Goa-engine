@@ -1079,7 +1079,7 @@ function zoomEn(factor, clientX) {
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
@@ -1088,7 +1088,7 @@ const GEN_FABRICA = {
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
     frase: 2, remate: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
-    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0},
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, conversa: 0, conversa_con: ""},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
@@ -1164,6 +1164,11 @@ function pintarGenerar(cont, obj) {
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
     cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
       rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
+    // Conversación: contesta donde calla el lead de ese tramo y adelanta su próxima nota.
+    const voces = pistasLead();
+    cont.append(rango("Conversa con el lead", "conversa", 0, 1, 0.05, (v) => v ? `${Math.round(v * 100)} %` : "apagado"));
+    if (aj.conversa > 0) cont.append(voces.length ? sel("Lead", "conversa_con", ["", ...voces.map((p) => p.id)], Object.assign({"": "La primera secuencia que suene ahí"}, Object.fromEntries(voces.map((p) => [p.id, p.nombre]))))
+      : el("p", {className: "es-ayuda", textContent: "No hay otra pista de notas con quien conversar."}));
     // Remates del bajo (automáticos, como en la app): en el último compás de cada frase de la parte.
     const pct = (v) => `${Math.round(v * 100)} %`;
     cont.append(el("details", {className: "ed-plegable", open: !!G.abreFin, ontoggle: (ev) => { G.abreFin = ev.target.open; }}, [
@@ -1210,6 +1215,18 @@ function controlesPsygoa(aj, set, sel, grupo, repintar) {
     }
   }
   return out;
+}
+
+const pistasLead = () => E.arreglo.pistas.filter((p) => p.tipo === "notas" && !["bajo", "pads"].includes(p.id));
+// Las notas del lead con que conversa el bajo en un tramo (en pasos), o nada si está apagado.
+function leadPara(motor, a, compases, ajustes, pid) {
+  if (motor !== "bajo" || !(ajustes.conversa > 0)) return undefined;
+  const voces = pistasLead().filter((p) => p.id !== pid);
+  for (const p of [...voces.filter((x) => x.id === ajustes.conversa_con), ...voces.filter((x) => /^sec/.test(x.id)), ...voces]) {
+    const notas = notasEn(p.id, a, a + compases * 16);
+    if (notas.length) return {notas, compases};
+  }
+  return undefined;
 }
 
 function ajustesGenerar(mid) {
@@ -3036,7 +3053,7 @@ async function reajustar() {
     const seed = aj.seed; delete aj.seed;
     const bq = bloqueEn(r.desde);
     try {
-      const res = await api("/api/estudio/generar", {motor: c.gen.motor, compases: c.compases, ajustes: aj, seeds: [seed], armonia: bq,
+      const res = await api("/api/estudio/generar", {motor: c.gen.motor, compases: c.compases, ajustes: aj, lead: leadPara(c.gen.motor, r.desde, c.compases, aj, r.pista), seeds: [seed], armonia: bq,
         desde_bloque: Math.floor(r.desde / 16) - ((bq || {}).desde || 0)});
       const k = res.candidatas[0];
       if (k) nuevos[r.clip] = k.clip;
@@ -4536,7 +4553,7 @@ async function generarAqui(mismas, donde) {
       const {clip} = await api("/api/estudio/capturar", {motor, parte, compases});   // tal cual está en Yantra (sin la armonía del tema)
       opciones = [clip];
     } else {
-      const r = await api("/api/estudio/generar", {motor, parte, compases, ajustes: ajustesGenerar(motor), cuantas: 8, armonia: bloqueEn(obj.a),
+      const r = await api("/api/estudio/generar", {motor, parte, compases, ajustes: ajustesGenerar(motor), lead: leadPara(motor, obj.a, compases, ajustesGenerar(motor), obj.pista), cuantas: 8, armonia: bloqueEn(obj.a),
         desde_bloque: Math.floor(obj.a / 16) - ((bloqueEn(obj.a) || {}).desde || 0), en_parte: compasEnParte(Math.floor(obj.a / 16)),
         seeds: mismas || undefined, armonia_modo: G.armonia || "pura"});
       opciones = r.candidatas.map((k) => Object.assign(k.clip, {seed: k.seed}));
