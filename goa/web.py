@@ -1,6 +1,5 @@
 """App web: la Pi sirve una página para controlar el motor desde el celular."""
 
-import gzip
 import copy
 import gzip
 import hashlib

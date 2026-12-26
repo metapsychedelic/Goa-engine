@@ -15,7 +15,7 @@ TICKS_PASO = 6
 PASO_CC = 3                     # cada cuántos pulsos se manda un CC como mucho (un 32avo)
 MAX_FILAS = 8
 
-FUENTES = ("lfo", "nota", "velocidad", "azar", "deriva", "pasos", "parte", "bombo")
+FUENTES = ("lfo", "nota", "velocidad", "azar", "deriva", "pasos", "dibujo", "parte", "bombo")
 FORMAS = ("seno", "triangulo", "diente", "cuadrada", "azar")
 DIVISIONES = (0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16)   # en pasos (un paso = 1/16): 3 = 3/16, 6 = 3/8, 16 = un compás
 RITMOS = ("compases", "paso")
@@ -94,6 +94,7 @@ def validar(datos):
                       "division": _num(f.get("division"), 3, 0.5, 64, float),
                       "pasos": _pasos(f.get("pasos")),
                       "curva": f.get("curva") if f.get("curva") in ("lineal", "suave") else "suave",
+                      "toda": bool(f.get("toda")),      # «dibujo»: una vuelta = la parte (o la escena) entera
                       "partes_tipo": str(f.get("partes_tipo") or "")[:60],
                       "fuente_pista": str(f.get("fuente_pista") or "")[:24],
                       "espejo_cc": _num(f.get("espejo_cc"), -1, -1, 127),
@@ -166,6 +167,21 @@ def _aporte(fila, notas, largo, partes=(), bombos=None):
     if fuente == "pasos":
         vals = fila["pasos"]
         return lambda t: k * 127 * vals[(t % TICKS_POR_COMPAS) // TICKS_PASO] / 100.0
+    if fuente == "dibujo":          # 16 puntos unidos a lo largo de la vuelta: automatización dibujada
+        vals, periodo = fila["pasos"], max(1.0, fila["compases"] * TICKS_POR_COMPAS)
+
+        def dibujo(t):
+            ini, dura = 0, periodo
+            if fila.get("toda"):
+                ini, fin = next(((a, b) for a, b, _t in partes if a <= t < b), (0, periodo))
+                dura = max(1, fin - ini)
+            x = ((t - ini) % dura) / dura * 15
+            i = min(14, int(x))
+            u = x - i
+            if fila["curva"] == "suave":
+                u = u * u * (3 - 2 * u)
+            return k * 127 * (vals[i] + (vals[i + 1] - vals[i]) * u) / 100.0
+        return dibujo
     if fuente == "parte":
         tipos = [x.strip().lower() for x in fila["partes_tipo"].split(",") if x.strip()]
 
@@ -203,22 +219,48 @@ def _aporte(fila, notas, largo, partes=(), bombos=None):
     return lambda t: (k * 63.5 * azar(_ultima(ts, t))) if _ultima(ts, t) >= 0 else 0.0
 
 
+def _por_cc(filas):
+    """{cc: [fila]} de las encendidas, con el espejo: el mismo movimiento al revés en otro CC (cutoff abre, resonancia cierra)."""
+    por_cc = {}
+    for f in filas:
+        if f["on"]:
+            por_cc.setdefault(f["cc"], []).append(f)
+    for f in filas:
+        if f["on"] and f.get("espejo_cc", -1) >= 0:
+            por_cc.setdefault(f["espejo_cc"], []).append(dict(f, cc=f["espejo_cc"], cantidad=-f["cantidad"],
+                                                              centro=f["espejo_centro"], espejo_cc=-1))
+    return por_cc
+
+
+def en_clip(filas, notas, largo, bombos=None, desfase=0, entero=None, centro=None):
+    """La modulación de una escena del Taller, dentro de su clip: {cc: [[pulso, valor]]} de 0 a `largo`, siempre con un
+    valor en 0. `desfase`: por dónde del clip empieza a sonar (recorte); `entero`: cuánto dura el clip (para lo que va a
+    lo largo de la escena); `centro(cc, t)`: el valor de base ahí (curva o filtro de la escena) o None = el de la fila."""
+    partes = [(0, max(largo + desfase, entero or 0), "")]
+    notas = sorted((t + desfase, v) for t, v in notas)
+    bombos = {k: [(t + desfase, v) for t, v in xs] for k, xs in (bombos or {}).items()}
+    res = {}
+    for cc, fs in _por_cc(filas).items():
+        aportes = [_aporte(dict(f, partes_tipo=""), notas, largo + desfase, partes, bombos) for f in fs]
+        puntos, ultimo = [], None
+        for t in range(0, max(largo, 1), PASO_CC):
+            c = centro(cc, t) if centro else None
+            v = max(0, min(127, int(round((fs[0]["centro"] if c is None else c) + sum(a(t + desfase) for a in aportes)))))
+            if v != ultimo:
+                puntos.append([t, v])
+                ultimo = v
+        res[cc] = puntos
+    return res
+
+
 def generar(filas, notas, largo, base=None, partes=(), bombos=None):
     """Las curvas que salen de las filas: {cc: [[pulso, valor]]} (solo donde el valor cambia).
     `notas`: [(pulso, velocidad)] de la pista; `base`: {cc: [[pulso, valor]]} la automatización que ya
     tenía la pista (la modulación se suma a esa curva en vez de pelear con ella)."""
     from .estudio import valor_en
     notas = sorted(notas)
-    por_cc = {}
-    for f in filas:
-        if f["on"]:
-            por_cc.setdefault(f["cc"], []).append(f)
-    for f in filas:         # espejo: el mismo movimiento al revés en otro CC (cutoff abre, resonancia cierra)
-        if f["on"] and f.get("espejo_cc", -1) >= 0:
-            por_cc.setdefault(f["espejo_cc"], []).append(dict(f, cc=f["espejo_cc"], cantidad=-f["cantidad"],
-                                                              centro=f["espejo_centro"], espejo_cc=-1))
     res = {}
-    for cc, fs in por_cc.items():
+    for cc, fs in _por_cc(filas).items():
         aportes = [_aporte(f, notas, largo, partes, bombos) for f in fs]
         curva = (base or {}).get(str(cc)) or (base or {}).get(cc)
         puntos, ultimo = [], None

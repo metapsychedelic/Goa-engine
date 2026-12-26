@@ -89,6 +89,17 @@ body[data-vista="tema"] .toca,body[data-vista="tema"] label:has(#solo){display:n
 body{padding-bottom:72px}
 .son{grid-template-columns:26px 64px 24px repeat(16,minmax(0,1fr)) !important;gap:2px !important}.son .paso{min-width:0;padding:0}
 }
+/* Modulación (goa/web/modula.js) */
+.es-mod{display:flex;flex-direction:column;gap:8px}
+.es-mod .antes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.es-mod .mod-fila{border:1px solid #25223f;border-radius:10px;padding:8px}
+.es-mod label{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.es-mod input[type=range]{width:110px}
+.es-mod select{max-width:210px}.es-mod .mod-curva{flex:1 1 100%;color:#f2b866}
+.es-mod .mod-pasos{display:flex;flex:1 1 100%;gap:2px;height:72px;align-items:stretch}
+.es-mod .mod-pasos input{flex:1;min-width:0;width:auto;margin:0;padding:0;writing-mode:vertical-lr;direction:rtl}
+.mod-matriz{border-collapse:collapse}.mod-matriz td,.mod-matriz th{border:1px solid #2f2b4d}
+.mod-matriz tbody th{position:sticky;left:0;background:#15132a;padding:0 8px;z-index:1}
+.mod-matriz input{height:34px;color:inherit;font-size:13px}
 </style>
 </head>
 <body>
@@ -110,6 +121,7 @@ body{padding-bottom:72px}
 <main id="pistas"></main>
 <script src="/app/ritmo.js"></script>
 <script src="/app/partes.js"></script>
+<script src="/app/modula.js"></script>
 <script src="/app/conector.js"></script>
 <script src="/app/criar.js"></script>
 <script src="/app/taller.js"></script>

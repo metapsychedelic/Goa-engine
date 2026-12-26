@@ -17,6 +17,7 @@ Los clips se capturan simulando el motor (como `formacion.tocar`): lo que toca u
 el bajo o los pads de una parte del tema, nota por nota, con su seed.
 """
 
+import bisect
 import copy
 import functools
 import json
@@ -305,6 +306,8 @@ def _validar(datos, salidas_validas=None):
         mods = validar_mods(c.get("mods"))
         if mods:
             clips[str(cid)[:24]]["mods"] = mods
+        if isinstance(c.get("modula"), dict) and c["modula"].get("filas"):
+            clips[str(cid)[:24]]["modula"] = modulacion.validar(c["modula"])      # LFO y matriz de la escena (Taller)
         gen = c.get("gen")
         if isinstance(gen, dict) and isinstance(gen.get("ajustes"), dict):
             # Con qué se generó (motor y ajustes, con su seed): para rehacerlo igual si cambia la armonía.
@@ -400,7 +403,7 @@ def _validar_taller(taller, partes):
         k = str(k)[:24]
         if k in vivas and isinstance(v, dict):
             try:
-                if len(json.dumps(v)) <= 200_000:
+                if len(json.dumps(v)) <= 600_000:
                     res[k] = json.loads(json.dumps(v))
             except (TypeError, ValueError):
                 continue
@@ -2396,6 +2399,7 @@ class Estudio:
                 for cc, pts in (p.get("auto") or {}).items():
                     for t, v in curva_a_mensajes(pts):
                         autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
+        self._modula_clips(pistas, hay_solo, eventos, autos)
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2437,6 +2441,74 @@ class Estudio:
                 for t, v in pts:
                     autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
         return curvas
+
+    def _modula_clips(self, pistas, hay_solo, eventos, autos):
+        """La modulación que cada escena del Taller lleva en sus clips: vale solo mientras suena su región, parte de cero
+        con ella y se suma a lo que ya haya ahí (el filtro de la escena, una curva dibujada o la matriz de la pista).
+        Al terminar, el control vuelve a lo que diga la línea o a su base."""
+        clips = (self.arreglo or {}).get("clips") or {}
+        filas_de = lambda r: [f for f in ((clips.get(r.get("clip")) or {}).get("modula") or {}).get("filas", []) if f.get("on")]
+        suenan = lambda p: p and p.get("salida") and not p.get("mute") and not (hay_solo and not p.get("solo")) and p.get("tipo") not in ("looper", "samples")
+        regiones = sorted((r for r in (self.arreglo or {}).get("regiones") or [] if not r.get("inactiva") and suenan(pistas.get(r.get("pista"))) and filas_de(r)),
+                          key=lambda r: r["desde"])
+        if not regiones:
+            return
+        previos = {}            # (pista, cc) -> [(pulso, valor)] de antes: curvas y matriz de la pista
+        for t in sorted(autos):
+            for pid, cc, _s, _c, v in autos[t]:
+                previos.setdefault((pid, cc), []).append((t, v))
+        solo_clip = {}          # lo nuevo, por (pista, cc): {pulso: valor}
+        fuentes = {f["fuente_pista"] for r in regiones for f in filas_de(r) if f["fuente"] == "bombo"}
+        golpes = {}
+        for q in pistas.values():
+            if q["id"] in fuentes:
+                nb = _notas_bombo(q)
+                golpes[q["id"]] = sorted((t, v) for t, xs in eventos.items() for (s, c, n, v, _d) in xs
+                                         if s == q["salida"] and c == q["canal"] - 1 and n in nb)
+        for r in regiones:
+            p, ini = pistas[r["pista"]], r["desde"] * TICKS_PASO
+            fin = ini + r["pasos"] * TICKS_PASO
+            notas = [(t - ini, v) for t, xs in eventos.items() if ini <= t < fin for (s, c, _n, v, _d) in xs
+                     if s == p["salida"] and c == p["canal"] - 1]
+            bombos = {k: [(t - ini, v) for t, v in xs if ini <= t < fin] for k, xs in golpes.items()}
+
+            def antes(cc, t, pid=p["id"]):
+                """El valor que ya tenía el control en `t` (el último mandado), o None."""
+                xs = previos.get((pid, cc)) or []
+                i = bisect.bisect_right(xs, (t, 999)) - 1
+                return xs[i][1] if i >= 0 else None
+
+            def dibujado(cc, a=ini, b=fin, pid=p["id"]):
+                """¿Hay algo puesto aquí mismo? Si la curva es de otra parte, no cuenta: manda la base de la fila."""
+                return (pid, cc) in self.curvas_mod or any(a <= x[0] < b for x in ((pistas[pid].get("auto") or {}).get(str(cc)) or []))
+            filas, desfase = filas_de(r), r.get("recorte", 0) * TICKS_PASO
+            de_aqui = {cc: dibujado(cc) for cc in modulacion._por_cc(filas)}
+            salen = modulacion.en_clip(filas, notas, fin - ini, bombos, desfase, clips[r["clip"]]["compases"] * TICKS_POR_COMPAS,
+                                       lambda cc, t, a=ini: antes(cc, a + t) if de_aqui[cc] else None)
+            for cc, fs in modulacion._por_cc(filas).items():
+                clave, canal = (p["id"], cc), (p["salida"], p["canal"] - 1, cc)
+                d = solo_clip.setdefault(clave, dict(previos.get(clave) or []))
+                vuelve = antes(cc, fin)
+                for t in [t for t in d if ini <= t < fin]:
+                    del d[t]
+                for t, v in salen[cc]:
+                    d[ini + t] = v
+                d.setdefault(fin, fs[0]["centro"] if vuelve is None else vuelve)
+                aqui = antes(cc, ini) if de_aqui[cc] else None
+                self.reposos.setdefault(canal, fs[0]["centro"] if aqui is None else aqui)
+        for t in list(autos):
+            autos[t] = [x for x in autos[t] if (x[0], x[1]) not in solo_clip]
+        for (pid, cc), d in solo_clip.items():
+            p, pts, ultimo = pistas[pid], [], None
+            for t, v in sorted(d.items()):
+                if v == ultimo:
+                    continue
+                if pts and t - pts[-1][0] > modulacion.PASO_CC:
+                    pts.append([t - 1, ultimo])      # se mantiene hasta aquí (al saltar el loop no se inventa una rampa)
+                pts.append([t, v])
+                autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
+                ultimo = v
+            self.curvas_mod[(pid, cc)] = pts
 
     def _loop(self):
         esc = self.escucha
@@ -2488,6 +2560,15 @@ class Estudio:
         """Después de cambiar el arreglo: apaga solo las notas que ya no deberían estar sonando aquí
         (borradas, movidas, calladas); las demás siguen y terminan donde diga el arreglo nuevo."""
         self._abrir_filtros(enviar)      # si el clip de filtro sigue ahí, vuelve a cerrar en el próximo paso
+        for clave, v in list(getattr(self, "mod_movido", {}).items()):
+            if clave in self.reposos:
+                continue                 # sigue modulado (o con su reposo): no se corta
+            # Se quitó esa modulación mientras sonaba: el control vuelve a su curva o a su base, no queda donde lo pilló.
+            salida, canal, cc = clave
+            curva = next((pts for p in (self.arreglo or {}).get("pistas", []) if (p.get("salida"), p.get("canal", 0) - 1) == (salida, canal)
+                          for c, pts in (p.get("auto") or {}).items() if int(c) == cc and pts), None)
+            enviar(salida, "control_change", canal, cc, v if curva is None else curva[0][1] if self.pos < curva[0][0] else valor_en(curva, self.pos))
+            del self.mod_movido[clave]
         if self.sonando:
             vigentes = {}
             for t, eventos in self.eventos.items():

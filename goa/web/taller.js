@@ -750,9 +750,12 @@ const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista,
 const nombreInst = (t) => motorDe(t.pista).nombre;
 const textoEstilo = (t) => (tipoMotor(t.pista) === "pads" ? String(t.estilo).replace(/_/g, "–") : NOMBRES_ESTILO[t.estilo] || t.estilo || "");
 // La máquina de la pista (por su salida) dice qué CC son el filtro y la resonancia.
+function claveMaquina(pista) {
+  const sal = motorDe(pista).salida || "";
+  return /fm-?1|shrub/i.test(sal) ? "shrub" : /microfreak/i.test(sal) ? "microfreak" : /mc-?101/i.test(sal) ? "mc101" : /circuit/i.test(sal) ? "circuit" : "";
+}
 function ccFiltro(t) {
-  const sal = motorDe(t.pista).salida || "";
-  const k = /fm-?1|shrub/i.test(sal) ? "shrub" : /microfreak/i.test(sal) ? "microfreak" : /mc-?101/i.test(sal) ? "mc101" : /circuit/i.test(sal) ? "circuit" : "";
+  const k = claveMaquina(t.pista);
   const m = (((E.opciones || {}).modulacion || {}).maquinas || {})[k], d = (m && m.destinos) || [];
   const busca = (re, defecto) => { const x = d.find((y) => re.test(Array.isArray(y) ? y[0] : y.nombre)); return x ? (Array.isArray(x) ? x[1] : x.cc) : defecto; };   // destinos: [nombre, cc]
   return {corte: busca(/cutoff|frecuencia/i, 74), reso: busca(/resonancia/i, 71), maquina: m ? m.nombre : "CC estándar (74 y 71)"};
@@ -803,6 +806,37 @@ function editorNotas(t) {
 function rehacerClip(k) { delete S.editadas[k]; delete S.quitadas[k]; delete S.firmas[k]; S.rehacer = Object.assign({}, S.rehacer, {[k]: true}); }
 const avisoQuitada = (k, quien) => el("div", {className: "fila aviso"}, [el("span", {textContent: `${quien} se borró de esta parte en la línea de tiempo: aquí tampoco suena.`}),
   boton("Volver a ponerlo", () => hacer(async () => rehacerClip(k)))]);
+// ---- Modulación de la escena: LFO y matriz de cada instrumento. Va dentro de su clip (goa/modulacion.py): suena solo
+// en esta parte, encima del filtro de la escena, y se mueve, duplica y rellena con él.
+const prendidas = (m) => ((m || {}).filas || []).filter((f) => f.on && f.cantidad);
+function panelModula(t) {
+  const maquinas = ((E.opciones || {}).modulacion || {}).maquinas || {};
+  const m = t.modula || {maquina: claveMaquina(t.pista) || ((arreglo.pistas.find((p) => p.id === t.pista) || {}).mod || {}).maquina || "libre", filas: []};
+  const cc = ccFiltro(t), n = prendidas(m).length;
+  const cambio = (fn) => hacer(async () => { fn(); t.modula = m; });
+  return el("details", {open: !!t.abreModula, ontoggle: (ev) => { t.abreModula = ev.target.open; }}, [
+    el("summary", {textContent: `Modulación (LFO y matriz)${n ? ` · ${n} activa${n > 1 ? "s" : ""}` : ""}`}),
+    el("span", {className: "mut", textContent: "Mueve los controles del sinte solo en esta escena. Se oye también con «Efectos y modificadores» apagado."}),
+    maquinas.circuit ? Modula.panel(m, {clave: `${escena ? escena.id : ""}:${t.uid}`, opciones: E.opciones.modulacion, cambio, aviso: (x) => nota(x), escena: true,
+      kicks: [circuit(), kit()].filter(Boolean),
+      baseDe: (c) => (t.filtro != null && c === cc.corte ? t.filtro : t.filtro != null && c === cc.reso ? t.reso : null)}) : null]);
+}
+// Al cambiar de motor, cada destino pasa al control equivalente de la otra máquina; lo que allá no existe queda apagado.
+function traducirModula(t, de) {
+  const M = ((E.opciones || {}).modulacion || {}).maquinas || {}, k = claveMaquina(t.pista);
+  if (!t.modula || !t.modula.filas.length || !k || k === t.modula.maquina) return;
+  const viejos = (M[de] || M[t.modula.maquina] || {destinos: []}).destinos, nuevos = M[k].destinos;
+  const tipo = (x) => (/^filtro.*(cutoff|frecuencia)/i.test(x) ? "corte" : /^filtro.*resonancia/i.test(x) ? "reso" : x.toLowerCase());
+  const pasa = (c) => { const v = viejos.find((d) => d[1] === c), q = v && nuevos.find((d) => tipo(d[0]) === tipo(v[0])); return q ? q[1] : null; };
+  let fuera = 0;
+  for (const f of t.modula.filas) {
+    const a = pasa(f.cc), b = f.espejo_cc >= 0 ? pasa(f.espejo_cc) : -1;
+    if (a == null) { if (f.on) fuera++; f.on = false; f.cc = nuevos[0][1]; } else f.cc = a;
+    f.espejo_cc = b == null ? -1 : b;
+  }
+  t.modula.maquina = k;
+  if (fuera) avisar(`${fuera} modulación(es) no existen en esa máquina: quedaron apagadas.`);
+}
 function tarjetaInst(t) {
   const tipo = tipoMotor(t.pista), usados = new Set(S.inst.map((x) => x.pista)), estilos = estilosDe(t);
   const motores = E.motores.filter((x) => x.tipo === "notas" && (x.id === t.pista || !usados.has(x.id))).map((x) => [x.id, `${x.nombre} · ${x.salida} ch ${x.canal}`]);
@@ -816,13 +850,13 @@ function tarjetaInst(t) {
   const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
-    el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
+    el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
     editado ? el("div", {className: "fila aviso"}, [el("span", {textContent: "Editaste este clip a mano en la línea de tiempo: el taller no lo pisa y suena como quedó allá."}),
       boton("Rehacer desde el taller", () => hacer(async () => rehacerClip(t.uid)))]) : null,
     S.quitadas[t.uid] ? avisoQuitada(t.uid, nombreInst(t)) : null,
     (t.puesto || {}).linea ? el("div", {className: "fila aviso"}, [el("span", {textContent: `Esta parte tiene ${t.puesto.linea} de la línea de tiempo: suena como quedó allá. Si lo mueves aquí, manda el Taller.`})]) : null,
     el("div", {className: "fila"}, [
-      selector(t.pista, motores, (v) => hacer(async () => { t.pista = v; t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; t.extra = {}; t.molde = null; t.papel = "libre"; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
+      selector(t.pista, motores, (v) => hacer(async () => { const de = claveMaquina(t.pista); t.pista = v; traducirModula(t, de); t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; t.extra = {}; t.molde = null; t.papel = "libre"; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
       estilos.length ? selector(t.estilo, t.estilo === "roll" ? [["roll", "Step sequencer (molde)"], ...estilos] : estilos, (v) => hacer(async () => { recordar(t); t.estilo = v; t.extra = {}; t.molde = null; t.resumen = ""; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
       boton("↶", () => hacer(async () => { volver(t); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
@@ -856,6 +890,7 @@ function tarjetaInst(t) {
           (v) => hacer(async () => { t.motivo = +v; }), `Motivo ${nombreInst(t)}`)]),
         el("label", {className: "ctl"}, [el("span", {textContent: "Ámbito"}), selector(String(t.ambito || 0), [["0", "Libre"], ["24", "Dos octavas"], ["12", "Una octava"]],
           (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
+    panelModula(t),
     tipo === "secuencia" ? filaIdeas(t) : el("div", {className: "fila"}, [filaFavs(t)]),
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
     tipo === "secuencia" ? bloqueMolde(t) : null,
@@ -986,7 +1021,7 @@ async function llevar(t, ids) {
     const L = arreglo.partes[k].compases, a0 = Partes.inicio(arreglo, k) * 16, a1 = a0 + L * 16, pre = prefijo(id);
     const notas = Ritmo.extender(patron, t.compases || 8, L, (st.entradas || {})[uid], ((st.tipos || {})[uid] || "directo") === "subida" ? "directo" : (st.tipos || {})[uid] || "directo").sort(orden);
     arreglo.regiones = arreglo.regiones.filter((r) => !(r.clip === pre + uid && r.desde >= a0 && r.desde < a1));
-    arreglo.clips[pre + uid] = {nombre: `${nombreInst(t)} · ${arreglo.partes[k].nombre}`, motor: t.pista, compases: L, notas, ...(t.contexto ? {contexto: ajustarContexto(t.contexto, L)} : {})};
+    arreglo.clips[pre + uid] = {nombre: `${nombreInst(t)} · ${arreglo.partes[k].nombre}`, motor: t.pista, compases: L, notas, ...(t.contexto ? {contexto: ajustarContexto(t.contexto, L)} : {}), ...(t.modula && t.modula.filas.length ? {modula: JSON.parse(JSON.stringify(t.modula))} : {})};
     arreglo.regiones.push({id: "r" + pre + uid, pista: t.pista, clip: pre + uid, desde: a0, pasos: L * 16, sigue: true});
     st.firmas = Object.assign({}, st.firmas, {[uid]: firma(notas)});
     for (const m of ["editadas", "quitadas"]) if (st[m]) delete st[m][uid];
@@ -1277,6 +1312,7 @@ async function rellenar(base, solo) {
       t.previo = {octava: t.octava, motivo: t.motivo, ambito: t.ambito, compases: t.compases, edits: t.edits, tocado: t.tocado, L};
       t.receta = rec[t.uid];
       sonidoEnTramo(t, S0, S1, id, true);
+      if (t.modula && t.modula.filas.length && x.clips[pre + t.uid]) x.clips[pre + t.uid].modula = JSON.parse(JSON.stringify(t.modula));
     }
     Object.assign(st, {criada: {base: nombreBase}, compases: L, editadas: {}, quitadas: {}, entradas: {}, tipos: {},
       firmas: Object.fromEntries(Object.entries(notasDe).filter(([, v]) => v.length).map(([k, v]) => [k, firma(v)]))});
@@ -2070,7 +2106,12 @@ async function guardarEscenaYa() {
     // Su región se queda como la dejaste en la línea (recorte, silencios, transposición); solo cambian las notas del clip.
     return !!(pistas[k] && (S.editadas[k] || !S.conector && (ns[k] || []).length && r.pista === pistas[k][0]));
   });
+  const modula = (k) => { const m = (S.inst.find((t) => t.uid === k) || {}).modula; return m && m.filas.length ? JSON.parse(JSON.stringify(m)) : null; };
   for (const [k, [pista, titulo, motor]] of Object.entries(pistas)) {
+    if (S.editadas[k] && arreglo.clips[pre + k]) {      // las notas son de la línea; la modulación sigue siendo del Taller
+      const c = arreglo.clips[pre + k], m = modula(k);
+      if (m) c.modula = m; else delete c.modula;
+    }
     if (S.editadas[k] || S.quitadas[k]) continue;
     if (!(ns[k] || []).length || !arreglo.pistas.some((p) => p.id === pista)) { delete S.firmas[k]; continue; }
     const notas = ns[k].slice().sort(orden);
@@ -2080,8 +2121,8 @@ async function guardarEscenaYa() {
     const ctx = tonal ? ((inst && inst.contexto) || contextoEscena()) : null;
     const antes = arreglo.clips[pre + k], intacta = antes && antes.origen === "cria" && antes.seed === Criar.firma(notas);
     const nuevo = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {}, intacta ? {origen: "cria", seed: antes.seed} : {},
-      antes && antes.mods ? {mods: antes.mods} : {}, antes && antes.tarjetas ? {tarjetas: antes.tarjetas} : {});
-    if (!antes || !["nombre", "motor", "compases", "notas", "contexto"].every((c) => igual(antes[c] ?? null, nuevo[c] ?? null))) arreglo.clips[pre + k] = nuevo;
+      antes && antes.mods ? {mods: antes.mods} : {}, antes && antes.tarjetas ? {tarjetas: antes.tarjetas} : {}, modula(k) ? {modula: modula(k)} : {});
+    if (!antes || !["nombre", "motor", "compases", "notas", "contexto", "modula"].every((c) => igual(antes[c] ?? null, nuevo[c] ?? null))) arreglo.clips[pre + k] = nuevo;
     if (!suyas(k).length) {      // nueva: ocupa la parte, menos donde ya hay algo tuyo en esa pista
       let huecos = [[a0, a1]];
       for (const r of arreglo.regiones.filter((r) => r.pista === pista && !vacia(r))) huecos = huecos.flatMap(([x, y]) => (r.desde >= y || r.desde + r.pasos <= x ? [[x, y]] : [[x, r.desde], [r.desde + r.pasos, y]].filter(([p, q]) => q > p)));
