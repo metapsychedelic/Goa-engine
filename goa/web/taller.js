@@ -103,7 +103,8 @@ function opcionesGroove() {
     fino: !!b.fino, engranaje: !!b.engranaje, pocket: !!ctl.pocket, cada: Math.min(S.compases, ctl.cada || 4), energia: ctl.energia || 4, swing: ctl.swing || 0, humano: ctl.humano ?? 0.3, activos};
 }
 // Bombo y caja (y el hat de los breaks) salen del motor; en el Groove, lo demás se compone en conjunto encima.
-async function generarBeat(nueva) {
+async function generarBeat(nueva, conservar) {
+  if (!abriendo && !conservar) soltarReceta(S.beat);
   await generarBeatEntero(nueva);
   const b = S.beat, k = b.receta;      // en una parte rellenada, mantiene su intensidad
   if (k) for (const [d, p] of [["c", circuit()], ["m", kit()]]) if (k[d]) b[d] = Criar.version(p, b[d], S.compases, k[d]);
@@ -210,15 +211,30 @@ function soltarFijo(t) {
 }
 function soltarFijoBeat(x) {
   const b = x.beat, v = b.fijo && b.previo;
-  if (v) { b.capas = v.capas; b.redobles = v.redobles; if (x.compases === v.L) x.compases = v.compases; }
+  if (v) { b.capas = Object.assign({}, v.capas, b.capas); if (b.redobles === "todos") b.redobles = v.redobles; if (x.compases === v.L) x.compases = v.compases; }
   delete b.fijo; delete b.previo;
 }
-// En una parte rellenada, lo que se genera de nuevo mantiene su intensidad (la receta del relleno).
+// Una parte rellenada es una versión reducida de la base según su energía (la receta). Al abrirla se rehace así; pero lo
+// que tú generas aquí es una composición nueva y sale completo. «Reducir a la energía» vuelve a aplicarla.
+let abriendo = false;
+function soltarReceta(x) { if (x.receta) { x.recetaDe = x.receta; delete x.receta; } }
+function volverReceta(x) { if (x.recetaDe) { x.receta = x.recetaDe; delete x.recetaDe; } }
+const nivelReceta = (r) => Math.round(100 * ((r || {}).nivel ?? ((r || {}).c || (r || {}).m || {}).nivel ?? 1));
+function avisoReceta(x, rehacer, vacio) {
+  const r = x.receta || x.recetaDe;
+  if (!r || nivelReceta(r) >= 97) return null;
+  return el("div", {className: "fila"}, x.receta
+    ? [el("span", {className: "mut", textContent: vacio ? "Quedó sin notas al rellenar, por la poca energía de esta parte. Genera lo que quieras: sale completo." : `Rellenada al ${nivelReceta(r)} % de la base, por la energía de esta parte. Lo que generes aquí sale completo.`}),
+      boton("Completar", () => hacer(() => rehacer(false)), {title: "La misma idea con todas sus notas"})]
+    : [el("span", {className: "mut", textContent: "Compuesto aquí: suena completo."}),
+      boton(`Reducir a la energía (${nivelReceta(r)} %)`, () => hacer(async () => { volverReceta(x); await rehacer(true); }), {title: "La misma idea con menos notas, como en el relleno"})]);
+}
 const segunReceta = (t, notas) => (t.receta ? Criar.version({id: t.uid, papel: tipoMotor(t.pista), tipo: "notas"}, notas, t.compases || 8, t.receta) : notas);
-async function generarPista(t, nueva) {
+async function generarPista(t, nueva, conservar) {
+  if (!abriendo && !conservar) soltarReceta(t);
   soltarFijo(t);
   if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
-  if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(); }
+  if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(conservar); }
   const c0 = t.control || {};
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "noventa")
     t.compases = Math.max(t.compases || 8, +(c0.lead90_largo ?? 32));   // el lead 90s dura su evolución (16 o 32)
@@ -231,9 +247,10 @@ async function generarPista(t, nueva) {
   t.seed = c.seed; t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
-async function generarJuntas() {
+async function generarJuntas(conservar) {
   const seqs = S.inst.filter(enRelacion);
   if (!seqs.length) return;
+  if (!abriendo && !conservar) seqs.forEach(soltarReceta);
   for (const t of seqs) if (!t.seed) t.seed = seedAlAzar();
   const R = S.relacion, roles = Object.fromEntries(seqs.filter((t) => t.papel && t.papel !== "libre").map((t) => [t.pista, t.papel]));
   const r = await api("/api/estudio/juntas", {compases: Math.max(...seqs.map((t) => t.compases || 8)),
@@ -531,7 +548,7 @@ function grilla(d) {
       ? cambiarCapa(d, n, {semilla: (capa.semilla || 1) + 1, giro: ((capa.giro || 0) + 1 + Math.floor(Math.random() * 5)) % (capa.largo || 16)})
       : hacer(() => otraVoz(vozDe(papel)))), {disabled: !on, title: `Otra idea solo para ${nombre.replace(/^Drum \d · /, "").toLowerCase()}`, ariaLabel: `Otra idea ${titulo} ${nombre}`}) : el("span");
     return el("div", {className: "son" + (on ? "" : " apagado")}, [boton(on ? "●" : "○", () => hacer(async () => {
-      S.beat.off[d] = on ? [...S.beat.off[d], n] : S.beat.off[d].filter((x) => x !== n); await generarBeat(false);
+      S.beat.off[d] = on ? [...S.beat.off[d], n] : S.beat.off[d].filter((x) => x !== n); await generarBeat(false, on);
     }), {title: on ? "Actúa" : "No actúa"}), boton(nombre + (capa ? " •" : ""), () => hacer(async () => { S.sel = S.sel === clave ? "" : clave; }), {className: "nom" + (S.sel === clave ? " sel" : ""), title: "Densidad, patrón y acentos"}), otra, vol, ...pasos]);
   });
   const i = visibles.findIndex(([, n]) => S.sel === `${d}:${n}`);
@@ -696,6 +713,7 @@ function tarjetaBeat() {
     ...["c", "m"].filter((k) => S.quitadas[k]).map((k) => avisoQuitada(k, `El beat de la ${APARATOS[k][0]}`)),
     S.editadas.c || S.editadas.m ? el("div", {className: "fila aviso"}, [el("span", {textContent: "Editaste el beat a mano en la línea de tiempo: el taller no lo pisa y suena como quedó allá."}),
       boton("Rehacer desde el taller", () => hacer(async () => { for (const k of ["c", "m"]) rehacerClip(k); }))]) : null,
+    avisoReceta(b, (conservar) => generarBeat(false, conservar), !b.c.length && !b.m.length),
     el("div", {className: "fila"}, [
       ritmoDe() === "4x4" ? selector(b.estilo, [["groove", "Groove (capas juntas)"], ...Object.keys(E.beats).filter((k) => !RITMOS.some(([id]) => id === k)).map((k) => [k, k.replace(/_/g, " ")])], (v) => hacer(async () => { b.estilo = v; await generarBeat(false); }), "Estilo del beat") : null,
       boton("↶", () => hacer(async () => { Object.assign(b, b.hist.pop()); await generarBeat(false); }), {disabled: !b.hist.length, title: "Volver a la anterior"}),
@@ -864,6 +882,7 @@ function tarjetaInst(t) {
         title: "Tocar este instrumento en la MicroFreak: tu ritmo con el estilo elegido, siempre en la escala"}) : null,
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
       boton("× Quitar", () => hacer(async () => { S.inst = S.inst.filter((x) => x !== t); for (const k of ["entradas", "tipos", "firmas", "editadas", "quitadas"]) delete S[k][t.uid]; }), {title: "Quitar este instrumento de la escena"})]),
+    avisoReceta(t, (conservar) => generarPista(t, false, conservar), !t.notas.length),
     t.tocado ? panelTocado(t) : null,
     tipo === "secuencia" && !t.tocado ? el("div", {className: "fila"}, [el("span", {className: "rot", textContent: "Intención"}), ...INTENCIONES.map(([txt, estilo, figura, tipoLead]) =>
       boton(txt, () => hacer(async () => { t.estilo = estilo; t.extra = {}; t.molde = null; t.resumen = ""; t.control = Object.assign({}, t.control, {figura: figura || "auto"});
@@ -1347,7 +1366,7 @@ async function traerBajo(de) {
   const st = estadoDe(de), suyo = st && (st.inst || []).find((t) => tipoMotor(t.pista) === "bajo"), mio = S.inst.find((t) => tipoMotor(t.pista) === "bajo");
   if (!suyo || !mio) throw new Error("La base anterior no tiene bajo en el taller.");
   Object.assign(mio, JSON.parse(JSON.stringify(suyo)), {uid: mio.uid});
-  delete mio.receta; delete mio.previo;
+  delete mio.receta; delete mio.recetaDe; delete mio.previo;
   delete S.editadas[mio.uid]; delete S.firmas[mio.uid];
   if (!mio.fijo) await generarPista(mio, false);
 }
@@ -2182,10 +2201,13 @@ async function abrirEscena(i, reemplazar, yaFresco) {
     nota(`Conector «${parte.nombre}» · ${parte.compases} compases.`);
     return;
   }
-  if (!S.beat.fijo) await generarBeat(!S.beat.seeds);
-  if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
-  for (const t of S.inst) if (!enRelacion(t) && !t.fijo) await generarPista(t, !t.seed);
-  await generarJuntas();
+  abriendo = true;      // rehacer lo que ya era, no componer
+  try {
+    if (!S.beat.fijo) await generarBeat(!S.beat.seeds);
+    if ((S.beat.fills || {}).cada && !(S.beat.fills.notas || []).length) await generarFills();
+    for (const t of S.inst) if (!enRelacion(t) && !t.fijo) await generarPista(t, !t.seed);
+    await generarJuntas();
+  } finally { abriendo = false; }
   pintar(); await guardarEscena();
   if (sonando) await escuchar();
   nota(guardado ? `Escena «${parte.nombre}» · ${parte.compases} compases.` : `«${parte.nombre}» es ahora una escena del taller · ${parte.compases} compases.`);
