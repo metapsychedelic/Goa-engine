@@ -207,7 +207,7 @@ if __name__ == "__main__":
                   == max(gb.REMATES[e][f % 2]) and
                   set(Bajo({"activo": True, "estilo": e, "seed": f"S{k}", "remate_var": v}, T("F", "frigio")).remate(f * 4 + 3))
                   == set(gb.REMATES[e][f % 2])
-                  for e in gb.REMATES if e != "sub" for k in range(20) for v in (0.6, 1.0) for f in range(6))
+                  for e in gb.REMATES if gb.REMATES[e][0] for k in range(20) for v in (0.6, 1.0) for f in range(6))
     todo &= ok(cierran, "con variación cambian alturas (y a veces una nota se alarga): el remate nunca pierde ni gana notas")
 
     largas = []
@@ -258,7 +258,7 @@ if __name__ == "__main__":
                     bb.paso(paso, t, 41, None, False, env)
         return malos
     pisadas = {(e, g, sw, m): len(solapes({"activo": True, "estilo": e, "gate": g, "swing": sw, "slide": 0, "remate_var": 0.5, "remate_marca": m}))
-               for e in gb.ESTILOS if e != "sub" for g in (0.6, 1.0) for sw in (0, 0.3) for m in (0, 1)}
+               for e in gb.ESTILOS if e != "sub" and e not in gb.FORMAS for g in (0.6, 1.0) for sw in (0, 0.3) for m in (0, 1)}
     todo &= ok(not any(pisadas.values()), "sin slide, ninguna nota se pisa con la siguiente (con swing, tresillos, notas largas y remates)"
                + ("" if not any(pisadas.values()) else f": {[k for k, v in pisadas.items() if v][:4]}"))
 
@@ -317,6 +317,26 @@ if __name__ == "__main__":
     todo &= ok(all(g >= 3 for r in ob for l, g in r.items() if l % 4 in (1, 3)),
                "offbeat: junto al bombo el remate nunca toca una nota grave (no suena a segundo bombo)")
     todo &= ok(any(13 in r or 15 in r for r in ob), "offbeat: vuelven los remates clásicos (corrida al final del compás)")
+
+    print("\nGoa 90")
+    for e in sorted(gb.GOA90):
+        # la primera nota del arnés entra un pulso tarde (con la nota larga)
+        nn = notas_de(correr(armar(estilo=e, movimiento=0, remates=False, cambia_cada=16), compases=16)[0])
+        todo &= ok(all(t % 6 == 0 for t, _ in nn[1:]) and any(t % 24 == 0 for t, _ in nn),
+                   f"{e}: sin tresillos y también sobre el bombo ({len(nn)} notas)")
+    def forma(e, seed="B-0001", mov=0.0):
+        bb = Bajo({"activo": True, "estilo": e, "seed": seed, "movimiento": mov}, T("D", "frigio"))
+        return [bb.golpes(c) for c in range(32)]
+    for e in gb.FORMAS:
+        f = forma(e)
+        todo &= ok(f[:16] == list(gb.FORMAS[e]) and f[:16] == f[16:] and f[0] != f[4] != f[8] != f[12],
+                   f"{e}: con movimiento 0 toca la forma escrita, cambia cada 4 compases y vuelve en el 17")
+        todo &= ok(forma(e, mov=0.5) != forma(e, "B-0777", 0.5), f"{e}: con movimiento, otra seed cambia las respuestas")
+        bb = Bajo({"activo": True, "estilo": e, "evolucion": 1.0, "mutar_cada": 1}, T("D", "frigio"))
+        antes = bb.golpes(5)
+        for c in range(6):
+            bb.evolucionar(c)
+        todo &= ok(bb.golpes(5) != antes, f"{e}: la evolución también lo cambia")
 
     print("\nNotas que suben")
     def golpes_sube(sube, estilo="rolling", compases=4):

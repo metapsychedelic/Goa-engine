@@ -791,7 +791,7 @@ function renderBibliotecaAjustes() {
     ayuda("En el PC: python3 herramientas/biblioteca_midi.py \"D:/produccion_musica/midi\" arma biblioteca.json en _Yantra_aprendizaje (cada pista de un MIDI multipista queda como un clip propio, con su tipo y su tonalidad). Súbelo aquí: reemplaza el anterior. En una secuencia, estilo «Biblioteca»."));
 }
 const FAMILIAS_BAJO = [["Rodantes", ["rolling","fullon","galope","tresillo"]], ["Con aire", ["offbeat","saltado","sincopado","trote","chillgressive"]], ["Largas", ["zenon"]],
-  ["Lentos", ["dub","sub"]]];
+  ["Goa 90", ["goa90","goa90_var","goa90_mezcla"]], ["Lentos", ["dub","sub"]]];
 
 // --- Variante y clips: un solo componente para todos los motores ---
 // Variante plegable: cerrada, la seed que suena, el clip y «Otra»; abierta, A/B, favoritas, la

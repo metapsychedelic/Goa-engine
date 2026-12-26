@@ -12,7 +12,7 @@ el bajo sabe hacia dónde va la armonía (ver armonia.py):
 - Evolución: cada "mutar cada" compases puede cambiar un golpe (otra nota,
   silencio, uno nuevo, o correrlo), y los cambios se acumulan. A veces un golpe
   vuelve a como era, para que no se aleje demasiado.
-- En los estilos psy nunca cae en el tiempo (ahí va el bombo).
+- En los estilos psy nunca cae en el tiempo (ahí va el bombo); los goa 90 sí.
 - Monofónico: una nota nueva corta la anterior, salvo el slide, que se pisa
   un instante para que un sinte en legato se deslice.
 
@@ -30,7 +30,8 @@ TICKS_POR_PASO = 6
 PASOS_POR_COMPAS = 16
 TICKS_POR_COMPAS = TICKS_POR_PASO * PASOS_POR_COMPAS
 
-ESTILOS = ("rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub")
+ESTILOS = ("rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub",
+           "goa90", "goa90_var", "goa90_mezcla")
 ALIAS = {"psy_chill": "galope", "deepnotic": "offbeat"}  # nombres que tuvo (0.18) o estilos que se sacaron (0.45)
 # La nota larga zenonesque (con su caída) solo va en estos estilos.
 ESTILOS_NOTA_LARGA = ("zenon",)
@@ -44,6 +45,8 @@ class Golpe:
     grado: int = 0      # grado de escala desde la raíz del acorde
     fusa: object = None  # remate en fusas: grado de la segunda fusa (el golpe se parte en dos)
     caida: bool = False  # nota larga zenon: el pitch bend la hace caer mientras suena
+    acento: bool = False   # acento escrito (goa 90)
+    desliza: bool = False  # slide escrito hacia la nota siguiente (goa 90)
 
 
 def _cada_tiempo(lugares, dur, retrasos=None):
@@ -69,7 +72,68 @@ BASES = {
     "zenon": None,  # sale de MASCARAS_ZENON según la variante (ver _base)
     "dub": {0: Golpe(30), 7: Golpe(12), 10: Golpe(24)},    # en el uno, antes del tres y en el tres
     "sub": {0: Golpe(TICKS_POR_COMPAS)},                   # una nota por compás, ligada: casi un drone
+    # Goa de los 90 (0.257): el bajo también toca sobre el bombo. «du du dum»: dos
+    # semicorcheas y una corchea acentuada en cada tiempo. Sin tresillos.
+    "goa90": {t * 4 + l: Golpe(12 if l == 2 else 6, acento=l == 2) for t in range(4) for l in (0, 1, 2)},
+    "goa90_var": None,     # formas de 16 compases: ver FORMAS
+    "goa90_mezcla": None,
 }
+
+
+def _celda(t, tipo, grado=0):
+    """Un tiempo del bajo Goa 90, en semicorcheas (nunca tresillos)."""
+    o = t * 4
+    raiz, corta = Golpe(6), Golpe(6, 0, grado, acento=True, desliza=True)
+    return {"du": {o: raiz, o + 1: raiz, o + 2: Golpe(12, 0, grado, acento=True)},     # du du dum
+            "oct": {o: raiz, o + 1: raiz, o + 2: Golpe(12, 0, 7, acento=True)},        # dum a la octava
+            "inv": {o: Golpe(12, 0, grado, acento=True), o + 2: raiz, o + 3: raiz},    # dum du du
+            "run": {o: raiz, o + 1: raiz, o + 2: corta, o + 3: Golpe(6, 0, 7)}}[tipo]  # slide a la octava
+
+
+def _compas(*celdas):
+    return {l: g for t, c in enumerate(celdas) for l, g in _celda(t, *c).items()}
+
+
+def _ligado(grado=0):
+    """Notas ligadas por encima del tiempo: x-xx-xx-|xxxx-xx- (corcheas en `grado`)."""
+    figura = ((0, 2), (2, 1), (3, 2), (5, 1), (6, 2), (8, 1), (9, 1), (10, 1), (11, 2), (13, 1), (14, 2))
+    return {l: Golpe(d * 6, 0, grado if d == 2 else 0, acento=l in (0, 8)) for l, d in figura}
+
+
+def _acido(ultima):
+    """Segunda mitad de la línea 303: octava, quinta, cuarta y slide."""
+    grados = {9: 7, 11: 4, 13: 3, 15: ultima}
+    return {l: Golpe(6, 0, grados.get(l, 0), acento=l in (9, 11), desliza=l == 13) for l in range(8, 16)}
+
+
+def _formas_goa90():
+    du = ("du",)
+    var = [_compas(du, du, du, du)] * 3 + [_compas(du, du, du, ("du", 1))]
+    var += [_compas(du, ("oct",), du, ("oct",)), _compas(du, ("oct",), du, ("du", -1))] * 2
+    var += [_compas(du, ("du", 1), ("inv",), ("du", -1)), _compas(du, ("du", 3), ("inv", 1), ("oct",))] * 2
+    var += [_compas(du, ("run", 1), du, ("run", -1)), _compas(du, ("inv", -1), ("oct",), ("run", 1)),
+            _compas(du, ("run", 1), du, ("run", 4)), _compas(("run", 1), ("run", -1), ("inv", 1), ("oct",))]
+
+    def mitad(d, segunda):
+        return {l: g for l, g in d.items() if (l >= 8) == segunda}
+
+    def a(g):   # ligadas y después galope con slide
+        return {**mitad(_ligado(), False), **_celda(2, "du", g), **_celda(3, "run", g)}
+
+    def b(g):   # galope y después ligadas en el ♭2
+        return {**_celda(0, "du"), **_celda(1, "inv", g), **mitad(_ligado(1), True)}
+
+    def c(g):   # galope con octava y después la 303
+        return {**_celda(0, "du"), **_celda(1, "oct"), **_acido(g)}
+    mezcla = [_ligado(), _ligado(), a(1), a(-1), b(1), b(-1), b(1), a(3), c(1), c(-1), c(1), c(4),
+              a(1), b(-1), c(1), _compas(("run", 1), ("oct",), ("du", 1), ("run", -1))]
+    return {"goa90_var": var, "goa90_mezcla": mezcla}
+
+
+# Estilos que no son un compás que se repite, sino una forma de 16 compases que cambia cada 4.
+FORMAS = _formas_goa90()
+GOA90 = {"goa90", *FORMAS}
+RESPUESTAS_GOA90 = (1, -1, 3, 4, 7)   # ♭2, ♭7, 4, 5 y octava: lo que contesta a la raíz
 
 # Remates del final de la frase: lugar -> grado de escala desde la raíz. Dos por estilo,
 # que se alternan frase a frase. Con «variación», cada frase cambia algunas de sus
@@ -90,6 +154,9 @@ REMATES = {
     "zenon": ({13: 7, 15: 6}, {11: 1, 14: 0}),          # octava que cae a la ♭7 · ♭2 que vuelve
     "dub": ({14: 4}, {13: 6, 15: 4}),
     "sub": ({}, {}),
+    "goa90": ({12: 0, 13: 0, 14: 1}, {12: 0, 13: 0, 14: -1}),   # el último «dum» contesta en ♭2 o ♭7
+    "goa90_var": ({}, {}),      # el cierre ya está escrito en la forma
+    "goa90_mezcla": ({}, {}),
 }
 # Zenonesque / swampy: notas largas, a veces sincopadas (empiezan en la «y» o la «a» y se
 # sostienen por encima del bombo). Nunca empiezan en el bombo. (lugar, largo en pasos[, grado]);
@@ -162,6 +229,9 @@ MOVIMIENTOS = {
     "zenon": [(lambda l: l >= 10, 1, 0.25), (lambda l: 5 <= l < 10, 7, 0.25)],
     "dub": [(lambda l: l == 7, 7, 0.6), (lambda l: l == 10, 4, 0.6)],
     "sub": [],
+    "goa90": [(lambda l: l % 4 == 2, 1, 0.25), (lambda l: l % 4 == 2, -1, 0.25)],
+    "goa90_var": [],     # el movimiento cambia las respuestas de la forma: ver _forma
+    "goa90_mezcla": [],
 }
 
 GRADOS_MUTACION = (0, 4, 7, 1, -1, 3)
@@ -259,6 +329,8 @@ class Bajo:
 
     def _base(self):
         """Compás base del estilo con el movimiento aplicado (fijo para una variante)."""
+        if self.estilo in FORMAS:
+            return self._forma(0)
         base = dict(BASES[self.estilo] or self._mascara_zenon())
         if self.estilo == "fullon":
             celdas = [CELDAS[int(self._azar("celda", t) * len(CELDAS))] for t in range(4)]
@@ -269,6 +341,30 @@ class Bajo:
                     base[lugar] = replace(golpe, grado=grado)
                     break
         return base
+
+    def _forma(self, compas):
+        """Compás de la forma de 16 (goa 90). Con «movimiento», la seed cambia algunas de las
+        notas que contestan a la raíz; en 0 suena tal como está escrita."""
+        k = compas % len(FORMAS[self.estilo])
+        forma = dict(FORMAS[self.estilo][k])
+        for l, g in forma.items():
+            if g.grado and self._azar("respuesta", k, l) < self.movimiento * 0.6:
+                otras = [x for x in RESPUESTAS_GOA90 if x != g.grado]
+                forma[l] = replace(g, grado=otras[int(self._azar("cual", k, l) * len(otras))])
+        return forma
+
+    def _en_forma(self, patron, compas):
+        """El compás de la forma con lo que el patrón mutó respecto de su base."""
+        if self.estilo not in FORMAS:
+            return patron
+        forma = self._forma(compas)
+        for l in set(patron) | set(self.base):
+            if patron.get(l) != self.base.get(l):
+                if l in patron:
+                    forma[l] = patron[l]
+                else:
+                    forma.pop(l, None)
+        return forma
 
     def _mascara_zenon(self):
         mascara = MASCARAS_ZENON[int(self._azar("zenon-mascara") * len(MASCARAS_ZENON))]
@@ -359,7 +455,7 @@ class Bajo:
 
     def golpes(self, compas):
         """Golpes de un compás: el patrón (con lo mutado), la densidad, las notas fantasma y el remate."""
-        golpes = {l: g for i, (l, g) in enumerate(sorted(self.patron_de(compas).items()))
+        golpes = {l: g for i, (l, g) in enumerate(sorted(self._en_forma(self.patron_de(compas), compas).items()))
                   if i == 0 or self._azar("densidad", l) < self.densidad}
         if self.ciclo and self.estilo not in SIN_SUBE:
             golpes = self._ciclar(golpes, compas)
@@ -525,6 +621,8 @@ class Bajo:
         vel = self.velocidad
         if self.estilo == "chillgressive" and lugar % 4 == compas % 3 + 1:
             vel += 15  # acento que se mueve por la frase
+        elif self.estilo in GOA90:
+            vel += 18 if golpe.acento else 0   # los acentos van escritos en la figura
         elif self._azar("acento", lugar) < self.acentos:
             vel += 18
         elif self.estilo in ("dub", "sub") and lugar == 0:
@@ -592,11 +690,14 @@ class Bajo:
             fin = inicio + max(1, round(dur * self.gate)) if dur <= 2 * TICKS_POR_PASO else inicio + dur - 1
         elif self.estilo == "sub":
             fin = inicio + dur + 1  # sigue sonando cuando llega la próxima: se liga
-        elif (siguiente is not None and self.estilo not in ("dub",) and self._azar("slide", lugar) < self.slide
+        elif (siguiente is not None and self.estilo not in ("dub",) and (golpe.desliza or self._azar("slide", lugar) < self.slide)
               and not ultima):
             # Slide: dura hasta pisar la siguiente; un sinte en legato con glide se desliza.
             fin = tick + (siguiente - lugar) * TICKS_POR_PASO + golpes[siguiente].retraso + 2
             desliza = True
+        elif self.estilo in GOA90 and dur > TICKS_POR_PASO:
+            # La corchea deja el mismo silencio que una semicorchea: se oye el «dum» largo.
+            fin = inicio + max(1, dur - round((1 - self.gate) * TICKS_POR_PASO))
         elif dur <= 2 * TICKS_POR_PASO:
             fin = inicio + max(1, round(dur * self.gate))
         else:

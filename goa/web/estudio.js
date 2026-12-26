@@ -1079,7 +1079,7 @@ function zoomEn(factor, clientX) {
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", psygoa: "PsyGoaEngine (Gemini)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
@@ -1441,7 +1441,7 @@ function seccionFin(p) {
   const esBajo = p.id === "bajo" || c.remate;
   if (esBajo) caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Remate del bajo"}),
     check("Remata con la figura del estilo", "remate"),
-    sel("Estilo del remate", "estilo", ["", "rolling", "fullon", "galope", "offbeat", "saltado", "chillgressive", "sincopado", "trote", "zenon", "dub"], Object.assign({"": "El del clip"}, NOMBRES_ESTILO)),
+    sel("Estilo del remate", "estilo", ["", "rolling", "fullon", "galope", "offbeat", "saltado", "chillgressive", "sincopado", "trote", "zenon", "dub", "goa90"], Object.assign({"": "El del clip"}, NOMBRES_ESTILO)),
     rango("Variación", "var", (v) => `${pct(v)} de sus notas`), rango("De los packs", "pack", (v) => `${pct(v)} de las frases`),
     rango("Nota larga", "larga", (v) => `${pct(v)} de las frases`), rango("Marca", "marca", (v) => v >= 0.95 ? "acentuado" : v <= 0.05 ? "como el resto" : pct(v))]));
   caja.append(el("details", {className: "ed-plegable", open: true}, [el("summary", {textContent: "Resolución"}),

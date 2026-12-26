@@ -26,7 +26,7 @@ const COLOR_MOTOR_TB = {bajo: "#7d6bd6", pads: "#4a4f86", dialogo: "#ff9ad9", fx
 
 const ESTILOS_TEMA = [["", "Al azar"], ["goa", "Goa melódico"], ["oriental", "Oriental"], ["fullon", "Full-on"],
   ["acido", "Ácido"], ["oscuro", "Oscuro minimal"], ["progresivo", "Psy progresivo"]];
-const ESTILOS_BAJO_TB = ["rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub"];
+const ESTILOS_BAJO_TB = ["rolling", "fullon", "galope", "offbeat", "saltado", "tresillo", "chillgressive", "sincopado", "trote", "zenon", "dub", "sub", "goa90", "goa90_var", "goa90_mezcla"];
 const GIROS_TIPOS = [["polimetro", "Polímetros"], ["medio", "Medio tiempo"], ["corrido", "Corrimientos"], ["doble", "Voz doblada"], ["eco", "Eco"]];
 function leerJSONTb(k, d) { try { const v = JSON.parse(leerLocal(k, "")); return v && typeof v === "object" ? v : d; } catch (e) { return d; } }
 let variedad = leerJSONTb("tab:variedad4", {arco2: "otro_tema", tono2: 2, bajo: "fijo", bajo_estilos: [], giros: "no",
@@ -305,7 +305,7 @@ function bloqueVariedad() {
     v.arco2 === "motivo_tono" ? el("label", {className: "campo"}, ["Tono del segundo arco", tono]) : null,
     el("b", {textContent: "Bajo"}),
     chipsDe([["fijo", "Fijo"], ["arco", "Cambia por arco"], ["parte", "Cambia por parte"]], v.bajo, (x) => { v.bajo = x; guardarVariedad(); }, "Estilo del bajo"),
-    v.bajo !== "fijo" ? chipsVarios(ESTILOS_BAJO_TB.map((e) => [e, e === "tresillo" ? "Tresillo 3-3-2" : e.charAt(0).toUpperCase() + e.slice(1)]), v.bajo_estilos,
+    v.bajo !== "fijo" ? chipsVarios(ESTILOS_BAJO_TB.map((e) => [e, e === "tresillo" ? "Tresillo 3-3-2" : e.startsWith("goa90") ? nombreBajo(e) : e.charAt(0).toUpperCase() + e.slice(1)]), v.bajo_estilos,
       (l) => { v.bajo_estilos = l; guardarVariedad(); }, "Estilos de bajo que pueden entrar") : null,
     v.bajo !== "fijo" ? ayuda(v.bajo_estilos.length ? "Entran solo los marcados. En el clímax va el más fuerte (rolling, full-on o galope) si está marcado." :
       "Sin marcar: los del carácter del tema más offbeat, galope y saltado. El tresillo entra solo si lo marcas, y aun así en una sola parte tranquila por arco (groove, bajada u outro).") : null,
