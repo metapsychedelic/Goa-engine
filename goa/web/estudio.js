@@ -1079,7 +1079,7 @@ function zoomEn(factor, clientX) {
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", biblioteca: "Biblioteca (tus MIDIs)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
@@ -1139,6 +1139,12 @@ function pintarGenerar(cont, obj) {
     cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO), ...controlesPsygoa(aj, set, sel, grupo, repintar),
       sel("Octava", "octava", octavas, nombresOct),
       el("p", {className: "es-ayuda", textContent: "Con «Escala: la del tema» las notas siguen la escala y la armonía de Yantra (como las demás secuencias); con «la del original», las alturas tal cual, transpuestas a la tónica del tramo. Ritmo, largos y slides son siempre los del original. El clip empieza donde empieza el loop; si el loop es más corto que el clip, se repite. Hace falta Node en la Raspberry. La curva de filtro (CC74/71) del original no va en los clips."}));
+  } else if (tipo === "secuencia" && ["goapsy", "biblioteca"].includes(aj.estilo) && !G.todo) {
+    cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO),
+      ...(aj.estilo === "goapsy" ? controlesGoapsy : controlesBiblioteca)(aj, sel, repintar),
+      sel("Velocidad", "pulso", [1, 2, 4], {1: "Completa", 2: "½", 4: "¼"}), sel("Octava", "octava", octavas, nombresOct),
+      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
+      el("p", {className: "es-ayuda", textContent: aj.estilo === "goapsy" ? "Una línea de tus packs y su variación: dura 8 compases y trae sus largos y su fuerza. El filtro queda en la modulación del clip (se oye al dejarlo en la pista)." : "Un clip de tus MIDIs en la escala del tema; si es más corto que el tramo, se repite."}));
   } else if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
@@ -1192,6 +1198,45 @@ function pintarGenerar(cont, obj) {
   if (!obj && !P) cont.append(el("p", {className: "es-ayuda", textContent: "Haz clic en una pista: G llena toda esa escena (después la recortas). También puedes marcar un tramo o elegir una región."}));
 }
 
+// Goa to Psytrance (goa/goapsy.py) y la biblioteca de MIDIs en Generar.
+const LISTAS_E = {};
+function listaE(ruta, repintar) {
+  if (!LISTAS_E[ruta]) { LISTAS_E[ruta] = {}; fetch(ruta).then((r) => r.json()).then((d) => { LISTAS_E[ruta] = d; repintar(); }).catch(() => { delete LISTAS_E[ruta]; }); }
+  return LISTAS_E[ruta];
+}
+const selPares = (sel, aj, txt, k, defecto, pares) => {
+  if (aj[k] == null || !pares.some(([v]) => String(v) === String(aj[k]))) aj[k] = defecto;
+  return sel(txt, k, pares.map(([v]) => v), new Proxy(Object.fromEntries(pares), {get: (o, v) => o[v]}));
+};
+function controlesGoapsy(aj, sel, repintar) {
+  const d = listaE("/api/goapsy", repintar), par = (...x) => selPares(sel, aj, ...x);
+  if (!d.moldes) return [el("p", {className: "es-ayuda", textContent: "Cargando los moldes…"})];
+  const lista = d.moldes.filter((m) => !aj.goapsy_tipo || m.tipo === aj.goapsy_tipo);
+  return [par("Tipo", "goapsy_tipo", "", [["", "Lo elige la seed"], ...d.tipos]),
+    par("Molde", "goapsy_molde", "", [["", "Lo elige la seed"], ...lista.map((m) => [m.id, m.n + (m.filtro ? " · con filtro" : "")])]),
+    par("Cuánto cambia el molde", "goapsy_cambio", "todo", [["nada", "Nada (el molde)"], ["final", "Los finales"], ["medio", "Medio"], ["todo", "Todo"]]),
+    par("Filtro", "goapsy_filtro", "molde", [["molde", "El del molde"], ["rampa", "Rampa lenta"], ["no", "Sin filtro"]]),
+    par("Nota más alta", "goapsy_techo", 24, [[12, "+1 octava"], [19, "+1 octava y quinta"], [24, "+2 octavas"], [36, "+3 octavas"]]),
+    par("Escala", "goapsy_guia", "yantra", [["yantra", "La del tema (sigue la armonía de Yantra)"], ["original", "La del molde"]])];
+}
+function controlesBiblioteca(aj, sel, repintar) {
+  const d = listaE("/api/biblioteca", repintar), par = (...x) => selPares(sel, aj, ...x);
+  if (!d.clips) return [el("p", {className: "es-ayuda", textContent: "Cargando tu biblioteca…"})];
+  if (!d.resumen.total) return [el("p", {className: "es-ayuda", textContent: "Tu biblioteca está vacía: actualízala desde el PC o súbela en la app (Ajustes → Biblioteca)."})];
+  const lista = d.clips.filter((x) => (!aj.bib_tipo || x.tipo === aj.bib_tipo) && (!aj.bib_pack || x.pk === aj.bib_pack));
+  return [par("Tipo", "bib_tipo", "", [["", "Todos"], ...Object.entries(d.resumen.nombres_tipo)]),
+    par("Pack", "bib_pack", "", [["", "Todos"], ...d.resumen.packs.map((p) => [p, p])]),
+    par("Clip", "bib_clip", "", [["", `Lo elige la seed (${lista.length})`], ...lista.map((x) => [x.id, x.n])]),
+    par("Voz del acorde", "bib_voz", "alta", [["alta", "La de arriba"], ["baja", "La de abajo"]]),
+    par("Notas", "bib_notas", "escala", [["escala", "Escala del tema"], ["exactas", "Exactas del MIDI"]])];
+}
+// El filtro de «Goa to Psytrance» va en la modulación del clip: reemplaza la fila que puso él y deja las tuyas.
+const MARCA_GOAPSY = 77077;
+function conModula(vieja, nueva) {
+  const filas = ((vieja || {}).filas || []).filter((f) => f.semilla !== MARCA_GOAPSY);
+  return nueva ? {maquina: filas.length ? vieja.maquina : nueva.maquina, filas: [...nueva.filas, ...filas]} : filas.length ? {...vieja, filas} : null;
+}
+
 // PsyGoaEngine en Generar: especialista, compases del loop, variación y, si la seed no decide, escala y macros.
 let PSYGOA_E = null;
 function controlesPsygoa(aj, set, sel, grupo, repintar) {
@@ -1241,6 +1286,10 @@ function ajustesGenerar(mid) {
     aj.psygoa_guia = aj.psygoa_guia || "yantra";
     aj.psygoa_compases = aj.psygoa_compases || 4;
     if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
+    return aj;
+  }
+  if (tipo === "secuencia" && ["goapsy", "biblioteca"].includes(aj.estilo) && !G.todo) {
+    for (const k of ["gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     return aj;
   }
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }
@@ -4080,6 +4129,11 @@ function ponerFrase(f, notas, extra) {
     }
     a.clips[cid].notas = limpias;
     if (extra && !Array.isArray(extra)) Object.assign(a.clips[cid], extra);
+    if (extra && extra.gen) {
+      const m = conModula(a.clips[cid].modula, extra.filtro_goapsy);
+      if (m) a.clips[cid].modula = m; else delete a.clips[cid].modula;
+      delete a.clips[cid].filtro_goapsy;
+    }
   });
   if (EX.tocando) tocarFrase(true);
 }
@@ -4507,7 +4561,7 @@ function aceptarPropuesta() {
   cambio((a) => {
     a.clips[cid] = {nombre: o.nombre, origen: o.origen || "", motor: o.motor || q.pista, parte: o.parte || "", estilo: o.estilo || "",
       seed: o.seed || "", fav: false, familia: o.familia || "", contexto: o.contexto || null, compases, notas: o.notas.filter((n) => n[0] < (q.b - q.a) * 6),
-      ...(o.gen ? {gen: o.gen} : {})};
+      ...(o.gen ? {gen: o.gen} : {}), ...(o.modula ? {modula: o.modula} : {})};
     vaciar(q.a, q.b, [q.pista]);
     if (o.gen && o.gen.motor === "pads") padMueveArmonia(q.a, q.b, o.gen.ajustes.progresion, null);
     a.regiones.push({id: rid, pista: q.pista, clip: cid, desde: q.a, pasos: q.b - q.a, recorte: 0, transponer: 0, calla_fin: 0, silencios: []});
@@ -4538,7 +4592,7 @@ function aceptarPropuesta() {
 }
 
 // Al regenerar un clip en su lugar se lleva también su nombre y seed (para encontrarlo en el banco).
-const P_EXTRA = (o) => (o.seed && o.estilo !== undefined ? {nombre: o.nombre, seed: o.seed, estilo: o.estilo || "", origen: o.origen || "", contexto: o.contexto || null, ...(o.gen ? {gen: o.gen} : {})} : {});
+const P_EXTRA = (o) => (o.seed && o.estilo !== undefined ? {nombre: o.nombre, seed: o.seed, estilo: o.estilo || "", origen: o.origen || "", contexto: o.contexto || null, ...(o.gen ? {gen: o.gen, filtro_goapsy: o.modula || null} : {})} : {});
 
 const motorDe = (pid) => E.motores.some((m) => m.id === pid && m.tipo === "notas") ? pid : G.motor || (E.motores[0] || {}).id;
 

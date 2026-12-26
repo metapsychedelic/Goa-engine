@@ -65,6 +65,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._fijar_octavas(config)
         self.secuencias = []
         self.vinculo = None   # Relación entre secuencias (goa/vinculo.py)
+        self.filtros_goapsy = {}   # (salida, canal, cc) -> reposo del filtro que mueve un «Goa to Psytrance»
         self.conjunto, self.viaje, self._indices = "motores", None, {}
         self.disparos = {}
         self.corriendo = False
@@ -755,6 +756,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._bateria_soltar()
         self._bateria_crash_ya()
         self._soltar_filtro_grupo()
+        self._soltar_goapsy()
         self.bateria_prueba = self.filtro_prueba = None
         self.apagar_todo()
         self.subida = None
@@ -1106,6 +1108,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 _anotar_huella(s, paso)
 
     def _tocar_paso_secuencias(self, paso, solo_canal=None):
+        if self.filtros_goapsy:
+            self._soltar_goapsy(siguen=True)
         tocadas = []   # las secuencias ya tocadas en este paso (la primera activa es la referencia)
         # Relación entre secuencias (opcional, goa/vinculo.py): deciden en orden de papel.
         v = self.vinculo if self.vinculo is not None and self.vinculo.activo else None
@@ -1180,6 +1184,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if "cc" in p and s.activa and p["cc"] != getattr(s, "roll_cc", None):
                 # Piano roll: la curva de filtro dibujada, paso a paso por el CC del filtro.
                 s.roll_cc = p["cc"]
+                if s.goapsy is not None:
+                    self.filtros_goapsy[(s.salida, s.canal, s.cc_filtro)] = s.filtro_reposo
                 self.enviar(s.salida, "control_change", s.canal, s.cc_filtro, p["cc"])
             if "psygoa_cc" in p and s.activa:
                 # PsyGoaEngine: los demás CC de su automatización (resonancia…), con el número del original.
@@ -1514,6 +1520,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if cond or "prob" in p:
             s.roll_anterior = suena
         return suena
+
+    def _soltar_goapsy(self, siguen=False):
+        """El filtro que movía un «Goa to Psytrance» vuelve a su reposo cuando ya no lo mueve nadie (otro
+        estilo, apagada, sin filtro o al parar): el sinte no queda cerrado donde lo pilló."""
+        vivos = {(s.salida, s.canal, s.cc_filtro) for s in self.secuencias
+                 if siguen and s.activa and s.goapsy is not None and s.goapsy["filtro"] != "no"}
+        for clave in [k for k in self.filtros_goapsy if k not in vivos]:
+            salida, canal, cc = clave
+            self.enviar(salida, "control_change", canal, cc, self.filtros_goapsy.pop(clave))
+            for s in self.secuencias:
+                if (s.salida, s.canal, s.cc_filtro) == clave:
+                    s.roll_cc = None
 
     def _tocar_psygoa(self, s, p, paso, raiz, momento=None, i=0):
         """Las notas de un paso del PsyGoaEngine. `raiz`: la nota larga (con la armonía) sin el registro

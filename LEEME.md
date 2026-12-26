@@ -438,6 +438,8 @@ se abre en el celular como página aparte; **← Yantra** vuelve a la secuencia.
 Un estilo de secuencia más (familia *De tus MIDIs*): toca un loop de tu colección de MIDIs,
 siguiendo la armonía de Yantra.
 
+0. **Todo de una vez (en el PC)**: `python herramientas/actualizar_biblioteca.py "D:/produccion_musica/midi"` arma la
+   biblioteca, le suma los moldes de «Goa to Psytrance» (`moldes_goa.json`, si está) y la sube a Yantra.
 1. **Armar la biblioteca (en el PC)**: `python3 herramientas/biblioteca_midi.py "D:/produccion_musica/midi"`
    (solo Python, sin instalar nada). Deja `biblioteca.json` en `_Yantra_aprendizaje`. Cada pista
    de un MIDI multipista (y cada canal) queda como un clip propio; la batería se salta.

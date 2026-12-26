@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.264.0** — Estilo de secuencia «Goa to Psytrance» (`goapsy`, `goa/goapsy.py`; app, Estudio y Taller). Parte de una línea entera (molde) y la varía según su tipo: hipnótico, grupos de 3, pedal con melodía, ácido de octavas, melodía oriental y dos voces (este solo si se elige). «Cuánto cambia»: nada, finales, medio o todo. Lleva filtro (la curva del molde o una rampa): en la app por `cc_filtro`, que vuelve a su reposo al soltar; en Estudio y Taller, como fila «Dibujo» de la modulación del clip (`goapsy.modula`, semilla 77077). Usa el mismo formato de notas que `psygoa`. Los moldes van en `moldes` de biblioteca.json (son líneas de packs: **nunca al repositorio**); sin ellos suenan los de respaldo. La Biblioteca de MIDIs ya se puede elegir también en el Estudio y el Taller. `herramientas/actualizar_biblioteca.py` arma la biblioteca en el PC y la sube sola. No está en «la seed decide el estilo» para no cambiar seeds guardadas. Prueba: `pruebas/goapsy.py`. Sin escuchar en las máquinas.
 - **0.263.0** — Combinaciones seguras: 47 en cinco caracteres (oscuro, misterioso y energético, épico, psy chill y exótico, que tiene más roce), elegidas midiendo las 99 firmes. ‹ › para ir probando mientras suena, igual en app, Estudio y Taller (`Combinaciones.menu`).
 - **0.262.0** — Armonía sin saber teoría. «Bajo y sintes en armonía» (`junto`, por bloque de armonía; prendido en temas nuevos, apagado en los de antes): con el pad guiando, el bajo del Taller se mueve con los acordes si algún sinte de la parte los sigue, por el camino más corto (`compases_del_bajo`), y si una nota generada suya queda a medio tono o en tritono de los sintes va a la raíz o a la quinta (`bajo_en_armonia`); lo escrito a mano no se toca. En la app, casilla del bajo `en_armonia` (apagada). «Combinaciones seguras»: 11 por carácter (`goa/web/combinaciones.js`, la misma lista en app, Estudio y Taller). Las progresiones se separan en firmes y tensas según la escala. Prueba: `pruebas/combinaciones.py`. Sin escuchar en las máquinas.
 - **0.261.1** — Taller, sidechain: los cambios de cantidad se guardan y ya no pisan lo que ajustes en el Estudio.
@@ -36,7 +37,7 @@
   También: Pads profundos (app: panel Pads y drones; Estudio: armonía, fuera de «viaje»): Hipnótico (i–♭II), Con bajada (drone modal) y Oriental (i–♭II–♭VII–i en frigio dominante). Quintas, raíz + acorde, voces juntas, octava −1, un acorde cada 8. Sin escuchar en las máquinas.
 - **0.241.0** — La energía de cada parte se oye en el Estudio (interruptor «La energía se oye»; activado en las plantillas nuevas, apagado en los temas de antes): fuerza ±25 % y capas del beat. No toca clips ni pad. Sin escuchar en las máquinas.
 - **0.240.0** — Plantillas del Estudio como compositor (goa/plantillas_estudio.py): 8 formas, cada creación distinta (largos, entradas y salidas de capas, transiciones, Mezcla, armonía, viaje de tónica, clips vacíos). Las 14 de la Circuit ya no salen en el Estudio (siguen en la app clásica). Sin escuchar en las máquinas.
-Versión actual: **0.263.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
+Versión actual: **0.264.0** (ver `goa/__init__.py`). En la Pi se actualiza con `goa-update`.
 
 ## Qué es
 Motor generativo Goa/psytrance en Raspberry Pi. La Circuit Tracks es el reloj
@@ -46,6 +47,7 @@ Canción, Ajustes).
 
 ## Archivos clave
 - `goa/web/conector.js` (conectores de escena: el puente entre dos escenas del Taller)
+- `goa/goapsy.py` (Goa to Psytrance: moldes de línea, variación por tipo y filtro)
 - `goa/leadpsy.py` (Lead Psy: lead del psytrance moderno, silencio activo, ancla, pregunta y respuesta)
 - `goa/lead90.py` (Lead 90s: lead hipnótico de Goa/full-on de fines de los 90, 7 reglas, sincopado o straight)
 - `goa/lead.py` (el lead: figura «melodía» del psytrance, 8 tipos con tensión, resolución, remate y adornos)

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -406,6 +406,11 @@ def crear_servidor(ctx, puerto):
                     self._json(psygoa.info())
                 except Exception as e:   # sin Node: la app avisa en vez de romper
                     self._json({"error": f"PsyGoaEngine no está disponible: {e}"})
+            elif self.path.split("?")[0] == "/api/goapsy":
+                # Goa to Psytrance (goa/goapsy.py): tipos y moldes, y qué molde eligió la seed en cada secuencia.
+                with ctx.candado:
+                    sonando = {str(i): s.goapsy_molde for i, s in enumerate(ctx.motor.secuencias) if s.goapsy_molde}
+                self._json(dict(goapsy.lista(), sonando=sonando))
             elif self.path.split("?")[0] == "/api/biblioteca":
                 # Biblioteca de MIDIs: resumen y clips (filtrados por tipo y pack) y, con ?sec=i, cuál suena en esa secuencia.
                 q = parse_qs(urlparse(self.path).query)
@@ -2044,6 +2049,9 @@ def crear_servidor(ctx, puerto):
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
                                                clip.get("frase", 0))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
+                if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
+                    salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
+                    clip["modula"] = goapsy.modula(seed, ajustes, salida)   # la curva de filtro va con el clip
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 
@@ -2339,6 +2347,9 @@ def crear_servidor(ctx, puerto):
                 dens, gate, seed = extra[m]
                 notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
                 out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
+                aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
+                if aj.get("estilo") == "goapsy" and m.startswith("sec"):
+                    out[m]["modula"] = goapsy.modula(seed, aj, cfg["secuencia"][int(m[3:])]["salida"])
             self._json({"pistas": out})
 
         def _estudio_nota(self, datos):

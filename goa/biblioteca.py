@@ -35,6 +35,7 @@ ESCALAS_CLIP = {
 }
 
 _RUTA = Path(os.environ.get("GOA_BIBLIOTECA", Path(__file__).resolve().parent.parent / "biblioteca.json"))
+TIPOS_MOLDE = ("hipnotico", "grupos3", "pedal", "octavas", "oriental", "dosvoces")   # goa/goapsy.py
 _cache = {"clave": None, "datos": {"clips": []}, "por_id": {}}
 
 
@@ -94,7 +95,28 @@ def validar(datos):
             continue
     if not clips:
         raise ValueError("La biblioteca no trae clips que Yantra pueda usar")
-    return {"version": datos.get("version", 1), "clips": clips}
+    res = {"version": datos.get("version", 1), "clips": clips}
+    moldes = [m for m in (_molde(x) for x in datos.get("moldes") or []) if m]
+    if moldes:
+        res["moldes"] = moldes
+    return res
+
+
+def _molde(m):
+    """Un molde de «Goa to Psytrance» bien formado, o None. Notas: [tick, semitonos desde la tónica, ticks, fuerza]."""
+    try:
+        compases = int(m["compases"])
+        notas = [[int(x) for x in n[:4]] for n in m["notas"]]
+        if m["tipo"] not in TIPOS_MOLDE or compases not in (1, 2, 4, 8) or not notas or m.get("escala") not in ESCALAS_CLIP:
+            return None
+        if any(len(n) < 4 or not 0 <= n[0] < compases * 96 or abs(n[1]) > 60 or n[2] < 1 or not 1 <= n[3] <= 127 for n in notas):
+            return None
+        res = {"id": str(m["id"])[:24], "n": str(m.get("n", "?"))[:60], "tipo": m["tipo"], "escala": m["escala"], "compases": compases, "notas": notas}
+        if m.get("filtro"):
+            res["filtro"] = [max(0, min(127, int(v))) for v in m["filtro"]][:128]
+        return res
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
 
 
 def guardar(texto):
@@ -111,7 +133,7 @@ def resumen():
     clips = cargar()["clips"]
     tipos = {t: sum(1 for c in clips if c["tipo"] == t) for t in TIPOS}
     packs = sorted({c["pk"] for c in clips})
-    return {"total": len(clips), "tipos": tipos, "packs": packs, "nombres_tipo": NOMBRES_TIPO}
+    return {"moldes": len(cargar().get("moldes") or []), "total": len(clips), "tipos": tipos, "packs": packs, "nombres_tipo": NOMBRES_TIPO}
 
 
 def filtrar(tipo="", pack=""):

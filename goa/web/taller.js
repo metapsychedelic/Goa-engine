@@ -185,6 +185,8 @@ function ajustesDe(t) {
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (!FIGURAS[t.estilo]) delete a.figura;
+  if (t.estilo === "goapsy" || t.estilo === "biblioteca")   // la línea trae su ritmo y sus largos
+    for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
   if (t.estilo === "psygoa") {
     // PsyGoaEngine (Gemini): el original trae su ritmo, sus largos y sus slides (como en el Estudio).
     for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
@@ -248,7 +250,7 @@ async function generarPista(t, nueva, conservar) {
     seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
   if (nueva) recordar(t);
-  t.seed = c.seed; t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
+  t.seed = c.seed; ponerModula(t, c.clip.modula); t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
   if (motorGen(t) !== "bajo" && tipoMotor(t.pista) === "secuencia") await rehacerConversa([t]);
 }
 // Con la Relación prendida, las secuencias se generan juntas: se escuchan entre ellas según su papel.
@@ -264,7 +266,7 @@ async function generarJuntas(conservar) {
   for (const t of seqs) {
     const x = r.pistas[t.pista];
     if (!x) continue;
-    t.seed = x.seed; t.notas = segunReceta(t, x.notas.filter((n) => n[0] < (t.compases || 8) * 96)); t.contexto = contextoDe(t, x.contexto);
+    t.seed = x.seed; ponerModula(t, x.modula); t.notas = segunReceta(t, x.notas.filter((n) => n[0] < (t.compases || 8) * 96)); t.contexto = contextoDe(t, x.contexto);
   }
   await rehacerConversa(seqs);
   const juntas = seqs.filter((t) => (r.pistas[t.pista] || {}).compartido).map(nombreInst);
@@ -603,6 +605,44 @@ function controlPsygoa(t) {
   }
   return filas;
 }
+// Goa to Psytrance (goa/goapsy.py) y la biblioteca de MIDIs: sus moldes y clips se piden una vez.
+const LISTAS = {};
+function listaDe(ruta) {
+  if (!LISTAS[ruta]) { LISTAS[ruta] = {}; fetch(ruta).then((r) => r.json()).then((d) => { LISTAS[ruta] = d; pintar(); }).catch(() => { delete LISTAS[ruta]; }); }
+  return LISTAS[ruta];
+}
+function controlGoapsy(t) {
+  const d = listaDe("/api/goapsy"), c = t.control || {};
+  if (!d.moldes) return [];
+  const lista = d.moldes.filter((m) => !c.goapsy_tipo || m.tipo === c.goapsy_tipo);
+  if (c.goapsy_molde && !lista.some((m) => m.id === c.goapsy_molde)) delete c.goapsy_molde;
+  return [["goapsy_tipo", "Tipo", "", [["", "Lo elige la seed"], ...d.tipos]],
+    ["goapsy_molde", "Molde", "", [["", "Lo elige la seed"], ...lista.map((m) => [m.id, m.n + (m.filtro ? " · con filtro" : "")])]],
+    ["goapsy_cambio", "Cuánto cambia el molde", "todo", [["nada", "Nada (el molde)"], ["final", "Los finales"], ["medio", "Medio"], ["todo", "Todo"]]],
+    ["goapsy_filtro", "Filtro", "molde", [["molde", "El del molde"], ["rampa", "Rampa lenta"], ["no", "Sin filtro"]]],
+    ["goapsy_techo", "Nota más alta", 24, [[12, "+1 octava"], [19, "+1 octava y quinta"], [24, "+2 octavas"], [36, "+3 octavas"]]],
+    ["goapsy_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "La del molde"]]],
+    ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]]];
+}
+function controlBiblioteca(t) {
+  const d = listaDe("/api/biblioteca"), c = t.control || {};
+  if (!d.clips) return [];
+  const lista = d.clips.filter((x) => (!c.bib_tipo || x.tipo === c.bib_tipo) && (!c.bib_pack || x.pk === c.bib_pack));
+  if (c.bib_clip && !lista.some((x) => x.id === c.bib_clip)) delete c.bib_clip;
+  return [["bib_tipo", "Tipo", "", [["", "Todos"], ...Object.entries(d.resumen.nombres_tipo)]],
+    ["bib_pack", "Pack", "", [["", "Todos"], ...d.resumen.packs.map((p) => [p, p])]],
+    ["bib_clip", "Clip", "", [["", `Lo elige la seed (${lista.length})`], ...lista.slice(0, 400).map((x) => [x.id, x.n])]],
+    ["bib_voz", "Voz del acorde", "alta", [["alta", "La de arriba"], ["baja", "La de abajo"]]],
+    ["bib_notas", "Notas", "escala", [["escala", "Escala del tema"], ["exactas", "Exactas del MIDI"]]],
+    ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]]];
+}
+// El filtro de «Goa to Psytrance» va en la modulación del clip: reemplaza la fila que puso él y deja las tuyas.
+const MARCA_GOAPSY = 77077;
+function ponerModula(t, nueva) {
+  const filas = ((t.modula || {}).filas || []).filter((f) => f.semilla !== MARCA_GOAPSY);
+  if (nueva) t.modula = {maquina: filas.length ? t.modula.maquina : nueva.maquina, filas: [...nueva.filas, ...filas]};
+  else if (t.modula) t.modula = {...t.modula, filas};
+}
 // La capa alta del bajo «dos capas» se puede poner en otro instrumento: la genera el motor del bajo.
 const CAPA_ALTA = "goa90_alta";
 const motorGen = (t) => (tipoMotor(t.pista) === "secuencia" && t.estilo === CAPA_ALTA ? "bajo" : t.pista);
@@ -627,6 +667,8 @@ async function rehacerConversa(cambiados) {
 function controlSinte(t) {
   if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
+  if (t.estilo === "goapsy") return controlGoapsy(t);
+  if (t.estilo === "biblioteca") return controlBiblioteca(t);
   if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
     (t.control || {}).figura !== "melodia" && ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
@@ -786,12 +828,12 @@ const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compá
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", biblioteca: "Biblioteca (tus MIDIs)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
 const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
   ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Lead Psy", "psytrance", "melodia", "psy"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
-  ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"]];
+  ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"], ["Goa to Psy", "goapsy"], ["Mis MIDIs", "biblioteca"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
 const nombreInst = (t) => motorDe(t.pista).nombre;
 const textoEstilo = (t) => (tipoMotor(t.pista) === "pads" ? String(t.estilo).replace(/_/g, "–") : NOMBRES_ESTILO[t.estilo] || t.estilo || "");
@@ -1664,7 +1706,7 @@ function tarjetaEntradas() {
 // sin volver a tocar (los golpes originales quedan guardados).
 const CUANTIZA = [["estricta", "Estricta (a la grilla)"], ["suave", "Suave (a mitad de camino)"], ["swing", "Swing"], ["libre", "Libre (como lo tocaste)"]];
 let tocadoVivo = null, sondeo = null;   // uid del instrumento que escuchan las teclas; el sondeo de la toma
-const estilosTocado = () => estilosDe({pista: "sec0", estilo: "rolling"}).filter(([e]) => !["roll", "biblioteca", "psygoa"].includes(e));
+const estilosTocado = () => estilosDe({pista: "sec0", estilo: "rolling"}).filter(([e]) => !["roll", "biblioteca", "psygoa", "goapsy"].includes(e));
 function cfgTocado(t) {
   const k = t.tocado;
   return {activo: true, pista: t.pista, estilo: k.estilo, seed: k.seed, modo: k.modo, octava: t.octava + (k.octava || 0)};

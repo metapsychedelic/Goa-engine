@@ -6,7 +6,7 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, lead, lead90, leadpsy, pads, raga
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, goapsy, lead, lead90, leadpsy, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -834,6 +834,15 @@ ESQUEMA_SECUENCIA = {
     "bib_tal_cual": (bool, False, None, None),  # «como viene»: sin mutación ni variaciones (la armonía sí lo mueve)
     "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
+    # Goa to Psytrance (estilo «goapsy», goa/goapsy.py): una línea de molde y su variación según el tipo.
+    "goapsy_tipo": (str, "", None, ("",) + goapsy.TIPOS),        # "" = lo elige la seed
+    "goapsy_molde": (str, "", None, 24),                         # id del molde fijado ("" = la seed)
+    "goapsy_cambio": (str, "todo", None, goapsy.CAMBIOS),        # nada (el molde) · final · medio · todo
+    "goapsy_filtro": (str, "molde", None, goapsy.FILTROS),       # la curva del molde, una rampa o ninguna
+    "goapsy_filtro_min": (int, 35, 0, 127),
+    "goapsy_filtro_max": (int, 100, 0, 127),
+    "goapsy_techo": (int, 24, 7, 48),                            # la nota más alta, en semitonos sobre la raíz
+    "goapsy_guia": (str, "yantra", None, goapsy.GUIAS),          # la escala del tema o los intervalos del molde
     # PsyGoaEngine (estilo «psygoa», goa/psygoa/): los 14 especialistas de Gemini, tal como suenan en el original.
     "psygoa_modo": (str, "narrative_talking_lead", None, None),   # id del especialista (goa.psygoa.modos())
     "psygoa_compases": (int, 8, 1, 32),

@@ -7,7 +7,7 @@ import json
 import math
 import random
 
-from . import biblioteca, generador
+from . import biblioteca, generador, goapsy
 from .psygoa import opciones as psygoa_opciones
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
@@ -59,16 +59,18 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
-        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa"):
+        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa", "goapsy"):
             self.posicion = "todos"   # el piano roll y los loops de la biblioteca ya dicen en qué paso va cada nota
         # Biblioteca: qué loop de tus MIDIs toca y cómo (goa/biblioteca.py).
         self.bib = biblioteca.opciones(cfg)
         self.psygoa = psygoa_opciones(cfg) if self.estilo == "psygoa" else None   # modo, compases, variación y macros del PsyGoaEngine
         self.psygoa_clip = None   # lo que dio el original (etiqueta, escala, macros), lo pone reiniciar
+        self.goapsy = goapsy.opciones(cfg) if self.estilo == "goapsy" else None   # Goa to Psytrance: tipo, molde, cambio, filtro
+        self.goapsy_molde = None  # el molde que suena (lo pone reiniciar)
         self.bib_clip = None      # el clip que suena (lo pone reiniciar)
         self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
-        self.tal_cual = self.estilo == "psygoa" or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
+        self.tal_cual = self.estilo in ("psygoa", "goapsy") or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0)) + int(cfg.get("octava_mano", 0))   # la de la seed + la tuya
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
@@ -240,6 +242,9 @@ class Secuencia:
                 print(f"psygoa: {e}")
                 self.patron, self.psygoa_clip = [psygoa._silencio() for _ in range(16)], {"error": str(e)}
             self.largo = len(self.patron)
+        elif self.estilo == "goapsy":
+            self.patron, self.goapsy_molde = goapsy.patron(self.seed, self.goapsy)
+            self.largo = len(self.patron)
         elif self.estilo == "biblioteca":
             self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
             self.largo = len(self.patron)
@@ -262,6 +267,8 @@ class Secuencia:
             return (self.seed, self.estilo, self.roll)
         if self.estilo == "psygoa":
             return (self.seed, self.estilo, json.dumps(self.psygoa, sort_keys=True))
+        if self.estilo == "goapsy":
+            return (self.seed, self.estilo, tuple(sorted(self.goapsy.items())), biblioteca.version())
         if self.estilo == "biblioteca":
             return (self.seed, self.estilo, tuple(sorted(self.bib.items())), biblioteca.version())
         if self.estilo == "marbles":

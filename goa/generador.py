@@ -43,7 +43,7 @@ TRANSICIONES_ACIDO = {
 }
 
 ESTILOS = ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "clasico",
-           "psytrance", "roll", "marbles", "biblioteca", "psygoa")
+           "psytrance", "roll", "marbles", "biblioteca", "psygoa", "goapsy")
 
 # Estilos que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_POR_GENERO = {
@@ -1322,6 +1322,9 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     if estilo == "psygoa":
         from . import psygoa   # los 14 especialistas del PsyGoaEngine v3.9 (goa/psygoa/)
         return psygoa.patron(seed, psygoa.opciones(clasico_opciones or {}))[0]
+    if estilo == "goapsy":
+        from . import goapsy   # Goa to Psytrance: moldes de línea y su variación por tipo (goa/goapsy.py)
+        return goapsy.patron(seed, goapsy.opciones(clasico_opciones or {}))[0]
     if estilo == "biblioteca":
         from . import biblioteca   # un loop de tus MIDIs (goa/biblioteca.py)
         return biblioteca.patron(seed, (clasico_opciones or {}).get("bib") or biblioteca.opciones({}))[0]
