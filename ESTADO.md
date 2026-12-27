@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.272.2** — Goa to Psy: si apagas la modulación «Dibujo» del filtro, sigue apagada al cambiar de seed (Taller y Estudio).
 - **0.272.1** — Efectos del sinte: en EQ y feedback del chorus el slider marca 0 en el neutro (64), con − y +.
 - **0.272.0** — Efectos del sinte por escena (se guardan en su parte, encima de los de «FX sinte»), con «Copiar de otra escena». Una escena sin un efecto que venía puesto recarga el patch.\n- **0.271.0** — Taller: «Efectos del sinte» dentro de cada instrumento que toca en Synth 1 o 2 (valen en todo el tema; se reponen al cambiar su patch).
 - **0.270.0** — Efectos de cada sinte de la Circuit (`goa/fx_circuit.py`): distorsión, chorus o phaser, EQ y macros, con «Restaurar» (recarga el patch). App: Vivo › Efectos del sinte (todo el vivo); Estudio: botón «FX sinte» (todo el tema). Sin probar en la máquina.

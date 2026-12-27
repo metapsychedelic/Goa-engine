@@ -1234,6 +1234,8 @@ function controlesBiblioteca(aj, sel, repintar) {
 const MARCA_GOAPSY = 77077;
 function conModula(vieja, nueva) {
   const filas = ((vieja || {}).filas || []).filter((f) => f.semilla !== MARCA_GOAPSY);
+  const antes = ((vieja || {}).filas || []).find((f) => f.semilla === MARCA_GOAPSY);
+  if (antes && nueva) nueva = {...nueva, filas: nueva.filas.map((f) => ({...f, on: antes.on}))};   // si la apagaste, sigue apagada
   return nueva ? {maquina: filas.length ? vieja.maquina : nueva.maquina, filas: [...nueva.filas, ...filas]} : filas.length ? {...vieja, filas} : null;
 }
 

@@ -640,6 +640,8 @@ function controlBiblioteca(t) {
 const MARCA_GOAPSY = 77077;
 function ponerModula(t, nueva) {
   const filas = ((t.modula || {}).filas || []).filter((f) => f.semilla !== MARCA_GOAPSY);
+  const antes = ((t.modula || {}).filas || []).find((f) => f.semilla === MARCA_GOAPSY);
+  if (antes && nueva) nueva = {...nueva, filas: nueva.filas.map((f) => ({...f, on: antes.on}))};   // si la apagaste, sigue apagada
   if (nueva) t.modula = {maquina: filas.length ? t.modula.maquina : nueva.maquina, filas: [...nueva.filas, ...filas]};
   else if (t.modula) t.modula = {...t.modula, filas};
 }
