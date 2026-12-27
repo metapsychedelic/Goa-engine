@@ -95,17 +95,92 @@
   const REMATES = ["....xxxx", "..x.xxxx", "...x.xxx", "x..x..xx", "..xx.xxx", "x.x.xxxx"];
   const TURNOS = [   // 4 medios compases: [perc, perc2, toms]
     ["1010", "0101", "0001"], ["1100", "0011", "0101"], ["1011", "0100", "0010"], ["1110", "0001", "0011"], ["0110", "1001", "1010"], ["1010", "0001", "0101"]];
-  const HATS = [["0030003000300030", "0040004000400046"], ["6040604060406040", "0046004600460046", "6004600460046004", "6040604060406044"],
-    ["6354635463546354", "7345634573456345", "6035603560356035", "6340634063406345"]];
-  const HATS_SINC = ["6006006006006040", "6036036036036030", "0604060406040606"];
-  const ABIERTOS = ["0080008000800080", "0080008000800080", "0080008000800086", "0080000000800000"];
-  const ABIERTOS_SINC = ["0080080000800800", "0080008000080080", "0080008008000080", "0008008000080080"];
-  const SHAKERS = ["5284", "6374", "4286", "5375"];
-  const RIDES = ["8000800080008000", "0070007000700070", "8060806080608060", "8006008080060080"];
   const ACENTO_COMUN = [[2, 6, 10, 14], [2, 6, 11, 14], [3, 6, 10, 14], [0, 3, 6, 10, 13], [2, 7, 10, 15]];
   const sorteo = (...claves) => { let i = 0; const r = () => azar(...claves, i++); r.de = (xs) => xs[Math.floor(r() * xs.length)]; return r; };
 
-  // {seeds, compases, densidad, sincopa, frase (0-1), cada, energia, activos: Set de voces} → {voz: [[t, fuerza, dur]]}
+  // ---- Vocabulario por estilo ----------------------------------------------------------------------
+  // Cada estilo tiene sus propios hats, abiertos, shakers, rides y células de percusión: lo que lo hace sonar a ese
+  // estilo. 16 pasos con la fuerza de 0 a 9; un texto de otro largo es un ciclo que se desfasa contra el compás.
+  // La seed elige una línea cercana a la densidad y la síncopa pedidas, la muta y le escribe una respuesta.
+  const L = {
+    contra: ["0090009000900090", "0090009000900094", "0092009000920090", "0390009003900096", "0090029000900290", "0090009300900390"],
+    ocho: ["4090409040904090", "7090409070904090", "5090509050905096", "4090409340904093", "3080308030903090"],
+    corre: ["3264326432643264", "5294529452945294", "7345634573456345", "4394439443944396", "9354635493546354", "5384539453845396"],
+    huecos: ["0494049404940494", "0093009300930093", "0490049004900490", "0394009403940094", "0094039400940394"],
+    galope: ["9053905390539053", "4093409340934093", "9035003590350035", "0953095309530953", "5093509050935093"],
+    tres: ["9009009009009090", "0900900900900909", "9039039039039030", "900", "090030", "930630930360"],
+    impar: ["90300", "0903060", "9030600", "0090300603", "03090060", "09003060900"],
+    roto: ["9003904009030940", "0930090309300903", "9030090030900906", "0903004009039040", "0090390000930309", "9300930030093009"],
+    clave: ["9003009000903000", "0090030090030090", "0309003090030900", "3009003009003090"],
+    poco: ["0000009000000090", "0090000000900000", "0000009000000093", "0030009000000090", "0000900000009000", "0090000300900000"],
+    swing: ["9003900390039003", "0093009000930090", "6093600360936003", "0093900300939003", "3093009330930093"]};
+  const AB = {firme: ["0080008000800080", "0080008000800086", "0060008000600080"], fin: ["0000000000000080", "0000000000800000", "0000008000000000", "0000000000000806"],
+    dos: ["0080000000800000", "0000008000000080", "0080000000000080"], cruza: ["0080080000800800", "0008000000080000", "0080008008000080", "0800008000080000", "0000080000000800"],
+    ciclo: ["000000008000", "0000080000", "00000080000000"]};
+  const SH = {corre: ["5284528452845284", "6374637463746374", "7343734373437343", "5375537553755375"], alza: ["2468246824682468", "3579357935793579"],
+    contra: ["0080008000800080", "2080208020802080", "0484048404840484"], huecos: ["0707070707070707", "0370037003700370", "6006600660066006", "0670067006700670"],
+    tres: ["833", "803", "8335833583358334", "800500"], roto: ["7050070570500705", "0705007050700507", "7007050070070507"], impar: ["80503", "7030500", "805"], poco: ["0000700000007000", "0050005000500050", "0007000000070000"]};
+  const RI = {negras: ["8000800080008000", "8040804080408040"], contra: ["0070007000700070", "0070007000700075"], tres: ["8008008008008080", "800", "800400"],
+    campana: ["8060806080608060", "8066806680668066", "8060086008608060"], roto: ["8006008080060080", "0080080080080080", "8003008000800300"], poco: ["8000000080000000", "0000000080000000"]};
+  const junta = (g, ...ks) => ks.flatMap((k) => g[k]);
+  const CEL = {
+    tribal: [["x..x..x.", "..x..x..", "x..x...."], ["x..x..xx", ".x.x..x.", "..xx..x.", "x.xx..x."], [".xx.xx.x", "x.xx.xx.", ".x.xx.xx"]],
+    tres: [["...x..x.", "..x..x..", "x..x..x."], [".x..x..x", "..x..x.x", "...x..xx"], [".x.xx..x", "x.x..x.x", ".xx..x.x"]],
+    seco: [["......x.", "......x.", "..x....."], ["...x....", ".......x", "...x..x."], [".x.....x", "...x...x", ".....x.x"]],
+    denso: [["..x...x.", "..xx..x."], ["...x..xx", "..xx.x.x", ".x.x.xx."], [".xxx.x.x", "xx.x.xx.", ".x.xxx.x", ".xx.x.xx"]],
+    swing: [["..x...x.", "...x..x."], ["...x...x", "...x..xx", "..xx...x"], [".x.x...x", "...x.x.x"]]};
+  const LIBRE = {hats: junta(L, "contra", "ocho", "corre", "huecos", "galope", "tres", "poco"), capa: junta(AB, "firme", "dos", "fin", "cruza"),
+    shaker: junta(SH, "corre", "alza", "contra", "huecos", "tres", "poco"), ride: junta(RI, "negras", "contra", "tres", "campana", "poco")};
+  const VOCAB = {
+    psy: {hats: junta(L, "contra", "ocho"), capa: junta(AB, "firme", "fin", "dos"), shaker: junta(SH, "corre", "contra", "poco"), ride: junta(RI, "contra", "poco"), celdas: "seco"},
+    goa: {hats: junta(L, "corre", "galope", "huecos"), capa: junta(AB, "firme", "dos"), shaker: junta(SH, "corre", "alza", "huecos"), ride: junta(RI, "negras", "campana")},
+    progre: {hats: junta(L, "contra", "poco", "swing"), capa: junta(AB, "fin", "dos"), shaker: junta(SH, "contra", "alza", "poco"), ride: junta(RI, "poco", "contra"), celdas: "seco"},
+    full: {hats: junta(L, "corre", "ocho", "galope"), capa: junta(AB, "firme"), shaker: junta(SH, "corre", "alza", "tres"), ride: junta(RI, "campana", "negras", "contra"), celdas: "denso"},
+    minimal: {hats: junta(L, "poco", "contra"), capa: junta(AB, "fin", "dos"), shaker: junta(SH, "poco", "contra", "huecos"), ride: RI.poco, celdas: "seco"},
+    hipno: {hats: junta(L, "tres", "impar"), capa: junta(AB, "ciclo", "cruza"), shaker: junta(SH, "tres", "impar"), ride: junta(RI, "tres", "poco"), celdas: "tres"},
+    swing: {hats: junta(L, "swing", "clave"), capa: junta(AB, "dos", "cruza"), shaker: junta(SH, "huecos", "roto"), ride: junta(RI, "campana", "roto"), celdas: "swing"},
+    cruzado: {hats: junta(L, "clave", "tres"), capa: junta(AB, "cruza", "ciclo"), shaker: junta(SH, "tres", "huecos"), ride: junta(RI, "tres", "roto"), celdas: "tres"},
+    tribal: {hats: junta(L, "clave", "galope", "poco"), capa: junta(AB, "cruza", "fin"), shaker: junta(SH, "roto", "tres", "alza"), ride: junta(RI, "roto", "poco"), celdas: "tribal"},
+    forest: {hats: junta(L, "roto", "impar", "huecos"), capa: junta(AB, "ciclo", "cruza"), shaker: junta(SH, "impar", "roto", "huecos"), ride: junta(RI, "roto", "tres"), celdas: "denso"},
+    oscuro: {hats: junta(L, "roto", "galope"), capa: junta(AB, "cruza", "fin", "ciclo"), shaker: junta(SH, "roto", "impar", "corre"), ride: junta(RI, "roto", "tres"), celdas: "denso"},
+    roto: {hats: junta(L, "roto", "swing", "clave"), capa: junta(AB, "cruza", "fin"), shaker: junta(SH, "roto", "huecos"), ride: junta(RI, "roto"), celdas: "swing"},
+    intel: {hats: junta(L, "contra", "poco", "clave"), capa: junta(AB, "fin", "dos"), shaker: junta(SH, "poco", "contra", "tres")},
+    poli: {hats: junta(L, "impar", "tres"), capa: AB.ciclo, shaker: junta(SH, "impar", "tres")},
+    quir: {hats: junta(L, "poco", "clave"), capa: junta(AB, "fin", "ciclo"), shaker: junta(SH, "poco", "impar")},
+    micro: {hats: junta(L, "swing", "huecos", "galope"), capa: junta(AB, "fin", "cruza"), shaker: junta(SH, "huecos", "roto", "corre")},
+    idm: {hats: junta(L, "impar", "roto", "clave"), capa: junta(AB, "ciclo", "cruza"), shaker: junta(SH, "impar", "roto")}};
+  const vocabDe = (o) => Object.assign({}, LIBRE, VOCAB[o.estilo]);
+  const golpesDe = (t) => [...t].filter((x) => +x).length / t.length * 16;
+  const sincDe = (t) => { const n = t.length % 2 ? t + t : t, g = [...n].map((x, i) => (+x ? i : -1)).filter((i) => i >= 0); return g.length ? g.filter((i) => i % 2).length / g.length : 0; };
+  // Un gesto chico: saca un golpe suave, suma un ghost, corre uno o cambia el acento. `firme` (estilos rectos): los
+  // golpes fuertes no se mueven.
+  function mutar(texto, r, firme) {
+    const x = [...texto].map(Number), todos = x.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), hay = firme ? todos.filter((i) => x[i] < 7) : todos, libre = x.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+    const debil = hay.slice().sort((a, b) => x[a] - x[b])[0], que = r.de(["saca", "suma", "corre", "corre", "acento"]);
+    if (que === "saca" && hay.length && todos.length > 2) x[debil] = 0;
+    else if (que === "suma" && libre.length) x[r.de(libre)] = 3 + Math.floor(r() * 3);
+    else if (que === "corre" && hay.length) { const a = r.de(hay), b = (a + (r() < 0.5 ? 1 : x.length - 1)) % x.length; if (!x[b]) { x[b] = x[a]; x[a] = 0; } }
+    else if (hay.length > 1) { const a = r.de(hay), b = r.de(hay); [x[a], x[b]] = [x[b], x[a]]; }
+    return x.join("");
+  }
+  // La línea entera de una voz: 2 compases (la línea y su respuesta); con frase, el 4º compás cierra distinto.
+  const META = {hats: [2, 12], shaker: [3, 13], capa: [1, 3.5], ride: [1.5, 7]};
+  function lineaDe(voz, lista, r, o) {
+    const [a, b] = META[voz], meta = a + (b - a) * o.densidad;
+    // El azar pesa: con los mismos controles, otra seed llega a otra línea y no siempre a la más cercana.
+    const base = lista.map((t) => [Math.abs(golpesDe(t) - meta) * 0.6 + Math.abs(sincDe(t) - o.sincopa * 0.8) * 2 + r() * 5, t]).sort((x, y) => x[0] - y[0])[0][1];
+    const firme = o.sincopa < 0.35, otra = (t) => mutar(t, r, firme);
+    const uno = r() < 0.6 ? otra(base) : base, dos = r() < 0.7 ? otra(uno) : uno, cierre = otra(otra(dos)), cierra = r() < o.frase;
+    const res = [], ciclo = base.length !== 16;
+    for (let p = 0; p < o.compases * 16; p++) {
+      const c = Math.floor(p / 16), t = c % 4 === 3 && cierra ? cierre : c % 2 ? dos : uno;
+      const v = +(ciclo ? uno[p % uno.length] : t[p % 16]);       // un ciclo no se corta: se desfasa solo
+      if (v) res.push([p, v]);
+    }
+    return res;
+  }
+
+  // {seeds, compases, densidad, sincopa, frase (0-1), cada, energia, activos: Set de voces, estilo} → {voz: [[t, fuerza, dur]]}
   function componer(o) {
     const {seeds, compases, cada = 4, energia = 4, swing = 0, humano = 0.3} = o;
     const den = o.densidad, sin = o.sincopa, fra = o.frase, activos = o.activos;
@@ -117,13 +192,14 @@
       (res[voz] = res[voz] || new Map()).set(paso * 6 + (sub === undefined ? desf(paso) : sub), Math.max(18, Math.min(127, Math.round(v))));
     };
     const quitar = (voz, paso) => { if (res[voz]) for (const t of [...res[voz].keys()]) if (Math.floor(t / 6) === paso) res[voz].delete(t); };
+    const V = vocabDe(o), CELDAS_ = CEL[V.celdas] || CELDAS;
     const nivel = (r) => { const x = sin * 2.4 + (r() - 0.5) * 1.1; return x < 0.75 ? 0 : x < 1.6 ? 1 : 2; };
 
     // Percusiones: motivo de 2 compases = a b a' c, solo en sus turnos.
     const TOMS = ["tom1", "tom2", "tom3"].filter((x) => activos.has(x));
     const motivo = (voz, mascara, empuje = 0) => {   // empuje: más golpes (los tres toms juntos ruedan)
-      const r = sorteo(seeds[voz], voz), a = r.de(CELDAS[nivel(r)]), b = r.de(CELDAS[nivel(r)]), golpes = [];
-      [a, b, a, r.de(CELDAS[Math.min(2, nivel(r) + (r() < 0.4 ? 1 : 0))])].forEach((celda, h) => {
+      const r = sorteo(seeds[voz], voz), a = r.de(CELDAS_[nivel(r)]), b = r.de(CELDAS_[nivel(r)]), golpes = [];
+      [a, b, a, r.de(CELDAS_[Math.min(2, nivel(r) + (r() < 0.4 ? 1 : 0))])].forEach((celda, h) => {
         const habla = mascara[h] === "1" || r() < (den - 0.55) * 1.2, callo = r() < (0.35 - den) * 1.5;
         [...celda].forEach((x, i) => {
           const suerte = r();
@@ -147,20 +223,11 @@
       if (fra > 0.35) { const r = sorteo(seeds[voz], voz, "evo"), extra = r.de([3, 7, 11, 14, 15]) + 16; for (let c = 4; c < compases; c += 8) for (let q = 0; q < 4; q += 2) if (r() < fra) poner(voz, (c + q) * 16 + extra, 62); }
     }
     // Hats, shaker y ride.
-    const patron = (voz, texto, base) => { const corrido = [...texto].filter((x) => +x).length > 12;
-      for (let c = 0; c < compases; c++) [...texto].forEach((x, i) => { if (+x) poner(voz, c * 16 + i, base + x * 9.5, corrido ? 0 : undefined); }); };
-    if (energia >= 2) {
-      let r = sorteo(seeds.hats, "hats");
-      patron("hats", sin > 0.55 && r() < sin ? r.de(HATS_SINC) : r.de(HATS[den < 0.3 ? 0 : den < 0.62 ? 1 : 2]), 26);
-      r = sorteo(seeds.shaker, "shaker");
-      const s = r.de(SHAKERS), saca = den < 0.35;
-      patron("shaker", [...Array(16).keys()].map((i) => (saca && i % 2 ? 0 : sin > 0.65 ? [8, 3, 4][i % 3] : s[i % 4])).join(""), 14);
-    }
-    if (energia >= 4) {
-      let r = sorteo(seeds.capa, "capa");
-      patron("capa", r() < sin * 0.9 - 0.1 ? r.de(ABIERTOS_SINC) : r.de(ABIERTOS), 24);
-      r = sorteo(seeds.ride, "ride");
-      patron("ride", r.de(RIDES), 18);
+    for (const [voz, min, base] of [["hats", 2, 26], ["shaker", 2, 14], ["capa", 4, 24], ["ride", 4, 18]]) {
+      if (energia < min) continue;
+      const linea = lineaDe(voz, V[voz], sorteo(seeds[voz], voz, "linea"), {densidad: den, sincopa: sin, frase: fra, compases});
+      const corrido = linea.length > compases * 12;
+      for (const [p, v] of linea) poner(voz, p, base + v * 9.5, corrido ? 0 : undefined);
     }
     // Remate: al final de cada frase habla una sola voz; hats, shaker y ride le dejan aire.
     const voces = ["perc", "perc2", "tom", "hats"].filter((v) => res[v] && (v === "tom" ? TOMS.length : activos.has(v)));
@@ -225,19 +292,14 @@
       ocupado.set(paso, p.v); poner(p.v, paso * 6, p.fuerzas[i]);
       if (j === p.firma && c % cada === cada - 1 && !ocupado.has(paso + 1)) poner(p.v, paso * 6 + 3, p.fuerzas[i] * 0.62);   // ratchet exacto
     }
-    // Hats: contratiempo con acento que respira; con densidad, ticks suaves euclidianos. El abierto, contado.
-    const r = sorteo(seeds.hats, "hats", "fino");
-    if (energia >= 2) {
-      const forma = r.de([[92, 70, 84, 66], [88, 88, 70, 96], [80, 64, 80, 100]]);
-      for (let c = 0; c < compases; c++) [2, 6, 10, 14].forEach((t, i) => { if (!(den < 0.3 && i % 2)) poner("hats", (c * 16 + t) * 6, forma[i]); });
-      if (den > 0.45) { const tick = euclides(Math.round(3 + den * 4), 16, Math.floor(r() * 16)); for (let c = 0; c < compases; c++) tick.forEach((x, i) => { if (x && i % 2) poner("hats", (c * 16 + i) * 6, 30 + (i % 4 === 3 ? 10 : 0)); }); }
-      const s = sorteo(seeds.shaker, "shaker", "fino"), acento = s.de([[0, 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]]);
-      if (den > 0.3) for (let p = 0; p < largo; p++) poner("shaker", p * 6, 20 + acento[p % 4] * 16 + (p % 4 === 2 ? 6 : 0));
-    }
-    if (energia >= 4) {
-      const lugar = sorteo(seeds.capa, "capa", "fino").de([[10], [14], [2, 10], [6]]);
-      for (let c = 0; c < compases; c++) if (c % 2 === 1 || den > 0.5) lugar.forEach((t) => { poner("capa", (c * 16 + t) * 6, 78); if (res.hats) res.hats.delete((c * 16 + t) * 6); });
-      if (den > 0.7) for (let c = 0; c < compases; c++) [2, 6, 10, 14].forEach((t) => poner("ride", (c * 16 + t) * 6, 54));
+    // Hats, shaker, abierto y ride: del vocabulario del estilo. El abierto corta al cerrado.
+    const V = vocabDe(o);
+    for (const [voz, min, base, k] of [["hats", 2, 22, 8], ["shaker", 2, 14, 5.5], ["capa", 4, 22, 7], ["ride", 4, 14, 6]]) {
+      if (energia < min || (voz === "ride" && den <= 0.7)) continue;
+      for (const [p, v] of lineaDe(voz, V[voz], sorteo(seeds[voz], voz, "linea"), {densidad: den, sincopa: sin, frase: fra, compases})) {
+        poner(voz, p * 6, base + v * k);
+        if (voz === "capa" && res.hats) res.hats.delete(p * 6);
+      }
     }
     return asegurar(Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 2])])), o, energia);
   }
@@ -311,7 +373,8 @@
       // A: la conductora, con sidechain relacional; 1-2 acentos conjuntos por compás quedan a todo.
       if (energia >= 2) {
         const rA = sorteo(seeds.hats, "engranaje-a"), juntos = new Set();
-        const choques = [2, 6, 10, 14].filter((p) => capaDe.has(base + p) && capaDe.get(base + p)[1] >= 105);
+        const guia = sorteo(seeds.hats, "engranaje-guia").de([[2, 6, 10, 14], [2, 6, 10, 14], [2, 6, 11, 14], [2, 7, 10, 14], [3, 6, 10, 13], [2, 6, 10, 15]]);
+        const choques = guia.filter((p) => capaDe.has(base + p) && capaDe.get(base + p)[1] >= 105);
         choques.slice(0, rA() < 0.5 ? 1 : 2).forEach((p) => juntos.add(p));
         const conducir = (voz, p, v, dur, retraso = 0) => {
           const otro0 = capaDe.get(base + p), antes = capaDe.get(base + p - 1);
@@ -324,7 +387,7 @@
         };
         if (vocesA.includes("hats") || vocesA.includes("ride")) {
           const voz = vocesA.includes("hats") ? "hats" : "ride", forma = rA.de([[118, 112, 122, 110], [124, 108, 116, 120]]);
-          [2, 6, 10, 14].forEach((p, i) => conducir(voz, p, forma[i], i % 2 ? 4 : 1));
+          guia.forEach((p, i) => conducir(voz, p, forma[i], i % 2 ? 4 : 1));
           const ghosts = euclides(Math.round(2 + den * 5), 16, Math.floor(rA() * 16));
           const vozG = voz === "hats" && vocesA.includes("ride") ? "ride" : voz;   // con los dos: el ride hace los ghosts
           ghosts.forEach((x, p) => { if (x && p % 2 && !silencio4.has(p) && !capaDe.has(base + p)) conducir(vozG, p, 40 + rA() * 25, 1); });
@@ -338,7 +401,23 @@
       }
     }
     const out = Object.fromEntries(Object.entries(res).map(([voz, m]) => [voz, [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, [v, d]]) => [t, v, d])]));
-    return asegurar(out, o, energia);
+    return aflojar(asegurar(out, o, energia), activos);
+  }
+  // Como mucho 2 pasos por compás con dos capas a la vez: en los demás cede el agudo (sin dejar muda a una voz).
+  function aflojar(g, activos) {
+    const capa = (v) => (CAPA_A.includes(v) ? "A" : CAPA_C.includes(v) ? "C" : "B"), por = new Map();
+    for (const [v, ns] of Object.entries(g)) if (activos.has(v)) for (const [t] of ns) { const p = Math.floor(t / 6); por.set(p, (por.get(p) || new Set()).add(v)); }
+    const cuenta = {};
+    for (const p of [...por.keys()].sort((a, b) => a - b)) {
+      const vs = [...por.get(p)], c = Math.floor(p / 16);
+      if (new Set(vs.map(capa)).size < 2 || (cuenta[c] = (cuenta[c] || 0) + 1) <= 2) continue;
+      const capas = ["A", "C", "B"].filter((k) => vs.some((v) => capa(v) === k));
+      for (const k of capas.slice(0, -1)) for (const v of vs.filter((x) => capa(x) === k)) {
+        const quedan = g[v].filter(([t]) => Math.floor(t / 6) !== p);
+        if (quedan.length) g[v] = quedan;
+      }
+    }
+    return g;
   }
 
   // Ningún sonido encendido queda mudo: el que no salió toma unos golpes en pasos libres, según su papel
@@ -394,7 +473,7 @@
 
   // Qué tan bueno es un reparto: síncopa cerca de la pedida, percusión con aire, agudos sin amontonar y un motivo que cambia.
   function puntaje(o) {
-    const g = (o.engranaje ? componerEngranaje : o.fino ? componerFino : componer)(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
+    const g = o.hecho || hacerCon(o), pasos = (v) => (o.activos.has(v) ? (g[v] || []).map((n) => Math.floor(n[0] / 6)) : []);
     const percs = ["perc", "perc2", "tom1", "tom2", "tom3"].flatMap(pasos), largo = o.compases * 16;
     const cuenta = Array(largo).fill(0), agudos = Array(largo).fill(0);
     percs.forEach((p) => cuenta[p]++); ["hats", "capa", "shaker", "ride"].flatMap(pasos).forEach((p) => agudos[p]++);
@@ -407,11 +486,46 @@
     return -Math.abs(sinc - (0.25 + o.sincopa * 0.6)) * 3 - Math.abs(porCompas - meta) / meta * 1.5 - choques * 2 - barro * 2
       - (hueco > 20 ? 0.6 : 0) - (percs.length && mitad(0) === mitad(1) ? 0.4 : 0);
   }
-  const VOCES = ["bombo", "caja", "hats", "capa", "shaker", "ride", "perc", "perc2", "tom", "reparto"];
+  // hats2 y capa2: el hat y el abierto de la MC-101 cuando la Circuit ya lleva los suyos (segundaVoz).
+  const VOCES = ["bombo", "caja", "hats", "capa", "shaker", "ride", "perc", "perc2", "tom", "reparto", "hats2", "capa2"];
   const semillas = (al = Math.random) => Object.fromEntries(VOCES.map((v) => [v, Math.floor(al() * 0xffffff).toString(16).toUpperCase().padStart(6, "0")]));
-  // «Otra idea»: prueba muchas y se queda con una de las mejores.
+  const hacerCon = (o) => (o.engranaje ? componerEngranaje : o.fino ? componerFino : componer)(o);
+  // Cuánto cambia el ritmo de una idea a otra, de 0 (los mismos pasos) a 1: por voz, sobre 4 compases.
+  const PERCS = ["perc", "perc2", "tom1", "tom2", "tom3"];
+  function distancia(g, h, activos) {
+    const grupos = [["hats"], ["capa"], ["shaker"], ["ride"], PERCS].map((vs) => vs.filter((v) => activos.has(v))).filter((vs) => vs.length);
+    const de = (x, vs) => new Set(vs.flatMap((v) => (x[v] || []).map((n) => Math.floor(n[0] / 6))).filter((p) => p < 64));
+    const ds = grupos.map((vs) => { const a = de(g, vs), b = de(h, vs), u = new Set([...a, ...b]).size; return u ? 1 - [...a].filter((p) => b.has(p)).length / u : 0; });
+    return ds.length ? ds.reduce((s, x) => s + x, 0) / ds.length : 0;
+  }
+  // La segunda voz: el hat o el abierto de la otra máquina. Tiene su seed y su línea propia, más suave, y cede el
+  // paso donde ya toca la principal: las dos suenan como un solo ritmo entrelazado y no como la misma nota doblada.
+  function segundaVoz(voz, principal, o) {
+    const seed = o.seeds[voz + "2"] || o.seeds[voz] + "2", r = sorteo(seed, voz, "segunda"), total = o.compases * 16;
+    const suena = new Set(principal.map((t) => Math.floor(t / 6)));
+    if (!suena.size) return [];
+    const V = vocabDe(o), swing = o.swing || 0, humano = o.humano ?? 0.3, res = new Map();
+    const lleno = suena.size > total * 0.7;     // la principal va corrida: la segunda acentúa unos pocos pasos
+    const lista = voz === "capa" ? junta(AB, "fin", "dos", "cruza", "ciclo") : lleno ? junta(L, "clave", "tres", "poco") : [...V.hats, ...junta(L, "huecos", "impar", "roto", "clave", "galope")];
+    let golpes = lineaDe(voz, lista, r, {densidad: voz === "capa" ? 0.3 : Math.max(0.35, o.densidad), sincopa: Math.max(0.6, o.sincopa), frase: o.frase, compases: o.compases});
+    const vive = (p) => { const m = Math.floor(p / 8); for (let i = m * 8; i < m * 8 + 8; i++) if (suena.has(i)) return true; return false; };   // si la principal calla (remate), ella también
+    if (!lleno) golpes = golpes.filter(([p]) => !suena.has(p));
+    if (voz === "hats") golpes = golpes.filter(([p]) => vive(p));
+    if (golpes.length < o.compases) {           // quedó casi vacía: contesta en los huecos
+      const libres = [3, 7, 11, 15, 1, 5, 9, 13, 6, 14, 2, 10].sort(() => r() - 0.5);
+      const hay = new Set(golpes.map((g) => g[0]));
+      for (let c = 0; c < o.compases; c++) for (const p of libres.filter((p) => !suena.has(c * 16 + p) && !hay.has(c * 16 + p)).slice(0, voz === "capa" ? 1 : 3)) golpes.push([c * 16 + p, 5]);
+    }
+    for (const [p, v] of golpes) if (p < total)
+      res.set(p * 6 + (p % 2 && !lleno ? Math.round(swing * 3) : 0), Math.max(18, Math.min(voz === "capa" ? 90 : 84, Math.round(22 + v * 6.5 + (azar(seed, "h", p) * 2 - 1) * 12 * humano))));
+    return [...res.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v, 3]);
+  }
+  // «Otra idea»: prueba muchas y se queda con una de las mejores. Con `evitar` (los beats anteriores, ya compuestos)
+  // también cuenta alejarse de ellos: que otra seed se oiga como otro ritmo.
   function mejorIdea(o, cuantas = 60, al = Math.random) {
-    const ideas = Array.from({length: cuantas}, () => { const seeds = semillas(al); return {seeds, p: puntaje(Object.assign({}, o, {seeds}))}; }).sort((a, b) => b.p - a.p);
+    const ideas = Array.from({length: cuantas}, () => { const seeds = semillas(al), hecho = hacerCon(Object.assign({}, o, {seeds}));
+      const lejos = (o.evitar || []).length ? Math.min(...o.evitar.map((g, i) => distancia(hecho, g, o.activos) * (1 + i * 0.25))) : 0;
+      return {seeds, p: puntaje(Object.assign({}, o, {seeds, hecho})) + lejos * 4}; }).sort((a, b) => b.p - a.p);
     return ideas[Math.floor(al() * Math.max(1, Math.min(5, cuantas)))].seeds;
   }
   // Redobles y fusas: «no» deja todo en la grilla y abre las corridas; «final» los permite solo en la
@@ -465,6 +579,6 @@
     for (const a of entradas) [8, 10, 12, 13, 14, 15].forEach((p, i) => res.push([a * 96 - 96 + p * 6, caja, 62 + i * 10, 3]));
     return res.sort((x, y) => x[0] - y[0]);
   }
-  const api = {tramos, extender, conFills, MASCARAS, componerFino, componerEngranaje, CAPA_A, CAPA_B, CAPA_C, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea};
+  const api = {tramos, extender, conFills, MASCARAS, componerFino, componerEngranaje, CAPA_A, CAPA_B, CAPA_C, redobles, transformar, euclides, azar, DEFECTO, componer, puntaje, semillas, mejorIdea, hacerCon, distancia, segundaVoz, VOCAB};
   if (typeof module !== "undefined") module.exports = api; else raiz.Ritmo = api;
 })(typeof window !== "undefined" ? window : globalThis);

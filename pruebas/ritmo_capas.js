@@ -123,4 +123,33 @@ assert.strictEqual(redobles(Array.from({length: 16}, (_, i) => [i * 6, 44, 80, 3
     }
   }
 }
+// Vocabulario por estilo: otra seed se oye como otro ritmo, y los estilos no comparten la misma línea.
+{
+  const R = require("../goa/web/ritmo.js");
+  let n = 0; const al = () => R.azar("vocab", n++), activos = new Set(["hats", "capa", "shaker", "perc"]);
+  for (const estilo of Object.keys(R.VOCAB)) for (const [densidad, sincopa] of [[0.35, 0.15], [0.55, 0.4], [0.8, 0.8]]) {
+    const o = {estilo, compases: 8, densidad, sincopa, frase: 0.5, cada: 4, energia: 4, activos}, ev = [];
+    let lejos = 0;
+    for (let k = 0; k < 8; k++) {
+      const g = R.hacerCon({...o, seeds: R.mejorIdea({...o, evitar: ev.slice(0, 3)}, 40, al)});
+      if (ev.length) lejos += R.distancia(g, ev[0], activos) / 7;
+      ev.unshift(g);
+    }
+    assert(lejos > 0.5, `${estilo}: otra seed cambia solo ${Math.round(lejos * 100)} %`);
+  }
+  // La segunda voz (MC-101): nunca encima de la principal, con su seed, y suena siempre.
+  for (let k = 0; k < 200; k++) {
+    const o = {estilo: Object.keys(R.VOCAB)[k % 17], compases: 4, densidad: (k % 5) / 5 + 0.1, sincopa: (k % 7) / 7, frase: 0.5, cada: 4, energia: 4, activos, seeds: R.semillas(al)};
+    const g = R.componer(o);
+    for (const voz of ["hats", "capa"]) {
+      const uno = g[voz].map((x) => x[0]), pasosUno = new Set(uno.map((t) => Math.floor(t / 6))), dos = R.segundaVoz(voz, uno, o);
+      assert(dos.length, "la segunda voz quedó muda");
+      if (pasosUno.size <= 64 * 0.7) assert(!dos.some(([t]) => pasosUno.has(Math.floor(t / 6))), "la segunda voz pisa a la principal");
+      assert(dos.every(([t, v]) => t >= 0 && t < 384 && v > 0 && v < 128));
+      const otra = {...o, seeds: {...o.seeds, [voz + "2"]: "OTRA"}};
+      assert.deepStrictEqual(R.componer(otra)[voz], g[voz], "rehacer la segunda movió la principal");
+    }
+  }
+  assert.deepStrictEqual(R.segundaVoz("hats", [], {seeds: R.semillas(al), compases: 4, densidad: 0.5, sincopa: 0.5, frase: 0.5}), []);
+}
 console.log("ritmo por capa: TODO OK");

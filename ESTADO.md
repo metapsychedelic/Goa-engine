@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.273.0** — Taller, beat: cada estilo tiene su vocabulario de hats, abiertos, shakers, rides y percusión (`VOCAB` en goa/web/ritmo.js; antes compartían una lista corta); «Otra idea» se aleja de los 3 beats anteriores; el hat y el abierto de la MC-101 son otra voz (seeds `hats2`, `capa2`), entrelazada con la Circuit y con su ⟳, u «Iguales (doblados)». Los beats hechos se rehacen al abrir su escena. Engranaje: máximo 2 pasos compartidos por compás.
 - **0.272.2** — Goa to Psy: si apagas la modulación «Dibujo» del filtro, sigue apagada al cambiar de seed (Taller y Estudio).
 - **0.272.1** — Efectos del sinte: en EQ y feedback del chorus el slider marca 0 en el neutro (64), con − y +.
 - **0.272.0** — Efectos del sinte por escena (se guardan en su parte, encima de los de «FX sinte»), con «Copiar de otra escena». Una escena sin un efecto que venía puesto recarga el patch.\n- **0.271.0** — Taller: «Efectos del sinte» dentro de cada instrumento que toca en Synth 1 o 2 (valen en todo el tema; se reponen al cambiar su patch).
