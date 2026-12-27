@@ -74,6 +74,14 @@ def main():
                    f"{pagina}.html: modo Estudio con los cuatro mensajes")
     js = (RAIZ / "goa" / "web" / "estudio.js").read_text(encoding="utf-8")
     bien &= ok('abrirRollEstudio(fraseActual(), "roll")' in js and 'abrirRollEstudio(fraseActual(), "pasos")' in js, "los dos botones están en el editor del clip")
+    # Un patrón de 2, 3 o 4 compases (o impar) parte en su paso 1: antes salía corrido un compás.
+    for largo in (12, 32, 48, 64):
+        notas = clip_de_roll({"largo": largo, "notas": [{"p": 0, "g": 0, "l": 1}, {"p": largo - 3, "g": 4, "l": 1}], "rot": 0, "vel": "x1"})["notas"]
+        esperado = sorted([p * 6 for k in range(0, 64, largo) for p in (k, k + largo - 3) if p < 64])
+        bien &= ok([n[0] for n in notas] == esperado and notas[0][1] % 12 == 5, f"un patrón de {largo} pasos parte en su paso 1")
+    taller = (RAIZ / "goa" / "web" / "taller.js").read_text(encoding="utf-8")
+    bien &= ok(all(x in taller for x in ("yantra-roll-datos", "yantra-roll-cambio", "yantra-roll-paso")) and "yantra-roll-paso" in (RAIZ / "goa" / "web" / "pasos.html").read_text(encoding="utf-8"),
+               "el Taller abre el step sequencer con los mismos mensajes")
     return 0 if bien else 1
 
 

@@ -2025,7 +2025,14 @@ def crear_servidor(ctx, puerto):
                 cfg = copy.deepcopy(ctx.config)
             # Parte de fábrica (como suena una secuencia nueva en la app): lo que quedó movido en Yantra
             # (velocidad ½, densidad baja, mutaciones, la seed decide…) no se cuela en lo que se genera.
-            cfg = estudio.de_fabrica(cfg, str(datos.get("motor", "")))
+            # El bajo con pasos escritos (step sequencer, piano roll): el motor del bajo no los toca, así que los toca
+            # el de una secuencia, una octava abajo (su tónica cae justo en la del bajo).
+            genera = motor_id
+            if motor_id == "bajo" and ajustes.get("estilo") == "roll":
+                genera = "sec0"
+                for k in ("conversa", "nota_uno", "nota_uno_vel"):
+                    ajustes.pop(k, None)
+            cfg = estudio.de_fabrica(cfg, genera)
             base = "%04X" % random.randrange(65536)
             res = []
             # Densidad y largo de nota exactos: el motor genera con todas sus notas y después quedan
@@ -2034,7 +2041,7 @@ def crear_servidor(ctx, puerto):
             largo_nota = ajustes.pop("gate", None)
             if dens is not None:
                 ajustes["densidad"] = 1.0
-            if motor_id == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):
+            if genera == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):
                 ajustes["conversa"] = 0.0     # sin lead en ese tramo no hay con quién conversar
             compases = int(datos.get("compases", 4))
             fijas = [str(x)[:20] for x in (datos.get("seeds") or [])][:12]   # las mismas opciones con otros ajustes
@@ -2044,10 +2051,14 @@ def crear_servidor(ctx, puerto):
             armonia = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None
             en_parte = None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte"))
             clips = calculo.mapear(estudio.capturar, [
-                (cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=s), armonia,
+                (cfg, genera, compases, parte, dict(ajustes, seed=s), armonia,
                  int(datos.get("desde_bloque") or 0), pura, en_parte,
-                 datos.get("lead") if motor_id == "bajo" else None) for s in seeds])
+                 datos.get("lead") if genera == "bajo" else None) for s in seeds])
             for seed, clip in zip(seeds, clips):
+                if genera != motor_id:
+                    clip["notas"] = [[t, max(0, n - 12), *r] for t, n, *r in clip["notas"]]
+                    if "motor" in clip:
+                        clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
                                                clip.get("frase", 0))

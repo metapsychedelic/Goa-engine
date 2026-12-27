@@ -65,6 +65,13 @@ header label{display:flex;gap:6px;align-items:center}
 .roll .nn{font-size:11px;color:#a7a2c4;align-self:center}
 .roll .rc{min-height:18px;height:18px;padding:0;border-radius:3px;border-color:#2a2747}
 .roll .rc.uno{border-left-color:#6a648f}
+#pasos-panel{position:fixed;left:0;right:0;bottom:0;height:62vh;z-index:50;display:flex;flex-direction:column;background:#0b0a14;border-top:2px solid #f2b866;box-shadow:0 -8px 30px #000a}
+#pasos-panel>.fila{padding:6px 12px;margin:0;flex:none}
+#pasos-panel>.fila b{min-width:0;width:auto;flex:none}
+@media(max-width:600px){#pasos-panel>.fila b{display:none}#pasos-panel{height:70vh}body.con-pasos{padding-bottom:72vh}}
+#pasos-panel iframe{flex:1;width:100%;border:0;background:#0b0a14}
+body.con-pasos{padding-bottom:64vh}
+body.pasos-alto #pasos-panel{height:92vh}
 .roll .rc.on{background:#8fb8ff;border-color:#8fb8ff}
 button.sel,#ver-taller.sel,#ver-tema.sel{background:#3a3560;border-color:#f2b866}
 .vt{display:grid;gap:8px;align-items:stretch;overflow-x:auto}

@@ -394,7 +394,7 @@ async function guardar(){if(!S.listo||enviando||toque||carrilAbajo||!pendiente)r
  const c=cuerpo();if(c===enviado){pendiente=false;return;}
  if(EST){   // dentro del Estudio: el clip se rehace allá, no se guarda en una secuencia de la app
   enviado=c;pendiente=false;const j=JSON.parse(c);parent.postMessage({tipo:'yantra-roll-cambio',roll:j.roll,roll_estado:'',recorrido:j.recorrido},location.origin);
-  aviso('Cambios enviados al clip del Estudio…');return;}
+  aviso('Cambios enviados…');return;}
  enviando=true;pendiente=false;
  try{const r=await fetch('/api/roll',{method:'POST',headers:{'Content-Type':'application/json'},body:c});const d=await r.json().catch(()=>({}));
   if(!r.ok||d.error){aviso(d.error||'Yantra no aceptó el cambio',true);}else{enviado=c;aviso('Guardado · lo toca Yantra'+(d.aviso?' · '+d.aviso:''));}}
@@ -404,16 +404,18 @@ function cargarEstudio(){
  if(parent===window){aviso('Esta vista se abre desde el Estudio',true);todo(false);return;}
  window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data||{};
   if(d.tipo==='yantra-roll-aviso'){aviso(d.texto,!!d.mal);return;}
+  if(d.tipo==='yantra-roll-paso'){marcarPaso(d.paso);return;}
   if(d.tipo==='yantra-roll-guardar-ya'){pendiente=true;guardar();return;}
   if(d.tipo!=='yantra-roll-datos'||S.listo)return;
+  document.querySelectorAll('#tabs [data-tab="seed"],header a,.top a,a[href="/"]').forEach(x=>x.style.display='none');   // en el panel no se navega ni se pide seed
   const sd=$('sdOn').closest('.card')||$('sdOn').parentElement.parentElement;if(sd)sd.style.display='none';   // la seed que escribe el patrón es de las secuencias de la app
   const sec={nombre:d.nombre,estilo:'roll',roll:d.roll||'',recorrido:d.recorrido||'adelante'};
-  $('titulo').textContent='Clip '+d.nombre;document.title='Yantra · Clip '+d.nombre+' · Step sequencer';
+  $('titulo').textContent=(d.taller?'':'Clip ')+d.nombre;document.title='Yantra · Clip '+d.nombre+' · Step sequencer';
   S.raiz=PC[d.tonica]??5;S.escala=ESCALAS[d.escala]?d.escala:'frigio';
   leerSeed(sec);const nueva=!sec.roll;
   if(nueva)PRESETS['Rolling']();else importar(sec);
   enviado=nueva?null:cuerpo();S.listo=true;pendiente=nueva;
-  aviso(nueva?'Clip vacío: parte con un rolling, cámbialo a gusto':'Abierto · lo que cambies se rehace en el Estudio');
+  aviso(nueva?'Clip vacío: parte con un rolling, cámbialo a gusto':d.taller?'Lo que cambies suena en la escena':'Abierto · lo que cambies se rehace en el Estudio');
   todo(false);});
  parent.postMessage({tipo:'yantra-roll-listo'},location.origin);}
 async function cargar(){if(EST)return cargarEstudio();let cfg;
@@ -432,7 +434,10 @@ async function cargar(){if(EST)return cargarEstudio();let cfg;
 async function paso(){if(EST||document.hidden||!S.listo)return;
  try{const r=await fetch(`/api/patron?sec=${SEC}`);if(!r.ok)return;const d=await r.json();
   let st=-1;if(d.corriendo&&d.activa&&d.ahora!=null){const f={'½':2,'x1':1,'x2':.5}[S.vel]||1;st=Math.floor(d.ahora/f)%S.len;}
-  if(st!==ahora){ahora=st;document.querySelectorAll('.cell.now').forEach(x=>x.classList.remove('now'));const el=document.querySelector(`.cell[data-i="${st}"]`);if(el)el.classList.add('now');}}catch(e){}}
+  marcarPaso(st);}catch(e){}}
+// El paso que suena. En el Taller lo dice la página que lo abrió: `d` va en semicorcheas desde el comienzo del patrón.
+function marcarPaso(st){if(EST&&st>=0)st=S.dir==='adelante'?Math.floor(st/({'½':2,'x1':1,'x2':.5}[S.vel]||1))%S.len:-1;
+  if(st!==ahora){ahora=st;document.querySelectorAll('.cell.now').forEach(x=>x.classList.remove('now'));const el=document.querySelector(`.cell[data-i="${st}"]`);if(el)el.classList.add('now');}}
 setInterval(guardar,400);setInterval(paso,200);
 window.addEventListener('pagehide',()=>{if(!EST&&S.listo&&cuerpo()!==enviado&&navigator.sendBeacon)navigator.sendBeacon('/api/roll',new Blob([cuerpo()],{type:'application/json'}));});
 window._S=()=>S;

@@ -180,6 +180,10 @@ function volver(t) { const h = t.hist.pop(); if (typeof h === "string") t.seed =
 // Lo que se manda a generar: lo que eligieron las ideas, encima tus controles y el estilo y la densidad.
 function ajustesDe(t) {
   const tipo = tipoMotor(t.pista);
+  if (conPasos(t)) {   // escrito en el step sequencer: suena lo escrito, sin los controles del estilo
+    const {pasos, ...x} = t.extra;
+    return Object.assign({estilo: "roll", posicion: "todos"}, x, t.densidad < 100 ? {densidad: t.densidad / 100} : {});
+  }
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
   if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0,
@@ -202,7 +206,8 @@ function ajustesDe(t) {
   return a;
 }
 const seedAlAzar = () => [0, 0].map(() => Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0")).join("-");
-const enRelacion = (t) => S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia" && motorGen(t) !== "bajo";
+const conPasos = (t) => t.estilo === "roll" && !!(t.extra || {}).pasos;
+const enRelacion = (t) => !conPasos(t) && S.relacion && S.relacion.activa && tipoMotor(t.pista) === "secuencia" && motorGen(t) !== "bajo";
 // Una parte rellenada trae las notas ya hechas; al generar de nuevo vuelven los ajustes de la base que iban dentro.
 function soltarFijo(t) {
   const v = t.fijo && t.previo;
@@ -241,6 +246,9 @@ async function generarPista(t, nueva, conservar) {
   soltarFijo(t);
   if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(conservar); }
+  // «Otra idea» sobre pasos escritos: mantiene su ritmo y la seed cambia las alturas (como un molde).
+  const dePasos = nueva && conPasos(t);
+  if (dePasos) { recordar(t); t.extra = Object.assign({}, t.extra, {roll_seed: true, roll_molde: t.extra.roll_molde || t.extra.roll}); }
   const c0 = t.control || {};
   if (t.estilo === "psytrance" && c0.figura === "melodia" && c0.lead_tipo === "noventa")
     t.compases = Math.max(t.compases || 8, +(c0.lead90_largo ?? 32));   // el lead 90s dura su evolución (16 o 32)
@@ -251,7 +259,7 @@ async function generarPista(t, nueva, conservar) {
     lead: lead && lead.notas.length ? {notas: notasInst(lead), compases: lead.compases || 8} : undefined,
     seeds: !nueva && t.seed ? [t.seed] : undefined, armonia: armoniaPara(t), armonia_modo: "pura", desde_bloque: desdeBloque()});
   const c = r.candidatas[0];
-  if (nueva) recordar(t);
+  if (nueva && !dePasos) recordar(t);
   t.seed = c.seed; ponerModula(t, c.clip.modula); t.notas = segunReceta(t, c.clip.notas); t.contexto = contextoDe(t, c.clip.contexto);
   if (motorGen(t) !== "bajo" && tipoMotor(t.pista) === "secuencia") await rehacerConversa([t]);
 }
@@ -373,6 +381,7 @@ function seguirCursor() {
         nota(e.activo ? "La escucha se cortó desde otra pantalla: dale a Escuchar de nuevo." : "Se apagó el Modo Estudio: dale a Escuchar y vuelve a encenderse.");
         return;
       }
+      if (PS) PS.reloj = {paso: Math.max(0, (e.compas - (escena ? escena.desde : 0)) * 16), en: performance.now(), bpm: e.bpm || 140};
       marcarCursor(Math.floor(e.compas) - (escena ? escena.desde : 0));
     } catch (e) { /* sin servidor un momento */ }
   }, 300);
@@ -1030,9 +1039,11 @@ function tarjetaInst(t) {
     (t.puesto || {}).linea ? el("div", {className: "fila aviso"}, [el("span", {textContent: `Esta parte tiene ${t.puesto.linea} de la línea de tiempo: suena como quedó allá. Si lo mueves aquí, manda el Taller.`})]) : null,
     el("div", {className: "fila"}, [
       selector(t.pista, motores, (v) => hacer(async () => { const de = claveMaquina(t.pista); t.pista = v; traducirModula(t, de); t.estilo = estiloInicial(v); t.control = {}; t.seed = null; t.hist = []; t.edits = {}; t.extra = {}; t.molde = null; t.papel = "libre"; await preparar(); await generarPista(t, true); }), `Motor ${nombreInst(t)}`),
-      estilos.length ? selector(t.estilo, t.estilo === "roll" ? [["roll", "Step sequencer (molde)"], ...estilos] : estilos, (v) => hacer(async () => { recordar(t); t.estilo = v; t.extra = {}; t.molde = null; t.resumen = ""; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
+      estilos.length ? selector(t.estilo, t.estilo === "roll" ? [["roll", conPasos(t) ? "Step sequencer" : "Step sequencer (molde)"], ...estilos] : estilos, (v) => hacer(async () => { recordar(t); t.estilo = v; t.extra = {}; t.molde = null; t.resumen = ""; await generarPista(t, false); }), `Estilo ${nombreInst(t)}`) : el("span", {className: "mut", textContent: "Este motor solo cambia la seed."}),
       boton("↶", () => hacer(async () => { volver(t); await generarPista(t, false); }), {disabled: !t.hist.length, title: "Volver a la anterior"}),
       boton("Otra idea", () => hacer(() => generarPista(t, true)), {className: "p"}),
+      tipo === "secuencia" || tipo === "bajo" ? boton("▦ Pasos", () => (PS && PS.uid === t.uid ? cerrarPasos() : abrirPasos(t)), {className: PS && PS.uid === t.uid ? "sel" : "", disabled: !!t.tocado,
+        title: "Step sequencer: escribe este instrumento paso a paso (nota, largo, gate, slide, probabilidad, ratchet…) mientras suena la escena", ariaLabel: `Step sequencer ${nombreInst(t)}`}) : null,
       tipo === "secuencia" ? boton(t.tocado ? "🎹 Tocado" : "🎹 Tocar", () => hacer(() => alternarTocado(t)), {className: t.tocado ? "sel" : "",
         title: "Tocar este instrumento en la MicroFreak: tu ritmo con el estilo elegido, siempre en la escala"}) : null,
       boton(t.candado ? "🔒 Fijo" : "🔓", () => hacer(async () => { t.candado = !t.candado; }), {className: t.candado ? "sel" : "", title: "Con candado, «Otra idea de la escena» y «Derivar» no lo cambian", ariaLabel: `Candado ${nombreInst(t)}`, ariaPressed: String(!!t.candado)}),
@@ -1317,7 +1328,111 @@ function pintar() {
   const x = [...document.querySelectorAll("[aria-label]")].find((e) => e.getAttribute("aria-label") === foco);
   if (x && x !== document.activeElement) x.focus({preventScroll: true});
 }
+// ---- Step sequencer: la página /pasos de la app en un panel abajo, sobre el instrumento elegido. La escena sigue
+// sonando y a la vista. Vive fuera de «pistas», que se repinta entero con cada cambio.
+let PS = null;     // {uid, escena, caja, marco, titulo, elige, pend, timer, firma, reloj}
+const firmaPasos = (t) => firma(notasInst(t));
+// Lo que suena de un instrumento, como pasos: grados de la escala de la escena, una nota por paso, hasta 4 compases.
+function pasosDe(t) {
+  const notas = notasInst(t), arm = armoniaEscena() || {}, esc = (E.escalas || {})[arm.escala];
+  if (!notas.length) return "";
+  const escala = esc && esc.length === 7 ? esc : [0, 1, 3, 5, 7, 8, 10];
+  const tonica = Math.max(0, (E.notas || E.notasNombres || ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]).indexOf(arm.tonica || "F"));
+  const grave = Math.min(...notas.map((n) => n[1])), raiz = grave - ((((grave - tonica) % 12) + 12) % 12);
+  const total = (t.compases || 8) * 16, por = new Map();
+  for (const [tick, nota, vel, dur] of notas.slice().sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+    const p = Math.round(tick / 6);
+    if (p >= total || por.has(p)) continue;
+    const rel = nota - raiz, oct = Math.floor(rel / 12), r = rel - oct * 12;
+    let idx = 0;
+    escala.forEach((x, j) => { if (Math.abs(x - r) < Math.abs(escala[idx] - r)) idx = j; });
+    const l = Math.max(1, Math.ceil(dur / 6)), n = {g: oct * 7 + idx, l, gt: Math.max(0.05, Math.min(1, Math.round(dur / l / 6 * 20) / 20))};
+    const v = Math.min(127, Math.round((vel || 96) / 0.96));      // el motor toca v=100 como 96
+    if (v !== 100) n.v = v;
+    por.set(p, n);
+  }
+  // El loop más corto que repite lo mismo (1 o 2 compases); si no, los primeros 4.
+  const igualCada = (L) => [...Array(total).keys()].every((p) => { const a = por.get(p), b = por.get(p % L); return (!a && !b) || (a && b && a.g === b.g); });
+  const L = [16, 32].find((x) => x < total && igualCada(x)) || Math.min(64, total);
+  return JSON.stringify({largo: L, notas: [...por].filter(([p]) => p < L).map(([p, n]) => Object.assign({p}, n, {l: Math.min(n.l, L - p)})), rot: 0, vel: "x1"});
+}
+const escritos = (t) => t.estilo === "roll" && (t.extra || {}).roll && !t.extra.roll_seed;    // las notas son las del roll, tal cual
+function abrirPasos(t) {
+  if (PS && PS.uid === t.uid) return;
+  if (PS) cerrarPasos(true);
+  const marco = el("iframe", {src: "/pasos?estudio=1", title: "Step sequencer"}), elige = el("span");
+  const caja = el("section", {id: "pasos-panel", ariaLabel: "Step sequencer"}, [
+    el("div", {className: "fila"}, [el("b", {textContent: "▦ Pasos"}), elige,
+      boton("▶", () => $("tocar").click(), {title: "Escuchar la escena", ariaLabel: "Escuchar desde los pasos"}), boton("■", () => $("parar").click(), {title: "Parar", ariaLabel: "Parar desde los pasos"}),
+      boton("↕", () => { document.body.classList.toggle("pasos-alto"); }, {title: "Más alto o más bajo", ariaLabel: "Cambiar el alto del step sequencer"}),
+      boton("Listo", () => cerrarPasos(), {className: "p"})]), marco]);
+  document.body.append(caja); document.body.classList.add("con-pasos");
+  PS = {uid: t.uid, escena: escena.id, caja, marco, elige, pend: null, timer: null, firma: firmaPasos(t), reloj: null};
+  if (S.editadas[t.uid]) avisar(`${nombreInst(t)} está editado en la línea de tiempo y suena como quedó allá: usa «Rehacer desde el taller» para oír los pasos.`);
+  pintar();
+}
+function cerrarPasos(callado) {
+  if (!PS) return;
+  const x = PS;
+  if (x.pend) { clearTimeout(x.timer); aplicarPasos(x); }
+  x.caja.remove(); PS = null; document.body.classList.remove("con-pasos", "pasos-alto");
+  if (!callado) pintar();
+}
+// Los pasos llegan 0,4 s después del último cambio y pasan por el motor: suena lo que haría la secuencia en la app.
+function aplicarPasos(x) {
+  const d = x.pend; x.pend = null;
+  if (!d) return;
+  return hacer(async () => {
+    const t = S.inst.find((y) => y.uid === x.uid);
+    if (!t || !escena || escena.id !== x.escena) return;
+    const eran = escritos(t), antes = eran ? [] : notasInst(t);
+    if (!conPasos(t) || !eran) {      // desde aquí manda lo escrito: ↶ vuelve a la idea de antes, con su octava y todo
+      if (t.seed) t.hist.push(JSON.parse(JSON.stringify(Object.fromEntries([...IDEA, "octava", "motivo", "ambito", "edits", "densidad"].map((k) => [k, t[k]])))));
+      if (!eran) Object.assign(t, {octava: 0, motivo: 0, ambito: 0, edits: {}});
+      Object.assign(t, {densidad: 100, molde: null, resumen: ""});
+    }
+    t.estilo = "roll"; t.extra = {pasos: true, roll: d.roll, recorrido: d.recorrido || "adelante"};
+    await generarPista(t, false);
+    if (antes.length && t.notas.length) {      // en la misma octava en que sonaba
+      const medio = (ns) => ns.map((n) => n[1]).sort((a, b) => a - b)[Math.floor(ns.length / 2)];
+      t.octava = tope(Math.round((medio(antes) - medio(t.notas)) / 12), -4, 4);
+    }
+    x.firma = firmaPasos(t);
+    if (PS === x) x.marco.contentWindow.postMessage({tipo: "yantra-roll-aviso", texto: `Suena en la escena · ${t.notas.length} notas en ${t.compases || 8} compases`}, location.origin);
+  });
+}
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || !PS || ev.source !== PS.marco.contentWindow) return;
+  const d = ev.data || {}, t = S.inst.find((y) => y.uid === PS.uid);
+  if (!t) return;
+  if (d.tipo === "yantra-roll-listo") {
+    const arm = armoniaEscena() || {}, x = t.extra || {};
+    PS.marco.contentWindow.postMessage({tipo: "yantra-roll-datos", taller: true, nombre: nombreInst(t), tonica: arm.tonica || "F", escala: arm.escala || "frigio",
+      roll: escritos(t) ? x.roll : pasosDe(t), recorrido: escritos(t) ? x.recorrido || "adelante" : "adelante"}, location.origin);
+  } else if (d.tipo === "yantra-roll-cambio" && typeof d.roll === "string") {
+    const x = PS;
+    x.pend = d; clearTimeout(x.timer); x.timer = setTimeout(() => aplicarPasos(x), 400);
+  }
+});
+// Con cada repintado: el panel sigue a su instrumento, y si este cambió por otro lado (Otra idea, ↶, estilo) se vuelve a leer.
+function pasosAlDia() {
+  if (!PS) return;
+  const t = escena && escena.id === PS.escena && !S.conector && vista === "taller" && S.inst.find((y) => y.uid === PS.uid);
+  if (!t || t.tocado) return cerrarPasos(true);
+  const con = S.inst.filter((y) => ["secuencia", "bajo"].includes(tipoMotor(y.pista)) && !y.tocado);
+  PS.elige.replaceChildren(selector(t.uid, con.map((y) => [y.uid, nombreInst(y)]), (v) => abrirPasos(S.inst.find((y) => y.uid === v)), "Instrumento del step sequencer"));
+  if (!PS.pend && firmaPasos(t) !== PS.firma) { PS.firma = firmaPasos(t); PS.marco.src = "/pasos?estudio=1"; }
+}
+// El paso que suena: entre una lectura del servidor y la siguiente se calcula con el tempo.
+setInterval(() => {
+  if (!PS) return;
+  const t = S.inst.find((y) => y.uid === PS.uid), r = PS.reloj;
+  const p = sonando && r && t ? (r.paso + Math.min(0.6, (performance.now() - r.en) / 1000) * r.bpm / 15) % ((t.compases || 8) * 16) : -1;
+  PS.marco.contentWindow.postMessage({tipo: "yantra-roll-paso", paso: p}, location.origin);
+}, 60);
+
 function pintarTodo() {
+  pasosAlDia();
   document.body.dataset.vista = vista;
   $("ver-taller").classList.toggle("sel", vista === "taller"); $("ver-tema").classList.toggle("sel", vista === "tema");
   if (vista === "tema") { $("pistas").replaceChildren(vistaTema()); pintarEscenas(); return; }

@@ -1888,6 +1888,20 @@ def _lead_de_clip(lead, previos, tono):
     return lambda p: notas.get((p - previos * 16) % vuelta)
 
 
+def _largo_escrito(c, motor_id):
+    """El largo, en fusas, del patrón escrito (step sequencer, piano roll) de una secuencia; 0 si no lo es."""
+    if not motor_id.startswith("sec"):
+        return 0
+    s = c["secuencia"][int(motor_id[3:])]
+    if s.get("estilo") != "roll":
+        return 0
+    try:
+        d = json.loads(s.get("roll_molde") or s.get("roll") or "{}") if s.get("roll_seed") else json.loads(s.get("roll") or "{}")
+        return max(0, min(64, int(d.get("largo") or 0))) * {"½": 4, "x2": 1}.get(d.get("vel"), 2)
+    except (ValueError, TypeError, AttributeError):
+        return 0
+
+
 def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None, lead=None):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
@@ -1934,6 +1948,11 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     opciones_p = [p for p in range(1, 4 * 16 + 1) if p % frase == en % frase]
     con_arm = [p for p in opciones_p if vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm]
     previos = (con_arm or opciones_p or [previos])[0]
+    escrito = _largo_escrito(c, motor_id)
+    if escrito:      # pasos escritos: el patrón parte en su paso 1 (si no, uno de 2 o 4 compases salía corrido uno)
+        justos = [p for p in range(1, 129) if p * 32 % escrito == 0 and (vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm)]
+        de_a_4 = [p for p in justos if p <= 16 and p * 32 // escrito % 4 == 0]   # y las condiciones 1:4, en su vuelta 1
+        previos = (de_a_4 or justos or [previos])[0]
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
     for i, s in enumerate(c.get("secuencia", [])):
