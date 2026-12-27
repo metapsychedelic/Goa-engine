@@ -12,6 +12,7 @@
   <div class="es-titulo"><b>Estudio</b><span id="es-sub">cargando…</span></div>
   <a href="/taller" style="color:inherit;border:1px solid currentColor;border-radius:8px;padding:4px 10px;text-decoration:none">Taller de escena</a>
   <button type="button" id="es-temas-abrir" title="Tema nuevo, guardar, abrir">Temas</button>
+  <button type="button" id="es-delay-abrir" title="Delay de la Circuit: todo el tema, por parte y números de sync">Delay</button>
   <label class="es-modo" title="Con el modo prendido, la Raspberry toca el arreglo en vez de generar">
     <input type="checkbox" id="es-modo"> <span>Modo Estudio</span>
   </label>
@@ -76,6 +77,7 @@
   </main>
 </div>
 <div class="es-explorador" id="es-temas" hidden></div>
+<div class="es-explorador" id="es-delay" hidden></div>
 <div class="es-aviso" id="es-aviso" role="status" aria-live="polite"></div>
 <script src="/app/combinaciones.js"></script>
 <script src="/app/partes.js"></script>

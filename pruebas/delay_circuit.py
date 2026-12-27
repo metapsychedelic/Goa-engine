@@ -2,6 +2,7 @@
 
   python3 -m pruebas.delay_circuit
 """
+import sys
 from goa.config import normalizar, a_toml
 from pruebas.circuit import base, arrancar, compases, cambiar, ok
 import tomllib
@@ -24,3 +25,9 @@ v = estudio.validar(estudio.tema_nuevo(cfg, "x", "F", "frigio", 140) | {})
 v["tema"]["delay"] = "goa"; v["partes"][1]["delay"] = "rise"; v = estudio.validar(v)
 r.append(ok(v["tema"]["delay"] == "goa" and v["partes"][1]["delay"] == "rise", "el Estudio lo conserva al guardar"))
 print("TODO OK" if all(r) else "HAY FALLAS")
+
+cfg = base(activo=False)
+cfg["delay_tema"].update(activo=True, delay_feedback=70, delay_s1=50)
+cfg = normalizar(cfg)
+m, reg = arrancar(cfg); compases(m, 2)
+ok([b for _, a, b in reg.cc(6)] == [70] and [b for _, a, b in reg.cc(111)] == [50] and not reg.cc(88), "delay del tema funciona con la Circuit apagada y no toca la reverb") or sys.exit(1)

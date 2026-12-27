@@ -556,6 +556,11 @@ class FormaMotor:
         poco hacia los de la escena, y en la subida el filtro maestro se abre desde 64
         (apagado) hasta 64 ± filtro_hasta; en el drop vuelve a 64."""
         c = (self.config or {}).get("circuit") or {}
+        t = (self.config or {}).get("delay_tema") or {}
+        if t.get("activo"):
+            if not c.get("activo"):   # con la Circuit apagada, el panel solo mueve el delay
+                c = dict(c, activo=True, subida_filtro=False, reverb_s1=-1, reverb_s2=-1, delay_s1=-1, delay_s2=-1)
+            c = dict(c, **{k: v for k, v in t.items() if k != "activo" and v not in ("", -1)})
         if not c.get("activo"):
             self._soltar_filtro_circuit()
             return

@@ -443,6 +443,14 @@ ESQUEMA_SECCIONES["circuit"] = {
 # escenas. -1 = todavía no lo buscaste (el sync no se manda).
 ESQUEMA_SECCIONES["delay_sync"] = {k: (int, -1, -1, 35) for k in ("n1_16", "n1_16p", "n1_8", "n1_8p", "n1_4")}
 
+# Delay para todo el tema (panel «Delay» de Vivo): prendido, manda sobre el de las escenas.
+# No va en las escenas. Vacío o -1 = queda lo de la escena.
+ESQUEMA_SECCIONES["delay_tema"] = {
+    "activo": (bool, False, None, None),
+    **{k: ESQUEMA_SECCIONES["circuit"][k] for k in ("delay_figura", "delay_feedback", "delay_width",
+                                                     "delay_ratio", "delay_slew", "delay_s1", "delay_s2")},
+}
+
 # Batería de la Circuit en los rises y fills (goa/bateria.py). Es de la máquina, no va en las
 # escenas. `sample_d1..4`: el sample que tienes normalmente en cada Drum (-1 = no lo sé): solo
 # si lo sabe, Yantra cambia el sample de ese Drum durante la transición y lo devuelve al final.
@@ -1384,6 +1392,8 @@ def _salidas(cfg):
         claves.append(cfg["texturas"]["salida"])
     if cfg["obertura"]["activo"] or "obertura" in cancion:
         claves.append(cfg["obertura"]["salida"])
+    if cfg["delay_tema"]["activo"]:
+        claves.append(cfg["circuit"]["salida"])
     if cfg["looper"]["activo"] or cfg["looper"]["clip"] or "looper" in cancion:   # apagado, sigue abierta para callarlo
         claves.append(cfg["looper"]["salida"])
     if cfg["tocado"]["activo"]:

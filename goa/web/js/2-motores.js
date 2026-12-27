@@ -2485,25 +2485,59 @@ const PRESETS_DELAY = [["galope", "Lead galope", "n1_16p", 55, 127, 0], ["goa", 
   ["zenon", "Zenon seco", "n1_16", 30, 60, 0], ["rise", "Cola de rise", "n1_8p", 100, 127, 4]];
 const RATIOS_DELAY = ["1:1", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "3:1", "1:3", "4:1", "1:4", "1:apagado", "apagado:1"];
 
-function grupoDelayCircuit(x) {
-  const n = cfg.delay_sync;
+const SYNC_REFERENCIA = {n1_16: 4, n1_16p: 6, n1_8: 7, n1_8p: 9, n1_4: 10};   // del MiniNova, sin confirmar en la Circuit
+
+// Los controles del delay sobre «x» (la escena o el delay de todo el tema).
+function controlesDelay(x, redibujar) {
   const actual = PRESETS_DELAY.find((p) => x.delay_figura === p[2] && x.delay_feedback === p[3] && x.delay_width === p[4] && x.delay_ratio === p[5]);
-  const figura = FIGURAS_DELAY.find((f) => f[0] === x.delay_figura);
-  const poner = (f, fb, w, r) => { Object.assign(x, {delay_figura: f, delay_feedback: fb, delay_width: w, delay_ratio: r}); guardar(); renderMotores(); };
+  const poner = (f, fb, w, r) => { Object.assign(x, {delay_figura: f, delay_feedback: fb, delay_width: w, delay_ratio: r}); guardar(); redibujar(); };
   const sinNumero = (v) => v < 0 ? "no lo toca" : String(v);
-  return grupo("g-ci-delay", "Delay", actual ? actual[1] : figura ? figura[1] : "no lo toca", [
-    ayuda("Elige un preset y ajústalo. Guarda la escena para que cada una tenga el suyo. Se manda con la Circuit activada y el reloj corriendo. No toca la reverb; para oírlo, sube el envío de delay de un sinte."),
+  return [
     el("div", {className: "x-chips"}, [
       ...PRESETS_DELAY.map(([, nombre, f, fb, w, r]) => el("button", {type: "button", textContent: nombre, "aria-pressed": actual && actual[1] === nombre ? "true" : "false", onclick: () => poner(f, fb, w, r)})),
       el("button", {type: "button", textContent: "No tocarlo", onclick: () => { x.delay_slew = -1; poner("", -1, -1, -1); }})]),
-    campo("Figura", segmentado([["", "—"], ...FIGURAS_DELAY], x.delay_figura, (v) => { x.delay_figura = v; guardar(); renderMotores(); }, 3)),
-    figura ? deslizador(n, x.delay_figura, `Número de sync para ${figura[1]} (búscalo una vez)`, -1, 35, 1, (v) => v < 0 ? "sin buscar: el sync no se manda" : String(v)) : null,
-    figura ? ayuda("Con un golpe corto sonando, mueve este número hasta que las repeticiones caigan en la figura. Queda guardado para todos los presets y para el Estudio.") : null,
+    campo("Figura", segmentado([["", "—"], ...FIGURAS_DELAY], x.delay_figura, (v) => { x.delay_figura = v; guardar(); redibujar(); }, 3)),
     deslizador(x, "delay_feedback", "Feedback", -1, 127, 1, sinNumero),
     deslizador(x, "delay_width", "Width (estéreo)", -1, 127, 1, sinNumero),
     deslizador(x, "delay_ratio", "Ratio izquierda:derecha", -1, 12, 1, (v) => v < 0 ? "no lo toca" : RATIOS_DELAY[v]),
     deslizador(x, "delay_slew", "Slew", -1, 127, 1, sinNumero),
-  ].filter(Boolean));
+  ];
+}
+
+// El número de sync de cada figura (de la máquina): los cinco juntos.
+function numerosSync(redibujar) {
+  const n = cfg.delay_sync;
+  return [
+    ayuda("Qué número de sync es cada figura en tu Circuit. Los de referencia vienen de otro sinte de Novation: compruébalos de oído."),
+    el("button", {type: "button", textContent: "Usar los de referencia (4, 6, 7, 9, 10)", onclick: () => { Object.assign(n, SYNC_REFERENCIA); guardar(); redibujar(); }}),
+    ...FIGURAS_DELAY.map(([k, nombre]) => deslizador(n, k, `Sync ${nombre}`, -1, 35, 1, (v) => v < 0 ? "sin poner" : String(v))),
+  ];
+}
+
+function grupoDelayCircuit(x) {
+  const figura = FIGURAS_DELAY.find((f) => f[0] === x.delay_figura);
+  return grupo("g-ci-delay", "Delay de esta escena", figura ? figura[1] : "no lo toca", [
+    ayuda(cfg.delay_tema.activo ? "Ahora manda el delay de todo el tema (Vivo › Delay)." : "Cada escena puede tener el suyo. Para uno solo en todo el tema: Vivo › Delay."),
+    ...controlesDelay(x, renderMotores),
+  ]);
+}
+
+// Vivo: el delay de todo el tema, los envíos y los números de sync, todo en un solo lugar.
+function tarjetaDelayVivo() {
+  const caja = $("tocar_delay");
+  if (!caja || !cfg.delay_tema) return;
+  const t = cfg.delay_tema, figura = FIGURAS_DELAY.find((f) => f[0] === t.delay_figura);
+  const redibujar = () => sinSaltos(tarjetaDelayVivo);
+  caja.replaceChildren(recordar(el("details", {className: "grupo"}, [
+    el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: "Delay"}),
+      el("span", {textContent: t.activo ? `todo el tema · ${figura ? figura[1] : "sin figura"}` : "por escena"})])]),
+    el("div", {className: "cuerpo"}, [
+      casilla(t, "activo", "Usar este delay en todo el tema", "Manda sobre el de las escenas. Se oye con el reloj corriendo.", redibujar),
+      deslizador(t, "delay_s1", "Envío · Synth 1", -1, 127, 1, envioTexto),
+      deslizador(t, "delay_s2", "Envío · Synth 2", -1, 127, 1, envioTexto),
+      ...controlesDelay(t, redibujar),
+      ...numerosSync(redibujar),
+    ])]), "g-vivo-delay", false));
 }
 
 function panelCircuit() {

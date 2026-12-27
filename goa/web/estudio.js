@@ -4870,7 +4870,7 @@ function seccionDelay(t) {
   };
   const campo = (txt, hijo) => el("label", {className: "ed-grupo"}, [txt, hijo]);
   sec.append(el("h3", {textContent: "Delay de la Circuit"}),
-    el("p", {className: "es-ayuda", textContent: "Cambia al empezar cada parte. No toca la reverb ni los envíos. El sync de cada figura se busca una vez en la app: Circuit › Delay."}),
+    el("p", {className: "es-ayuda", textContent: "Cambia al empezar cada parte. No toca la reverb ni los envíos."}),
     el("div", {className: "ed-campos"}, [
       campo("Todo el tema", elegir(t.delay, "no lo toca", (v) => cambio((a) => { a.tema.delay = v; }))),
       ...E.arreglo.partes.map((p, i) => campo(p.nombre || `Parte ${i + 1}`,
@@ -4922,6 +4922,31 @@ function seccionVivo(t) {
   return sec;
 }
 
+// Panel Delay: tema, partes y los números de sync (los mismos de la app).
+async function abrirDelay() {
+  const caja = $("es-delay");
+  let cfgApp;
+  try { cfgApp = await (await fetch("/api/config")).json(); } catch (e) { aviso("No pude leer los números de sync", true); return; }
+  const numero = (clave, nombre) => el("label", {className: "ed-grupo"}, [`Sync ${nombre}`, el("input", {type: "number", min: -1, max: 35, value: cfgApp.delay_sync[clave], style: {width: "70px"},
+    onchange: async (ev) => {
+      const v = Math.max(-1, Math.min(35, parseInt(ev.target.value))) ;
+      try {
+        cfgApp = await (await fetch("/api/config")).json();
+        cfgApp.delay_sync[clave] = Number.isNaN(v) ? -1 : v;
+        await api("/api/config", cfgApp);
+        cambio(() => {});   // el Estudio vuelve a compilar con el número nuevo
+      } catch (e) { aviso(e.message, true); }
+    }})]);
+  caja.replaceChildren(el("div", {className: "t-caja"}, [
+    el("header", {className: "x-top"}, [el("b", {textContent: "Delay"}), el("button", {type: "button", textContent: "Cerrar", onclick: () => { caja.hidden = true; }})]),
+    seccionDelay(E.arreglo.tema),
+    el("section", {className: "t-sec"}, [
+      el("h3", {textContent: "Número de sync de cada figura"}),
+      el("p", {className: "es-ayuda", textContent: "Referencia sin confirmar en la Circuit: 1/16 = 4, 1/16 . = 6, 1/8 = 7, 1/8 . = 9, 1/4 = 10. -1 = sin poner."}),
+      el("div", {className: "ed-campos"}, [numero("n1_16", "1/16"), numero("n1_16p", "1/16 ."), numero("n1_8", "1/8"), numero("n1_8p", "1/8 ."), numero("n1_4", "1/4")])])]));
+  caja.hidden = false;
+}
+
 async function abrirTemas() {
   const caja = $("es-temas");
   let lista = [];
@@ -4939,7 +4964,6 @@ async function abrirTemas() {
         el("button", {type: "button", textContent: "Guardar como…", onclick: async () => {
           const n = prompt("Nombre del tema", t.nombre); if (!n) return;
           try { const r = await api("/api/estudio/tema/guardar", {nombre: n}); E.arreglo.tema.nombre = n; pintar(); aviso(`Guardado como «${n}»`); abrirTemas(); } catch (e) { aviso(e.message, true); } }})])]),
-    seccionDelay(t),
     seccionVivo(t),
     el("section", {className: "t-sec"}, [
       el("h3", {textContent: "Tema nuevo"}),
@@ -5116,6 +5140,7 @@ async function iniciar() {
   if (sinPisadas()) { guardar(); setTimeout(() => aviso("Había regiones una encima de otra en la misma pista: quedó la última"), 800); }
   await cargarMuestrasRasp();
   $("es-temas-abrir").onclick = abrirTemas;
+  $("es-delay-abrir").onclick = abrirDelay;
   prepararRegla();
   pintar();
   $("es-buscar").oninput = (ev) => { E.buscar = ev.target.value; pintarClips(); };
