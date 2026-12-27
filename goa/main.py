@@ -19,6 +19,7 @@ from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
 from . import calculo
+from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
 
@@ -74,6 +75,7 @@ class Puertos:
         # las perillas van sin el candado del motor): un candado chico por puerto, así lo
         # que se manda a la MicroFreak por USB nunca hace esperar al reloj de la cadena.
         self.envios = {}
+        self.circuit = patches_circuit.Adaptador()   # filtro, fuerza y octava según el patch de la Circuit
         self.envios_candado = threading.Lock()
         self.avisados = set()
         self.disponibles = []
@@ -126,6 +128,10 @@ class Puertos:
                     log.warning("No encuentro la salida %r. Revisa el cable o corre goa-ports.", clave)
 
     def enviar(self, clave, tipo, canal, nota, velocidad):
+        for tipo, nota, velocidad in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
+            self._mandar(clave, tipo, canal, nota, velocidad)
+
+    def _mandar(self, clave, tipo, canal, nota, velocidad):
         clave = self.ruteo.destino(clave, canal)
         puerto = self.abiertos.get(clave)
         if puerto is None:
@@ -246,6 +252,10 @@ def main():
     def cc_al_estudio(puerto, msg):
         """Las perillas de cualquier máquina, para el Estudio: monitor, MIDI learn y grabar
         automatización. Solo con el Modo Estudio prendido."""
+        if msg.type in ("program_change", "control_change") and patches_circuit.es_circuit(puerto):
+            valor = msg.program if msg.type == "program_change" else msg.control
+            with candado:     # cambiaste el patch o la macro del filtro en la propia Circuit
+                puertos.circuit.ver(msg.type, msg.channel, valor, getattr(msg, "value", 0))
         if msg.type != "control_change":
             return
         try:
@@ -298,7 +308,7 @@ def main():
             # el candado del motor: si la app está aplicando un cambio, el reloj de las
             # máquinas de la cadena (la MC-101 y su looper) no espera.
             puertos.reenviar(thru["salida"], msg)
-        if t == "control_change":
+        if t in ("control_change", "program_change"):
             cc_al_estudio(ctx.entrada, msg)
         if t in RELOJ_STOMP and stomp.salida is not None and ctx.config["stomp"]["reloj"]:
             stomp.reloj(msg)   # los delays y LFOs del pedal a tempo (sin el candado, como el thru)

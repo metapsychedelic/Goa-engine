@@ -4,6 +4,8 @@ Van en el canal del sinte (1 = Synth 1, 2 = Synth 2), por CC o NRPN. Son ajustes
 cargar otro patch (o el mismo) los pisa. -1 = no se toca. Las claves son «s1_dist», «s2_macro3»…
 """
 
+from .patches_circuit import Fijo
+
 # (clave, nombre, CC o (banco, número) de NRPN, máximo). El tipo va antes que el nivel.
 PARAMS = (
     ("dist_tipo", "Distorsión: tipo", (1, 0), 6), ("dist", "Distorsión: nivel", 91, 127),
@@ -19,7 +21,7 @@ CLAVES = {f"s{n}_{clave}": maximo for n in SINTES for clave, _n, _d, maximo in P
 
 def mensajes(destino, valor):
     """[(cc, valor)] de un parámetro: un CC, o los tres de un NRPN."""
-    return [(99, destino[0]), (98, destino[1]), (6, valor)] if isinstance(destino, tuple) else [(destino, valor)]
+    return [(99, destino[0]), (98, destino[1]), (6, valor)] if isinstance(destino, tuple) else [(destino, Fijo(valor))]
 
 
 def de_sinte(valores, n):

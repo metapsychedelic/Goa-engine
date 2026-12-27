@@ -433,6 +433,12 @@ se abre en el celular como página aparte; **← Yantra** vuelve a la secuencia.
   octava, techo, swing, acentos, mutación, LFO, filtro en las subidas, clips y escenas
   (que guardan la figura).
 
+## Los patches de la Circuit
+
+En Ajustes › Patches de la Circuit aprieta «Leer patches de la Circuit», con la máquina parada y conectada por USB a la
+Pi (o sube el mismo `.circuittrackspack` que cargaste con Components). Yantra conoce así sus 128 patches y, al cambiar de patch (desde Yantra o en la máquina), adapta el filtro y la fuerza al que suena. Deja el
+proyecto de la Circuit en escala **cromática** (vista Scales) y guárdalo: con otra escala, corre las notas de Yantra.
+
 ## Secuencia «Biblioteca» (los loops de tus MIDIs)
 
 Un estilo de secuencia más (familia *De tus MIDIs*): toca un loop de tu colección de MIDIs,

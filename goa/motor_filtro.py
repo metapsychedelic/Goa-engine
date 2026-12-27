@@ -13,6 +13,8 @@ el del FX y el filtro maestro de la Circuit en las subidas esperan.
 
 import logging
 
+from . import patches_circuit
+from .patches_circuit import Reposo
 from .secuencia import PASOS_POR_COMPAS
 
 log = logging.getLogger(__name__)
@@ -113,5 +115,6 @@ class FiltroMotor:
                     self.bajo.filtro_ultimo = None   # su filtro automático vuelve a mandar el suyo
                 continue
             valor = hasta if reposo is None else reposo
-            if g["enviado"][clave] != valor:
-                self.enviar(salida, "control_change", canal, cc, valor)
+            # El filtro maestro de la Circuit (canal 16) no es de un patch: el adaptador solo mira los canales 1 y 2.
+            if g["enviado"][clave] != valor or (canal in (0, 1) and patches_circuit.es_circuit(salida)):
+                self.enviar(salida, "control_change", canal, cc, Reposo(valor))

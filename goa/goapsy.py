@@ -32,6 +32,7 @@ GUIAS = ("yantra", "original")
 COMPASES = 8
 TICKS_PASO, TICKS_COMPAS = 6, 96
 RAIZ = 54              # F#3: donde se escribe la línea; el motor la lleva a la raíz de la armonía
+LIGADO = 2             # ticks que una nota ligada pisa a la siguiente
 ROCES = {1, 2, 6, 10, 11}
 
 
@@ -357,13 +358,23 @@ def _registro(notas, techo):
 
 
 def _sin_pisar(notas):
-    """Cada nota termina, a más tardar, cuando ataca la siguiente; sin repetidas en el mismo paso."""
+    """Cada nota termina, a más tardar, cuando ataca la siguiente, salvo los ligados del molde: si la nota original
+    pisaba a la que sigue, aquí la pisa LIGADO ticks (como los slides de Yantra) y un sinte mono con glide se
+    desliza. Con acordes de por medio no se liga. Sin repetidas en el mismo paso."""
     unicas = {}
     for t, o, d, f in sorted(notas):
         unicas.setdefault((t, o), (d, f))
     ataques = sorted({t for t, _ in unicas}) + [COMPASES * TICKS_COMPAS]
     sigue = dict(zip(ataques, ataques[1:]))
-    return [(t, o, max(1, min(d, sigue[t] - t)), f) for (t, o), (d, f) in sorted(unicas.items())]
+    voces = {}
+    for t, o in unicas:
+        voces.setdefault(t, []).append(o)
+
+    def largo(t, o, d):
+        hueco = sigue[t] - t
+        liga = d > hueco and len(voces[t]) == 1 and voces.get(sigue[t], (o,)) != [o] and len(voces.get(sigue[t], ())) == 1
+        return max(1, hueco + LIGADO if liga else min(d, hueco))
+    return [(t, o, largo(t, o, d), f) for (t, o), (d, f) in sorted(unicas.items())]
 
 
 @functools.lru_cache(maxsize=128)

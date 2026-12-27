@@ -10,6 +10,7 @@ from . import armonia, copia, forma, fx, generador
 from .azar import azar as azar_fijo
 from .escalas import Tonalidad
 from .pads import _cerca, progresion_aleatoria, raiz_tension
+from .patches_circuit import Reposo
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO
 
 log = logging.getLogger("goa")
@@ -317,7 +318,7 @@ class FormaMotor:
             if clave in siguen:
                 continue
             if reposo is not None and valor != reposo:  # None: se queda donde llegó
-                self.enviar(clave[0], "control_change", clave[1], clave[2], reposo)
+                self.enviar(clave[0], "control_change", clave[1], clave[2], Reposo(reposo))
             del self.cc_secuencias[clave]
 
     def _paso_fx(self, paso):

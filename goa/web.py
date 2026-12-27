@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -42,6 +43,7 @@ def _comprimido(cuerpo):
         _GZIP[clave] = gzip.compress(cuerpo, 6)
     return _GZIP[clave]
 MAX_CUERPO = 1024 * 1024  # la configuración trae las escenas
+MAX_PACK = 40 * 1024 * 1024        # un .circuittrackspack con sus samples
 MAX_BIBLIOTECA = 16 * 1024 * 1024  # biblioteca.json (los loops de tus MIDIs) subida desde la app
 
 
@@ -98,12 +100,14 @@ class Contexto:
         self.candado = candado
         self.ruta_config = ruta_config
         self.config = config
+        self.lector_circuit = lector_circuit.Lector()   # leer los patches de la Circuit por USB
         self.preparando = threading.Lock()   # ordena los cambios del Estudio que compilan fuera del candado
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
         libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
         banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
+        patches_circuit.ubicar(Path(ruta_config).resolve().parent)  # patches_circuit.json (los patches de tu pack)
         calculo.ubicar(Path(ruta_config).resolve().parent)          # los procesos de cálculo leen los mismos archivos
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         self.estudio.cfg = config          # el pad en vivo se arma con los pads de la configuración
@@ -611,6 +615,9 @@ def crear_servidor(ctx, puerto):
                 if estilo not in generador.ESTILOS_MOLDE:
                     estilo = "goa"
                 self._json({"molde": generador.molde_al_azar(random.Random(), estilo), "estilo": estilo})
+            elif self.path.split("?")[0] == "/api/patches_circuit":
+                with ctx.candado:
+                    self._json(self._estado_patches())
             elif self.path == "/api/muestras_circuit":
                 from .muestras_circuit import MUESTRAS
                 self._json({"muestras": [[n, MUESTRAS[n]] for n in sorted(MUESTRAS)]})
@@ -658,6 +665,21 @@ def crear_servidor(ctx, puerto):
                     self._json({"error": str(e)}, 400)
                     return
                 self._json({"ok": True, "nombre": guardado, "muestras": ctx.sampler.lista()})
+                return
+            if self.path.split("?")[0] == "/api/patches_circuit/subir":
+                # Un .circuittrackspack crudo (no JSON): de ahí salen los 128 patches.
+                if largo > MAX_PACK:
+                    self._json({"error": "El pack es muy grande (máx. 40 MB)"}, 413)
+                    return
+                try:
+                    leidos = patches_circuit.leer_pack(self.rfile.read(largo))
+                    with ctx.candado:
+                        patches_circuit.sumar(*leidos)
+                        datos = self._estado_patches()
+                except (ValueError, OSError) as e:
+                    self._json({"error": str(e)}, 400)
+                    return
+                self._json(dict(datos, ok=True, texto=f"{leidos[0]}: {len(leidos[1])} patches"))
                 return
             if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/estudio/beats/subir") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
@@ -772,6 +794,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/circuit_proyecto": self._circuit_proyecto,
                 "/api/estudio/delay": self._estudio_delay,
                 "/api/circuit/fx": self._circuit_fx,
+                "/api/patches_circuit": self._patches_circuit,
                 "/api/circuit/fx/restaurar": self._circuit_fx_restaurar,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
@@ -2169,6 +2192,31 @@ def crear_servidor(ctx, puerto):
                 for cc, x in fx_circuit.ccs({f"s{n}_{clave}": v}, n):
                     ctx.motor._enviar_crudo(salida, "control_change", n - 1, cc, x)
             self._json({"ok": True})
+
+        def _adaptador(self):
+            return getattr(ctx.puertos, "circuit", None) or patches_circuit.Adaptador()
+
+        def _estado_patches(self):
+            return dict(patches_circuit.estado(self._adaptador()), lectura=dict(ctx.lector_circuit.estado))
+
+        def _patches_circuit(self, datos):
+            """Opciones del adaptador, ajuste propio de un patch o {probar: 1-128, synth}: ponerlo en la Circuit."""
+            if ctx.lector_circuit.estado["leyendo"] and (datos.get("probar") or datos.get("usar")):
+                raise ValueError("Espera a que termine de leer la Circuit.")
+            if datos.get("leer"):
+                que = "todos" if datos["leer"] == "todos" else "actual"
+                ctx.lector_circuit.empezar(que, ctx.candado, self._adaptador(), lambda: ctx.motor.corriendo)
+                self._json(dict(self._estado_patches(), ok=True))
+                return
+            with ctx.candado:
+                if datos.get("probar"):
+                    n = 2 if int(datos.get("synth", 1)) == 2 else 1
+                    salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                    ctx.motor._enviar_crudo(salida, "program_change", n - 1, max(1, min(128, int(datos["probar"]))) - 1, 0)
+                    ctx.motor.circuit_fx = {k: v for k, v in ctx.motor.circuit_fx.items() if k[:2] != (salida, n - 1)}
+                else:
+                    patches_circuit.cambiar(datos)
+                self._json(dict(self._estado_patches(), ok=True))
 
         def _circuit_fx_restaurar(self, datos):
             """Recarga en la Circuit el último patch que Yantra le puso a ese sinte."""

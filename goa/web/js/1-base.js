@@ -341,9 +341,25 @@ function numeroDecimal(obj, k, etiqueta, min, max, paso, alCambiar) {
   return el("label", {className: "campo"}, [etiqueta, inp]);
 }
 
+// Los patches del pack cargado en la Circuit (goa/patches_circuit.py): sus nombres y cómo es cada uno.
+let PATCHES_CI = null, patchesCiPedidos = false;
+function cargarPatchesCi(ya) {
+  if (patchesCiPedidos && !ya) return;
+  patchesCiPedidos = true;
+  fetch("/api/patches_circuit").then((r) => r.json()).then((d) => { PATCHES_CI = d; renderPatchesCi(); if (!ya) renderMotores(); }).catch(() => { patchesCiPedidos = false; });
+}
+const nombrePatchCi = (n) => (PATCHES_CI && PATCHES_CI.nombres && PATCHES_CI.nombres[n - 1]) || "";
+function patchDeCircuit(obj) {
+  cargarPatchesCi();
+  if (!/circuit/i.test(obj.salida || "") || ![1, 2].includes(+obj.canal) || !PATCHES_CI || !(PATCHES_CI.nombres || []).length) return null;
+  const s = el("select", {"aria-label": "Patch de la Circuit", onchange: () => { obj.programa = +s.value; renderMotores(); guardar(); }}, [
+    el("option", {value: 0, textContent: "No cambia (el que tenga la Circuit)", selected: !obj.programa}),
+    ...PATCHES_CI.nombres.map((x, k) => el("option", {value: k + 1, textContent: `${k + 1} · ${x}`, selected: obj.programa === k + 1}))]);
+  return campo("Patch de la Circuit", s);
+}
 function programaDe(obj) {
   return el("div", {style: "display:flex;flex-direction:column;gap:4px"}, [
-    numeroDe(obj, "programa", "Parche (Program Change, 0 = no cambia)", 0, 128),
+    patchDeCircuit(obj) || numeroDe(obj, "programa", "Parche (Program Change, 0 = no cambia)", 0, 128),
     ayuda("Le pide ese parche al sinte al dar Play y cada vez que una escena o una parte de la canción lo cambia (en su primer compás). Se guarda en las escenas."),
   ]);
 }
