@@ -6,6 +6,7 @@ import tomllib
 
 import json
 
+from . import fx_circuit
 from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, goapsy, lead, lead90, leadpsy, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
@@ -450,6 +451,9 @@ ESQUEMA_SECCIONES["delay_tema"] = {
     **{k: ESQUEMA_SECCIONES["circuit"][k] for k in ("delay_figura", "delay_feedback", "delay_width",
                                                      "delay_ratio", "delay_slew", "delay_s1", "delay_s2")},
 }
+
+# Efectos de cada sinte de la Circuit para todo el vivo (goa/fx_circuit.py). No va en las escenas. -1 = no se toca.
+ESQUEMA_SECCIONES["fx_circuit"] = {k: (int, -1, -1, m) for k, m in fx_circuit.CLAVES.items()}
 
 # Batería de la Circuit en los rises y fills (goa/bateria.py). Es de la máquina, no va en las
 # escenas. `sample_d1..4`: el sample que tienes normalmente en cada Drum (-1 = no lo sé): solo
@@ -1392,7 +1396,7 @@ def _salidas(cfg):
         claves.append(cfg["texturas"]["salida"])
     if cfg["obertura"]["activo"] or "obertura" in cancion:
         claves.append(cfg["obertura"]["salida"])
-    if cfg["delay_tema"]["activo"]:
+    if cfg["delay_tema"]["activo"] or fx_circuit.activo(cfg["fx_circuit"]):
         claves.append(cfg["circuit"]["salida"])
     if cfg["looper"]["activo"] or cfg["looper"]["clip"] or "looper" in cancion:   # apagado, sigue abierta para callarlo
         claves.append(cfg["looper"]["salida"])

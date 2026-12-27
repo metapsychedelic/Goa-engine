@@ -475,6 +475,7 @@ function renderTocar() {
   caja.append(...[bloqueEnergia(), conCancion ? null : bloqueSubida(), bloqueFrases(), conCancion ? null : bloquePiloto()].filter(Boolean));
   $("tocar_forma").replaceChildren(bloqueForma());
   tarjetaDelayVivo();
+  tarjetaFxSinteVivo();
   renderMutes();
   if (ultimoEstado) pintarTocar(ultimoEstado);
 }

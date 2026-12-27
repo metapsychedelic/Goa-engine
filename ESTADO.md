@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.270.0** — Efectos de cada sinte de la Circuit (`goa/fx_circuit.py`): distorsión, chorus o phaser, EQ y macros, con «Restaurar» (recarga el patch). App: Vivo › Efectos del sinte (todo el vivo); Estudio: botón «FX sinte» (todo el tema). Sin probar en la máquina.
 - **0.269.0** — Estudio: cada Play repone el delay completo (envíos y preset de donde partes), por si en la Circuit se pisó con un preset de la máquina.
 - **0.268.0** — Estudio › Delay: figura y envíos de Synth 1 y 2 (igual que en la app).
 - **0.267.0** — Estudio › Delay: deslizadores de feedback, width, ratio y slew del tema; suenan al soltarlos.

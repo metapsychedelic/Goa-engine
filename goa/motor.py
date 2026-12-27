@@ -114,6 +114,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.subida_final = None    # subida pedida para los últimos N compases de la parte
         self.relanzar_parte = False  # «quedarse» cuando la parte siguiente ya entraba
         self.scatter_nota = None     # (salida, canal, nota) del pad de Scatter apretado
+        self.circuit_fx = {}         # efectos de sinte ya mandados: (salida, canal, clave) -> valor
         self.circuit_delay = {}      # NRPN del delay ya mandado: número -> (salida, canal, valor)
         self.circuit_envios = {}     # cc -> {"valor", "obj", "desde", "p0", "largo"}: envíos de la Circuit
         self._bateria_reiniciar()
@@ -592,6 +593,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 self.programas[(salida, canal)] = programa
                 self.enviar(salida, "program_change", canal, programa - 1, 0)
                 recien.add((salida, canal))
+                # El patch nuevo pisó sus efectos: se vuelven a mandar en este paso.
+                self.circuit_fx = {k: v for k, v in self.circuit_fx.items() if k[:2] != (salida, canal)}
                 log.info("Program Change %d a %s canal %d", programa, salida, canal + 1)
         self._filtro_de_parches(config, recien)
 
@@ -737,6 +740,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._bateria_reiniciar()
         self._filtro_grupo_reiniciar()
         self.circuit_delay = {}
+        self.circuit_fx = {}
         self.circuit_envios = {}   # en cada Start los envíos se vuelven a mandar (por si los moviste a mano)
         self.corriendo = True
         self.looper_pendiente = None

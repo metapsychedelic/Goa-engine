@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -771,6 +771,8 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/vivo/borrar": lambda d: (exportar.borrar_vivo(str(d.get("archivo", ""))), self._json({"ok": True, "vivo": exportar.temas_vivo()})),
                 "/api/estudio/circuit_proyecto": self._circuit_proyecto,
                 "/api/estudio/delay": self._estudio_delay,
+                "/api/circuit/fx": self._circuit_fx,
+                "/api/circuit/fx/restaurar": self._circuit_fx_restaurar,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
@@ -2147,6 +2149,31 @@ def crear_servidor(ctx, puerto):
                 for cc, v in delay_circuit.envios(tema):
                     ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
             self._json({"ok": True})
+
+        def _circuit_fx(self, datos):
+            """Manda ya a la Circuit un efecto de sinte, para oírlo mientras se ajusta."""
+            n, clave, v = int(datos.get("synth", 1)), str(datos.get("clave", "")), int(datos.get("valor", -1))
+            with ctx.candado:
+                salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                for cc, x in fx_circuit.ccs({f"s{n}_{clave}": v}, n):
+                    ctx.motor._enviar_crudo(salida, "control_change", n - 1, cc, x)
+            self._json({"ok": True})
+
+        def _circuit_fx_restaurar(self, datos):
+            """Recarga en la Circuit el último patch que Yantra le puso a ese sinte."""
+            n = 2 if int(datos.get("synth", 1)) == 2 else 1
+            with ctx.candado:
+                m = ctx.motor
+                salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                clave = (salida, n - 1)
+                del_estudio = getattr(m.estudio, "patch_enviado", {}).get(clave)     # 0-127
+                del_vivo = m.programas[clave] - 1 if clave in m.programas else None  # programas va 1-128
+                orden = (del_estudio, del_vivo) if m.en_estudio() else (del_vivo, del_estudio)
+                patch = next((p for p in orden if p is not None), None)
+                if patch is not None:
+                    m._enviar_crudo(salida, "program_change", n - 1, patch, 0)
+                    m.circuit_fx = {k: v for k, v in m.circuit_fx.items() if k[:2] != clave}
+            self._json({"ok": True, "patch": None if patch is None else patch + 1})
 
         def _beats_subir(self, datos):
             """Un archivo del editor de templates: libreria_loops.json / libreria_generada.json (lista de

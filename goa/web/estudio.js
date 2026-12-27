@@ -1329,8 +1329,8 @@ async function sondear() {
 
 // --- Patches, automatización y MIDI learn (etapa 3 de la beta) ---
 
-const CCS_CONOCIDOS = [[74, "Filtro (corte)"], [71, "Resonancia"], [1, "Modulación"], [7, "Volumen"], [10, "Paneo"], [91, "Reverb"],
-  [93, "Chorus / delay"], [5, "Portamento"], ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => [79 + k, `Macro ${k} (Circuit)`])];
+const CCS_CONOCIDOS = [[74, "Filtro (corte)"], [71, "Resonancia"], [1, "Modulación"], [7, "Volumen"], [10, "Paneo"], [91, "Reverb (Circuit: distorsión)"],
+  [93, "Chorus / delay (Circuit: chorus)"], [5, "Portamento"], ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => [79 + k, `Macro ${k} (Circuit)`])];
 const nombreCC = (cc) => `CC ${cc}${(CCS_CONOCIDOS.find((x) => x[0] === +cc) || [0, ""])[1] ? " · " + CCS_CONOCIDOS.find((x) => x[0] === +cc)[1] : ""}`;
 E.autoVer = JSON.parse(localStorage.getItem("estudio:autover") || "{}");   // pista -> CC que se ve (y se edita)
 const ccVisto = (p) => {
@@ -4987,6 +4987,51 @@ async function abrirDelay() {
   caja.hidden = false;
 }
 
+// Efectos de cada sinte de la Circuit (goa/fx_circuit.py): [clave, nombre, máximo].
+const FX_SINTE = [["dist_tipo", "Distorsión: tipo", 6], ["dist", "Distorsión: nivel", 127], ["chorus_tipo", "Chorus o phaser", 1], ["chorus", "Chorus: nivel", 127],
+  ["chorus_vel", "Chorus: velocidad", 127], ["chorus_fb", "Chorus: feedback", 127], ["chorus_prof", "Chorus: profundidad", 127],
+  ["eq_graves", "EQ: graves", 127], ["eq_medios", "EQ: medios", 127], ["eq_agudos", "EQ: agudos", 127],
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => [`macro${k}`, `Macro ${k}`, 127])];
+const FX_TIPOS = {dist_tipo: ["Diodo", "Válvula", "Clipper", "Cross-over", "Rectify", "Bit reducer", "Rate reducer"], chorus_tipo: ["Phaser", "Chorus"]};
+
+function seccionFxSinte(n) {
+  const fx = E.arreglo.tema.fx || {};
+  const sec = el("section", {className: "t-sec"});
+  const control = ([clave, nombre, max]) => {
+    const k = `s${n}_${clave}`;
+    const texto = (v) => v < 0 ? "no lo toca" : FX_TIPOS[clave] ? FX_TIPOS[clave][v] : String(v);
+    const valor = el("span", {textContent: ` ${texto(fx[k] ?? -1)}`});
+    const r = el("input", {type: "range", min: -1, max, value: fx[k] ?? -1, "aria-label": `Synth ${n} ${nombre}`,
+      oninput: () => { valor.textContent = ` ${texto(Number(r.value))}`; },
+      onchange: () => {
+        const v = Number(r.value);
+        cambio((a) => { a.tema.fx = Object.assign({}, a.tema.fx, {[k]: v}); });
+        api("/api/circuit/fx", {synth: n, clave, valor: v}).catch((e) => aviso(e.message, true));
+      }});
+    return el("label", {className: "ed-grupo"}, [el("span", {}, [nombre, valor]), r]);
+  };
+  sec.append(el("h3", {textContent: `Synth ${n}`}),
+    el("button", {type: "button", textContent: "Restaurar", onclick: async () => {
+      cambio((a) => { for (const [c] of FX_SINTE) if (a.tema.fx) delete a.tema.fx[`s${n}_${c}`]; });
+      try {
+        const r = await api("/api/circuit/fx/restaurar", {synth: n});
+        aviso(r.patch ? `Synth ${n}: recargué el patch ${r.patch}` : `Synth ${n}: quedó en «no tocar». Aprieta el pad del patch en la Circuit.`);
+      } catch (e) { aviso(e.message, true); }
+      sec.replaceWith(seccionFxSinte(n));
+    }}),
+    el("div", {className: "ed-campos"}, FX_SINTE.map(control)));
+  return sec;
+}
+
+function abrirFxSinte() {
+  const caja = $("es-fxsinte");
+  caja.replaceChildren(el("div", {className: "t-caja"}, [
+    el("header", {className: "x-top"}, [el("b", {textContent: "Efectos del sinte"}), el("button", {type: "button", textContent: "Cerrar", onclick: () => { caja.hidden = true; }})]),
+    el("p", {className: "es-ayuda", textContent: "Para todo el tema. Se reponen en cada Play y al cargar un patch."}),
+    seccionFxSinte(1), seccionFxSinte(2)]));
+  caja.hidden = false;
+}
+
 async function abrirTemas() {
   const caja = $("es-temas");
   let lista = [];
@@ -5181,6 +5226,7 @@ async function iniciar() {
   await cargarMuestrasRasp();
   $("es-temas-abrir").onclick = abrirTemas;
   $("es-delay-abrir").onclick = abrirDelay;
+  $("es-fxsinte-abrir").onclick = abrirFxSinte;
   prepararRegla();
   pintar();
   $("es-buscar").oninput = (ev) => { E.buscar = ev.target.value; pintarClips(); };

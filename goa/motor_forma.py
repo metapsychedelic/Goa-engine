@@ -15,7 +15,7 @@ from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO
 log = logging.getLogger("goa")
 
 # Circuit Tracks (programmer's reference v3), en el canal de proyecto:
-from . import delay_circuit
+from . import delay_circuit, fx_circuit
 
 CIRCUIT_ENVIOS = (("reverb_s1", 88), ("reverb_s2", 89), ("delay_s1", 111), ("delay_s2", 112))
 CIRCUIT_CC_FILTRO = 74          # filtro maestro: 0-63 pasa bajos, 64 apagado, 65-127 pasa altos
@@ -556,6 +556,7 @@ class FormaMotor:
         poco hacia los de la escena, y en la subida el filtro maestro se abre desde 64
         (apagado) hasta 64 ± filtro_hasta; en el drop vuelve a 64."""
         c = (self.config or {}).get("circuit") or {}
+        self._fx_circuit(c.get("salida", "Circuit"))
         t = (self.config or {}).get("delay_tema") or {}
         if t.get("activo"):
             if not c.get("activo"):   # con la Circuit apagada, el panel solo mueve el delay
@@ -618,6 +619,19 @@ class FormaMotor:
                 for cc, v in delay_circuit.nrpn(numero, valor):
                     self.enviar(salida, "control_change", canal, cc, v)
         self.circuit_delay = {n: (salida, canal, v) for n, v in quiero}
+
+    def _fx_circuit(self, salida):
+        """Efectos de cada sinte: se mandan al cambiar, en cada Start y tras cargar un patch."""
+        valores = (self.config or {}).get("fx_circuit")
+        nuevos = {}
+        for n in fx_circuit.SINTES:
+            for clave, v, lista in fx_circuit.de_sinte(valores, n):
+                k = (salida, n - 1, clave)
+                nuevos[k] = v
+                if self.circuit_fx.get(k) != v:
+                    for cc, x in lista:
+                        self.enviar(salida, "control_change", n - 1, cc, x)
+        self.circuit_fx = nuevos
 
     def _soltar_filtro_circuit(self):
         """El filtro maestro de la Circuit vuelve a 64 (apagado) si el motor lo movió."""

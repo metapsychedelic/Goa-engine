@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import delay_circuit
+from . import delay_circuit, fx_circuit
 from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 
 log = logging.getLogger("goa.estudio")
@@ -1145,7 +1145,10 @@ def validar_tema(t):
             "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else "",
             **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()},
             "delay_figura": delay_circuit.figura_valida(t.get("delay_figura")),
-            **{k: _num(t.get(k), -1, -1, 127) for k, _ in delay_circuit.ENVIOS}}
+            **{k: _num(t.get(k), -1, -1, 127) for k, _ in delay_circuit.ENVIOS},
+            # Efectos de cada sinte de la Circuit (goa/fx_circuit.py); lo que no está, no se toca.
+            "fx": {k: int(v) for k, v in ((k, _num((t.get("fx") or {}).get(k), -1, -1, m))
+                                          for k, m in fx_circuit.CLAVES.items()) if v >= 0}}
 
 
 def _grados(texto):
@@ -2765,6 +2768,9 @@ class Estudio:
             self.reponer_delay = False
             for salida, canal, cc, v in delay_en(self.arreglo or {}, getattr(self, "cfg", None), self.pos):
                 enviar(salida, "control_change", canal, cc, v)
+            circuit = ((getattr(self, "cfg", None) or {}).get("circuit") or {}).get("salida", "Circuit")
+            for n in fx_circuit.SINTES:
+                self._fx_sinte(enviar, circuit, n - 1)
         self._enviar = enviar
         if self.dac and self.sampler is not None:
             self._disparar_dac(lp)
@@ -2832,6 +2838,14 @@ class Estudio:
         if self.patch_enviado.get((salida, canal)) != prog:
             self.patch_enviado[(salida, canal)] = prog
             enviar(salida, "program_change", canal, prog, 0)
+            self._fx_sinte(enviar, salida, canal)     # el patch pisa sus efectos: se reponen
+
+    def _fx_sinte(self, enviar, salida, canal):
+        c = (getattr(self, "cfg", None) or {}).get("circuit") or {}
+        if salida != c.get("salida", "Circuit") or canal + 1 not in fx_circuit.SINTES:
+            return
+        for cc, v in fx_circuit.ccs(((self.arreglo or {}).get("tema") or {}).get("fx"), canal + 1):
+            enviar(salida, "control_change", canal, cc, v)
 
     def _preparar(self, enviar):
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
