@@ -32,10 +32,25 @@ def valores_preset(clave):
 FINOS = {"delay_feedback": 127, "delay_width": 127, "delay_ratio": 12, "delay_slew": 127}
 
 
+# Envíos de delay de los sintes (CC del canal de proyecto).
+ENVIOS = (("delay_s1", 111), ("delay_s2", 112))
+
+
+def figura_valida(f):
+    return f if f in dict(FIGURAS) else ""
+
+
+def envios(tema):
+    """[(cc, valor)] de los envíos que el tema fija (-1 = no lo toca)."""
+    return [(cc, int(tema[k])) for k, cc in ENVIOS if int((tema or {}).get(k, -1)) >= 0]
+
+
 def valores_tema(tema):
     """El preset del tema con sus ajustes finos encima (-1 = lo del preset)."""
     valores = valores_preset((tema or {}).get("delay", ""))
     valores.update({k: tema[k] for k in FINOS if int((tema or {}).get(k, -1)) >= 0})
+    if figura_valida((tema or {}).get("delay_figura")):
+        valores["delay_figura"] = tema["delay_figura"]
     return valores
 
 

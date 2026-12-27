@@ -2135,7 +2135,8 @@ def crear_servidor(ctx, puerto):
 
         def _estudio_delay(self, datos):
             """Manda ya a la Circuit el delay del tema, para oírlo mientras se ajusta."""
-            tema = {k: int(datos.get(k, -1)) for k in delay_circuit.FINOS}
+            tema = {k: int(datos.get(k, -1)) for k in (*delay_circuit.FINOS, *dict(delay_circuit.ENVIOS))}
+            tema["delay_figura"] = str(datos.get("delay_figura", ""))
             valores = delay_circuit.valores_tema(dict(tema, delay=str(datos.get("delay", ""))))
             with ctx.candado:
                 c = ctx.config.get("circuit") or {}
@@ -2143,6 +2144,8 @@ def crear_servidor(ctx, puerto):
                 for numero, valor in delay_circuit.parametros(valores, ctx.config.get("delay_sync")):
                     for cc, v in delay_circuit.nrpn(numero, valor):
                         ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
+                for cc, v in delay_circuit.envios(tema):
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
             self._json({"ok": True})
 
         def _beats_subir(self, datos):

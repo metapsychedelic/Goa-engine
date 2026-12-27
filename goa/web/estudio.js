@@ -4862,12 +4862,15 @@ const DELAYS_CIRCUIT = [["galope", "Lead galope · 1/16 con puntillo"], ["goa", 
 // Feedback, width y ratio de cada preset (goa/delay_circuit.py), para mostrar de dónde parten los deslizadores.
 const VALORES_DELAY = {galope: [55, 127, 0], goa: [70, 110, 0], negra: [60, 100, 0], cruzado: [65, 127, 2], zenon: [30, 60, 0], rise: [100, 127, 4]};
 const FINOS_DELAY = [["delay_feedback", "Feedback", 127, 0], ["delay_width", "Width (estéreo)", 127, 1], ["delay_ratio", "Ratio izq:der", 12, 2], ["delay_slew", "Slew", 127, -1]];
+const FIGURAS_ESTUDIO = [["n1_16", "1/16"], ["n1_16p", "1/16 con puntillo"], ["n1_8", "1/8"], ["n1_8p", "1/8 con puntillo"], ["n1_4", "1/4"]];
+const ENVIOS_DELAY = [["delay_s1", "Envío · Synth 1", 127, -1], ["delay_s2", "Envío · Synth 2", 127, -1]];
 const RATIOS_ESTUDIO = ["1:1", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "3:1", "1:3", "4:1", "1:4", "1:apagado", "apagado:1"];
 
 // Manda ya el delay del tema a la Circuit, para oírlo mientras se ajusta.
 function delayYa() {
   const t = E.arreglo.tema;
-  api("/api/estudio/delay", Object.fromEntries(["delay", ...FINOS_DELAY.map((x) => x[0])].map((k) => [k, t[k] ?? -1]))).catch((e) => aviso(e.message, true));
+  api("/api/estudio/delay", Object.assign({delay: t.delay || "", delay_figura: t.delay_figura || ""},
+    Object.fromEntries([...FINOS_DELAY.map((x) => x[0]), "delay_s1", "delay_s2"].map((k) => [k, t[k] ?? -1])))).catch((e) => aviso(e.message, true));
 }
 
 function finoDelay(t, [clave, nombre, max, i]) {
@@ -4892,17 +4895,26 @@ function seccionDelay(t) {
   };
   const campo = (txt, hijo) => el("label", {className: "ed-grupo"}, [txt, hijo]);
   sec.append(el("h3", {textContent: "Delay de la Circuit"}),
-    el("p", {className: "es-ayuda", textContent: "Cambia al empezar cada parte. No toca la reverb ni los envíos."}),
+    el("p", {className: "es-ayuda", textContent: "Cambia al empezar cada parte. No toca la reverb. Los envíos, solo si los mueves."}),
     el("div", {className: "ed-campos"}, [
       campo("Todo el tema", elegir(t.delay, "no lo toca", (v) => {
-        cambio((a) => { a.tema.delay = v; for (const [k] of FINOS_DELAY) a.tema[k] = -1; });
+        cambio((a) => { a.tema.delay = v; a.tema.delay_figura = ""; for (const [k] of FINOS_DELAY) a.tema[k] = -1; });
         delayYa();
         sec.replaceWith(seccionDelay(E.arreglo.tema));   // los deslizadores parten del preset nuevo
       })),
       ...E.arreglo.partes.map((p, i) => campo(p.nombre || `Parte ${i + 1}`,
         elegir(p.delay, "el del tema", (v) => cambio((a) => { if (v) a.partes[i].delay = v; else delete a.partes[i].delay; }))))]),
     el("h3", {textContent: "Ajustes del tema (las partes con preset propio no los usan)"}),
-    el("div", {className: "ed-campos"}, FINOS_DELAY.map((x) => finoDelay(t, x))));
+    el("div", {className: "ed-campos"}, [
+      campo("Figura", (() => {
+        const s = el("select", {onchange: () => { cambio((a) => { a.tema.delay_figura = s.value; }); delayYa(); }},
+          [["", "la del preset"], ...FIGURAS_ESTUDIO].map(([v, n]) => el("option", {value: v, textContent: n})));
+        s.value = t.delay_figura || "";
+        return s;
+      })()),
+      ...FINOS_DELAY.map((x) => finoDelay(t, x))]),
+    el("h3", {textContent: "Envíos de delay (todo el tema)"}),
+    el("div", {className: "ed-campos"}, ENVIOS_DELAY.map((x) => finoDelay(t, x))));
   return sec;
 }
 

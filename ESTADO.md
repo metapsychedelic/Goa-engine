@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.268.0** — Estudio › Delay: figura y envíos de Synth 1 y 2 (igual que en la app).
 - **0.267.0** — Estudio › Delay: deslizadores de feedback, width, ratio y slew del tema; suenan al soltarlos.
 - **0.266.0** — Panel «Delay» a la vista: en Vivo (todo el tema: presets, envíos y los cinco números de sync) y botón «Delay» en el Estudio.
 - **0.265.0** — Delay de la Circuit (`goa/delay_circuit.py`): seis presets por NRPN (app: Circuit › Delay, va en la escena; Estudio: para todo el tema o por parte). El número de sync de cada figura no está publicado: se busca de oído una vez (`[delay_sync]`). Sin probar en el aparato.

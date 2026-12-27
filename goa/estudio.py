@@ -556,6 +556,8 @@ def aplicar_delay(a, cfg, mensajes):
     c = (cfg or {}).get("circuit") or {}
     destino = (c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1)
     tema, x = a.get("tema") or {}, 0
+    for cc, v in delay_circuit.envios(tema):
+        mensajes.setdefault(0, []).append((destino[0], "control_change", destino[1], cc, v))
     for parte in a.get("partes") or []:
         propio = parte.get("delay")     # con preset propio, la parte no lleva los ajustes del tema
         valores = delay_circuit.valores_preset(propio) if propio else delay_circuit.valores_tema(tema)
@@ -1125,7 +1127,9 @@ def validar_tema(t):
             "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128),
             # Delay de la Circuit para todo el tema (goa/delay_circuit.py; "" = no lo toca).
             "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else "",
-            **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()}}
+            **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()},
+            "delay_figura": delay_circuit.figura_valida(t.get("delay_figura")),
+            **{k: _num(t.get(k), -1, -1, 127) for k, _ in delay_circuit.ENVIOS}}
 
 
 def _grados(texto):

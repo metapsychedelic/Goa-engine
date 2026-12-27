@@ -31,3 +31,6 @@ cfg["delay_tema"].update(activo=True, delay_feedback=70, delay_s1=50)
 cfg = normalizar(cfg)
 m, reg = arrancar(cfg); compases(m, 2)
 ok([b for _, a, b in reg.cc(6)] == [70] and [b for _, a, b in reg.cc(111)] == [50] and not reg.cc(88), "delay del tema funciona con la Circuit apagada y no toca la reverb") or sys.exit(1)
+ms = {}
+estudio.aplicar_delay({"tema": {"delay_figura": "n1_4", "delay_s1": 40}, "partes": [{"compases": 4}]}, dict(cfg, delay_sync={"n1_4": 9}), ms)
+ok([x[3:] for x in ms[0]] == [(111, 40), (99, 1), (98, 7), (6, 9)], "Estudio: figura y envío del tema") or sys.exit(1)
