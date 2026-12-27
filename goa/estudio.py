@@ -567,6 +567,22 @@ def aplicar_delay(a, cfg, mensajes):
         x += parte["compases"] * TICKS_POR_COMPAS
 
 
+def delay_en(a, cfg, pos):
+    """Lo que el delay debe tener en el pulso `pos`: [(salida, canal, cc, valor)]. Se manda en cada Play,
+    porque en la Circuit se puede haber pisado con un preset de la máquina."""
+    mensajes = {}
+    aplicar_delay(a, cfg, mensajes)
+    envios, numeros = {}, {}
+    for t in sorted(t for t in mensajes if t <= pos):
+        lista = mensajes[t]
+        for i, (salida, _tipo, canal, cc, v) in enumerate(lista):
+            if cc == 99:          # un NRPN son tres CC seguidos: 99, 98 y 6
+                numeros[lista[i + 1][4]] = [(salida, canal, c, x) for salida, _t, canal, c, x in lista[i:i + 3]]
+            elif cc not in (98, 6):
+                envios[cc] = (salida, canal, cc, v)
+    return list(envios.values()) + [m for n in sorted(numeros) for m in numeros[n]]
+
+
 def anunciar_cambios(a, eventos, pistas):
     """Antes de cada cambio de casa de un clip con `anuncia`: las tres últimas semicorcheas del bajo van al semitono
     vecino de la nota a la que llega y el acorde nuevo del pad entra un tiempo antes."""
@@ -2651,6 +2667,7 @@ class Estudio:
         lp = self._loop()
         self.pos = lp[0] if lp else int(a.get("desde", 0)) * TICKS_POR_COMPAS
         self.dac_ult = self.pos - 1
+        self.reponer_delay = True    # en el primer pulso: el delay completo, partas donde partas
         self.corriendo = True
 
     def _abrir_filtros(self, enviar):
@@ -2744,6 +2761,10 @@ class Estudio:
         if getattr(self, "preparar", False):
             self.preparar = False
             self._preparar(enviar)
+        if getattr(self, "reponer_delay", False):
+            self.reponer_delay = False
+            for salida, canal, cc, v in delay_en(self.arreglo or {}, getattr(self, "cfg", None), self.pos):
+                enviar(salida, "control_change", canal, cc, v)
         self._enviar = enviar
         if self.dac and self.sampler is not None:
             self._disparar_dac(lp)

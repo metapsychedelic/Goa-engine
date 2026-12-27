@@ -34,3 +34,5 @@ ok([b for _, a, b in reg.cc(6)] == [70] and [b for _, a, b in reg.cc(111)] == [5
 ms = {}
 estudio.aplicar_delay({"tema": {"delay_figura": "n1_4", "delay_s1": 40}, "partes": [{"compases": 4}]}, dict(cfg, delay_sync={"n1_4": 9}), ms)
 ok([x[3:] for x in ms[0]] == [(111, 40), (99, 1), (98, 7), (6, 9)], "Estudio: figura y envío del tema") or sys.exit(1)
+m = estudio.delay_en({"tema": {"delay_s1": 40}, "partes": [{"compases": 4, "delay": "goa"}, {"compases": 4, "delay": "negra"}]}, dict(cfg, delay_sync={"n1_4": 9, "n1_8p": 8}), 500)
+ok([x[2:] for x in m] == [(111, 40), (99, 1), (98, 7), (6, 9), (99, 1), (98, 8), (6, 60), (99, 1), (98, 9), (6, 100), (99, 1), (98, 10), (6, 0)], "Estudio: en Play a mitad de la parte 2 repone envíos y su preset") or sys.exit(1)

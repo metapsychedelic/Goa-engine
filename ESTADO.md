@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.269.0** — Estudio: cada Play repone el delay completo (envíos y preset de donde partes), por si en la Circuit se pisó con un preset de la máquina.
 - **0.268.0** — Estudio › Delay: figura y envíos de Synth 1 y 2 (igual que en la app).
 - **0.267.0** — Estudio › Delay: deslizadores de feedback, width, ratio y slew del tema; suenan al soltarlos.
 - **0.266.0** — Panel «Delay» a la vista: en Vivo (todo el tema: presets, envíos y los cinco números de sync) y botón «Delay» en el Estudio.
