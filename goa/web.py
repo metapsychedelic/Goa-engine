@@ -2169,7 +2169,8 @@ def crear_servidor(ctx, puerto):
                 del_estudio = getattr(m.estudio, "patch_enviado", {}).get(clave)     # 0-127
                 del_vivo = m.programas[clave] - 1 if clave in m.programas else None  # programas va 1-128
                 orden = (del_estudio, del_vivo) if m.en_estudio() else (del_vivo, del_estudio)
-                patch = next((p for p in orden if p is not None), None)
+                pedido = int(datos.get("patch", 0) or 0)      # el Taller dice cuál es el de su instrumento
+                patch = pedido - 1 if 1 <= pedido <= 128 else next((p for p in orden if p is not None), None)
                 if patch is not None:
                     m._enviar_crudo(salida, "program_change", n - 1, patch, 0)
                     m.circuit_fx = {k: v for k, v in m.circuit_fx.items() if k[:2] != clave}

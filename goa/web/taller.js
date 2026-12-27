@@ -915,6 +915,45 @@ function panelSidechain(t) {
         el("label", {className: "ctl"}, [el("span", {textContent: "Bombo de"}), selector(sc.fuente, [circuit(), kit()].filter(Boolean).map((q) => [q.id, q.nombre]), (v) => poner({fuente: v}), `Fuente ${nombreInst(t)}`)])] : [])]),
     el("span", {className: "mut", textContent: "Baja la velocidad de las notas en cada bombo (el sinte debe responder a la velocidad). Es el de la pista: vale en todo el tema."})]);
 }
+// ---- Efectos del sinte de la Circuit (distorsión, chorus o phaser, EQ, macros): parte de moldear el patch. Son del
+// sinte (Synth 1 o 2), así que valen en todo el tema, como en «FX sinte» del Estudio.
+const fxCambios = new Map();    // «s1_dist» -> valor cambiado aquí (-1 = quitar): al guardar va encima de lo del tema
+const sinteCircuit = (t) => {
+  const p = arreglo.pistas.find((x) => x.id === t.pista) || E.motores.find((x) => x.id === t.pista);
+  return p && /circuit/i.test(p.salida || "") && [1, 2].includes(+p.canal) ? +p.canal : 0;
+};
+const fxDe = (n) => Object.entries(Object.assign({}, arreglo.tema.fx, Object.fromEntries(fxCambios)))
+  .filter(([k, v]) => k.startsWith(`s${n}_`) && v >= 0).map(([k, v]) => [k.slice(3), v]);
+// Tras cargar un patch: sus efectos vuelven encima (el tipo antes que el nivel).
+async function reponerFx(n) {
+  const puestos = new Map(fxDe(n));
+  for (const [clave] of FX_SINTE) if (puestos.has(clave)) await api("/api/circuit/fx", {synth: n, clave, valor: puestos.get(clave)});
+}
+function panelFxSinte(t) {
+  const n = sinteCircuit(t);
+  if (!n) return null;
+  const puestos = new Map(fxDe(n));
+  const control = ([clave, nombre, max]) => {
+    const texto = (v) => +v < 0 ? "no lo toca" : FX_TIPOS[clave] ? FX_TIPOS[clave][v] : String(v);
+    const [r, out] = deslizador(puestos.has(clave) ? puestos.get(clave) : -1, max, (v) => hacer(async () => {
+      fxCambios.set(`s${n}_${clave}`, +v);
+      await api("/api/circuit/fx", {synth: n, clave, valor: +v});
+      await guardarEscena();
+    }), `${nombre} ${nombreInst(t)}`, texto);
+    r.min = -1; r.step = 1; r.value = puestos.has(clave) ? puestos.get(clave) : -1; out.textContent = texto(r.value);
+    return el("label", {className: "ctl"}, [el("span", {textContent: nombre}), r, out]);
+  };
+  return el("details", {open: !!t.abreFx, ontoggle: (ev) => { t.abreFx = ev.target.open; }}, [
+    el("summary", {textContent: `Efectos del sinte (Synth ${n})${puestos.size ? ` · ${puestos.size} puestos` : ""}`}),
+    el("div", {className: "fila"}, [boton("Restaurar", () => hacer(async () => {
+      for (const [clave] of FX_SINTE) fxCambios.set(`s${n}_${clave}`, -1);
+      await guardarEscena();
+      const r = await api("/api/circuit/fx/restaurar", {synth: n, patch: t.patch || 0});
+      avisar(r.patch ? `Synth ${n}: recargué el patch ${r.patch}.` : `Synth ${n}: quedó en «no tocar». Aprieta el pad del patch en la Circuit.`);
+    }), {title: "Deja todo en «no tocar» y recarga el patch", ariaLabel: `Restaurar efectos ${nombreInst(t)}`}),
+      el("span", {className: "mut", textContent: "Son del sinte: valen en todo el tema."})]),
+    el("div", {className: "ctls"}, FX_SINTE.map(control))]);
+}
 // ---- Modulación de la escena: LFO y matriz de cada instrumento. Va dentro de su clip (goa/modulacion.py): suena solo
 // en esta parte, encima del filtro de la escena, y se mueve, duplica y rellena con él.
 const prendidas = (m) => ((m || {}).filas || []).filter((f) => f.on && f.cantidad);
@@ -992,7 +1031,7 @@ function tarjetaInst(t) {
       boton("+", () => hacer(async () => { t.octava = Math.min(4, t.octava + 1); }), {title: "Subir octava", ariaLabel: `Subir octava ${nombreInst(t)}`})]),
     el("div", {className: "ctls"}, [
       el("label", {className: "ctl"}, [el("span", {textContent: "Patch"}), selector(String(t.patch || 0), [["0", "Sin cambio"], ...[...Array(128).keys()].map((i) => [String(i + 1), String(i + 1)])],
-        (v) => hacer(async () => { t.patch = +v; if (t.patch) await midi(t, {pc: t.patch}); }), `Patch ${nombreInst(t)}`, true)]),
+        (v) => hacer(async () => { t.patch = +v; if (t.patch) { await midi(t, {pc: t.patch}); const n = sinteCircuit(t); if (n) await reponerFx(n); } }), `Patch ${nombreInst(t)}`, true)]),
       el("label", {className: "ctl", title: `Máquina: ${cc.maquina}`}, [el("span", {textContent: "Filtro"}), selector(t.filtro == null ? "no" : "si", [["no", "Como esté en la máquina"], ["si", "Fijar para esta escena"]],
         (v) => hacer(async () => { t.filtro = v === "si" ? 90 : null; t.reso = v === "si" ? 40 : null; if (v === "si") { await midi(t, {cc: cc.corte, valor: 90}); await midi(t, {cc: cc.reso, valor: 40}); } }), `Filtro ${nombreInst(t)}`)]),
       ...(t.filtro != null ? [barra("Corte", "filtro", cc.corte), barra("Resonancia", "reso", cc.reso)] : []),
@@ -1001,6 +1040,7 @@ function tarjetaInst(t) {
         el("label", {className: "ctl"}, [el("span", {textContent: "Ámbito"}), selector(String(t.ambito || 0), [["0", "Libre"], ["24", "Dos octavas"], ["12", "Una octava"]],
           (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
     tipo !== "pads" ? panelSidechain(t) : null,
+    panelFxSinte(t),
     panelModula(t),
     tipo === "secuencia" ? filaIdeas(t) : el("div", {className: "fila"}, [filaFavs(t)]),
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
@@ -2214,6 +2254,7 @@ async function guardarEscenaYa() {
     if (!f) fresco.pistas.push(JSON.parse(JSON.stringify(p)));
     else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
   }
+  if (fxCambios.size) fresco.tema.fx = Object.fromEntries(Object.entries(Object.assign({}, fresco.tema.fx, Object.fromEntries(fxCambios))).filter(([, v]) => v >= 0));
   const i = (fresco.partes[escena.parte] || {}).escena === escena.id ? escena.parte : fresco.partes.findIndex((p) => p.escena === escena.id);
   arreglo = fresco; leido = texto;
   if (i < 0) { escena = null; pintarEscenas(); throw new Error("La parte de esta escena ya no está en la línea de tiempo: elige otra arriba."); }
@@ -2277,6 +2318,7 @@ async function guardarEscenaYa() {
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();
   scCambios.clear();
+  fxCambios.clear();
   try { localStorage.setItem("taller:escena", escena.id); } catch (e) { /* sin memoria del navegador */ }
   if (!nuevas && enLinea() !== linea0) pintar();
   if (nuevas) { pintar(); nota("Esta escena tiene cambios hechos en la línea de tiempo: se respetan (mira el aviso en cada instrumento)."); }
