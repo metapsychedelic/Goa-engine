@@ -4992,7 +4992,7 @@ function seccionFxSinte(n) {
   const sec = el("section", {className: "t-sec"});
   const control = ([clave, nombre, max]) => {
     const k = `s${n}_${clave}`;
-    const texto = (v) => v < 0 ? "no lo toca" : FX_TIPOS[clave] ? FX_TIPOS[clave][v] : String(v);
+    const texto = (v) => textoFx(clave, v);
     const valor = el("span", {textContent: ` ${texto(fx[k] ?? -1)}`});
     const r = el("input", {type: "range", min: -1, max, value: fx[k] ?? -1, "aria-label": `Synth ${n} ${nombre}`,
       oninput: () => { valor.textContent = ` ${texto(Number(r.value))}`; },

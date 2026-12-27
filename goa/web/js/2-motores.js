@@ -2540,13 +2540,6 @@ function tarjetaDelayVivo() {
     ])]), "g-vivo-delay", false));
 }
 
-// Efectos de cada sinte de la Circuit (goa/fx_circuit.py): [clave, nombre, máximo].
-const FX_SINTE = [["dist_tipo", "Distorsión: tipo", 6], ["dist", "Distorsión: nivel", 127], ["chorus_tipo", "Chorus o phaser", 1], ["chorus", "Chorus: nivel", 127],
-  ["chorus_vel", "Chorus: velocidad", 127], ["chorus_fb", "Chorus: feedback", 127], ["chorus_prof", "Chorus: profundidad", 127],
-  ["eq_graves", "EQ: graves", 127], ["eq_medios", "EQ: medios", 127], ["eq_agudos", "EQ: agudos", 127],
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => [`macro${k}`, `Macro ${k}`, 127])];
-const FX_TIPOS = {dist_tipo: ["Diodo", "Válvula", "Clipper", "Cross-over", "Rectify", "Bit reducer", "Rate reducer"], chorus_tipo: ["Phaser", "Chorus"]};
-
 // Vivo: los efectos de Synth 1 y 2, con su «Restaurar».
 function tarjetaFxSinteVivo() {
   const caja = $("tocar_fxsinte");
@@ -2565,7 +2558,7 @@ function tarjetaFxSinteVivo() {
         alert(r.patch ? `Synth ${n}: recargué el patch ${r.patch}.` : `Synth ${n}: quedó en «no tocar». Aprieta el pad del patch en la Circuit.`);
       }}),
       ...FX_SINTE.map(([k, nombre, max]) => deslizador(x, `s${n}_${k}`, nombre, -1, max, 1,
-        (v) => v < 0 ? "no lo toca" : FX_TIPOS[k] ? FX_TIPOS[k][v] : String(v))),
+        (v) => textoFx(k, v))),
     ])]), `g-vivo-fx${n}`, false);
   caja.replaceChildren(recordar(el("details", {className: "grupo"}, [
     el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: "Efectos del sinte"}),

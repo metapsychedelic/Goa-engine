@@ -935,7 +935,7 @@ function panelFxSinte(t) {
   if (!n) return null;
   const puestos = new Map(fxDe(n));
   const control = ([clave, nombre, max]) => {
-    const texto = (v) => +v < 0 ? "no lo toca" : FX_TIPOS[clave] ? FX_TIPOS[clave][v] : String(v);
+    const texto = (v) => textoFx(clave, v);
     const [r, out] = deslizador(puestos.has(clave) ? puestos.get(clave) : -1, max, (v) => hacer(async () => {
       fxCambios.set(`s${n}_${clave}`, +v);
       await api("/api/circuit/fx", {synth: n, clave, valor: +v});
