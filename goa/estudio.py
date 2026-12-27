@@ -555,9 +555,10 @@ def aplicar_delay(a, cfg, mensajes):
     """Al empezar cada parte, el delay de la Circuit que le toca (el suyo o el del tema)."""
     c = (cfg or {}).get("circuit") or {}
     destino = (c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1)
-    tema, x = (a.get("tema") or {}).get("delay", ""), 0
+    tema, x = a.get("tema") or {}, 0
     for parte in a.get("partes") or []:
-        valores = delay_circuit.valores_preset(parte.get("delay") or tema)
+        propio = parte.get("delay")     # con preset propio, la parte no lleva los ajustes del tema
+        valores = delay_circuit.valores_preset(propio) if propio else delay_circuit.valores_tema(tema)
         for numero, valor in delay_circuit.parametros(valores, (cfg or {}).get("delay_sync")):
             mensajes.setdefault(x, []).extend((destino[0], "control_change", destino[1], cc, v)
                                               for cc, v in delay_circuit.nrpn(numero, valor))
@@ -1123,7 +1124,8 @@ def validar_tema(t):
             # (1-128, 0 = no cambia; un proyecto de la MC-101 para todo el set, una escena por tema).
             "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128),
             # Delay de la Circuit para todo el tema (goa/delay_circuit.py; "" = no lo toca).
-            "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else ""}
+            "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else "",
+            **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()}}
 
 
 def _grados(texto):

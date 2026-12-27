@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -770,6 +770,7 @@ def crear_servidor(ctx, puerto):
                 "/api/vivo/accion": self._vivo_accion,
                 "/api/estudio/vivo/borrar": lambda d: (exportar.borrar_vivo(str(d.get("archivo", ""))), self._json({"ok": True, "vivo": exportar.temas_vivo()})),
                 "/api/estudio/circuit_proyecto": self._circuit_proyecto,
+                "/api/estudio/delay": self._estudio_delay,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
@@ -2130,6 +2131,18 @@ def crear_servidor(ctx, puerto):
             with ctx.candado:
                 sal = (ctx.config.get("bateria") or {}).get("salida") or "Circuit"
                 ctx.motor._enviar_crudo(sal, "program_change", 15, n - 1, 0)
+            self._json({"ok": True})
+
+        def _estudio_delay(self, datos):
+            """Manda ya a la Circuit el delay del tema, para oírlo mientras se ajusta."""
+            tema = {k: int(datos.get(k, -1)) for k in delay_circuit.FINOS}
+            valores = delay_circuit.valores_tema(dict(tema, delay=str(datos.get("delay", ""))))
+            with ctx.candado:
+                c = ctx.config.get("circuit") or {}
+                salida, canal = c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1
+                for numero, valor in delay_circuit.parametros(valores, ctx.config.get("delay_sync")):
+                    for cc, v in delay_circuit.nrpn(numero, valor):
+                        ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
             self._json({"ok": True})
 
         def _beats_subir(self, datos):

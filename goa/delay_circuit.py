@@ -28,6 +28,17 @@ def valores_preset(clave):
     return {"delay_figura": figura, "delay_feedback": feedback, "delay_width": width, "delay_ratio": ratio}
 
 
+# Ajustes finos que el Estudio pone encima del preset del tema: clave -> máximo.
+FINOS = {"delay_feedback": 127, "delay_width": 127, "delay_ratio": 12, "delay_slew": 127}
+
+
+def valores_tema(tema):
+    """El preset del tema con sus ajustes finos encima (-1 = lo del preset)."""
+    valores = valores_preset((tema or {}).get("delay", ""))
+    valores.update({k: tema[k] for k in FINOS if int((tema or {}).get(k, -1)) >= 0})
+    return valores
+
+
 def parametros(c, numeros):
     """[(número NRPN 1:x, valor)] de lo que hay que fijar; -1 o vacío = no se toca."""
     figura = c.get("delay_figura") or ""
