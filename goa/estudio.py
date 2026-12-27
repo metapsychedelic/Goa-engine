@@ -1951,8 +1951,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     escrito = _largo_escrito(c, motor_id)
     if escrito:      # pasos escritos: el patrón parte en su paso 1 (si no, uno de 2 o 4 compases salía corrido uno)
         justos = [p for p in range(1, 129) if p * 32 % escrito == 0 and (vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm)]
-        de_a_4 = [p for p in justos if p <= 16 and p * 32 // escrito % 4 == 0]   # y las condiciones 1:4, en su vuelta 1
-        previos = (de_a_4 or justos or [previos])[0]
+        previos = (justos or [previos])[0]      # el más corto: tras muchos compases el motor cambia de octava
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
     for i, s in enumerate(c.get("secuencia", [])):
