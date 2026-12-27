@@ -915,18 +915,19 @@ function panelSidechain(t) {
         el("label", {className: "ctl"}, [el("span", {textContent: "Bombo de"}), selector(sc.fuente, [circuit(), kit()].filter(Boolean).map((q) => [q.id, q.nombre]), (v) => poner({fuente: v}), `Fuente ${nombreInst(t)}`)])] : [])]),
     el("span", {className: "mut", textContent: "Baja la velocidad de las notas en cada bombo (el sinte debe responder a la velocidad). Es el de la pista: vale en todo el tema."})]);
 }
-// ---- Efectos del sinte de la Circuit (distorsión, chorus o phaser, EQ, macros): parte de moldear el patch. Son del
-// sinte (Synth 1 o 2), así que valen en todo el tema, como en «FX sinte» del Estudio.
+// ---- Efectos del sinte de la Circuit (distorsión, chorus o phaser, EQ, macros): parte de moldear el patch. Cada
+// escena guarda los suyos (en su parte); lo de «FX sinte» del Estudio es la base de las que no tengan.
 const fxCambios = new Map();    // «s1_dist» -> valor cambiado aquí (-1 = quitar): al guardar va encima de lo del tema
 const sinteCircuit = (t) => {
   const p = arreglo.pistas.find((x) => x.id === t.pista) || E.motores.find((x) => x.id === t.pista);
   return p && /circuit/i.test(p.salida || "") && [1, 2].includes(+p.canal) ? +p.canal : 0;
 };
-const fxDe = (n) => Object.entries(Object.assign({}, arreglo.tema.fx, Object.fromEntries(fxCambios)))
+const fxParte = () => (escena && arreglo.partes[escena.parte] || {}).fx;
+const fxDe = (n) => Object.entries(Object.assign({}, fxParte(), Object.fromEntries(fxCambios)))
   .filter(([k, v]) => k.startsWith(`s${n}_`) && v >= 0).map(([k, v]) => [k.slice(3), v]);
 // Tras cargar un patch: sus efectos vuelven encima (el tipo antes que el nivel).
 async function reponerFx(n) {
-  const puestos = new Map(fxDe(n));
+  const puestos = new Map([...Object.entries(arreglo.tema.fx || {}).filter(([k]) => k.startsWith(`s${n}_`)).map(([k, v]) => [k.slice(3), v]), ...fxDe(n)]);
   for (const [clave] of FX_SINTE) if (puestos.has(clave)) await api("/api/circuit/fx", {synth: n, clave, valor: puestos.get(clave)});
 }
 function panelFxSinte(t) {
@@ -943,6 +944,14 @@ function panelFxSinte(t) {
     r.min = -1; r.step = 1; r.value = puestos.has(clave) ? puestos.get(clave) : -1; out.textContent = texto(r.value);
     return el("label", {className: "ctl"}, [el("span", {textContent: nombre}), r, out]);
   };
+  // Las otras escenas que ya tienen efectos en este sinte, para copiarlos.
+  const otras = arreglo.partes.map((p, i) => [i, p]).filter(([i, p]) => i !== (escena || {}).parte && Object.keys(p.fx || {}).some((k) => k.startsWith(`s${n}_`)));
+  const heredar = otras.length ? selector("", [["", "Copiar de otra escena…"], ...otras.map(([i, p]) => [String(i), p.nombre || `Escena ${i + 1}`])], (v) => v && hacer(async () => {
+    const de = arreglo.partes[+v].fx || {};
+    for (const [clave] of FX_SINTE) fxCambios.set(`s${n}_${clave}`, de[`s${n}_${clave}`] ?? -1);
+    await guardarEscena(); await reponerFx(n);
+    avisar(`Synth ${n}: copiados los efectos de ${arreglo.partes[+v].nombre || `Escena ${+v + 1}`}.`);
+  }), `Copiar efectos ${nombreInst(t)}`) : null;
   return el("details", {open: !!t.abreFx, ontoggle: (ev) => { t.abreFx = ev.target.open; }}, [
     el("summary", {textContent: `Efectos del sinte (Synth ${n})${puestos.size ? ` · ${puestos.size} puestos` : ""}`}),
     el("div", {className: "fila"}, [boton("Restaurar", () => hacer(async () => {
@@ -951,7 +960,8 @@ function panelFxSinte(t) {
       const r = await api("/api/circuit/fx/restaurar", {synth: n, patch: t.patch || 0});
       avisar(r.patch ? `Synth ${n}: recargué el patch ${r.patch}.` : `Synth ${n}: quedó en «no tocar». Aprieta el pad del patch en la Circuit.`);
     }), {title: "Deja todo en «no tocar» y recarga el patch", ariaLabel: `Restaurar efectos ${nombreInst(t)}`}),
-      el("span", {className: "mut", textContent: "Son del sinte: valen en todo el tema."})]),
+      heredar,
+      el("span", {className: "mut", textContent: "Solo de esta escena."})]),
     el("div", {className: "ctls"}, FX_SINTE.map(control))]);
 }
 // ---- Modulación de la escena: LFO y matriz de cada instrumento. Va dentro de su clip (goa/modulacion.py): suena solo
@@ -2254,8 +2264,8 @@ async function guardarEscenaYa() {
     if (!f) fresco.pistas.push(JSON.parse(JSON.stringify(p)));
     else { if (p.mezcla_drum) f.mezcla_drum = p.mezcla_drum; if (p.tipo === "kit" && p.filas) f.filas = p.filas; }
   }
-  if (fxCambios.size) fresco.tema.fx = Object.fromEntries(Object.entries(Object.assign({}, fresco.tema.fx, Object.fromEntries(fxCambios))).filter(([, v]) => v >= 0));
   const i = (fresco.partes[escena.parte] || {}).escena === escena.id ? escena.parte : fresco.partes.findIndex((p) => p.escena === escena.id);
+  if (i >= 0 && fxCambios.size) fresco.partes[i].fx = Object.fromEntries(Object.entries(Object.assign({}, fresco.partes[i].fx, Object.fromEntries(fxCambios))).filter(([, v]) => v >= 0));
   arreglo = fresco; leido = texto;
   if (i < 0) { escena = null; pintarEscenas(); throw new Error("La parte de esta escena ya no está en la línea de tiempo: elige otra arriba."); }
   Object.assign(escena, {parte: i, desde: inicioDe(i), largo: arreglo.partes[i].compases});

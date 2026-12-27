@@ -232,6 +232,10 @@ def _validar(datos, salidas_validas=None):
             partes[-1]["punto"] = _num(p.get("punto"), 0, 0, 3)   # ★1, ★2, ★3: las escenas que se componen a mano
         if str(p.get("delay")) in delay_circuit.PRESETS:
             partes[-1]["delay"] = str(p["delay"])      # delay propio de la parte (si no, el del tema)
+        fx = p.get("fx") if isinstance(p.get("fx"), dict) else {}
+        fx = {k: v for k, v in ((k, _num(fx.get(k), -1, -1, m)) for k, m in fx_circuit.CLAVES.items()) if v >= 0}
+        if fx:
+            partes[-1]["fx"] = fx      # efectos de sinte propios de la escena (encima de los del tema)
         cr = p.get("cria")
         if isinstance(cr, dict):      # rellenada desde la ★ (Taller): su seed y su candado
             partes[-1]["cria"] = {"seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
@@ -2768,9 +2772,9 @@ class Estudio:
             self.reponer_delay = False
             for salida, canal, cc, v in delay_en(self.arreglo or {}, getattr(self, "cfg", None), self.pos):
                 enviar(salida, "control_change", canal, cc, v)
-            circuit = ((getattr(self, "cfg", None) or {}).get("circuit") or {}).get("salida", "Circuit")
-            for n in fx_circuit.SINTES:
-                self._fx_sinte(enviar, circuit, n - 1)
+            self._fx(enviar, forzar=True)
+        else:
+            self._fx(enviar)      # entró otra parte (o cambiaste sus efectos): solo lo distinto
         self._enviar = enviar
         if self.dac and self.sampler is not None:
             self._disparar_dac(lp)
@@ -2838,14 +2842,44 @@ class Estudio:
         if self.patch_enviado.get((salida, canal)) != prog:
             self.patch_enviado[(salida, canal)] = prog
             enviar(salida, "program_change", canal, prog, 0)
-            self._fx_sinte(enviar, salida, canal)     # el patch pisa sus efectos: se reponen
+            c = (getattr(self, "cfg", None) or {}).get("circuit") or {}
+            if salida == c.get("salida", "Circuit") and canal + 1 in fx_circuit.SINTES:
+                getattr(self, "fx_puesto", {}).pop(canal, None)     # el patch pisó sus efectos: se reponen
+                self._fx(enviar, (canal,), forzar=True)
 
-    def _fx_sinte(self, enviar, salida, canal):
-        c = (getattr(self, "cfg", None) or {}).get("circuit") or {}
-        if salida != c.get("salida", "Circuit") or canal + 1 not in fx_circuit.SINTES:
-            return
-        for cc, v in fx_circuit.ccs(((self.arreglo or {}).get("tema") or {}).get("fx"), canal + 1):
-            enviar(salida, "control_change", canal, cc, v)
+    def _fx_de_parte(self, n):
+        """Efectos del Synth n en la parte que suena: los del tema y, encima, los de la escena."""
+        a = self.arreglo or {}
+        valores, x = dict((a.get("tema") or {}).get("fx") or {}), 0
+        for parte in a.get("partes") or []:
+            x += parte["compases"] * TICKS_POR_COMPAS
+            if self.pos < x:
+                valores.update(parte.get("fx") or {})
+                break
+        return {clave: (v, lista) for clave, v, lista in fx_circuit.de_sinte(valores, n)}
+
+    def _fx(self, enviar, canales=(0, 1), forzar=False):
+        """Pone los efectos de cada sinte al cambiar de parte. Si la escena deja de usar alguno, recarga el patch
+        (es la única forma de que vuelva a como viene) y vuelve a poner los suyos."""
+        salida = ((getattr(self, "cfg", None) or {}).get("circuit") or {}).get("salida", "Circuit")
+        if not hasattr(self, "fx_puesto"):
+            self.fx_puesto = {}
+        for canal in canales:
+            quiero = self._fx_de_parte(canal + 1)
+            antes = self.fx_puesto.get(canal, {})
+            ahora = {clave: v for clave, (v, _l) in quiero.items()}
+            if ahora == antes and not forzar:
+                continue
+            todo = forzar
+            patch = getattr(self, "patch_enviado", {}).get((salida, canal))
+            if set(antes) - set(ahora) and patch is not None:
+                enviar(salida, "program_change", canal, patch, 0)
+                todo = True
+            for clave, (v, lista) in quiero.items():
+                if todo or antes.get(clave) != v:
+                    for cc, x in lista:
+                        enviar(salida, "control_change", canal, cc, x)
+            self.fx_puesto[canal] = ahora
 
     def _preparar(self, enviar):
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las

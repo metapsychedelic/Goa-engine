@@ -5020,7 +5020,7 @@ function abrirFxSinte() {
   const caja = $("es-fxsinte");
   caja.replaceChildren(el("div", {className: "t-caja"}, [
     el("header", {className: "x-top"}, [el("b", {textContent: "Efectos del sinte"}), el("button", {type: "button", textContent: "Cerrar", onclick: () => { caja.hidden = true; }})]),
-    el("p", {className: "es-ayuda", textContent: "Para todo el tema. Se reponen en cada Play y al cargar un patch."}),
+    el("p", {className: "es-ayuda", textContent: "La base de todo el tema: en el Taller cada escena puede tener los suyos, que mandan encima."}),
     seccionFxSinte(1), seccionFxSinte(2)]));
   caja.hidden = false;
 }
