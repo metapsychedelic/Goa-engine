@@ -470,7 +470,7 @@ def crear_servidor(ctx, puerto):
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
                                 "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala")} for x in conjunto.PRESETS],
                                 "formas_pad": list(conjunto.PADS),
-                                "beats": beats.ESTILOS, "fills": beats.FILLS,
+                                "fills": beats.FILLS,
                                 "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
@@ -2449,17 +2449,15 @@ def crear_servidor(ctx, puerto):
                 self._json(dict(self._estado_estudio(), ok=True))
 
         def _estudio_bateria(self, datos):
-            """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""
+            """Fills para una pista de batería: {estilo, pasos, papeles | kit y filas | samples, voces, cuantas, crash}.
+            Los beats se componen en la página (goa/web/baterista.js), no aquí."""
             papeles = [x for x in (datos.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
             notas_slot, motor = None, "bateria"
             if datos.get("kit"):
                 # Kit (MC-101 u otra): cada papel va a la nota de su fila.
-                filas = estudio.validar_filas_kit(datos.get("filas"))
-                con = [f for f in filas if f["papel"] in beats.ROLES]
-                if datos.get("modo") == "fill" and not any(f["papel"] in ("bombo", "caja") for f in con):
+                con = [f for f in estudio.validar_filas_kit(datos.get("filas")) if f["papel"] in beats.ROLES]
+                if not any(f["papel"] in ("bombo", "caja") for f in con):
                     raise ValueError("Para un fill, dale a alguna fila del kit el papel bombo o caja")
-                if not con:
-                    raise ValueError("Para generar, dale un papel a las filas del kit (bombo, caja, shaker, ride…)")
                 papeles, notas_slot, motor = [f["papel"] for f in con], [f["nota"] for f in con], "kit"
             elif datos.get("samples"):
                 # Pista de samples: cada slot con su papel; la nota es 36 + slot.
@@ -2467,69 +2465,16 @@ def crear_servidor(ctx, puerto):
                 notas_slot, motor = [estudio.NOTA_SLOT + k for k in range(len(papeles))], "samples"
                 if not any(x in beats.PAPELES for x in papeles):
                     raise ValueError("Para un fill, dale a algún slot el papel bombo o caja")
-            cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
-            base = "%04X" % random.randrange(65536)
-            res = []
-            # Seeds por voz: «mismas» (rehacer las mismas opciones con otros ajustes), o «base» + «variar»
-            # (las voces con candado quedan; las de «variar» salen nuevas en cada opción).
-            mismas = [x for x in (datos.get("mismas") or []) if isinstance(x, dict)][:12]
-            base_sd = datos.get("base") if isinstance(datos.get("base"), dict) else None
-            variar = [v for v in (datos.get("variar") or []) if v in beats.VOCES]
-            if mismas:
-                cuantas = len(mismas)
-            # El beat va junto en la Circuit y en el kit de la MC-101 (mismas seeds): {filas} o {papeles}.
-            junto = datos.get("junto") if isinstance(datos.get("junto"), dict) else None
-            if junto is not None:
-                if junto.get("filas") is not None:
-                    jf = [f for f in estudio.validar_filas_kit(junto.get("filas")) if f["papel"] in beats.ROLES]
-                    j_pap, j_notas, j_capas = [f["papel"] for f in jf], [f["nota"] for f in jf], bool(junto.get("solo_capas", True))
-                else:
-                    j_pap = [x for x in (junto.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
-                    j_notas, j_capas = None, False
-            es_beat = datos.get("modo") != "fill"
-            # De un beat se arman varias veces las pedidas y quedan las más distintas entre sí.
-            for k in range(cuantas if mismas or not es_beat else max(cuantas * 4, 8)):
+            base, res = "%04X" % random.randrange(65536), []
+            for k in range(max(1, min(12, int(datos.get("cuantas", 8))))):
                 seed = f"{base}-{k}"
-                crash = False
-                if mismas:
-                    sd = {v: str(mismas[k].get(v) or seed) for v in beats.VOCES}
-                elif base_sd:
-                    sd = {v: (f"{base}-{k}-{v}" if v in variar or not base_sd.get(v) else str(base_sd[v])) for v in beats.VOCES}
-                else:
-                    sd = {v: seed for v in beats.VOCES}
-                seed = sd["bombo"] if len(set(sd.values())) == 1 else "/".join(sd[v] for v in beats.VOCES)
-                if datos.get("modo") == "fill":
-                    tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
-                    pasos = max(2, min(32, int(datos.get("pasos", 8))))
-                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
-                                                         voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")]), f"Fill {tipo}", max(1, -(-pasos // 16))
-                    if datos.get("crash", True) and tipo in ("baterista", "mezcla"):
-                        crash = True
-                else:
-                    estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
-                    comp = max(1, min(32, int(datos.get("compases", 4))))
-                    num = lambda k, d, a, b: max(a, min(b, float(datos.get(k, d) if datos.get(k) is not None else d)))
-                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
-                                       caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
-                                       variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                       humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=bool(datos.get("solo_capas")) and motor == "kit", seeds=sd,
-                                       quiebre=str(datos.get("quiebre") or ""))
-                    nombre = f"Beat {estilo}"
-                    if junto is not None:
-                        otras = beats.beat(estilo, comp, seed, j_pap, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)),
-                                           notas=j_notas, caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
-                                           variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                           humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=j_capas, seeds=sd,
-                                           quiebre=str(datos.get("quiebre") or ""))
-                        if not datos.get("doblar"):      # el hat y el abierto de la segunda máquina, en los huecos de la primera
-                            otras = beats.entrelazar(otras, j_pap, j_notas, notas, papeles, notas_slot, estilo, comp, sd, float(datos.get("densidad", 0.6)))
-                clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
-                        "compases": comp, "notas": notas, "contexto": None, "seeds": sd, "crash": crash}
-                if junto is not None and datos.get("modo") != "fill":
-                    clip["junto"] = {"notas": otras}
-                res.append({"seed": seed, "clip": clip})
-            if es_beat and not mismas:
-                res = beats.variadas(res, cuantas, lambda x: x["clip"]["notas"] + (x["clip"].get("junto") or {"notas": []})["notas"])
+                tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
+                pasos = max(2, min(32, int(datos.get("pasos", 8))))
+                notas = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
+                                   voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")])
+                comp = max(1, -(-pasos // 16))
+                res.append({"seed": seed, "clip": {"nombre": f"Fill {tipo} · {comp}c", "motor": motor, "estilo": f"Fill {tipo}", "seed": seed, "compases": comp,
+                                                   "notas": notas, "contexto": None, "crash": bool(datos.get("crash", True)) and tipo in ("baterista", "mezcla")}})
             self._json({"candidatas": res})
 
         def _estudio_poner(self, arreglo):

@@ -39,6 +39,8 @@ button.sel{background:#3a3560;border-color:#f2b866}
 .macros{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px}
 .macros .ctl>span:first-child{min-width:64px;font-size:14px;color:inherit}
 .son button.nom{text-align:left;padding:0 6px;border-color:transparent;white-space:nowrap;overflow:hidden}
+.son button.nom span,.son button.nom small{display:block;overflow:hidden;text-overflow:ellipsis}
+.son button.nom small{font-size:10px;line-height:1.1;color:#a7a2c4}
 .son button.nom.sel{border-color:#f2b866}
 .capa{border:1px solid #38345a;border-radius:10px;padding:10px;margin:4px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .capa .ctls{width:100%}
@@ -120,6 +122,7 @@ body{padding-bottom:72px}
 </header>
 <main id="pistas"></main>
 <script src="/app/ritmo.js"></script>
+<script src="/app/baterista.js"></script>
 <script src="/app/combinaciones.js"></script>
 <script src="/app/partes.js"></script>
 <script src="/app/modula.js"></script>

@@ -252,19 +252,10 @@ if __name__ == "__main__":
 
     print("Baterías de la Circuit")
     from goa import beats
-    b = beats.beat("psy", 4, "S1")
-    todo &= ok(b == beats.beat("psy", 4, "S1") and b != beats.beat("psy", 4, "S2"), "beat: misma seed, mismo beat; otra seed, otro")
-    bombos = [t for t, n, _v, _d in b if n == 60 and t < 96]
-    cajas = [t for t, n, v, _d in b if n == 62 and v > 90 and t < 96]
-    todo &= ok(bombos[:4] == [0, 24, 48, 72] and cajas == [24, 72], "psy: bombo en negras y caja en 2 y 4")
-    todo &= ok(not [1 for _t, n, *_r in beats.beat("intro_bombo", 4, "S1") if n == 62], "intro: sin caja")
-    todo &= ok(not [1 for _t, n, *_r in beats.beat("sin_bombo", 4, "S1") if n in (60, 62)], "break: sin bombo ni caja")
-    f = beats.fill("bombo", 8, "F", compases=1)
-    todo &= ok(all(n in (60, 62, 64, 65) for _t, n, *_r in f) and max(t for t, *_r in f) < 96 and any(n == 60 and t >= 48 for t, n, *_r in f),
+    b = sorted([[p * 6, n, v, 3] for n, ps, v in ((60, range(0, 16, 4), 110), (62, (4, 12), 108), (64, range(2, 16, 4), 90), (65, (6, 14), 80)) for p in ps])
+    f = beats.fill("bombo", 8, "F")
+    todo &= ok(all(n in (60, 62, 64, 65) for _t, n, *_r in f) and max(t for t, *_r in f) < 48 and any(n == 60 and t >= 12 for t, n, *_r in f),
                "fill de bombo al final del compás, solo con las Drums")
-    todo &= ok(any(t < 48 and n == 62 for t, n, *_r in f), "antes del fill sigue el beat")
-    k2 = beats.beat("psy", 1, "K", papeles=["caja", "bombo", "hat", "capa"])
-    todo &= ok([n for t, n, *_r in k2 if t == 0 and n in (60, 62)] == [62], "el papel de cada Drum se respeta (bombo en la Drum 2)")
     ba = dict(base, pistas=[x for x in base["pistas"] if x["id"] != "bateria"] + [{"id": "bateria", "nombre": "Batería", "salida": "Circuit", "canal": 10, "tipo": "bateria", "samples": [3, 21, 32, -1]}],
               clips=dict(base["clips"], kb={"nombre": "Beat", "motor": "bateria", "compases": 1, "notas": b[:20]}),
               regiones=base["regiones"] + [{"id": "rb", "pista": "bateria", "clip": "kb", "desde": 0, "pasos": 16, "transponer": 5}])
@@ -300,50 +291,6 @@ if __name__ == "__main__":
     golpes = [o[0] for o in out if o[2] == "note_on" and o[4] == 62]
     todo &= ok(not [c for c in cc if c[0] > 0] and 96 in golpes and not [t for t in golpes if 96 < t < 192] and 204 in golpes,
                "el golpe FX suena en su Drum (sin cambiar sample) y deja sonar 1 compás (calla la caja)")
-    gh = beats.beat("psy", 2, "G", caja="ghosts")
-    todo &= ok(not [n for t, n, *_r in gh if n == 62 and (t // 6) % 16 in (4, 12)] and bool([n for t, n, *_r in gh if n == 62]),
-               "caja «la lleva el Looper»: solo ghosts, sin el 2 y el 4")
-
-    # Motor de ritmos (0.201.0): el bombo nunca deja de acompañar; varía sumando o desplazando 1-2 pasos.
-    bv = beats.beat("psy", 16, "V1", variacion=1.0, cada=4)
-    por_c = [[(t // 6) % 16 for t, n, *_r in bv if n == 60 and t // 96 == c] for c in range(16)]
-    negras_ok = all(sum(1 for x in pc if x in (0, 4, 8)) == 3 and any(x in (11, 12, 13, 14) for x in pc) for pc in por_c)
-    despl = [c for c, pc in enumerate(por_c) if 12 not in pc and 8 in pc]
-    todo &= ok(negras_ok and all(c % 4 == 3 for c in despl), "bombo: 4 golpes en todos los compases; lo desplazado, solo al final de la frase")
-    todo &= ok(len({str(beats.beat("psy", 4, f"S{k}", variacion=0.8)) for k in range(8)}) == 8, "8 seeds, 8 beats distintos")
-    kit = beats.beat("goa", 4, "K1", papeles=list(beats.ROLES), notas=list(range(36, 44)), solo_capas=True, densidad=0.7)
-    usadas = {n for _t, n, *_r in kit}
-    todo &= ok(not usadas & {36, 37, 38} and len(usadas & {39, 40, 41, 42, 43}) >= 3, "kit sobre la Circuit: sin bombo, caja ni hats; con shaker, ride y percusiones")
-    perc_sobre_bombo = [t for t, n, *_r in kit if n in (42, 43) and (t // 6) % 4 == 0 and t % 6 == 0]
-    todo &= ok(not perc_sobre_bombo, "las percusiones no caen encima del bombo")
-    sw = beats.beat("psy", 2, "W", swing=1.0)
-    todo &= ok(all(t % 6 == 0 for t, n, v, _d in sw if n == 60 or (n == 62 and v > 90)) and any(t % 6 for t, n, *_r in sw if n == 64),
-               "swing: corre los hats, no el bombo ni la caja")
-    mt = beats.beat("medio_tiempo", 2, "M")
-    todo &= ok([t // 6 for t, n, v, _d in mt if n == 62 and v > 100 and t < 96] == [8], "medio tiempo: caja en el 3")
-    br = beats.beat("breaks", 4, "B")
-    todo &= ok([(t // 6) % 16 for t, n, *_r in br if n == 60 and t < 96][:4] == [0, 4, 8, 12], "breaks híbrido: el break va sobre el bombo psy")
-
-    # Seeds por voz (0.202.0): cambiar la de una voz no mueve las demás; la MC-101 sigue al mismo beat.
-    k = lambda x, n: [e for e in x if e[1] == n]
-    s1, s2 = beats.beat("goa", 4, "X", seeds={"hats": "H1"}), beats.beat("goa", 4, "X", seeds={"hats": "H2"})
-    todo &= ok(k(s1, 60) == k(s2, 60) and k(s1, 62) == k(s2, 62) and k(s1, 64) != k(s2, 64), "otra seed de hats: el bombo y la caja quedan")
-    filas_mc = list(beats.ROLES)
-    mc1 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H1"})
-    mc2 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H2", "perc": "P9"})
-    todo &= ok(k(mc1, 40) == k(mc2, 40) and (k(mc1, 42) + k(mc1, 43)) != (k(mc2, 42) + k(mc2, 43)), "el kit de la MC: sus voces con su propia seed")
-    # Variedad (0.274.0): en todos los estilos las opciones son ritmos distintos, no la misma línea con otros acentos.
-    NK = list(range(36, 44))
-    for est in beats.ESTILOS:
-        ops = beats.variadas([beats.beat(est, 8, f"V{q}", papeles=filas_mc, notas=NK) for q in range(24)], 6, lambda x: x)
-        dif = [beats.distancia(x, y) for q, x in enumerate(ops) for y in ops[q + 1:]]
-        lineas = {n: len({str([t for t, m_, *_r in beats.beat(est, 4, f"L{q}", papeles=filas_mc, notas=NK) if m_ == n]) for q in range(20)}) for n in (38, 40)}
-        todo &= ok(sum(dif) / len(dif) > 0.45 and (est == "intro_bombo" or lineas[40] >= 10) and lineas[38] >= 10, f"variedad de «{est}»: {round(100 * sum(dif) / len(dif))} % {lineas}")
-    pc_ = beats.beat("goa", 4, "D")
-    sd_ = beats.seeds_de("D")
-    mc_ = beats.entrelazar(beats.beat("goa", 4, "D", papeles=filas_mc, notas=NK), filas_mc, NK, pc_, list(beats.PAPELES), None, "goa", 4, sd_, 0.6)
-    hc, hm = {t // 6 for t, n, *_r in pc_ if n == 64}, {t // 6 for t, n, *_r in mc_ if n == 38}
-    todo &= ok(bool(hm) and (len(hc) > 44 or not hc & hm), "Circuit + MC: el hat de la MC va en los huecos, no doblado")
     # Escuchar un beat en dos pistas a la vez (Circuit + MC-101) en el tramo.
     bj = estudio.validar(dict(ba, pistas=ba["pistas"] + [{"id": "mc", "nombre": "MC kit", "salida": "MC-101", "canal": 8, "tipo": "kit"}]))
     e = estudio.Estudio(dict(bj, activo=True))
