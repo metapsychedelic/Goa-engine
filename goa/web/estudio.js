@@ -4856,6 +4856,28 @@ async function irAlTaller(i) { await guardarPendiente(); location.href = `/talle
 // --- Temas: nuevo, guardar, abrir ---
 
 // Etapa 5: el tema sale a Yantra Vivo y a la Circuit.
+// Delay de la Circuit: los mismos presets de goa/delay_circuit.py.
+const DELAYS_CIRCUIT = [["galope", "Lead galope · 1/16 con puntillo"], ["goa", "Clásico Goa · 1/8 con puntillo"],
+  ["negra", "Negra espacial · 1/4"], ["cruzado", "Cruzado · 1/8, 3:4"], ["zenon", "Zenon seco · 1/16"], ["rise", "Cola de rise · 1/8 con puntillo, 2:3"]];
+
+function seccionDelay(t) {
+  const sec = el("section", {className: "t-sec"});
+  const elegir = (valor, vacio, alCambiar) => {
+    const s = el("select", {onchange: () => alCambiar(s.value)},
+      [["", vacio], ...DELAYS_CIRCUIT].map(([v, n]) => el("option", {value: v, textContent: n})));
+    s.value = valor || "";
+    return s;
+  };
+  const campo = (txt, hijo) => el("label", {className: "ed-grupo"}, [txt, hijo]);
+  sec.append(el("h3", {textContent: "Delay de la Circuit"}),
+    el("p", {className: "es-ayuda", textContent: "Cambia al empezar cada parte. No toca la reverb ni los envíos. El sync de cada figura se busca una vez en la app: Circuit › Delay."}),
+    el("div", {className: "ed-campos"}, [
+      campo("Todo el tema", elegir(t.delay, "no lo toca", (v) => cambio((a) => { a.tema.delay = v; }))),
+      ...E.arreglo.partes.map((p, i) => campo(p.nombre || `Parte ${i + 1}`,
+        elegir(p.delay, "el del tema", (v) => cambio((a) => { if (v) a.partes[i].delay = v; else delete a.partes[i].delay; }))))]));
+  return sec;
+}
+
 function seccionVivo(t) {
   const sec = el("section", {className: "t-sec"});
   const campo = (txt, hijo) => el("label", {className: "ed-grupo"}, [txt, hijo]);
@@ -4917,6 +4939,7 @@ async function abrirTemas() {
         el("button", {type: "button", textContent: "Guardar como…", onclick: async () => {
           const n = prompt("Nombre del tema", t.nombre); if (!n) return;
           try { const r = await api("/api/estudio/tema/guardar", {nombre: n}); E.arreglo.tema.nombre = n; pintar(); aviso(`Guardado como «${n}»`); abrirTemas(); } catch (e) { aviso(e.message, true); } }})])]),
+    seccionDelay(t),
     seccionVivo(t),
     el("section", {className: "t-sec"}, [
       el("h3", {textContent: "Tema nuevo"}),

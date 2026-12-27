@@ -15,6 +15,8 @@ from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO
 log = logging.getLogger("goa")
 
 # Circuit Tracks (programmer's reference v3), en el canal de proyecto:
+from . import delay_circuit
+
 CIRCUIT_ENVIOS = (("reverb_s1", 88), ("reverb_s2", 89), ("delay_s1", 111), ("delay_s2", 112))
 CIRCUIT_CC_FILTRO = 74          # filtro maestro: 0-63 pasa bajos, 64 apagado, 65-127 pasa altos
 CIRCUIT_FILTRO_APAGADO = 64
@@ -559,6 +561,7 @@ class FormaMotor:
             return
         salida, canal = c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1
         compases = int(c.get("envios_compases", 4))
+        self._delay_circuit(c, salida, canal)
         for clave, cc in CIRCUIT_ENVIOS:
             objetivo = int(c.get(clave, -1))
             st = self.circuit_envios.get(cc)
@@ -601,6 +604,15 @@ class FormaMotor:
                 self.circuit_filtro = quiero
         else:
             self._soltar_filtro_circuit()
+
+    def _delay_circuit(self, c, salida, canal):
+        """Sync, feedback, width, ratio y slew del delay: se mandan al cambiar (y en cada Start)."""
+        quiero = delay_circuit.parametros(c, (self.config or {}).get("delay_sync"))
+        for numero, valor in quiero:
+            if self.circuit_delay.get(numero) != (salida, canal, valor):
+                for cc, v in delay_circuit.nrpn(numero, valor):
+                    self.enviar(salida, "control_change", canal, cc, v)
+        self.circuit_delay = {n: (salida, canal, v) for n, v in quiero}
 
     def _soltar_filtro_circuit(self):
         """El filtro maestro de la Circuit vuelve a 64 (apagado) si el motor lo movió."""

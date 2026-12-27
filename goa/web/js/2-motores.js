@@ -2478,6 +2478,34 @@ function grupoBateriaCircuit() {
   ]);
 }
 
+// Delay de la Circuit: los mismos valores de goa/delay_circuit.py [clave, nombre, figura, feedback, width, ratio].
+const FIGURAS_DELAY = [["n1_16", "1/16"], ["n1_16p", "1/16 ."], ["n1_8", "1/8"], ["n1_8p", "1/8 ."], ["n1_4", "1/4"]];
+const PRESETS_DELAY = [["galope", "Lead galope", "n1_16p", 55, 127, 0], ["goa", "Clásico Goa", "n1_8p", 70, 110, 0],
+  ["negra", "Negra espacial", "n1_4", 60, 100, 0], ["cruzado", "Cruzado 3:4", "n1_8", 65, 127, 2],
+  ["zenon", "Zenon seco", "n1_16", 30, 60, 0], ["rise", "Cola de rise", "n1_8p", 100, 127, 4]];
+const RATIOS_DELAY = ["1:1", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "3:1", "1:3", "4:1", "1:4", "1:apagado", "apagado:1"];
+
+function grupoDelayCircuit(x) {
+  const n = cfg.delay_sync;
+  const actual = PRESETS_DELAY.find((p) => x.delay_figura === p[2] && x.delay_feedback === p[3] && x.delay_width === p[4] && x.delay_ratio === p[5]);
+  const figura = FIGURAS_DELAY.find((f) => f[0] === x.delay_figura);
+  const poner = (f, fb, w, r) => { Object.assign(x, {delay_figura: f, delay_feedback: fb, delay_width: w, delay_ratio: r}); guardar(); renderMotores(); };
+  const sinNumero = (v) => v < 0 ? "no lo toca" : String(v);
+  return grupo("g-ci-delay", "Delay", actual ? actual[1] : figura ? figura[1] : "no lo toca", [
+    ayuda("Elige un preset y ajústalo. Guarda la escena para que cada una tenga el suyo. Se manda con la Circuit activada y el reloj corriendo. No toca la reverb; para oírlo, sube el envío de delay de un sinte."),
+    el("div", {className: "x-chips"}, [
+      ...PRESETS_DELAY.map(([, nombre, f, fb, w, r]) => el("button", {type: "button", textContent: nombre, "aria-pressed": actual && actual[1] === nombre ? "true" : "false", onclick: () => poner(f, fb, w, r)})),
+      el("button", {type: "button", textContent: "No tocarlo", onclick: () => { x.delay_slew = -1; poner("", -1, -1, -1); }})]),
+    campo("Figura", segmentado([["", "—"], ...FIGURAS_DELAY], x.delay_figura, (v) => { x.delay_figura = v; guardar(); renderMotores(); }, 3)),
+    figura ? deslizador(n, x.delay_figura, `Número de sync para ${figura[1]} (búscalo una vez)`, -1, 35, 1, (v) => v < 0 ? "sin buscar: el sync no se manda" : String(v)) : null,
+    figura ? ayuda("Con un golpe corto sonando, mueve este número hasta que las repeticiones caigan en la figura. Queda guardado para todos los presets y para el Estudio.") : null,
+    deslizador(x, "delay_feedback", "Feedback", -1, 127, 1, sinNumero),
+    deslizador(x, "delay_width", "Width (estéreo)", -1, 127, 1, sinNumero),
+    deslizador(x, "delay_ratio", "Ratio izquierda:derecha", -1, 12, 1, (v) => v < 0 ? "no lo toca" : RATIOS_DELAY[v]),
+    deslizador(x, "delay_slew", "Slew", -1, 127, 1, sinNumero),
+  ].filter(Boolean));
+}
+
 function panelCircuit() {
   const x = cfg.circuit;
   const envios = ENVIOS_CIRCUIT.filter(([k]) => x[k] >= 0).map(([k, n]) => `${n.toLowerCase()} ${x[k]}`);
@@ -2500,6 +2528,7 @@ function panelCircuit() {
         x.subida_filtro ? deslizador(x, "filtro_hasta", "Hasta dónde llega", 1, 63, 1, (v) => `${v} (${x.filtro_tipo === "pasa_bajos" ? "CC " + (64 - v) : "CC " + (64 + v)})`) : null,
         ayuda("CC 74 en el canal de proyecto: 64 = apagado, menos = pasa bajos, más = pasa altos. Al parar (Stop) también vuelve a 64."),
       ]),
+      grupoDelayCircuit(x),
       grupoBateriaCircuit(),
       grupo("g-ci-midi", "Salida MIDI", `${salidaTexto({salida: x.salida, canal: x.canal_control})}`, [
         el("div", {className: "dos"}, [destinoDe(x, renderMotores), numeroDe(x, "canal_control", "Canal de proyecto", 1, 16, renderMotores)]),

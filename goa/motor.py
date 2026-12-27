@@ -114,6 +114,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.subida_final = None    # subida pedida para los últimos N compases de la parte
         self.relanzar_parte = False  # «quedarse» cuando la parte siguiente ya entraba
         self.scatter_nota = None     # (salida, canal, nota) del pad de Scatter apretado
+        self.circuit_delay = {}      # NRPN del delay ya mandado: número -> (salida, canal, valor)
         self.circuit_envios = {}     # cc -> {"valor", "obj", "desde", "p0", "largo"}: envíos de la Circuit
         self._bateria_reiniciar()
         self._filtro_grupo_reiniciar()
@@ -735,6 +736,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.subida, self.subida_pedida, self.subida_final = None, None, None
         self._bateria_reiniciar()
         self._filtro_grupo_reiniciar()
+        self.circuit_delay = {}
         self.circuit_envios = {}   # en cada Start los envíos se vuelven a mandar (por si los moviste a mano)
         self.corriendo = True
         self.looper_pendiente = None

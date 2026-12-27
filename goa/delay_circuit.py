@@ -1,0 +1,41 @@
+"""Delay de la Circuit Tracks: presets propios, mandados por NRPN al canal de proyecto.
+
+NRPN 1:7 sync (0-35), 1:8 feedback, 1:9 width, 1:10 ratio izquierda/derecha (0-12),
+1:11 slew. Novation publica la tabla del ratio (0 = 1:1, 2 = 3:4, 4 = 2:3) pero no qué
+número de sync es cada figura: esos se buscan de oído una vez (sección «delay_sync»).
+La reverb va en otros NRPN (1:18-20): no se toca.
+"""
+
+FIGURAS = (("n1_16", "1/16"), ("n1_16p", "1/16 con puntillo"), ("n1_8", "1/8"),
+           ("n1_8p", "1/8 con puntillo"), ("n1_4", "1/4"))
+
+# clave -> (nombre, figura, feedback, width, ratio)
+PRESETS = {
+    "galope": ("Lead galope", "n1_16p", 55, 127, 0),
+    "goa": ("Clásico Goa", "n1_8p", 70, 110, 0),
+    "negra": ("Negra espacial", "n1_4", 60, 100, 0),
+    "cruzado": ("Cruzado 3:4", "n1_8", 65, 127, 2),
+    "zenon": ("Zenon seco", "n1_16", 30, 60, 0),
+    "rise": ("Cola de rise", "n1_8p", 100, 127, 4),
+}
+
+
+def valores_preset(clave):
+    """Los ajustes de un preset con las claves de la sección «circuit» ({} si no existe)."""
+    if clave not in PRESETS:
+        return {}
+    _, figura, feedback, width, ratio = PRESETS[clave]
+    return {"delay_figura": figura, "delay_feedback": feedback, "delay_width": width, "delay_ratio": ratio}
+
+
+def parametros(c, numeros):
+    """[(número NRPN 1:x, valor)] de lo que hay que fijar; -1 o vacío = no se toca."""
+    figura = c.get("delay_figura") or ""
+    pares = ((7, (numeros or {}).get(figura, -1) if figura else -1), (8, c.get("delay_feedback", -1)),
+             (9, c.get("delay_width", -1)), (10, c.get("delay_ratio", -1)), (11, c.get("delay_slew", -1)))
+    return [(n, int(v)) for n, v in pares if int(v) >= 0]
+
+
+def nrpn(numero, valor):
+    """Los tres CC de un NRPN del banco 1: [(cc, valor)]."""
+    return [(99, 1), (98, numero), (6, valor)]

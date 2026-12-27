@@ -28,6 +28,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import delay_circuit
 from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 
 log = logging.getLogger("goa.estudio")
@@ -229,6 +230,8 @@ def _validar(datos, salidas_validas=None):
             partes[-1]["escena"] = str(p["escena"])[:24]      # la escena del Taller que arma esta parte
         if p.get("punto"):
             partes[-1]["punto"] = _num(p.get("punto"), 0, 0, 3)   # ★1, ★2, ★3: las escenas que se componen a mano
+        if str(p.get("delay")) in delay_circuit.PRESETS:
+            partes[-1]["delay"] = str(p["delay"])      # delay propio de la parte (si no, el del tema)
         cr = p.get("cria")
         if isinstance(cr, dict):      # rellenada desde la ★ (Taller): su seed y su candado
             partes[-1]["cria"] = {"seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
@@ -546,6 +549,19 @@ def _casa(escala, semis, modo):
         g = iv.index(semis % 12) - (len(iv) if semis < 0 else 0)
         return (g + len(iv) if g < -4 else g), 0     # el bajo no se hunde
     return 0, semis
+
+
+def aplicar_delay(a, cfg, mensajes):
+    """Al empezar cada parte, el delay de la Circuit que le toca (el suyo o el del tema)."""
+    c = (cfg or {}).get("circuit") or {}
+    destino = (c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1)
+    tema, x = (a.get("tema") or {}).get("delay", ""), 0
+    for parte in a.get("partes") or []:
+        valores = delay_circuit.valores_preset(parte.get("delay") or tema)
+        for numero, valor in delay_circuit.parametros(valores, (cfg or {}).get("delay_sync")):
+            mensajes.setdefault(x, []).extend((destino[0], "control_change", destino[1], cc, v)
+                                              for cc, v in delay_circuit.nrpn(numero, valor))
+        x += parte["compases"] * TICKS_POR_COMPAS
 
 
 def anunciar_cambios(a, eventos, pistas):
@@ -1105,7 +1121,9 @@ def validar_tema(t):
             "tonica": ton, "escala": esc,
             # Para el vivo: el proyecto de la Circuit de este tema (1-64, 0 = no cambia) y la escena de la MC-101
             # (1-128, 0 = no cambia; un proyecto de la MC-101 para todo el set, una escena por tema).
-            "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128)}
+            "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128),
+            # Delay de la Circuit para todo el tema (goa/delay_circuit.py; "" = no lo toca).
+            "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else ""}
 
 
 def _grados(texto):
@@ -2459,6 +2477,7 @@ class Estudio:
             aplicar_transiciones(dict(a, transiciones=transiciones + fills), eventos, mensajes, pistas, hay_solo)
         if not limpio:
             anunciar_cambios(a, eventos, pistas)
+        aplicar_delay(a, getattr(self, "cfg", None), mensajes)
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
         self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),

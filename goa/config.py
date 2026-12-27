@@ -431,7 +431,17 @@ ESQUEMA_SECCIONES["circuit"] = {
     "subida_filtro": (bool, False, None, None),
     "filtro_tipo": (str, "pasa_altos", None, ("pasa_altos", "pasa_bajos")),
     "filtro_hasta": (int, 40, 1, 63),
+    # Delay propio (goa/delay_circuit.py), va en las escenas. Vacío o -1 = no lo toca.
+    "delay_figura": (str, "", None, ("", "n1_16", "n1_16p", "n1_8", "n1_8p", "n1_4")),
+    "delay_feedback": (int, -1, -1, 127),
+    "delay_width": (int, -1, -1, 127),
+    "delay_ratio": (int, -1, -1, 12),
+    "delay_slew": (int, -1, -1, 127),
 }
+
+# Qué número de sync del delay (0-35) es cada figura en la Circuit: de la máquina, no va en las
+# escenas. -1 = todavía no lo buscaste (el sync no se manda).
+ESQUEMA_SECCIONES["delay_sync"] = {k: (int, -1, -1, 35) for k in ("n1_16", "n1_16p", "n1_8", "n1_8p", "n1_4")}
 
 # Batería de la Circuit en los rises y fills (goa/bateria.py). Es de la máquina, no va en las
 # escenas. `sample_d1..4`: el sample que tienes normalmente en cada Drum (-1 = no lo sé): solo
