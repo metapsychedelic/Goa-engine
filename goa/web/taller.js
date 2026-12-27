@@ -850,6 +850,8 @@ const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácid
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"], ["Goa to Psy", "goapsy"], ["Mis MIDIs", "biblioteca"]];
 const motorDe = (pista) => (E.motores.find((x) => x.id === pista) || {id: pista, nombre: pista, salida: "", canal: 1});
+// El nombre de cada patch, del pack cargado en la Circuit (goa/patches_circuit.py).
+const nombrePatchCi = (t, i) => { const x = sinteCircuit(t) && (listaDe("/api/patches_circuit").nombres || [])[i]; return x ? ` · ${x}` : ""; };
 const nombreInst = (t) => motorDe(t.pista).nombre;
 const textoEstilo = (t) => (tipoMotor(t.pista) === "pads" ? String(t.estilo).replace(/_/g, "–") : NOMBRES_ESTILO[t.estilo] || t.estilo || "");
 // La máquina de la pista (por su salida) dice qué CC son el filtro y la resonancia.
@@ -1055,7 +1057,7 @@ function tarjetaInst(t) {
       el("span", {textContent: "Oct " + (t.octava > 0 ? "+" : "") + t.octava}),
       boton("+", () => hacer(async () => { t.octava = Math.min(4, t.octava + 1); }), {title: "Subir octava", ariaLabel: `Subir octava ${nombreInst(t)}`})]),
     el("div", {className: "ctls"}, [
-      el("label", {className: "ctl"}, [el("span", {textContent: "Patch"}), selector(String(t.patch || 0), [["0", "Sin cambio"], ...[...Array(128).keys()].map((i) => [String(i + 1), String(i + 1)])],
+      el("label", {className: "ctl"}, [el("span", {textContent: "Patch"}), selector(String(t.patch || 0), [["0", "Sin cambio"], ...[...Array(128).keys()].map((i) => [String(i + 1), String(i + 1) + nombrePatchCi(t, i)])],
         (v) => hacer(async () => { t.patch = +v; if (t.patch) { await midi(t, {pc: t.patch}); const n = sinteCircuit(t); if (n) await reponerFx(n); } }), `Patch ${nombreInst(t)}`, true)]),
       el("label", {className: "ctl", title: `Máquina: ${cc.maquina}`}, [el("span", {textContent: "Filtro"}), selector(t.filtro == null ? "no" : "si", [["no", "Como esté en la máquina"], ["si", "Fijar para esta escena"]],
         (v) => hacer(async () => { t.filtro = v === "si" ? 90 : null; t.reso = v === "si" ? 40 : null; if (v === "si") { await midi(t, {cc: cc.corte, valor: 90}); await midi(t, {cc: cc.reso, valor: 40}); } }), `Filtro ${nombreInst(t)}`)]),

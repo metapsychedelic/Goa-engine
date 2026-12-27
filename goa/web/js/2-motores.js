@@ -803,6 +803,57 @@ function panelBiblioteca(s) {
     ayuda("El loop va en grados sobre la nota larga: cambia con la nota larga, los pads (seguir pads, guiada), el viaje y el modo según la energía. Mutación, molde, Déjà vu, polimetría, canon, octava, techo, swing y lo demás de abajo se aplican encima, como en cualquier secuencia. Con «Al azar con la seed», «Otra» (en Variante) elige otro clip del tipo y pack."),
   ];
 }
+// Ajustes → Patches de la Circuit: el pack, y cómo adapta Yantra lo que manda al patch que suena.
+async function pedirPatchesCi(cuerpo, ruta) {
+  try {
+    const r = await fetch(ruta || "/api/patches_circuit", {method: "POST", headers: {"Content-Type": ruta ? "application/octet-stream" : "application/json"}, body: ruta ? cuerpo : JSON.stringify(cuerpo)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "No se pudo guardar");
+    PATCHES_CI = d; renderPatchesCi(); renderMotores();
+    if (d.texto) aviso(d.texto);
+  } catch (e) { aviso(e.message, true); }
+}
+function sinteCi(x, n) {
+  const p = x.perfil, a = x.ajuste, op = PATCHES_CI.opciones;
+  const elegir = el("select", {"aria-label": `Patch del Synth ${n}`, onchange: () => { if (+elegir.value) pedirPatchesCi({probar: +elegir.value, synth: n}); }}, [
+    el("option", {value: 0, textContent: x.patch ? "—" : "No sé cuál suena: elígelo", selected: !x.patch}),
+    ...PATCHES_CI.nombres.map((t, k) => el("option", {value: k + 1, textContent: `${k + 1} · ${t}`, selected: x.patch === k + 1}))]);
+  const paso = (txt, k, v) => el("button", {type: "button", textContent: txt, onclick: () => pedirPatchesCi({patch: x.patch, [k]: v})});
+  return el("div", {style: "display:flex;flex-direction:column;gap:6px;margin:8px 0"}, [
+    campo(`Synth ${n}`, elegir),
+    p ? ayuda([p.modo_nombre + (p.modo < 2 ? " (de un acorde suena una nota)" : ""), p.glide ? "con glide: los slides se deslizan" : "sin glide", p.sensible ? "la fuerza le mueve el sonido" : "casi no responde a la fuerza",
+      p.cc === 74 ? "filtro directo" : `el filtro lo abre la macro ${p.cc - 79}`, `punto ${x.punto} de 127`].join(" · ")) : null,
+    p ? el("div", {className: "fila", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap"}, [
+      el("span", {textContent: `Octava de este patch: ${a.octava > 0 ? "+" : ""}${a.octava}`}), paso("−", "octava", a.octava - 1), paso("+", "octava", a.octava + 1),
+      el("span", {textContent: `Fuerza: ${a.fuerza < 0 ? `${op.fuerza < 0 ? "automática" : "la general"} (${x.fuerza || "sin tocar"})` : a.fuerza || "sin tocar"}`}),
+      paso("−", "fuerza_patch", Math.max(0, (a.fuerza < 0 ? x.fuerza || 96 : a.fuerza) - 5)), paso("+", "fuerza_patch", Math.min(127, (a.fuerza < 0 ? x.fuerza || 96 : a.fuerza) + 5)),
+      a.fuerza < 0 ? null : paso("Usar la general", "fuerza_patch", -1)].filter(Boolean)) : null].filter(Boolean));
+}
+function renderPatchesCi() {
+  const caja = $("patches_ci_resto");
+  if (!caja) return;
+  cargarPatchesCi();
+  const d = PATCHES_CI;
+  const input = el("input", {type: "file", accept: ".circuittrackspack,.zip", style: "display:none", onchange: () => { if (input.files[0]) pedirPatchesCi(input.files[0], "/api/patches_circuit/subir"); input.value = ""; }});
+  const subir = el("button", {type: "button", className: "prim", textContent: d && d.packs.length ? "Subir otro pack" : "Subir pack de la Circuit", onclick: () => input.click()});
+  if (!d) { caja.replaceChildren(el("span", {className: "mut", textContent: "Cargando…"})); return; }
+  const pack = el("select", {"aria-label": "Pack cargado en la Circuit", onchange: () => pedirPatchesCi({usar: pack.value})}, d.packs.map((k) => el("option", {value: k, textContent: k, selected: k === d.usar})));
+  const auto = d.opciones.fuerza < 0;
+  const fuerza = el("input", {type: "number", min: 0, max: 127, value: auto ? 120 : d.opciones.fuerza, "aria-label": "Fuerza en la Circuit", onchange: () => pedirPatchesCi({fuerza: Math.max(0, +fuerza.value || 0)})});
+  const modoFuerza = segmentado([["auto", "Automática"], ["fija", "Elegida"]], auto ? "auto" : "fija", (v) => pedirPatchesCi({fuerza: v === "auto" ? -1 : 120}), 2);
+  const si = el("input", {type: "checkbox", checked: d.opciones.adaptar, onchange: () => pedirPatchesCi({adaptar: si.checked})});
+  caja.replaceChildren(...[input,
+    d.packs.length ? campo("Pack cargado en la Circuit", pack) : ayuda("Sube el mismo .circuittrackspack que cargaste con Components: Yantra lee sus 128 patches y se adapta al que suene."),
+    subir,
+    el("label", {style: "display:flex;gap:8px;align-items:center"}, [si, "Adaptar lo que Yantra manda a los sintes de la Circuit"]),
+    campo("Fuerza de las notas", modoFuerza),
+    auto ? ayuda("Según el patch: 104 si la fuerza le mueve el sonido (todo el pack 2 de Goa to Psytrance) y 120 si no. Los acentos se mantienen.") : campo("Fuerza (0 = sin tocar)", fuerza),
+    ...(d.packs.length ? d.sintes.map((x, k) => sinteCi(x, k + 1)) : []),
+    d.packs.length ? el("button", {type: "button", textContent: "Ver el patch que suena ahora", onclick: () => cargarPatchesCi(true)}) : null,
+    ayuda("El filtro sale por la macro que lo abre en cada patch: 67 es como viene, menos cierra y más abre; al terminar una subida vuelve a su punto."),
+    ayuda("Importante: deja el proyecto de la Circuit en escala cromática (vista Scales) y guárdalo. Con otra escala, la Circuit corre las notas de Yantra que no estén en ella, y eso no se puede cambiar por MIDI."),
+  ].filter(Boolean));
+}
 function botonSubirBiblioteca() {
   const input = el("input", {type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
     const f = input.files[0];
@@ -823,6 +874,7 @@ function botonSubirBiblioteca() {
     el("button", {type: "button", className: "prim", textContent: BIB && BIB.resumen.total ? "Reemplazar biblioteca.json" : "Subir biblioteca.json", onclick: () => input.click()})]);
 }
 function renderBibliotecaAjustes() {
+  renderPatchesCi();
   const caja = $("biblioteca_resto");
   if (!caja) return;
   cargarBiblioteca();

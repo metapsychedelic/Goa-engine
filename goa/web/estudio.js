@@ -1200,6 +1200,11 @@ function pintarGenerar(cont, obj) {
 
 // Goa to Psytrance (goa/goapsy.py) y la biblioteca de MIDIs en Generar.
 const LISTAS_E = {};
+// « nombre» del patch: el que se guardó o, en un sinte de la Circuit, el del pack cargado.
+function nombreParche(p, prog, nombre) {
+  const x = nombre || (/circuit/i.test(p.salida || "") && [1, 2].includes(+p.canal) && (listaE("/api/patches_circuit", pintar).nombres || [])[+prog - 1]);
+  return x ? " " + x : "";
+}
 function listaE(ruta, repintar) {
   if (!LISTAS_E[ruta]) { LISTAS_E[ruta] = {}; fetch(ruta).then((r) => r.json()).then((d) => { LISTAS_E[ruta] = d; repintar(); }).catch(() => { delete LISTAS_E[ruta]; }); }
   return LISTAS_E[ruta];
@@ -1372,7 +1377,7 @@ function capaAuto(p, ancho, alto) {
     capa.title = nombreCC(ccVisto(p));
   }
   for (const [paso, prog, nombre] of p.patches || []) {
-    capa.append(el("div", {className: "es-patch", style: {left: xp(paso) + "px"}, textContent: `P${prog}${nombre ? " " + nombre : ""}`}));
+    capa.append(el("div", {className: "es-patch", style: {left: xp(paso) + "px"}, textContent: `P${prog}${nombreParche(p, prog, nombre)}`}));
   }
   return capa;
 }
@@ -1580,12 +1585,16 @@ function pintarTabAuto(raiz) {
   const b = o && o.pista === p.id ? o.b : totalCompases() * 16;
   // Patches
   const lista = el("div", {className: "auto-patches"}, (p.patches || []).length ? p.patches.map((x, k) => el("span", {className: "auto-chip"}, [
-    `${pasoTexto(x[0])} · ${x[1]}${x[2] ? " " + x[2] : ""}`,
+    `${pasoTexto(x[0])} · ${x[1]}${nombreParche(p, x[1], x[2])}`,
     el("button", {type: "button", textContent: "×", title: "Quitar este cambio", onclick: () => cambio(() => { p.patches.splice(k, 1); })})]))
     : [el("span", {className: "es-ayuda", textContent: "Sin cambios: suena el patch que tenga la máquina."})]);
   const num = el("input", {type: "number", min: 0, max: 128, value: (p.patches || []).slice(-1)[0]?.[1] || 1, style: {width: "64px"}, "aria-label": "Número de patch",
     title: "0 = sin cambio de patch aquí (suena el que tenga la máquina)"});
   const nom = el("input", {type: "text", placeholder: "nombre (opcional)", maxLength: 32, style: {width: "140px"}, "aria-label": "Nombre del patch"});
+  // En un sinte de la Circuit, el nombre sale del pack cargado (goa/patches_circuit.py).
+  const deCircuit = /circuit/i.test(p.salida || "") && [1, 2].includes(+p.canal);
+  const ponerNombre = () => { const x = deCircuit && (listaE("/api/patches_circuit", pintar).nombres || [])[+num.value - 1]; if (x) nom.value = x.slice(0, 32); };
+  num.oninput = ponerNombre; ponerNombre();
   cuerpo.append(grupo(`Patches · ${p.nombre}`, el("div", {className: "auto-fila"}, [lista,
     el("span", {className: "auto-fila"}, [`En ${pasoTexto(a)}:`, num, nom, boton("Poner patch", () => {
       const prog = Math.max(0, Math.min(128, parseInt(num.value) || 0));

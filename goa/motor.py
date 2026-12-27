@@ -23,6 +23,7 @@ from .motor_bateria import BateriaMotor
 from .motor_filtro import FiltroMotor
 from .motor_forma import FormaMotor
 from .pads import ACORDES, Pads, _cerca
+from .patches_circuit import Fijo, Reposo
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO, Secuencia, celda_molde
 from .obertura import Obertura
 from .texturas import Texturas
@@ -617,6 +618,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 continue
             self.parches[(salida, canal)] = ccs
             for cc, v in ccs:
+                v = Fijo(v)
                 if self.corriendo and (salida, canal) in recien:
                     self.cc_pendientes.append((self.tick + 3, salida, canal, cc, v))
                 else:
@@ -1534,7 +1536,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                  if siguen and s.activa and s.goapsy is not None and s.goapsy["filtro"] != "no"}
         for clave in [k for k in self.filtros_goapsy if k not in vivos]:
             salida, canal, cc = clave
-            self.enviar(salida, "control_change", canal, cc, self.filtros_goapsy.pop(clave))
+            self.enviar(salida, "control_change", canal, cc, Reposo(self.filtros_goapsy.pop(clave)))
             for s in self.secuencias:
                 if (s.salida, s.canal, s.cc_filtro) == clave:
                     s.roll_cc = None

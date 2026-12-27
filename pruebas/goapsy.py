@@ -66,7 +66,7 @@ def moldes():
             distintas.add(v)
             ataques = sorted({n[0] for n in v})
             sigue = dict(zip(ataques, ataques[1:] + [FIN]))
-            bien = (all(0 <= t < FIN and d >= 1 and t + d <= sigue[t] and 1 <= f <= 127 and o <= 36 for t, o, d, f in v)
+            bien = (all(0 <= t < FIN and d >= 1 and t + d <= sigue[t] + goapsy.LIGADO and 1 <= f <= 127 and o <= 36 for t, o, d, f in v)
                     and v == goapsy.linea(f"S{k}", op)[1] and abs(len(v) - len(base)) <= max(2, len(base) * 0.1))
             if m["tipo"] != "dosvoces":
                 bien = bien and {n[1] % 12 for n in v} <= clases
@@ -75,7 +75,7 @@ def moldes():
         if len(distintas) < 8:
             pocas.append((m["n"], len(distintas)))
         todo &= json.dumps(m, sort_keys=True) == json.dumps(next(x for x in goapsy.moldes() if x["id"] == m["id"]), sort_keys=True)
-    todo &= ok(not choca, f"{len(goapsy.moldes())} moldes × 40 seeds: dentro de 8 compases, sin pisarse, en sus alturas y repetibles {choca[:4]}")
+    todo &= ok(not choca, f"{len(goapsy.moldes())} moldes × 40 seeds: dentro de 8 compases, sin pisarse (salvo los ligados), en sus alturas y repetibles {choca[:4]}")
     todo &= ok(not [p for p in pocas if p[1] < 3], f"cada molde da variaciones distintas (menos de 8: {pocas})")
     return todo
 
@@ -137,6 +137,12 @@ def main():
     curva = modulacion.en_clip(v["filas"], [], FIN)[74]
     todo &= ok(abs(curva[0][1] - goapsy.filtro("A", goapsy.opciones({}))[0]) <= 3 and len(curva) > 8, "y suena con los mismos valores")
     todo &= ok(goapsy.modula("A", {}, "Otra") is None and goapsy.modula("A", {"goapsy_filtro": "no"}, "MC-101") is None, "sin máquina conocida o sin filtro, no agrega modulación")
+
+    print("\nLigados")
+    notas = [(0, 0, 14, 100), (12, 1, 4, 100), (24, 0, 14, 100), (36, 3, 4, 100), (36, 7, 4, 100), (48, 0, 20, 100), (60, 0, 4, 100)]
+    d = {(t, o): x for t, o, x, _f in goapsy._sin_pisar(notas)}
+    todo &= ok(d[(0, 0)] == 14 and d[(12, 1)] == 4, "una nota que pisaba a la siguiente la pisa: el sinte desliza")
+    todo &= ok(d[(24, 0)] == 12 and d[(48, 0)] == 12, "ni hacia un acorde ni hacia la misma nota")
 
     print("\nMoldes en biblioteca.json")
     clip = {"id": "c1", "n": "x", "pk": "p", "tipo": "riff", "escala": "frigio", "compases": 1, "voces": {"alta": [[0, 1, 0, 0, 0, 100]]}}

@@ -30,6 +30,8 @@ from pathlib import Path
 
 from . import delay_circuit, fx_circuit
 from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
+from . import goapsy
+from .patches_circuit import Reposo
 
 log = logging.getLogger("goa.estudio")
 
@@ -2639,15 +2641,17 @@ class Estudio:
                     del d[t]
                 for t, v in salen[cc]:
                     d[ini + t] = v
-                d.setdefault(fin, fs[0]["centro"] if vuelve is None else vuelve)
+                # Lo que dibuja «Goa to Psytrance» parte de 0: al terminar vuelve abierto (o al punto del patch), no a 0.
+                base = Reposo(110) if fs[0].get("semilla") == goapsy.MARCA else fs[0]["centro"]
+                d.setdefault(fin, base if vuelve is None else vuelve)
                 aqui = antes(cc, ini) if de_aqui[cc] else None
-                self.reposos.setdefault(canal, fs[0]["centro"] if aqui is None else aqui)
+                self.reposos.setdefault(canal, base if aqui is None else aqui)
         for t in list(autos):
             autos[t] = [x for x in autos[t] if (x[0], x[1]) not in solo_clip]
         for (pid, cc), d in solo_clip.items():
             p, pts, ultimo = pistas[pid], [], None
             for t, v in sorted(d.items()):
-                if v == ultimo:
+                if v == ultimo and not isinstance(v, Reposo):
                     continue
                 if pts and t - pts[-1][0] > modulacion.PASO_CC:
                     pts.append([t - 1, ultimo])      # se mantiene hasta aquí (al saltar el loop no se inventa una rampa)
