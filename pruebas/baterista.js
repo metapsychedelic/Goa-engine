@@ -64,6 +64,14 @@ for (const estilo of estilos) for (const id of ["c3", "m42", "m37", "m44", "c4",
 }
 console.log(`⟳ cambia la voz en ${(100 * cambio / n).toFixed(0)} %`); assert(cambio / n > 0.6);
 
+// Lo mismo con el bombo y la caja (van dobladas: cambian juntas y nadie más se mueve).
+for (const estilo of estilos) for (const papel of ["caja", "bombo"]) {
+  const kit = KITS.entero, ids = kit.filter((x) => x.papel === papel).map((x) => x.id), o = {...opc(estilo, "entero", 1), variacion: 1, ghost: 1, seeds: B.semillas(al)}, a = B.componer(o);
+  let alguna = 0;
+  for (const {g} of B.opciones(o, 3, ids, al)) { for (const x of kit) if (x.papel !== papel) assert.deepStrictEqual(g.notas[x.id], a.notas[x.id], `${estilo}: rehacer ${papel} movió ${x.id}`); alguna += ids.some((id) => JSON.stringify(g.notas[id]) !== JSON.stringify(a.notas[id])); }
+  assert(alguna || (papel === "caja" && B.ESTILOS[estilo].entra) || B.ESTILOS[estilo].sinBombo, `${estilo}: rehacer ${papel} no cambió nada`);
+}
+
 // Con candado, la voz queda igual y las demás la escuchan.
 { const o = {...opc("goa", "dosHats", 1), seeds: B.semillas(al)}, a = B.componer(o), b = B.componer({...o, seeds: B.semillas(al), fijas: {m37: a.notas.m37, c3: a.notas.c3}});
   assert.deepStrictEqual(b.notas.m37, a.notas.m37); assert.deepStrictEqual(b.notas.c3, a.notas.c3); assert.notDeepStrictEqual(b.notas.m44, a.notas.m44); }

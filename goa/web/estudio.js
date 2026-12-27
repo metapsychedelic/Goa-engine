@@ -3816,19 +3816,19 @@ function pintarGenerarBateria(cont, obj, p) {
       onchange: (ev) => { BAT.humano = ev.target.value / 100; rep(); }})),
     pistaJunto(p) ? el("label", {className: "es-check", title: "Un solo beat para las dos máquinas, compuesto junto: cada sonido tiene su papel y escucha a los demás"}, [
       el("input", {type: "checkbox", checked: BAT.juntas !== false, onchange: (ev) => { BAT.juntas = ev.target.checked; guardarBat(); pintarEditor(); }}),
-      `Circuit + MC-101 juntas (también en «${pistaJunto(p).nombre}»)`]) : null,
+      `Circuit + MC-101 juntas (también en «${pistaJunto(p).nombre}»)`]) : "",
     p.tipo === "kit" ? el("label", {className: "es-check", title: "El bombo y la caja los toca la Circuit: el kit suma hats, shaker, ride y percusiones"}, [
-      el("input", {type: "checkbox", checked: BAT.soloCapas, onchange: (ev) => { BAT.soloCapas = ev.target.checked; rep(); }}), "Sin bombo ni caja en el kit (los lleva la Circuit)"]) : null);
+      el("input", {type: "checkbox", checked: BAT.soloCapas, onchange: (ev) => { BAT.soloCapas = ev.target.checked; rep(); }}), "Sin bombo ni caja en el kit (los lleva la Circuit)"]) : "");
   } else {
     cont.append(grupo("Fill", el("select", {onchange: (ev) => { BAT.fill = ev.target.value; rep(); }},
       Object.entries(E.fills || {}).map(([k, t]) => el("option", {value: k, textContent: t.split(":")[0], title: t, selected: BAT.fill === k})))),
     grupo("Largo", el("div", {className: "x-chips"}, [4, 6, 8, 12, 16].map((n) => boton(`${n} pasos`, () => { BAT.pasosFill = n; rep(); }, {"aria-pressed": BAT.pasosFill === n ? "true" : "false"})))),
     ["mezcla", "baterista"].includes(BAT.fill) ? el("label", {className: "es-check", title: "Al aceptar, un golpe en el carril FX en el uno siguiente (el sonido del carril FX: crash)"}, [
-      el("input", {type: "checkbox", checked: BAT.crash !== false, onchange: (ev) => { BAT.crash = ev.target.checked; rep(); }}), "Vuelve con crash en el uno"]) : null,
+      el("input", {type: "checkbox", checked: BAT.crash !== false, onchange: (ev) => { BAT.crash = ev.target.checked; rep(); }}), "Vuelve con crash en el uno"]) : "",
     ["mezcla", "baterista"].includes(BAT.fill) ? grupo("Quién toca", el("div", {className: "x-chips"}, [["bombo", "Bombo"], ["caja", "Caja"], ["tom", "Toms (fila «Tom» del kit)"]].map(([v, t]) => {
       const vs = BAT.voces || ["bombo", "caja"];
       return boton(t, () => { BAT.voces = vs.includes(v) ? vs.filter((x) => x !== v) : [...vs, v]; rep(); }, {"aria-pressed": vs.includes(v) ? "true" : "false"});
-    }))) : null);
+    }))) : "");
   }
   const desc = BAT.modo === "beat" ? "El beat se compone entero, con todos los sonidos como un solo kit. Si cambias qué sonidos hay, se reparten los papeles de nuevo." : (E.fills || {})[BAT.fill];
   if (desc) cont.append(el("p", {className: "es-ayuda", textContent: desc}));

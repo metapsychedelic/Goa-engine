@@ -324,9 +324,10 @@
     const L = new Map(), rol = {}, fijas = o.fijas || {};           // id → línea; id → papel que le tocó
     const bombo = hacerBombo(o, E, brk), caja = hacerCaja(o, E, brk, guia);
     const de0 = new Set();                                          // líneas que ya vienen en fuerza MIDI
-    de("bombo").forEach((x, i) => { L.set(x.id, i ? new Map([...bombo].filter(([, v]) => v >= 80)) : bombo); rol[x.id] = "bombo"; de0.add(x.id); });
+    const ponerBombo = (b) => de("bombo").forEach((x, i) => { if (!fijas[x.id]) L.set(x.id, i ? new Map([...b].filter(([, v]) => v >= 80)) : b); rol[x.id] = "bombo"; de0.add(x.id); });
     const cajas = de("caja"), deGhosts = cajas.length > 1 ? Math.floor(dado(o.seeds.caja, "quien")() * cajas.length) : 0;
-    cajas.forEach((x, i) => { L.set(x.id, new Map([...caja.firme, ...(i === deGhosts ? [...caja.ghosts].filter(([p]) => !caja.firme.has(p)) : [])])); rol[x.id] = "caja"; de0.add(x.id); });
+    const ponerCaja = (k, sin = new Set()) => cajas.forEach((x, i) => { if (!fijas[x.id]) L.set(x.id, new Map([...k.firme, ...(i === deGhosts ? [...k.ghosts].filter(([p]) => !k.firme.has(p) && !sin.has(p)) : [])])); rol[x.id] = "caja"; de0.add(x.id); });
+    ponerBombo(bombo); ponerCaja(caja);
 
     // Lo que suena, por registro (sin contar `menos`): es lo que escucha la voz que se está escribiendo.
     const suena = (menos) => {
@@ -404,6 +405,14 @@
       L.set(id, buscar(papelNuevo, x.papel, o, E, suena(id), metas[id] || Math.max(1, L.get(id).size / o.compases), r, L.get(id)));
       rol[id] = papelNuevo;
       if (reg === "cerrado" && !o.doblar) despejar(x);
+    }
+
+    // Bombo o caja rehechos solos: los demás siguen como estaban, y los ghosts nuevos les hacen lugar.
+    if (o.seeds.bombo2) ponerBombo(hacerBombo(Object.assign({}, o, {seeds: Object.assign({}, o.seeds, {bombo: o.seeds.bombo2})}), E, brk));
+    if (o.seeds.caja2) {
+      const medios = new Set(hay.filter((x) => REGISTRO[x.papel] === "medio" && L.has(x.id)).flatMap((x) => [...L.get(x.id).keys()]));
+      const otroBrk = BREAKS[o.quiebre] || dado(o.seeds.caja2, "break").de(Object.values(BREAKS));
+      ponerCaja(hacerCaja(Object.assign({}, o, {seeds: Object.assign({}, o.seeds, {caja: o.seeds.caja2})}), E, otroBrk, guia), medios);
     }
 
     // El abierto corta al cerrado (salvo que lo deje mudo).
@@ -535,7 +544,7 @@
   // Varias opciones distintas entre sí. `solo`: rehace solo esas voces de `o` (las demás quedan como están).
   function opciones(o, cuantas = 8, solo = null, al = Math.random) {
     const nueva = () => { const s = semillas(al), x = solo ? Object.assign({}, o, {propias: [...(o.propias || []).filter(([id]) => !solo.includes(id)), ...solo.map((id, i) => [id, s.base + i])],
-      seeds: Object.assign({}, o.seeds, solo.some((id) => papelesDe(o)[id] === "bombo") ? {bombo: s.bombo} : {}, solo.some((id) => papelesDe(o)[id] === "caja") ? {caja: s.caja} : {})}) : Object.assign({}, o, {seeds: s, propias: []}); return {o: x, g: componer(x)}; };
+      seeds: Object.assign({}, o.seeds, solo.some((id) => papelesDe(o)[id] === "bombo") ? {bombo2: s.bombo} : {}, solo.some((id) => papelesDe(o)[id] === "caja") ? {caja2: s.caja} : {})}) : Object.assign({}, o, {seeds: s, propias: []}); return {o: x, g: componer(x)}; };
     const todas = Array.from({length: cuantas * 5}, nueva).map((x) => Object.assign(x, {n: calidad(x.g, o)})).sort((a, b) => b.n - a.n).slice(0, cuantas * 3), res = [todas.shift()];
     while (res.length < cuantas && todas.length) {
       const k = todas.map((x, i) => [Math.min(...res.map((y) => distancia(x.g, y.g, o, solo))) * 3 + x.n, i]).sort((a, b) => b[0] - a[0])[0][1];

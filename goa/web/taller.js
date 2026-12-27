@@ -1335,7 +1335,7 @@ function mutarEstado(x, modo) {
     b.densidad = tope(b.densidad + 15 * d, 10, 100); b.sincopa = tope(b.sincopa + 8 * d, 0, 100); b.frase = tope(b.frase + 10 * d, 0, 100);
     b.control = Object.assign({}, b.control, {energia: tope(((b.control || {}).energia || 4) + d, 1, 4)});
     // Variación: otras voces encima del mismo bombo y caja (el pulso se reconoce).
-    if (modo === "igual" && b.seeds) { const nuevas = Baterista.semillas(); b.propias = []; b.seeds = Object.assign({}, nuevas, {bombo: b.seeds.bombo, caja: b.seeds.caja}); }
+    if (modo === "igual" && b.seeds) { const nuevas = Baterista.semillas(); b.propias = []; b.seeds = Object.assign({}, nuevas, {bombo: b.seeds.bombo2 || b.seeds.bombo, caja: b.seeds.caja2 || b.seeds.caja}); }
     b.hist = []; b.toques = d < 0 ? b.toques : b.toques;
   }
   const otra = (r) => r && Object.assign({}, r, {nivel: tope(r.nivel + 0.2 * d, 0.1, 1)}, modo === "igual" ? {sp: r.sp + "v", giro: (r.giro || r.sp) + "v"} : {});
