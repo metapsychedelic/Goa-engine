@@ -2486,7 +2486,9 @@ def crear_servidor(ctx, puerto):
                 else:
                     j_pap = [x for x in (junto.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
                     j_notas, j_capas = None, False
-            for k in range(cuantas):
+            es_beat = datos.get("modo") != "fill"
+            # De un beat se arman varias veces las pedidas y quedan las más distintas entre sí.
+            for k in range(cuantas if mismas or not es_beat else max(cuantas * 4, 8)):
                 seed = f"{base}-{k}"
                 crash = False
                 if mismas:
@@ -2519,11 +2521,15 @@ def crear_servidor(ctx, puerto):
                                            variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
                                            humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=j_capas, seeds=sd,
                                            quiebre=str(datos.get("quiebre") or ""))
+                        if not datos.get("doblar"):      # el hat y el abierto de la segunda máquina, en los huecos de la primera
+                            otras = beats.entrelazar(otras, j_pap, j_notas, notas, papeles, notas_slot, estilo, comp, sd, float(datos.get("densidad", 0.6)))
                 clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
                         "compases": comp, "notas": notas, "contexto": None, "seeds": sd, "crash": crash}
                 if junto is not None and datos.get("modo") != "fill":
                     clip["junto"] = {"notas": otras}
                 res.append({"seed": seed, "clip": clip})
+            if es_beat and not mismas:
+                res = beats.variadas(res, cuantas, lambda x: x["clip"]["notas"] + (x["clip"].get("junto") or {"notas": []})["notas"])
             self._json({"candidatas": res})
 
         def _estudio_poner(self, arreglo):

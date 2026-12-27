@@ -13,6 +13,8 @@ redoble corto de bombos con variación de fuerza.
 
 import random
 
+from . import vocabulario_beats
+
 TPC = 96
 PASO = 6
 NOTAS = {1: 60, 2: 62, 3: 64, 4: 65}
@@ -63,31 +65,6 @@ def _mapa(papeles, notas):
     return {p: NOTAS[_drum(list(papeles), p)] for p in PAPELES}
 
 
-# Patrones de hats y de la capa de encima (16 pasos; 1 = golpe, 2 = acento). La seed elige uno de cada
-# lista y una variación cada 2 o 4 compases: así dos seeds suenan distinto sin salirse del psy.
-HATS = {
-    "contra": "0020002000200020",
-    "contra_doble": "0021002100210021",
-    "semis_acento4": "1121112111211121",
-    "semis_huecos": "0121012101210121",
-    "galope": "0211021102110211",
-    "semis_3": "2112112112112112",
-    "semis_5": "2111121111211112",
-    "casi_todo": "1121112111211120",
-    "contra_y_16": "0020002000200121",
-}
-CAPAS = {
-    "abierto_contra": "0020002000200020",
-    "ride_332": "2002002020020020",
-    "ride_negras": "2000200020002000",
-    "perc_7_15": "0000000200000002",
-    "cowbell": "0002001000020010",
-    "shaker_3": "1001001001001001",
-    "perc_respuesta": "0000002000000120",
-    "nada": "0000000000000000",
-}
-
-
 def _patron(texto):
     return [int(c) for c in texto]
 
@@ -104,7 +81,16 @@ BREAKS = {
     "think":   ("K..K......K.....", "....S..s....S.s.", "H.H.H.H.H.H.H.H."),
     "apache":  ("K.....K.K.K.....", "....S.......S...", "H.HHH.HHH.HHH.HH"),
     "two_step": ("K.........K.....", "....S.......S..s", "H.H.HHH.H.H.HHH."),
+    "arrastrado": ("K......KK.K.....", "....S.s....sS...", "H.HH..H.H.HH..H."),
+    "saltado": ("K..K..K...K..K..", "....S......sS.s.", "H..H..H.H..H..H."),
+    "rodado":  ("K.....KK..K.....", "....S.sss.s.S.sS", "H.H.H.H.HHH.H.HH"),
+    "seco":    ("K......K..K.....", "....S.......S...", "..H...H...H...H."),
+    "doble":   ("KK......K.K.....", "....S..S.s..S..S", "HH.HHH.HHH.HHH.H"),
 }
+# Medio tiempo: dónde cae el bombo (la caja va en el 3). Minimal: la caja, por compás, [(paso, fuerza)].
+MEDIOS = ((0, 10), (0, 6, 10), (0, 7, 10), (0, 3, 10), (0, 10, 11), (0, 6), (0, 3, 6), (0, 11, 14), (0, 2, 10), (0, 7, 14))
+MINIMAS = (((), ((12, 96),)), (((4, 90),), ((12, 96),)), (((12, 92),),), ((), ((4, 88), (12, 96))), ((), (), (), ((12, 98), (15, 48))),
+           ((), ((12, 94), (14, 46))), (((4, 92),), ()), ((), ((7, 50), (12, 96))))
 CONDICIONES = ("siempre", "siempre", "1:2", "2:2", "1:4", "ultima")
 
 
@@ -179,16 +165,15 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
         return [2 if x else 0 for x in _euclides(k, 16, giro)]
 
     # --- Lo que elige la seed para todo el beat ---
-    hats = list(HATS.values()) + ["E7", "E9", "E11"]
-    hat = R['hats'].choice(hats)
-    hat = eucl(int(hat[1:]), R['hats'].randrange(4)) if hat.startswith("E") else _patron(hat)
-    if densidad < 0.4:
-        hat = [v if i % 4 == 2 else 0 for i, v in enumerate(hat)]
-    elif densidad > 0.8:
-        hat = [v or (1 if i % 2 else 0) for i, v in enumerate(hat)]
-    capas = list(CAPAS.values()) + ["E5", "E7"]
-    capa = R['capa'].choice(capas)
-    capa = eucl(int(capa[1:]), R['capa'].randrange(4)) if capa.startswith("E") else _patron(capa)
+    # Hats, capa, shaker y ride: una línea del vocabulario del estilo, con su respuesta (goa/vocabulario_beats.py).
+    sincopa = vocabulario_beats.ESTILOS[estilo][0]
+
+    def linea(voz, opciones=None):
+        por = {}
+        for p, v in vocabulario_beats.linea(opciones or vocabulario_beats.lista(estilo, voz), voz, R[VOZ_DE[voz]], densidad, sincopa, compases):
+            por.setdefault(p // 16, []).append((p % 16, v))
+        return por
+
     # Ghost notes de caja: dónde caen (lugares típicos) y cuándo suenan.
     lugares = (7, 9, 10, 14, 15, 3, 6, 11)
     pesos = (5, 4, 3, 4, 5, 2, 2, 3)
@@ -211,8 +196,6 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     var_hat = R["hats"].choice(("hat_hueco", "abierto_final", "nada"))
     vel_hat = R["hats"].choice((78, 86, 94))
     # Kit: shaker, ride y percusiones.
-    shaker = R["shaker"].choice(("semis_e_a", "semis_contra", "corcheas", "semis_3"))
-    ride = R["ride"].choice(("negras", "332", "contra", "campana"))
     perc_k, perc_g = R["perc"].choice((3, 5, 7)), R["perc"].randrange(16)
     perc_cond = R["perc"].choice(("siempre", "siempre", "1:2"))
     perc2 = R["perc"].choice(("tres_contra_cuatro", "respuesta", "eucl", "ciclo", "ciclo"))
@@ -220,6 +203,13 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
     brk = R["caja"].choice(list(BREAKS))     # se sortea siempre, para no mover el resto de la voz
     brk = BREAKS[quiebre if quiebre in BREAKS else brk]
     cortes = [R["caja"].sample(range(1, 4), 3) for _ in range(4)]   # reordenar las negras 2-4 del break
+    # En un break, la mitad de las seeds llevan los hats del propio break (variados) y el resto, los del vocabulario.
+    del_break = "".join("6" if x == "H" and t % 4 else "8" if x == "H" else "0" for t, x in enumerate(brk[2]))
+    propio = estilo in ("breaks", "break") and R["hats"].random() < 0.5
+    hats, capas = linea("hat", [del_break] if propio else None), linea("capa")
+    shakers, rides = linea("shaker"), linea("ride")
+    medio = RB.sample(MEDIOS, 2)             # medio tiempo: los bombos del compás impar y del par
+    seca = RC.choice(MINIMAS)                # minimal: dónde cae su única caja
 
     def bombo_psy(c, base):
         fin_frase = c % cada == cada - 1
@@ -250,7 +240,7 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
             for t in (0, 4, 8, 12):
                 g(base + t, "bombo", 86 + min(30, c * 4))
         elif estilo == "medio_tiempo":
-            for t in (0, 10) if RB.random() < 0.5 or c % 2 == 0 else (0, 6, 10):
+            for t in medio[c % 2]:
                 g(base + t, "bombo", 112 if t == 0 else 96)
         elif estilo == "break":
             for t, x in enumerate(brk[0]):
@@ -270,8 +260,9 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                 g(base + 13, "caja", 50)
             elif fin_frase and var_caja == "drag" and not solo_ghosts:
                 g(base + 11, "caja", 40, sub=PASO // 2); g(base + 11, "caja", 46, sub=PASO * 3 // 4)
-        elif estilo == "minimal" and c % 2 == 1 and not solo_ghosts:
-            g(base + 12, "caja", 96)
+        elif estilo == "minimal" and not solo_ghosts:
+            for t, v in seca[c % len(seca)]:
+                g(base + t, "caja", v)
         elif estilo == "medio_tiempo":
             g(base + 8, "caja", 110)
             for t, cond, v in ghosts[:2]:
@@ -287,56 +278,28 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                     elif x == "s" and RC.random() < 0.4 + ghost * 0.6:
                         g(base + nueva * 4 + k, "caja", 44)
         # --- Hats ---
-        if estilo in ("break", "breaks", "medio_tiempo"):
-            patron = [1 if x == "H" else 0 for x in brk[2]] if estilo != "medio_tiempo" else [1 if t % 2 == 0 else 0 for t in range(16)]
-        else:
-            patron = hat if estilo != "minimal" else _patron(HATS["contra"])
-        for t, v in enumerate(patron):
-            if not v:
-                continue
+        for t, v in hats.get(c, ()):
             if fin_frase and var_hat == "hat_hueco" and t >= 12:
                 continue
             if estilo == "intro_bombo" and RH.random() > min(1.0, 0.25 + c * 0.2):
                 continue
-            # Curva por tiempo: suave con el bombo, media, acento en el contratiempo, empuje al siguiente.
-            curva = (42, 78, 112, 84)[t % 4]
-            g(base + t, "hat", curva * vel_hat / 94 + (6 if v == 2 else 0), 2, sw(t))
+            g(base + t, "hat", (26 + v * 9.5) * vel_hat / 94, 2, sw(t))
         # Ráfaga de fusas en los hats al final de cada 4 u 8 compases (sensación de velocidad).
         if fin_frase and (c + 1) % 4 == 0 and estilo not in ("intro_bombo", "sin_bombo") and RH.random() < 0.6:
             for k, t in enumerate(range(12, 16)):
                 g(base + t, "hat", 60 + k * 12, 1, PASO // 2)
         # --- Capa (Drum 4 de la Circuit) ---
         if estilo not in ("intro_bombo",):
-            cp = capa
-            if fin_frase and var_hat == "abierto_final":
-                cp = _patron("0000000000000020")
-            if estilo == "goa" and not any(cp):
-                cp = _patron(CAPAS["abierto_contra"])
-            if estilo == "climax" and not any(cp):
-                cp = _patron(CAPAS["ride_332"])
-            for t, v in enumerate(cp):
-                if v:
-                    g(base + t, "capa", 72 + (18 if v == 2 else 0), 6 if cp == _patron(CAPAS["abierto_contra"]) else 3, sw(t))
+            golpes = [(14, 8)] if fin_frase and var_hat == "abierto_final" else capas.get(c, ())
+            for t, v in golpes:
+                g(base + t, "capa", 24 + v * 8.5, 4, sw(t))
         # --- Kit: shaker, ride, percusiones ---
         if estilo in ("intro_bombo",) and c < compases // 2:
             continue
-        for t in range(16):
-            acento = 0
-            if shaker == "semis_e_a":
-                hit, acento = True, (14 if t % 4 in (1, 3) else 0)
-            elif shaker == "semis_contra":
-                hit, acento = True, (16 if t % 4 == 2 else 0)
-            elif shaker == "corcheas":
-                hit = t % 2 == 0
-            else:
-                hit, acento = True, (14 if t % 3 == 0 else 0)
-            if hit and (densidad >= 0.3 or t % 2 == 0):
-                g(base + t, "shaker", 58 + acento, 2, sw(t))
-        rp = {"negras": "2000200020002000", "332": "2002002020020020", "contra": "0020002000200020", "campana": "2010201020102010"}[ride]
-        if estilo in ("climax", "goa", "breaks") or densidad > 0.6:
-            for t, v in enumerate(_patron(rp)):
-                if v:
-                    g(base + t, "ride", 70 + (16 if v == 2 else 0), 4, sw(t))
+        for t, v in shakers.get(c, ()):
+            g(base + t, "shaker", 26 + v * 7, 2, sw(t))
+        for t, v in rides.get(c, ()):
+            g(base + t, "ride", 24 + v * 8, 4, sw(t))
         if _cond(perc_cond, c, cada):
             for t, v in enumerate(eucl(perc_k, perc_g)):
                 if v and t % 4 != 0:   # nunca encima del bombo
@@ -357,6 +320,44 @@ def beat(estilo, compases, seed, papeles=PAPELES, densidad=0.6, ghost=0.5, notas
                 if v and t % 4 != 0:
                     g(base + t, "perc2", 70, 3)
     return sorted(res)
+
+
+def distancia(a, b):
+    """Cuánto cambia el ritmo entre dos beats, de 0 (los mismos pasos) a 1: media por sonido, sin contar el bombo."""
+    pasos = [{} for _ in range(2)]
+    for k, notas in enumerate((a, b)):
+        for t, n, *_r in notas:
+            if n not in (NOTAS[1], 36):
+                pasos[k].setdefault(n, set()).add(t // PASO)
+    voces = set(pasos[0]) | set(pasos[1])
+    return sum(1 - len(pasos[0].get(n, set()) & pasos[1].get(n, set())) / len(pasos[0].get(n, set()) | pasos[1].get(n, set()))
+               for n in voces) / len(voces) if voces else 0
+
+
+def variadas(opciones, cuantas, notas_de):
+    """De muchas opciones, las `cuantas` que más se diferencian entre sí (la primera queda)."""
+    elegidas, resto = list(opciones[:1]), list(opciones[1:])
+    while resto and len(elegidas) < cuantas:
+        mejor = max(resto, key=lambda x: min(distancia(notas_de(x), notas_de(y)) for y in elegidas))
+        elegidas.append(mejor)
+        resto.remove(mejor)
+    return elegidas
+
+
+def entrelazar(notas, papeles, filas, principales, papeles_p, notas_p, estilo, compases, sd, densidad):
+    """El beat de la segunda máquina con su propio hat y su propio abierto: en los huecos de la principal, no doblados."""
+    suyo, otro = _mapa_roles(papeles, filas), _mapa_roles(papeles_p, notas_p)
+    for papel in ("hat", "capa"):
+        if papel not in suyo or papel not in otro:
+            continue
+        pasos = {n[0] // PASO for n in principales if n[1] == otro[papel]}
+        if not any(n[1] == suyo[papel] for n in notas):
+            continue
+        r = random.Random(f"segunda:{estilo}:{papel}:{sd[VOZ_DE[papel]]}")
+        linea = vocabulario_beats.segunda(papel, pasos, r, densidad, vocabulario_beats.ESTILOS[estilo][0], compases)
+        if linea:
+            notas = [n for n in notas if n[1] != suyo[papel]] + [[p * PASO, suyo[papel], 22 + v * 7, 3] for p, v in linea]
+    return sorted(notas)
 
 
 def fill(tipo, pasos, seed, papeles=PAPELES, compases=None, notas=None, voces=("bombo", "caja")):

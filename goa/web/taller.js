@@ -123,10 +123,15 @@ async function generarBeatEntero(nueva) {
     const o = opcionesGroove();
     b.seeds = Ritmo.mejorIdea(Object.assign(o, {evitar: b.hist.slice(-3).reverse().filter((h) => h.seeds).map((h) => Ritmo.hacerCon(Object.assign({}, o, {seeds: h.seeds, estilo: h.partida || ""})))}));
   }
+  const antes = b.c, opciones = nueva && !enGroove() ? [b.seeds, ...Array.from({length: 7}, () => Ritmo.semillas())] : [b.seeds];
   const filas = SONIDOS.map(([nombre, n, papel]) => ({nombre, nota: n, papel: b.off.m.includes(n) ? "" : papel}));
   const r = await api("/api/estudio/bateria", {modo: "beat", estilo: b.estilo === "groove" ? "goa" : b.estilo, compases: S.compases, cuantas: 1,
-    densidad: b.densidad / 100, ...ajustesCaracter(), ...b.control, quiebre: b.quiebre || "", mismas: [b.seeds], junto: {filas, solo_capas: false}});
-  const clip = r.candidatas[0].clip;
+    densidad: b.densidad / 100, ...ajustesCaracter(), ...b.control, quiebre: b.quiebre || "", mismas: opciones, doblar: true, junto: {filas, solo_capas: false}});   // «doblar»: la segunda voz se arma aquí abajo
+  // De varias seeds, la que más se aleja de lo que sonaba.
+  const pasos = (ns) => Object.fromEntries(CIRCUIT.map(([, n, papel]) => [papel, ns.filter((x) => x[1] === n).map((x) => [x[0]])]));
+  const elegida = opciones.length > 1 && antes.length ? r.candidatas.map((x, i) => [Ritmo.distancia(Object.assign(pasos(x.clip.notas), {hats: pasos(x.clip.notas).hat}), Object.assign(pasos(antes), {hats: pasos(antes).hat}), new Set(["hats", "capa"])), i]).sort((x, y) => y[0] - x[0])[0][1] : 0;
+  b.seeds = opciones[elegida];
+  const clip = r.candidatas[elegida].clip;
   b.c = clip.notas;
   b.m = filas.some((f) => ["bombo", "caja", "hat", "capa", "shaker", "ride", "perc", "perc2"].includes(f.papel)) ? clip.junto.notas : [];
   if (enGroove()) componerCapas();
@@ -776,7 +781,8 @@ function filaCaracter(voz) {
 
 // El ritmo: bombo en las 4 negras (con su estilo) o un break. El compás sigue siendo de 16 pasos.
 const RITMOS = [["4x4", "4 en el suelo"], ["breaks", "Break sobre bombo"], ["break", "Break puro"], ["medio_tiempo", "Medio tiempo"]];
-const BREAKS = [["", "El que salga"], ["amen", "Amen"], ["funky", "Funky"], ["think", "Think"], ["apache", "Apache"], ["two_step", "Two step"]];
+const BREAKS = [["", "El que salga"], ["amen", "Amen"], ["funky", "Funky"], ["think", "Think"], ["apache", "Apache"], ["two_step", "Two step"],
+  ["arrastrado", "Arrastrado"], ["saltado", "Saltado"], ["rodado", "Rodado"], ["seco", "Seco"], ["doble", "Doble"]];
 const ritmoDe = () => (RITMOS.some(([id]) => id === S.beat.estilo) ? S.beat.estilo : "4x4");
 function filaRitmo() {
   const b = S.beat, actual = ritmoDe();

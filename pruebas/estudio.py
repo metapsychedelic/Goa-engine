@@ -332,6 +332,18 @@ if __name__ == "__main__":
     mc1 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H1"})
     mc2 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H2", "perc": "P9"})
     todo &= ok(k(mc1, 40) == k(mc2, 40) and (k(mc1, 42) + k(mc1, 43)) != (k(mc2, 42) + k(mc2, 43)), "el kit de la MC: sus voces con su propia seed")
+    # Variedad (0.274.0): en todos los estilos las opciones son ritmos distintos, no la misma línea con otros acentos.
+    NK = list(range(36, 44))
+    for est in beats.ESTILOS:
+        ops = beats.variadas([beats.beat(est, 8, f"V{q}", papeles=filas_mc, notas=NK) for q in range(24)], 6, lambda x: x)
+        dif = [beats.distancia(x, y) for q, x in enumerate(ops) for y in ops[q + 1:]]
+        lineas = {n: len({str([t for t, m_, *_r in beats.beat(est, 4, f"L{q}", papeles=filas_mc, notas=NK) if m_ == n]) for q in range(20)}) for n in (38, 40)}
+        todo &= ok(sum(dif) / len(dif) > 0.45 and (est == "intro_bombo" or lineas[40] >= 10) and lineas[38] >= 10, f"variedad de «{est}»: {round(100 * sum(dif) / len(dif))} % {lineas}")
+    pc_ = beats.beat("goa", 4, "D")
+    sd_ = beats.seeds_de("D")
+    mc_ = beats.entrelazar(beats.beat("goa", 4, "D", papeles=filas_mc, notas=NK), filas_mc, NK, pc_, list(beats.PAPELES), None, "goa", 4, sd_, 0.6)
+    hc, hm = {t // 6 for t, n, *_r in pc_ if n == 64}, {t // 6 for t, n, *_r in mc_ if n == 38}
+    todo &= ok(bool(hm) and (len(hc) > 44 or not hc & hm), "Circuit + MC: el hat de la MC va en los huecos, no doblado")
     # Escuchar un beat en dos pistas a la vez (Circuit + MC-101) en el tramo.
     bj = estudio.validar(dict(ba, pistas=ba["pistas"] + [{"id": "mc", "nombre": "MC kit", "salida": "MC-101", "canal": 8, "tipo": "kit"}]))
     e = estudio.Estudio(dict(bj, activo=True))

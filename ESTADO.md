@@ -1,5 +1,6 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.274.0** — Los 10 estilos del motor de beats (`goa/beats.py`: lista del Taller y baterías del Estudio) con vocabulario propio (`goa/vocabulario_beats.py`), 5 breaks más, 10 bombos de medio tiempo y caja variable en minimal. Las opciones del Estudio se eligen distintas entre sí y, en Circuit + MC-101, el hat y el abierto de la MC van en los huecos.
 - **0.273.0** — Taller, beat: cada estilo tiene su vocabulario de hats, abiertos, shakers, rides y percusión (`VOCAB` en goa/web/ritmo.js; antes compartían una lista corta); «Otra idea» se aleja de los 3 beats anteriores; el hat y el abierto de la MC-101 son otra voz (seeds `hats2`, `capa2`), entrelazada con la Circuit y con su ⟳, u «Iguales (doblados)». Los beats hechos se rehacen al abrir su escena. Engranaje: máximo 2 pasos compartidos por compás.
 - **0.272.2** — Goa to Psy: si apagas la modulación «Dibujo» del filtro, sigue apagada al cambiar de seed (Taller y Estudio).
 - **0.272.1** — Efectos del sinte: en EQ y feedback del chorus el slider marca 0 en el neutro (64), con − y +.
