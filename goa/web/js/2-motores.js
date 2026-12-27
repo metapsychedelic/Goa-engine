@@ -810,8 +810,25 @@ async function pedirPatchesCi(cuerpo, ruta) {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "No se pudo guardar");
     PATCHES_CI = d; renderPatchesCi(); renderMotores();
+    if (cuerpo.leer) seguirLecturaCi();
     if (d.texto) aviso(d.texto);
   } catch (e) { aviso(e.message, true); }
+}
+// Leer los patches de la propia Circuit: va en la Pi; aquí solo se sigue el avance.
+let siguiendoCi = false;
+async function seguirLecturaCi() {
+  if (siguiendoCi) return;
+  siguiendoCi = true;
+  try {
+    while (PATCHES_CI && PATCHES_CI.lectura && PATCHES_CI.lectura.leyendo) {
+      await new Promise((r) => setTimeout(r, 500));
+      PATCHES_CI = await (await fetch("/api/patches_circuit")).json();
+      renderPatchesCi();
+    }
+    renderMotores();
+    const l = PATCHES_CI.lectura || {};
+    if (l.error || l.texto) aviso(l.error || l.texto, !!l.error);
+  } catch (e) { aviso("Se perdió la conexión con Yantra mientras leía la Circuit", true); } finally { siguiendoCi = false; }
 }
 function sinteCi(x, n) {
   const p = x.perfil, a = x.ajuste, op = PATCHES_CI.opciones;
@@ -835,21 +852,27 @@ function renderPatchesCi() {
   cargarPatchesCi();
   const d = PATCHES_CI;
   const input = el("input", {type: "file", accept: ".circuittrackspack,.zip", style: "display:none", onchange: () => { if (input.files[0]) pedirPatchesCi(input.files[0], "/api/patches_circuit/subir"); input.value = ""; }});
-  const subir = el("button", {type: "button", className: "prim", textContent: d && d.packs.length ? "Subir otro pack" : "Subir pack de la Circuit", onclick: () => input.click()});
+  const subir = el("button", {type: "button", textContent: "Subir un archivo de pack", onclick: () => input.click()});
   if (!d) { caja.replaceChildren(el("span", {className: "mut", textContent: "Cargando…"})); return; }
+  const lec = d.lectura || {};
+  if (lec.leyendo) seguirLecturaCi();
+  const leer = el("button", {type: "button", className: "prim", disabled: !!lec.leyendo, onclick: () => pedirPatchesCi({leer: "todos"}),
+    textContent: lec.leyendo && lec.que === "todos" ? `Leyendo la Circuit… ${lec.hechos} de 128` : "Leer patches de la Circuit"});
   const pack = el("select", {"aria-label": "Pack cargado en la Circuit", onchange: () => pedirPatchesCi({usar: pack.value})}, d.packs.map((k) => el("option", {value: k, textContent: k, selected: k === d.usar})));
   const auto = d.opciones.fuerza < 0;
   const fuerza = el("input", {type: "number", min: 0, max: 127, value: auto ? 120 : d.opciones.fuerza, "aria-label": "Fuerza en la Circuit", onchange: () => pedirPatchesCi({fuerza: Math.max(0, +fuerza.value || 0)})});
   const modoFuerza = segmentado([["auto", "Automática"], ["fija", "Elegida"]], auto ? "auto" : "fija", (v) => pedirPatchesCi({fuerza: v === "auto" ? -1 : 120}), 2);
   const si = el("input", {type: "checkbox", checked: d.opciones.adaptar, onchange: () => pedirPatchesCi({adaptar: si.checked})});
   caja.replaceChildren(...[input,
-    d.packs.length ? campo("Pack cargado en la Circuit", pack) : ayuda("Sube el mismo .circuittrackspack que cargaste con Components: Yantra lee sus 128 patches y se adapta al que suene."),
+    d.packs.length ? campo("Pack cargado en la Circuit", pack) : ayuda("Yantra necesita conocer los patches de la Circuit para adaptarse al que suene."),
+    leer,
+    ayuda("Con la Circuit parada y conectada por USB a la Pi. Va pasando los 128 patches por el Synth 1 y al final te deja el sonido que tenías."),
     subir,
     el("label", {style: "display:flex;gap:8px;align-items:center"}, [si, "Adaptar lo que Yantra manda a los sintes de la Circuit"]),
     campo("Fuerza de las notas", modoFuerza),
     auto ? ayuda("Según el patch: 104 si la fuerza le mueve el sonido (todo el pack 2 de Goa to Psytrance) y 120 si no. Los acentos se mantienen.") : campo("Fuerza (0 = sin tocar)", fuerza),
     ...(d.packs.length ? d.sintes.map((x, k) => sinteCi(x, k + 1)) : []),
-    d.packs.length ? el("button", {type: "button", textContent: "Ver el patch que suena ahora", onclick: () => cargarPatchesCi(true)}) : null,
+    d.packs.length ? el("button", {type: "button", textContent: "Ver el patch que suena ahora", disabled: !!lec.leyendo, onclick: () => pedirPatchesCi({leer: "actual"})}) : null,
     ayuda("El filtro sale por la macro que lo abre en cada patch: 67 es como viene, menos cierra y más abre; al terminar una subida vuelve a su punto."),
     ayuda("Importante: deja el proyecto de la Circuit en escala cromática (vista Scales) y guárdalo. Con otra escala, la Circuit corre las notas de Yantra que no estén en ella, y eso no se puede cambiar por MIDI."),
   ].filter(Boolean));

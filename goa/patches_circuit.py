@@ -119,9 +119,14 @@ def _guardar(d):
     _cache.update(ruta=_RUTA, datos=d)
 
 
-def sumar(nombre, patches):
-    """Guarda los patches de un pack (leer_pack) y lo deja en uso."""
+def sumar(nombre, patches, heredar=False):
+    """Guarda los patches de un pack (leer_pack) y lo deja en uso. `heredar`: la octava y la fuerza que tenía cada
+    número en el pack de antes siguen, si es el mismo patch."""
     d = json.loads(json.dumps(cargar()))
+    if heredar and d["usar"] and d["usar"] != nombre:
+        viejos = d["packs"][d["usar"]]
+        d["ajustes"][nombre] = {k: v for k, v in (d["ajustes"].get(d["usar"]) or {}).items()
+                                if int(k) <= min(len(viejos), len(patches)) and viejos[int(k) - 1]["n"] == patches[int(k) - 1]["n"]}
     d["packs"].pop(nombre, None)
     d["packs"][nombre] = patches
     while len(d["packs"]) > MAX_PACKS:
@@ -206,6 +211,11 @@ class Adaptador:
     def _cambio(self, canal, programa):
         self.patch[canal] = programa
         self.punto.pop(canal, None)
+
+    def suena(self, canal, programa):
+        """Lo que contestó la Circuit al preguntarle: si es el que ya creía, el punto que elegiste sigue."""
+        if self.patch[canal] != programa:
+            self._cambio(canal, programa)
 
     def ver(self, tipo, canal, a, b=0):
         """Algo que avisó la propia Circuit: cambiaste de patch o moviste la macro del filtro en la máquina."""

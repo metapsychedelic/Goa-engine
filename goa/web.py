@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
-from . import patches_circuit
+from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -100,6 +100,7 @@ class Contexto:
         self.candado = candado
         self.ruta_config = ruta_config
         self.config = config
+        self.lector_circuit = lector_circuit.Lector()   # leer los patches de la Circuit por USB
         self.preparando = threading.Lock()   # ordena los cambios del Estudio que compilan fuera del candado
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
@@ -616,7 +617,7 @@ def crear_servidor(ctx, puerto):
                 self._json({"molde": generador.molde_al_azar(random.Random(), estilo), "estilo": estilo})
             elif self.path.split("?")[0] == "/api/patches_circuit":
                 with ctx.candado:
-                    self._json(patches_circuit.estado(self._adaptador()))
+                    self._json(self._estado_patches())
             elif self.path == "/api/muestras_circuit":
                 from .muestras_circuit import MUESTRAS
                 self._json({"muestras": [[n, MUESTRAS[n]] for n in sorted(MUESTRAS)]})
@@ -674,7 +675,7 @@ def crear_servidor(ctx, puerto):
                     leidos = patches_circuit.leer_pack(self.rfile.read(largo))
                     with ctx.candado:
                         patches_circuit.sumar(*leidos)
-                        datos = patches_circuit.estado(self._adaptador())
+                        datos = self._estado_patches()
                 except (ValueError, OSError) as e:
                     self._json({"error": str(e)}, 400)
                     return
@@ -2184,8 +2185,18 @@ def crear_servidor(ctx, puerto):
         def _adaptador(self):
             return getattr(ctx.puertos, "circuit", None) or patches_circuit.Adaptador()
 
+        def _estado_patches(self):
+            return dict(patches_circuit.estado(self._adaptador()), lectura=dict(ctx.lector_circuit.estado))
+
         def _patches_circuit(self, datos):
             """Opciones del adaptador, ajuste propio de un patch o {probar: 1-128, synth}: ponerlo en la Circuit."""
+            if ctx.lector_circuit.estado["leyendo"] and (datos.get("probar") or datos.get("usar")):
+                raise ValueError("Espera a que termine de leer la Circuit.")
+            if datos.get("leer"):
+                que = "todos" if datos["leer"] == "todos" else "actual"
+                ctx.lector_circuit.empezar(que, ctx.candado, self._adaptador(), lambda: ctx.motor.corriendo)
+                self._json(dict(self._estado_patches(), ok=True))
+                return
             with ctx.candado:
                 if datos.get("probar"):
                     n = 2 if int(datos.get("synth", 1)) == 2 else 1
@@ -2194,7 +2205,7 @@ def crear_servidor(ctx, puerto):
                     ctx.motor.circuit_fx = {k: v for k, v in ctx.motor.circuit_fx.items() if k[:2] != (salida, n - 1)}
                 else:
                     patches_circuit.cambiar(datos)
-                self._json(dict(patches_circuit.estado(self._adaptador()), ok=True))
+                self._json(dict(self._estado_patches(), ok=True))
 
         def _circuit_fx_restaurar(self, datos):
             """Recarga en la Circuit el último patch que Yantra le puso a ese sinte."""

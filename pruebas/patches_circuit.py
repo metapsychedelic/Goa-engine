@@ -9,11 +9,12 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 
 os.environ.setdefault("GOA_PATCHES", os.path.join(tempfile.mkdtemp(), "patches_circuit.json"))
-from goa import estudio, fx_circuit, goapsy, patches_circuit as pc  # noqa: E402
+from goa import estudio, fx_circuit, goapsy, lector_circuit as lc, patches_circuit as pc  # noqa: E402
 from goa.main import Puertos  # noqa: E402
 from pruebas.goapsy import config, correr  # noqa: E402
 
@@ -54,6 +55,79 @@ class Puerto:
 
     def send(self, m):
         self.msgs.append(m)
+
+
+class CircuitFalsa(lc.Conexion):
+    """Una Circuit que contesta como la de verdad: el sonido puesto en cada sinte y sus patches guardados."""
+
+    def __init__(self, patches, tope=128, lenta=(), muda=False):
+        import queue
+        self.mido = self
+        self.llegan = queue.Queue()
+        self.guardados = [tuple(p[-341:-1]) for p in patches]
+        self.puesto = {0: self.guardados[2], 1: self.guardados[4]}
+        self.tope, self.lenta, self.muda, self.programas, self.cerrada = tope, dict.fromkeys(lenta, 1), muda, [], False
+        self.salida = self
+
+    def Message(self, tipo, **k):
+        return (tipo, k)
+
+    def send(self, m):
+        tipo, k = m
+        if tipo == "program_change":
+            self.programas.append(k["program"])
+            if k["program"] < self.tope and not self.lenta.get(k["program"]):
+                self.puesto[k["channel"]] = self.guardados[k["program"]]
+        elif k["data"][5] == lc.PEDIR and not self.muda:
+            c = k["data"][6]
+            self.llegan.put(lc.CABEZA + (0, c, 0) + self.puesto[c])
+            if self.programas and self.lenta.pop(self.programas[-1], 0):     # cargó tarde: la próxima ya está
+                self.puesto[0] = self.guardados[self.programas[-1]]
+        elif k["data"][5] == lc.PONER:
+            self.puesto[k["data"][6]] = tuple(k["data"][8:])
+
+    def cerrar(self):
+        self.cerrada = True
+
+
+def lectura(todo):
+    print("\nLeer de la Circuit")
+    lc.PAUSA = lc.CARGA = 0
+    muchos = [patch(f"P{k}", punto=k % 100, encabezado=9) for k in range(128)]
+    ci = CircuitFalsa(muchos, lenta=(7,))
+    editado = list(ci.puesto[0])
+    editado[64] = 99
+    ci.puesto[0] = tuple(editado)
+    ad, candado = pc.Adaptador(), threading.RLock()
+    pc.sumar("Viejo", [pc.leer_patch(p) for p in muchos])
+    pc.cambiar({"patch": 9, "octava": 1})
+    lector = lc.Lector(lambda: ci)
+    lector.empezar("todos", candado, ad, lambda: False).join()
+    e = pc.estado(ad)
+    todo &= ok(not lector.estado["error"] and e["usar"] == lc.NOMBRE and e["nombres"] == [f"P{k}" for k in range(128)], "los 128, aunque uno cargue tarde")
+    todo &= ok(ci.puesto[0] == tuple(editado) and ci.programas[-1] == 2 and ci.cerrada, "devuelve al Synth 1 el sonido que tenía, con sus cambios sin guardar")
+    todo &= ok(ad.patch == {0: 2, 1: 4}, "queda sabiendo qué patch suena en cada sinte")
+    todo &= ok(pc.ajuste(8) == {"octava": 1, "fuerza": -1}, "la octava que le pusiste a un patch sigue")
+    ci.puesto[1] = ci.guardados[70]
+    n = len(ci.programas)
+    lector.empezar("actual", candado, ad, lambda: True).join()
+    todo &= ok(ad.patch == {0: 2, 1: 70} and len(ci.programas) == n, "«qué patch suena» pregunta sin cambiar nada, también tocando")
+    todo &= ok(len(lc.leer_todos(CircuitFalsa(muchos, tope=64))[0]) == 64, "si la máquina solo cambia hasta el 64, guarda 64")
+    try:
+        lector.empezar("todos", candado, ad, lambda: True)
+        todo &= ok(False, "tocando no lee")
+    except ValueError:
+        todo &= ok(True, "tocando no lee los 128")
+    ci = CircuitFalsa(muchos)
+    antes = ci.puesto[0]
+    cuenta = iter(range(1000))
+    lector.empezar("todos", candado, ad, lambda: next(cuenta) > 10).join()
+    todo &= ok("Se cortó" in lector.estado["error"] and ci.puesto[0] == antes and len(pc.cargar()["packs"][lc.NOMBRE]) == 128, "si le das play a mitad se corta, devuelve el sonido y no pisa lo leído")
+    ci = CircuitFalsa(muchos, muda=True)
+    ci.pedir = lambda c: lc.Conexion.pedir(ci, c, espera=0.01)
+    lector.empezar("todos", candado, ad, lambda: False).join()
+    todo &= ok("no contestó" in lector.estado["error"] and not ci.programas and not lector.estado["leyendo"], "si no contesta lo dice, sin tocarle el patch")
+    return todo
 
 
 def main():
@@ -138,6 +212,8 @@ def main():
     fila = estudio.capturar(cfg, "sec0", 8, ajustes={"estilo": "goapsy", "seed": "A"})
     todo &= ok(bool(fila["notas"]) and goapsy.modula("A", {}, "Circuit")["filas"][0]["cc"] == 74, "el clip del Estudio guarda el filtro en la escala de Yantra")
     todo &= ok(json.loads(json.dumps(pc.estado(pt.circuit)))["nombres"][0] == "Uno", "el estado para la app")
+
+    todo &= lectura(todo)
 
     for ruta in sys.argv[1:]:
         nombre, lista = pc.leer_pack(Path(ruta).read_bytes())
