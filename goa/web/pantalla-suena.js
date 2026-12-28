@@ -5,7 +5,7 @@ const maq = () => U.sal === "maq";
 function rangoLoop() {
   const s = S(), a = inicio(s);
   if (U.cambio) { const f = a + s.compases, n = T.escenas[idx(s) + 1]; return [Math.max(0, f - Math.min(4, s.compases)), f + Math.min(4, n ? n.compases : 0)]; }
-  if (U.modo === "tema") return null;
+  if (U.modo === "tema") return U.loop ? Linea.rango() : null;
   const [x, y] = brazo(s); return U.loop ? [a + x, a + y + 1] : null;
 }
 function ponLoop(salta) {
@@ -17,7 +17,7 @@ async function toca() {
   if (!T) return;
   if (!maq()) return web ? paraWeb() : tocaWeb();
   if (est && est.activo && U.tocando) { U.tocando = false; U.cambio = false; est = await api("/api/estudio/modo", {activo: false}); clearInterval(tic); tic = null; pos = null; di("En pausa: vuelve el modo de siempre de Yantra."); return boton_(); }
-  const l = rangoLoop(); est = await api("/api/obra/ir", {loop: l, saltar: l ? undefined : U.modo === "tema" && !pos ? inicio() : undefined, sonar: true}); U.tocando = true; boton_(); sigue();
+  const l = rangoLoop(); est = await api("/api/obra/ir", {loop: l, saltar: l ? undefined : U.modo === "tema" ? U.desde ?? inicio() : undefined, sonar: true}); U.tocando = true; boton_(); sigue();
   di(est.reloj ? "Sonando en las máquinas." : "Listo. Dale Play en la Circuit: ella lleva el pulso.");
 }
 const boton_ = () => { $("play").textContent = (maq() ? U.tocando : web) ? "■ Parar" : "▶ Tocar"; };
@@ -49,7 +49,7 @@ function pasoRecorrido(c = est && est.compas) {
 function tocaWeb() {
   const X = new (window.AudioContext || window.webkitAudioContext)(), mas = X.createGain(), co = X.createDynamicsCompressor(); mas.gain.value = .42; mas.connect(co).connect(X.destination);
   const ru = X.createBuffer(1, X.sampleRate, X.sampleRate), rd = ru.getChannelData(0); for (let i = 0; i < rd.length; i++) rd[i] = Math.random() * 2 - 1;
-  const w = {X, mas, ru, c: 0, t0: 0, cola: [], hz: (m) => 440 * 2 ** ((m - 69) / 12)}; const l0 = rangoLoop(); let tk = (l0 ? l0[0] : inicio()) * 96, prox = X.currentTime + .08, ult = null, idxs = new Map();
+  const w = {X, mas, ru, c: 0, t0: 0, cola: [], hz: (m) => 440 * 2 ** ((m - 69) / 12)}; const l0 = rangoLoop(); let tk = (l0 ? l0[0] : (U.modo === "tema" ? U.desde : null) ?? inicio()) * 96, prox = X.currentTime + .08, ult = null, idxs = new Map();
   const lista = (e, f) => { const v = V[`${e.id}|${f.id}`]; if (!v) return []; let m = idxs.get(v); if (!m) { m = new Map(); for (const n of v.n) { if (!m.has(n[0])) m.set(n[0], []); m.get(n[0]).push(n); } idxs.set(v, m); } return m; };
   const turno = () => {
     const seg = 60 / D.tema.bpm / 24; if (prox < X.currentTime - .3) prox = X.currentTime + .05;
@@ -60,6 +60,7 @@ function tocaWeb() {
     }
   };
   w.cambio = (salta) => { const l = rangoLoop(); if (salta && !(l && tk >= l[0] * 96 && tk < l[1] * 96)) tk = (l ? l[0] : inicio()) * 96; };
+  w.salta = (c) => { tk = c * 96; w.cola.length = 0; };
   w.pos = () => { while (w.cola.length && w.cola[0][0] <= X.currentTime) ult = w.cola.shift()[1]; return ult; }; w.t = setInterval(turno, 30); web = w; boton_(); di("Sonando aquí con sintes de prueba: así caen las notas, no así suenan tus máquinas.");
 }
 function paraWeb() { clearInterval(web.t); web.X.close(); web = null; pos = null; U.cambio = false; U.rec = null; boton_(); todo(); }
@@ -74,7 +75,7 @@ function sonarNota(n) { const p = FI().tipo === "bat" ? (n.s >= 128 ? FI().m : F
 $("play").onclick = () => toca().catch((e) => di(e.message, true));
 $("m-escena").onclick = () => { U.modo = "escena"; U.cambio = false; ponLoop(true); todo(); };
 $("m-tema").onclick = () => { U.modo = "tema"; U.cambio = false; ponLoop(); todo(); };
-$("loop").onclick = () => { U.loop = !U.loop; ponLoop(); todo(); };
+$("loop").onclick = () => { U.loop = !U.loop; ponLoop(); todo(); if (U.loop && U.modo === "tema" && !Linea.rango()) di("Arrastra en la barra de arriba, bajo los números, para elegir qué se repite."); };
 $("salida").onchange = (ev) => { if (web) paraWeb(); U.sal = ev.target.value; localStorage.setItem("yantra-sale", U.sal); boton_(); todo(); };
 // Si el Modo Estudio ya estaba prendido, se sigue desde el comienzo.
 addEventListener("load", async () => { try { est = await api("/api/estudio/estado"); if (est.activo && maq()) { U.tocando = true; boton_(); sigue(); } } catch (e) { /* sin servidor */ } });

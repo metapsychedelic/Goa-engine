@@ -9,6 +9,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 - [ ] Pantalla → Ajustes → Tiempos: con la Circuit en Play, anota el temblor y si hay pulsos tarde. Guarda y cambia seeds un rato: ¿sube?
 - [ ] Un compás en loop con dos máquinas golpeando juntas: mueve el ajuste hasta oír un solo golpe. Repite con cada máquina.
 - [ ] Celular: goa.local:8080 abre el player. Toca un proyecto, arma el setlist, pasa al siguiente.
+- [ ] Arriba, bajo los números: arrastra para poner un loop entre dos escenas; tira de sus bordes; córrelo.
 - [ ] Secuencia → Tocar: prende las teclas de la MicroFreak y graba 4 compases. Cambia el estilo después.
 - [ ] Curvas → Grabar perillas: mueve el filtro de cada máquina. ¿Quedó la curva? Aprende una del nanoKONTROL2.
 - [ ] Batería → Librería: ▶ para recorrer beats con la escena sonando; un fill al final.

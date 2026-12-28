@@ -361,7 +361,7 @@ function nuevoTema() {
 }
 const traer = () => hazlo(async () => { if (T) await listo(); const r = await api("/api/obra/crear", {de: "este"}); if ($("hoja").open) cierra(); atras = []; adelante = []; await cargar(); di(`Listo: cada parte es una escena y suena igual que antes.${r.copia ? ` El de antes quedó en Temas como «${r.copia}».` : ""}`); });
 function inicio() {
-  document.body.classList.add("sin"); $("inicio")?.remove(); for (const i of ["tira", "barra", "franja", "pistas", "abajo", "ambito"]) $(i).replaceChildren();
+  document.body.classList.add("sin"); $("inicio")?.remove(); for (const i of ["lt-cab", "tira", "barra", "franja", "pistas", "abajo", "ambito"]) $(i).replaceChildren();
   $("centro").prepend(el("div", {id: "inicio"}, [el("h2", {textContent: "El tema entero en una sola pantalla"}), el("p", {textContent: "Arriba las escenas, al centro las pistas con sus notas, abajo lo que tengas elegido. Cada pista es una seed con tus retoques encima, y puede tener otra seed en los compases que quieras."}), el("div", {className: "f"}, [bt("Empezar un tema", nuevoTema, {className: "p"}), D.vacio ? "" : bt(`Traer «${D.tema.nombre}»`, traer), bt("Abrir otro", temas)]), el("p", {className: "mut", textContent: "Al traer un tema, cada parte pasa a ser una escena y suena igual; una copia queda en Temas. El Estudio de siempre sigue funcionando igual."})]));
 }
 function ajena() { hoja(el("h2", {textContent: "Cambiaste este tema en el Estudio de siempre"}), el("p", {textContent: "¿Con cuál sigues? Lo que no elijas queda guardado en Temas si lo traes de allá, o se reemplaza si sigues con esto."}), fila(bt("Traer lo de allá", traer, {className: "p"}), bt("Seguir con esto", () => { cierra(); atras.push(foto()); guardar(); }))); }

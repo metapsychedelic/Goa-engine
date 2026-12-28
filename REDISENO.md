@@ -12,7 +12,7 @@ Punto de partida para seguir el trabajo en un chat nuevo. Conversado con el usua
 
 ## Aprobado: una pantalla
 El mockup (`docs/mockup/una_pantalla.html`, se abre en el navegador) quedó aprobado el 28-12-2026 y se implementó en 0.282.0 en `/pantalla`.
-1. **Arriba, el tema:** todas las escenas en fila; ordenar, duplicar, alargar; el cambio va entre escena y escena.
+1. **Arriba, el tema:** línea de tiempo a escala como en un DAW, con loop libre y las pistas (pedido el 28-12, 0.284.0); ordenar, duplicar, alargar; el cambio va entre escena y escena.
 2. **Al centro, la escena abierta:** franja (armonía, tónica, cambios), pistas con sus notas; la elegida se abre con sus tramos y su editor.
 3. **Abajo, lo elegido:** pista, tramo, notas, bloque, cambio, escena o tema.
 
@@ -34,6 +34,12 @@ Reglas: un solo lugar para cada control; nada editado se pierde ni se pisa; todo
 - Conexiones, actualizar y respaldos se abren dentro de Ajustes, pero son todavía los de la app de siempre.
 - Si usas un tema de la pantalla en el Taller, sus partes aparecen como clips de la línea, sin el estado del Taller.
 - Ideas propuestas y no elegidas: «Mis cambios» y «Dónde se estanca».
+
+## Auditoría de secuencias (pedida el 28-12, pendiente)
+- Densidad y Largo tienen que actuar sobre notas fijas (tema traído, variación, tocado) sin botarlas, y Largo también en Gemini, Goa to Psy y Mis MIDIs.
+- Gemini: sus perillas a la vista (hoy solo con «Los elijo yo»).
+- Traer los 57 ajustes que cambian las notas y no están: 34 de secuencias (`operadores`, `fusas_frase`, `tresillo`, `poli_*`, `acentos_*`, `saltos`, `repeticion`, `dejavu*`, `marbles_*`, `escala_color`…), 17 del bajo (`remate*`, `fantasmas`, `movimiento`, `sigue_lead`…) y 6 de pads (`rasgueo`, `suspensiones`, `ataque`, `azar_*`, `cambia_cada`). Revisar aparte eco y canon.
+- Prueba automática que mueva cada control en cada estilo y avise si no cambia nada.
 
 ## Siguiente paso
 Probar con las máquinas (nada de 0.282 ni 0.283 se ha escuchado en ellas): BETA.md. Después, decidir si `/pantalla` reemplaza al Estudio y al Taller, y si se retira la app del celular.

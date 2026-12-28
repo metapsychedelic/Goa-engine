@@ -32,7 +32,7 @@ const nl = (s) => (s < 16 ? `${s} paso${s > 1 ? "s" : ""}` : s === 16 ? "1 comp�
 let D = null, T = null, E = null;       // lo del servidor (pistas, filas, tema…), la idea del tema, los catálogos
 let V = {}, F = null, NE = [];          // lo que suena por «escena|fila»; la pista abierta con sus notas para editar
 const U = {esc: "", fila: "", que: "pista", bl: "", b0: 0, vb: innerWidth < 860 ? 2 : 4, sel: null, modo: "escena", loop: true, br: {}, tool: "nota", carril: "fuerza", cc: null, franja: true, rej: 4, pag: {},
-  notas: [], llevar: null, solo: {}, cambio: false, son: "", sc: {n: 8, m: "s", no: []}, sal: localStorage.getItem("yantra-sale") || "maq"};
+  notas: [], llevar: null, solo: {}, cambio: false, son: "", sc: {n: 8, m: "s", no: []}, plega: !!localStorage.getItem("yantra-plega"), pb: 0, lt: null, desde: null, sal: localStorage.getItem("yantra-sale") || "maq"};
 
 // ---- El modelo: escenas, filas y secuencias ----
 const S = (id = U.esc) => T.escenas.find((e) => e.id === id) || T.escenas[0], idx = (e = S()) => T.escenas.indexOf(e), FI = (id = U.fila) => D.filas.find((f) => f.id === id);
@@ -265,11 +265,7 @@ function mini(g, w, h, e, f, y0) {
 }
 function pinta() {
   if (!T) return; const s = S();
-  for (const c of document.querySelectorAll("#tira canvas")) {
-    const e = T.escenas.find((x) => x.id === c.dataset.e); if (!e) continue;
-    const [g, w, h] = CV(c), ph = h / D.filas.length; D.filas.forEach((f, i) => mini(g, w, ph, e, f, i * ph));
-    if (pos && pos.id === e.id) { g.fillStyle = "#fff"; g.fillRect(pos.t / (e.compases * 96) * w, 0, 1.5, h); }
-  }
+  Linea.pinta();
   pintaRegla(s);
   for (const f of D.filas) { const c = $("cv-" + f.id); if (c) abierta(f) ? pintaRoll(c, s, f) : pintaFila(c, s, f); }
   ubica(); pintaEnergia();
@@ -353,24 +349,12 @@ function todo() {
   U.vb = Math.min(U.vb, s.compases); U.b0 = lim(U.b0, 0, s.compases - U.vb); if (U.sel && U.sel[0] >= s.compases) U.sel = null; if (U.sel) U.sel[1] = Math.min(U.sel[1], s.compases - 1);
   $("undo").disabled = !atras.length; $("redo").disabled = !adelante.length; $("loop").ariaPressed = String(U.loop); for (const m of ["escena", "tema"]) $("m-" + m).ariaPressed = String(U.modo === m);
   $("b-tema").ariaPressed = String(U.que === "tema"); $("salida").value = U.sal;
-  tira(s); $("tira").scrollLeft = sx; barra(s); franja();
+  Linea.arma(); $("tira").scrollLeft = sx; barra(s); franja();
   $("ambito").replaceChildren(U.sel ? el("span", {className: "et", textContent: `Compases ${U.sel[0] + 1} a ${U.sel[1] + 1}`}) : el("span", {textContent: "Compases"}), U.br[s.id] ? bt("Loop en toda", () => { delete U.br[s.id]; ponLoop(); todo(); }, {className: "mini"}) : "");
   Paneles.pintar(); filas(s); U.fs = "";
   localStorage.setItem("yantra-donde", JSON.stringify({esc: U.esc, fila: U.fila}));
   $("reloj").textContent = textoReloj(); const x = fo && $(fo); if (x) x.focus({preventScroll: true});
   pinta(); mira();
-}
-function tira(s) {
-  const tot = total(), ancho = (e) => Math.max(92, e.compases * Math.max(3.1, (innerWidth - 570) / tot)), hijos = [];
-  T.escenas.forEach((e, k) => {
-    const vac = !D.filas.some((f) => sid(e, f.id)), m = e.madre && T.escenas.find((x) => x.id === e.madre), v = e.ver;
-    hijos.push(el("div", {className: `es${e === s ? " ab" : ""}${vac ? " vacia" : ""}`, data: {i: k}, style: {width: ancho(e) + "px"}}, [
-      el("button", {type: "button", id: "e-" + e.id, ariaLabel: "Abrir " + e.nombre, onclick: () => abre(e.id)}, [el("b", {textContent: e.nombre}), el("span", {textContent: `${e.compases} c · E${Math.round(e.energia * 100)}${m ? ` · de ${m.nombre}` : ""}${v ? ` · versión ${v.act}` : ""}`}), el("canvas", {data: {e: e.id}, ariaHidden: "true"})]),
-      el("i", {className: "en", style: {width: e.energia * 100 + "%"}}), el("i", {className: "asa", title: "Arrastra para alargar", data: {i: k}})]));
-    if (k < T.escenas.length - 1) { const L = alFinal(e), p = L.find((x) => x.k === "tr") || L[0]; hijos.push(el("button", {type: "button", className: "tr", id: "t-" + e.id, ariaPressed: String(U.que === "cambio" && e === s), ariaLabel: `Cambio de ${e.nombre} a ${T.escenas[k + 1].nombre}`, onclick: () => { abre(e.id, "cambio"); }}, [el("i", {textContent: p ? (L.length > 1 ? "⤳" + L.length : "⤳") : "→"}), p ? nomB(p) : "Directa"])); }
-  });
-  hijos.push(bt("+ Escena", () => escenaNueva(), {id: "mas"}));
-  $("tira").replaceChildren(...hijos);
 }
 const alFinal = (e) => (e.bl || []).filter((x) => "trmzvo".includes(x.k) && x.on !== false && x.b >= e.compases * 16);
 function abre(id, que) { const c = U.esc !== id; U.esc = id; if (que) U.que = que; else if (["bloque", "cambio"].includes(U.que)) U.que = "pista"; if (c) { U.sel = null; U.b0 = 0; U.llevar = null; if (typeof ponLoop === "function") ponLoop(true); } todo(); }
@@ -506,7 +490,7 @@ function suelta() {
   const g = G; G = null; if (!g) return;
   if (g.q === "loop" || g.q === "elige" || g.q === "mapa") { if (g.q === "loop") ponLoop(); return todo(); }
   if (g.q === "escena") return sueltaEscena(g);
-  if (g.q === "alarga" || g.q === "bloque" || g.q === "bnuevo" || g.q === "energia") return g.fin();
+  if (g.q === "alarga" || g.q === "bloque" || g.q === "bnuevo" || g.q === "energia" || g.q === "loopT") return g.fin();
   const hecho = () => { const antes = JSON.parse(g.base); T = Object.assign(antes.T); };
   if (g.q === "nueva") { hecho(); cambia(() => ponEd(g.n)); return; }
   if (["mueve", "largo"].includes(g.q)) { if (!g.movio) return todo(); hecho(); const vs = g.o.map((o) => [o[0], o[1]]); cambia(() => vs.forEach(([n, t0]) => { n.mueve = 0; ponEd(n, t0); if (golpes() && FI().tipo === "bat" && n.id.split(".")[1].slice(1) !== String(n.n)) cambiaCarril(n, t0); })); return; }
@@ -527,7 +511,7 @@ addEventListener("pointerup", suelta); addEventListener("pointercancel", suelta)
 $("regla").addEventListener("pointerdown", (ev) => {
   const c = $("regla"), [x, y, w] = px(ev, c), s = S(); c.setPointerCapture(ev.pointerId);
   if (y < 14) { const va = (e2) => { const q = px(e2, c)[0]; U.b0 = lim(Math.round(q / w * s.compases - U.vb / 2), 0, s.compases - U.vb); pinta(); }; G = {q: "mapa", mueve: va}; return va(ev); }
-  if (y < 31) { const [a, b] = brazo(s), X = (v) => (v - U.b0) / U.vb * w, k0 = bar(x, w), que = Math.abs(x - X(a)) < 10 ? "a" : Math.abs(x - X(b + 1)) < 10 ? "b" : x > X(a) && x < X(b + 1) && b - a + 1 < s.compases ? "m" : "n"; G = {q: "loop", mueve: (e2) => { const k = bar(px(e2, c)[0], w), n = b - a; U.br[s.id] = que === "a" ? [Math.min(k, b), b] : que === "b" ? [a, Math.max(a, k)] : que === "m" ? ((p) => [p, p + n])(lim(a + k - k0, 0, s.compases - 1 - n)) : [Math.min(k0, k), Math.max(k0, k)]; U.loop = true; pinta(); }}; return; }
+  if (y < 31) { const [a, b] = brazo(s), X = (v) => (v - U.b0) / U.vb * w, k0 = bar(x, w), que = Math.abs(x - X(a)) < 10 ? "a" : Math.abs(x - X(b + 1)) < 10 ? "b" : x > X(a) && x < X(b + 1) && b - a + 1 < s.compases ? "m" : "n"; G = {q: "loop", mueve: (e2) => { const k = bar(px(e2, c)[0], w), n = b - a; U.br[s.id] = que === "a" ? [Math.min(k, b), b] : que === "b" ? [a, Math.max(a, k)] : que === "m" ? ((p) => [p, p + n])(lim(a + k - k0, 0, s.compases - 1 - n)) : [Math.min(k0, k), Math.max(k0, k)]; U.loop = true; U.modo = "escena"; U.cambio = false; pinta(); }}; return; }
   const k0 = bar(x, w), solo = U.sel && U.sel[0] === k0 && U.sel[1] === k0; U.sel = solo ? null : [k0, k0]; G = {q: "elige", mueve: (e2) => { const k = bar(px(e2, c)[0], w); U.sel = [Math.min(k0, k), Math.max(k0, k)]; pinta(); }}; pinta();
 });
 function franjaAbajo(ev, l, b) {
@@ -541,12 +525,7 @@ function franjaAbajo(ev, l, b) {
       cambia(() => { if (deTm) { const q = Q(), y = q.tm.find((z) => z.id === x.id); if (que === "a") y.ed = f.a > y.a ? recortaEd(y.ed, f.a - y.a, 1e6) : Object.fromEntries(Object.entries(y.ed || {}).map(([i, v]) => [i.replace(/^\d+/, parseInt(i) + y.a - f.a), v && Object.assign({}, v, {t: v.t + (y.a - f.a) * 6})])); Object.assign(y, f); if (y.r.bat) beatTm(q, y); pisa(q, y); U.sel = [f.a / 16, f.b / 16 - 1]; } else { const y = BL(x.id); Object.assign(y, f); poneB(S(), y); U.que = "bloque"; U.bl = y.id; } });
     }};
 }
-$("tira").addEventListener("pointerdown", (ev) => {
-  const c = ev.target.closest(".es"); if (!c || ev.button) return; const i = +c.dataset.i, e = T.escenas[i], x0 = ev.clientX, w0 = c.offsetWidth;
-  if (ev.target.classList.contains("asa")) { ev.preventDefault(); let n = e.compases; G = {q: "alarga", mueve: (e2) => { n = lim(Math.round(e.compases * (w0 + e2.clientX - x0) / w0 / (ev.shiftKey ? 1 : 4)) * (ev.shiftKey ? 1 : 4) || 1, 1, 256); c.style.width = w0 * n / e.compases + "px"; c.querySelector("span").textContent = `${n} compases`; }, fin: () => { if (n !== e.compases) cambia(() => largoEscena(e, n)); else todo(); }}; return; }
-  if (ev.pointerType === "touch") return; G = {q: "escena", c, i, x0, mueve: (e2) => { if (Math.abs(e2.clientX - x0) > 8) { G.va = true; c.classList.add("lleva"); G.x = e2.clientX; } }};
-});
-function sueltaEscena(g) { if (!g.va) return; g.c.classList.remove("lleva"); const cs = [...document.querySelectorAll(".es")]; let j = cs.findIndex((c) => { const r = c.getBoundingClientRect(); return g.x < r.left + r.width / 2; }); if (j < 0) j = cs.length; if (j > g.i) j--; addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, {capture: true, once: true}); setTimeout(() => dispatchEvent(new Event("nada")), 0); if (j !== g.i) cambia(() => { const [e] = T.escenas.splice(g.i, 1); T.escenas.splice(j, 0, e); }); }
+function sueltaEscena(g) { if (!g.va) return; g.c.classList.remove("lleva"); g.c.style.transform = ""; const cs = [...document.querySelectorAll(".es")]; let j = cs.findIndex((c) => { const r = c.getBoundingClientRect(); return g.x < r.left + r.width / 2; }); if (j < 0) j = cs.length; if (j > g.i) j--; addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, {capture: true, once: true}); setTimeout(() => dispatchEvent(new Event("nada")), 0); if (j !== g.i) cambia(() => { const [e] = T.escenas.splice(g.i, 1); T.escenas.splice(j, 0, e); }); else todo(); }
 $("centro").addEventListener("wheel", (ev) => { if (!T || !(ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY) || ev.ctrlKey)) return; ev.preventDefault(); if (ev.ctrlKey) return zoom(lim(ev.deltaY > 0 ? U.vb * 2 : U.vb / 2, 1, 256)); U.b0 = lim(U.b0 + Math.sign(ev.deltaX || ev.deltaY) * Math.max(1, U.vb >> 3), 0, S().compases - U.vb); pinta(); }, {passive: false});
 { const d = $("div"); d.onpointerdown = (ev) => { d.setPointerCapture(ev.pointerId); const y0 = ev.clientY, h0 = $("abajo").offsetHeight; G = {q: "bloque", mueve: (e2) => { const h = lim(h0 + y0 - e2.clientY, 60, innerHeight - 260); $("abajo").style.height = h + "px"; $("abajo").style.maxHeight = h + "px"; }, fin: todo}; }; d.ondblclick = () => { $("abajo").style.height = $("abajo").style.maxHeight = ""; todo(); }; }
 $("undo").onclick = () => vuelve(atras, adelante); $("redo").onclick = () => vuelve(adelante, atras);
