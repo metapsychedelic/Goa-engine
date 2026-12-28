@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
@@ -873,7 +873,7 @@ def crear_servidor(ctx, puerto):
 
         def _rescate_version(self, datos):
             commit = str(datos.get("commit", ""))
-            self._cambiar_version(lambda: actualizar.ir_a(ctx.ruta_config, commit))
+            self._cambiar_version(lambda: actualizar.ir_a(datos_beta.de_la_estable(ctx.ruta_config), commit))
 
         def _rescate_reiniciar(self, datos):
             if not actualizar.con_servicio():
@@ -899,12 +899,12 @@ def crear_servidor(ctx, puerto):
             except actualizar.ErrorActualizacion as e:
                 raise ValueError(str(e)) from None
             if rama == actualizar.RESPALDO:
-                self._cambiar_version(lambda: actualizar.restaurar_respaldo(ctx.ruta_config))
+                self._cambiar_version(lambda: actualizar.restaurar_respaldo(datos_beta.de_la_estable(ctx.ruta_config)))
             else:
-                self._cambiar_version(lambda: actualizar.actualizar(ctx.ruta_config, rama=rama))
+                self._cambiar_version(lambda: actualizar.actualizar(datos_beta.de_la_estable(ctx.ruta_config), rama=rama))
 
         def _actualizar_anterior(self, datos):
-            self._cambiar_version(lambda: actualizar.anterior(ctx.ruta_config))
+            self._cambiar_version(lambda: actualizar.anterior(datos_beta.de_la_estable(ctx.ruta_config)))
 
         def _cambiar_version(self, cambio):
             """Actualiza (o vuelve atrás) y reinicia el motor. Sin systemd que lo vuelva a

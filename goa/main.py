@@ -18,7 +18,7 @@ from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo
+from . import calculo, datos_beta
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -214,6 +214,7 @@ def main():
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
 
+    args.config = datos_beta.separar(args.config)     # la beta tiene sus propios proyectos
     config = cargar_seguro(args.config)
     # Python reparte su intérprete entre hilos cada 5 ms: mientras la app arma o guarda
     # una configuración, el pulso del reloj podía esperar eso. Con 0,5 ms el hilo del
