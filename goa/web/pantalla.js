@@ -389,15 +389,16 @@ function ubica() {
   for (const l of document.querySelectorAll(".ln")) l.querySelector(".va").hidden = L.some((x) => x.b > a0 && x.a < a0 + n);
 }
 // Dos del mismo tipo no se enciman: el nuevo recorta al que estaba.
+const sigueEn = (x, pasos) => { if ((x.k === "arm" || x.k === "ton") && pasos > 0) x.d.fase = (x.d.fase || 0) + pasos / 16; return x; };      // el trozo que sigue no parte de nuevo: sus acordes van donde iban
 function poneB(s, x) {
   const ig = (y) => y.id !== x.id && y.k === x.k && (x.k === "arm" || x.k === "ton" || (x.k === "mz" && (y.d || {}).tipo === (x.d || {}).tipo)), o = [];
-  for (const y of s.bl || []) { if (y.id === x.id) continue; if (!ig(y) || y.b <= x.a || y.a >= x.b) { o.push(y); continue; } if (y.a < x.a) o.push(Object.assign({}, y, {b: x.a})); if (y.b > x.b) o.push(Object.assign(cl(y), {id: y.a < x.a ? uid() : y.id, a: x.b})); }
+  for (const y of s.bl || []) { if (y.id === x.id) continue; if (!ig(y) || y.b <= x.a || y.a >= x.b) { o.push(y); continue; } if (y.a < x.a) o.push(Object.assign({}, y, {b: x.a})); if (y.b > x.b) o.push(sigueEn(Object.assign(cl(y), {id: y.a < x.a ? uid() : y.id, a: x.b}), x.b - y.a)); }
   o.push(x); s.bl = o;
 }
 function nuevoB(k, a, b) {
   const s = S(), tot = s.compases * 16;
   if (a == null) { const c = barras(), y = U.que === "bloque" && BL(); if (c) { a = c[0] * 16; b = (c[1] + 1) * 16; } else if (y && "trmzvo".includes(y.k) && "trmzvo".includes(k)) { a = y.a; b = y.b; } else { b = tot; a = k === "arm" || k === "ton" ? 0 : tot - Math.min(tot, k === "tr" ? 16 : k === "vo" ? 64 : 128); } }
-  const x = Paneles.bloqueNuevo(k, a, b, s); cambia(() => poneB(s, x), "", true); U.que = "bloque"; U.bl = x.id; todo();
+  const x = Paneles.bloqueNuevo(k, a, b, s); cambia(() => { poneB(s, x); if (k === "arm") Paneles.sueltaTon(s, x); }, "", true); U.que = "bloque"; U.bl = x.id; todo();
 }
 function largoEscena(s, n) {
   const v = s.compases * 16, t = n * 16; s.compases = n;

@@ -363,6 +363,10 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None):
     """Los argumentos de `estudio.capturar` y lo que va después (densidad, largo de nota, octava)."""
     tipo, motor = tipo_de(pid), _motor(pid, r)
     aj = ajustes_de(tipo, r, motor)
+    if tipo == "pads" and armonia:                   # el pad del bloque, donde la pista no tiene puesto lo suyo
+        for k in ("acorde", "textura", "pulso", "azar"):
+            if armonia.get(k) is not None:
+                aj.setdefault(k, armonia[k])
     genera = "sec0" if motor == "bajo" and aj.get("estilo") == "roll" else motor
     if genera != motor:
         for k in ("conversa", "nota_uno", "nota_uno_vel"):
@@ -720,7 +724,7 @@ def con_fills(golpes, q, compases, tapa_final):
 # ---------------------------------------------------------------- compilar: obra → arreglo
 
 BLOQUE_ARM = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo",
-              "giro", "giro_cada", "junto", "sube")
+              "giro", "giro_cada", "junto", "sube", "fase")
 
 
 def armonias(obra, escena, tema):
@@ -831,7 +835,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     for b in en_arm:                  # un clip por bloque de armonía: cada uno con sus acordes
                         qb = recorta(q, b["desde"], b["compases"])
                         arm = {**b, "desde": 0}
-                        ns, idb, fb = expandir(qb, b["compases"], "pads", lambda r, L, en, arm=arm: taller.notas("pads", r, L, {**arm, "compases": 256, **_pad_de(r)}, en), es_foco)
+                        ns, idb, fb = expandir(qb, b["compases"], "pads", lambda r, L, en, arm=arm: taller.notas("pads", r, L, {**arm, "compases": 256, "fase": 0, **_pad_de(r)}, en + arm.get("fase", 0)), es_foco)
                         ff = ff or fb
                         raices = estudio.raices_de(estudio.validar_bloque({**arm, "compases": 256}, tema), b["compases"])
                         trozos.append((b["desde"], b["compases"], ns, {"tonica": b["tonica"], "escala": escala_base(b["escala"]), "tono": b["tono"], "raices": raices}))
@@ -1268,7 +1272,7 @@ def desde_arreglo(a):
         for i, b in enumerate(a["armonia"]):
             x, y = max(b["desde"], ini), min(b["desde"] + b["compases"], ini + C)
             if y > x:
-                e["bl"].append({"id": f"a{k}_{i}", "k": "arm", "a": (x - ini) * 16, "b": (y - ini) * 16, "d": {c: b[c] for c in BLOQUE_ARM if c in b}})
+                e["bl"].append({"id": f"a{k}_{i}", "k": "arm", "a": (x - ini) * 16, "b": (y - ini) * 16, "d": {**{c: b[c] for c in BLOQUE_ARM if c in b}, **({"fase": b.get("fase", 0) + x - b["desde"]} if x > b["desde"] or b.get("fase") else {})}})
         for i, b in enumerate(a.get("tonica") or []):
             x, y = max(b["desde"], ini), min(b["desde"] + b["compases"], ini + C)
             if y > x:

@@ -1231,7 +1231,9 @@ def validar_bloque(b, tema):
             # choca con ellos, vuelve a la raíz o a la quinta (ver bajo_en_armonia). Apagado en lo de antes.
             "junto": bool(b.get("junto")),
             # Las secuencias siguen los acordes saltando hacia arriba, en vez de por el camino más corto.
-            **({"sube": True} if b.get("sube") else {})}
+            **({"sube": True} if b.get("sube") else {}),
+            # Compases que la progresión ya lleva al empezar el bloque (el trozo de uno que sigue desde antes).
+            **({"fase": _num(b.get("fase"), 0, 0, 4096)} if b.get("fase") else {})}
 
 
 # Giros de cierre: (compases antes del fin de la frase, semitonos que se desplaza todo).
@@ -1241,7 +1243,7 @@ GIROS = {"": (), "bII": ((1, 1),), "bVI_bII": ((2, 8), (1, 1)), "bVII_bII": ((2,
 def giro_en(b, k):
     """Semitonos de más en el compás `k` del bloque por su giro de cierre (0 si no hay)."""
     cada = b.get("giro_cada", 8)
-    falta = cada - k % cada
+    falta = cada - (k + b.get("fase", 0)) % cada
     return next((st for antes, st in GIROS.get(b.get("giro", ""), ()) if antes == falta), 0)
 
 
@@ -1313,7 +1315,8 @@ def _cerca(ctx, destino, bloque=None):
 
 def raices_de(bloque, compases):
     """El grado (de la escala) del acorde en cada compás del bloque."""
-    return [camino_de(bloque)[(k // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
+    f = bloque.get("fase", 0)
+    return [camino_de(bloque)[((k + f) // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
 
 
 def camino_de(bloque):
@@ -2025,6 +2028,11 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
 
     m = Motor(c, enviar)
     ref["m"] = m
+    if bloque is not None and not pura and bloque["modo"] == "progresion" and bloque.get("acordes"):
+        # Acordes propios: el pad los toca (y guía a los demás con ellos) en vez de la progresión de la lista.
+        propios = _grados(bloque["acordes"])
+        m.pads.doblada = m.pads.azar and len(propios) == 2
+        m.pads.progresion = propios * 2 if m.pads.doblada else propios
     m.origen_frase = previos - en   # los gestos de la seed (frase de 8 compases) parten con la parte
     m.bajo.origen_frase = m.origen_frase
     if m.bajo.alta:

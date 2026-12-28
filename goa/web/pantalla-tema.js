@@ -76,7 +76,7 @@ function bloqueAbajo(ev, l, b) {
     const g = rej(), a0 = lim(Math.floor(compasEn(ev) * 16 / g) * g, 0, tot - g), t = el("div", {className: "bq", style: {"--k": COL[fijo ? k : "tr"], top: "1px"}}); let r = null;
     G = {q: "bloque", mueve: (e2) => { const p = en(e2); if (p === a0) return; r = p > a0 ? [a0, p] : [p, a0 + g]; if (!t.parentNode) l.append(t); t.style.left = r[0] * w + "px"; t.style.width = (r[1] - r[0]) * w + "px"; }, fin: () => {
       if (!r) return todo(); const ps = reparte(...r).slice(0, fijo ? 99 : 1), [e0, x0, y0] = ps[0], tipo = fijo ? k : y0 === e0.compases * 16 ? "tr" : "mz";
-      cambia(() => ps.forEach(([e, x, y], i) => { const n = Paneles.bloqueNuevo(tipo, x, y, e); poneB(e, n); if (!i) U.bl = n.id; }), "", true); abre(e0.id, "bloque");
+      let uno = null, llevo = 0; cambia(() => ps.forEach(([e, x, y], i) => { const n = i && fijo ? sigueEn(Object.assign(cl(uno), {id: uid().slice(0, 12), a: x, b: y}), llevo) : Paneles.bloqueNuevo(tipo, x, y, e); if (!i) { uno = n; U.bl = n.id; } llevo += y - x; poneB(e, n); if (tipo === "arm") Paneles.sueltaTon(e, n); }), "", true); abre(e0.id, "bloque");
     }}; return;
   }
   const e = T.escenas.find((x) => x.id === b.dataset.e), x = e && e.bl.find((y) => y.id === b.dataset.b); if (!x) return; const i0 = inicio(e) * 16, o = [i0 + x.a, i0 + x.b], p0 = compasEn(ev) * 16, que = ev.target.className === "i" ? "a" : ev.target.className === "d" ? "b" : "m", x0 = ev.clientX; let r = null;
@@ -91,7 +91,7 @@ function bloqueAbajo(ev, l, b) {
     // Armonía y tónica pueden seguir en la escena de al lado; un cambio vive entero en la escena donde termina.
     let ps = reparte(...r); if (!fijo) { const [f] = ps[que === "a" ? ps.findIndex((y) => y[0] === e) : que === "b" ? ps.findIndex((y) => y[0] === e) : ps.length - 1], i = inicio(f) * 16, n = Math.min(r[1] - r[0], f.compases * 16), fin = que === "m" ? Math.min(r[1] - i, f.compases * 16) : Math.min(r[1] - i, f.compases * 16), a = que === "m" ? Math.max(0, fin - n) : Math.max(0, r[0] - i); ps = [[f, a, fin]]; }
     const k0 = Math.max(0, ps.findIndex((y) => y[0] === e));
-    cambia(() => { const y = e.bl.find((z) => z.id === x.id); e.bl = e.bl.filter((z) => z !== y); ps.forEach(([f, a, c], i) => { const n = Object.assign(cl(y), {a, b: c}); if (i !== k0) n.id = uid().slice(0, 12); poneB(f, n); }); U.bl = y.id; }); abre(ps[k0][0].id, "bloque");
+    cambia(() => { const y = e.bl.find((z) => z.id === x.id); e.bl = e.bl.filter((z) => z !== y); let llevo = 0; ps.forEach(([f, a, c], i) => { const n = sigueEn(Object.assign(cl(y), {a, b: c}), llevo); llevo += c - a; if (i !== k0) n.id = uid().slice(0, 12); poneB(f, n); }); U.bl = y.id; }); abre(ps[k0][0].id, "bloque");
   }};
 }
 const bordes = () => { let i = 0; return T.escenas.map((e) => (i += e.compases * 16)); };

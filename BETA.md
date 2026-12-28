@@ -3,6 +3,13 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Armonía entera (0.289.0)
+
+- [ ] Abre un tema tuyo con pads: ¿el pad suena bien con el acorde que dice su bloque? Antes no lo tomaba.
+- [ ] Pon acordes a mano («Acorde por acorde»): el pad, el bajo y las secuencias tienen que ir juntos.
+- [ ] Un bloque de Armonía largo que cruce dos escenas: la progresión sigue de corrido.
+- [ ] Un viaje de la lista, y Tema → Armonía.
+
 ## Acordes hacia arriba (0.288.0)
 
 - [ ] «Batalla» con una Tónica encima: aprieta «Que suenen los dos» y compara.
