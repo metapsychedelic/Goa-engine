@@ -228,7 +228,7 @@ def main():
 
         # La franja
         for k, v in (("arm", "+"), ("ton", "+"), ("tr", "Trans."), ("mz", "Mezcla"), ("vo", "Voces")):
-            pg.locator("#franja button", has_text=v).nth(1 if k == "ton" else 0).click()
+            pg.click(f"#mas-{k}")
             quieto()
             revisa(f"bloque {k}: se crea y muestra sus ajustes", js("U.que === 'bloque' && BL().k") == k and pg.locator("#abajo .bl").count() > 1 and not aviso_malo(), aviso_malo())
             for i in js("[...document.querySelectorAll('#abajo select, #abajo input[type=range], #abajo input[type=checkbox]')].map((x) => x.id)"):

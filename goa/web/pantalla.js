@@ -256,11 +256,11 @@ function geo(c, f = FI()) {       // de pulsos y alturas a la pantalla, en la pi
 }
 const enEscala = (t, s) => { const m = F && F.mapa; if (!m) return false; const f = m.m[m.i[lim(Math.floor(t / 96), 0, m.i.length - 1)]], esc = E.escalas[T.casa.escala] || [], ton = NOTA.indexOf(T.casa.tonica); return f.some((x, i) => x === s && esc.includes(mod(i + 24 - ton, 12))); };
 const bqs = (k) => (S().bl || []).filter((x) => x.k === k);
-function mini(g, w, h, e, f, y0) {
+function mini(g, w, h, e, f, y0, gr = 1.6) {
   const ns = (V[`${e.id}|${f.id}`] || {}).n || []; if (!ns.length) return;
   let a = 999, b = -1; for (const n of ns) { a = Math.min(a, n[1]); b = Math.max(b, n[1]); }
   const L = e.compases * 96, o = f.tipo === "bat" ? [...new Set(ns.map((n) => n[1]))].sort((x, y) => x - y) : null; g.fillStyle = colorDe(f);
-  for (const [t, n, v, d] of ns) { const y = o ? o.indexOf(n) / Math.max(1, o.length - 1) : 1 - (n - a) / Math.max(1, b - a); g.globalAlpha = .35 + .5 * v / 127; g.fillRect(t / L * w, y0 + 1 + y * (h - 3.5), Math.max(1, d / L * w - .3), 1.6); }
+  for (const [t, n, v, d] of ns) { const y = o ? o.indexOf(n) / Math.max(1, o.length - 1) : 1 - (n - a) / Math.max(1, b - a); g.globalAlpha = .35 + .5 * v / 127; g.fillRect(t / L * w, y0 + 1 + y * (h - 2 - gr), Math.max(1, d / L * w - .3), gr); }
   g.globalAlpha = 1;
 }
 function pinta() {
@@ -349,7 +349,7 @@ function todo() {
   U.vb = Math.min(U.vb, s.compases); U.b0 = lim(U.b0, 0, s.compases - U.vb); if (U.sel && U.sel[0] >= s.compases) U.sel = null; if (U.sel) U.sel[1] = Math.min(U.sel[1], s.compases - 1);
   $("undo").disabled = !atras.length; $("redo").disabled = !adelante.length; $("loop").ariaPressed = String(U.loop); for (const m of ["escena", "tema"]) $("m-" + m).ariaPressed = String(U.modo === m);
   $("b-tema").ariaPressed = String(U.que === "tema"); $("salida").value = U.sal;
-  Linea.arma(); $("tira").scrollLeft = sx; barra(s); franja();
+  document.body.classList.toggle("grande", !!U.grande); document.body.classList.toggle("sinpanel", !!U.grande && U.que === "pista"); Linea.arma(); $("tira").scrollLeft = sx; barra(s);
   $("ambito").replaceChildren(U.sel ? el("span", {className: "et", textContent: `Compases ${U.sel[0] + 1} a ${U.sel[1] + 1}`}) : el("span", {textContent: "Compases"}), U.br[s.id] ? bt("Loop en toda", () => { delete U.br[s.id]; ponLoop(); todo(); }, {className: "mini"}) : "");
   Paneles.pintar(); filas(s); U.fs = "";
   localStorage.setItem("yantra-donde", JSON.stringify({esc: U.esc, fila: U.fila}));
@@ -365,8 +365,7 @@ function barra(s) {
     ...h.map(([k, n, t]) => bt(n, () => { U.tool = k; todo(); }, {sel: U.tool === k, title: t, id: "h-" + k})), sep(), el("span", {className: "mut", textContent: "Carril"}), bt("Fuerza", () => { U.carril = "fuerza"; todo(); }, {sel: U.carril === "fuerza", id: "k-f"}), bt("Curva", () => { U.carril = "curva"; todo(); }, {sel: U.carril === "curva", id: "k-c", title: "Dibuja cómo se mueve un control de la máquina"}),
     U.carril === "curva" ? el("select", {id: "k-cc", style: {width: "150px"}, ariaLabel: "Control de la curva", onchange: (ev) => { U.cc = /:/.test(ev.target.value) ? ev.target.value : +ev.target.value; todo(); }}, opc(FI().tipo === "bat" ? ccBat() : (maquina().destinos || []).length ? maquina().destinos.map((x) => [x[1], x[0]]) : [[74, "Filtro (74)"], [71, "Resonancia (71)"], [1, "Mod (1)"], [7, "Volumen (7)"]], ccActual())) : "",
     U.carril === "curva" && curvaDe().length ? bt("Quitar curva", () => cambia(() => { delete curvas()[ccActual()]; }), {id: "k-q"}) : "", U.carril === "curva" ? Mas.botonPerillas(true) : "", sep(),
-    el("label", {className: "f mut"}, ["Rejilla ", el("select", {id: "rej", style: {width: "auto"}, onchange: (ev) => { U.rej = +ev.target.value; todo(); }}, opc([[1, "1 paso"], [2, "Corchea"], [4, "Negra"], [8, "Blanca"], [16, "Compás"], [64, "4 compases"]], U.rej))]),
-    bt("Franja", () => { U.franja = !U.franja; todo(); }, {sel: U.franja, id: "b-fr", title: "Mostrar u ocultar armonía, tónica y cambios"}), el("span", {className: "mut", textContent: "Ver"}),
+    el("span", {className: "mut", textContent: "Ver"}),
     ...[2, 4, 8, 16].filter((x) => x < s.compases).map((x) => bt(x + " c", () => zoom(x), {sel: U.vb === x, id: "v-" + x})), bt("Toda", () => zoom(999), {sel: U.vb === s.compases, id: "v-t"}));
 }
 function zoom(x) { const c = U.b0 + U.vb / 2; U.vb = Math.min(x, S().compases); U.b0 = Math.round(c - U.vb / 2); todo(); }
@@ -381,19 +380,10 @@ const donB = (x) => { const f = (v) => `${(v >> 4) + 1}${v % 16 ? "." + ((v % 16
 const nomTm = (x, q = Q()) => (x.r.calla ? "Callado" : [seedCorta(x.r.seed || q.r.seed), x.r.lib ? "♪ " + x.r.lib.nombre : x.r.bat ? (Baterista.ESTILOS[x.r.bat.partida] || {}).n : x.r.estilo ? Controles.NOMBRES_ESTILO[x.r.estilo] || x.r.estilo : "", x.r.dens != null ? x.r.dens + "%" : "", x.r.oct ? `oct ${x.r.oct > 0 ? "+" : ""}${x.r.oct}` : "", Object.keys(x.ed || {}).length ? "✎" : ""].filter(Boolean).join(" · "));
 const nomB = (x) => Paneles.nombre(x), BL = (id = U.bl) => (S().bl || []).find((x) => x.id === id);
 const boton = (x, top) => el("button", {type: "button", className: `bq${(x.k ? x.id === U.bl && U.que === "bloque" : (tmSel() || {}).id === x.id) ? " sel" : ""}${x.on === false || (x.r || {}).calla ? " off" : ""}`, id: "b-" + x.id, data: {b: x.id}, style: {"--k": COL[x.k || "tm"], top: top + "px"}, title: `${x.k ? nomB(x) : nomTm(x)} · ${donB(x)}`}, [el("i", {className: "i"}), el("span", {textContent: x.k ? nomB(x) : nomTm(x)}), el("i", {className: "d"})]);
-function apila(s) { const L = (s.bl || []).filter((x) => "trmzvo".includes(x.k)).sort((a, b) => a.a - b.a || b.b - a.b), fin = [], f = {}; for (const x of L) { let k = fin.findIndex((v) => v <= x.a); if (k < 0) k = fin.length; fin[k] = x.b; f[x.id] = k; } return [f, Math.max(1, fin.length)]; }
-function franja() {
-  const s = S(), z = $("franja"); if (!U.franja) return z.replaceChildren();
-  const [f, n] = apila(s), ln = (k, nom, h, l, b, vac) => el("div", {className: "pi fr"}, [el("div", {className: "c"}, [el("b", {textContent: nom}), ...b]), el("div", {className: "ln", data: {l: k}, style: {height: h * 24 + 2 + "px"}}, [el("span", {className: "va", textContent: vac}), ...l.map((x) => boton(x, (f[x.id] || 0) * 24 + 1))])]);
-  const mas = (t, k, ti) => bt(t, () => nuevoB(k), {className: "mini", title: ti, ariaLabel: ti});
-  z.replaceChildren(ln("arm", "Armonía", 1, bqs("arm"), [mas("+", "arm", "Bloque de armonía")], `La del tema: ${Paneles.textoArm(T.arm)}. Arrastra aquí para poner otra`), ln("ton", "Tónica", 1, bqs("ton"), [mas("+", "ton", "Recorrido de tónica")], `${D.tema.tonica} en toda la escena. Arrastra aquí para moverla`),
-    ln("cam", "Cambios", n, (s.bl || []).filter((x) => "trmzvo".includes(x.k)), [mas(movil() ? "T" : "Trans.", "tr", "Transición (T): fill, hueco, crash, FX, filtro…"), mas(movil() ? "M" : "Mezcla", "mz", "Las 20 herramientas de Mezcla"), mas(movil() ? "V" : "Voces", "vo", "Qué hace cada pista en un tramo")], "Transiciones, fills, Mezcla y voces. Arrastra aquí para poner un bloque"));
-  U.fs = "";
-}
 function ubica() {
-  const L = [...(S().bl || []), ...((Q() || {}).tm || [])], k = U.b0 + "|" + U.vb + "|" + L.map((x) => x.id + x.a + "-" + x.b); if (k === U.fs) return; U.fs = k; const a0 = U.b0 * 16, n = U.vb * 16;
+  const L = (Q() || {}).tm || [], k = U.b0 + "|" + U.vb + "|" + L.map((x) => x.id + x.a + "-" + x.b); if (k === U.fs) return; U.fs = k; const a0 = U.b0 * 16, n = U.vb * 16;
   for (const x of L) { const e = $("b-" + x.id); if (!e) continue; const l = (x.a - a0) / n * 100, w = (x.b - x.a) / n * 100; e.style.left = l + "%"; e.style.width = `calc(${w}% - 2px)`; e.children[1].style.marginLeft = l < 0 ? `${-l / w * 100}%` : ""; }
-  for (const l of document.querySelectorAll(".ln")) l.querySelector(".va").hidden = L.some((x) => (l.dataset.l === (x.k || "tm") || (l.dataset.l === "cam" && "trmzvo".includes(x.k || "-"))) && x.b > a0 && x.a < a0 + n);
+  for (const l of document.querySelectorAll(".ln")) l.querySelector(".va").hidden = L.some((x) => x.b > a0 && x.a < a0 + n);
 }
 // Dos del mismo tipo no se enciman: el nuevo recorta al que estaba.
 function poneB(s, x) {
@@ -505,7 +495,6 @@ $("pistas").addEventListener("pointerdown", (ev) => {
   if (!abierta(f)) { U.fila = f.id; U.que = "pista"; return todo(); }
   if (ev.button) return; c.setPointerCapture(ev.pointerId); rollAbajo(ev, c); ev.preventDefault();
 });
-$("franja").addEventListener("pointerdown", (ev) => { const l = ev.target.closest(".ln"); if (l) franjaAbajo(ev, l, ev.target.closest(".bq")); });
 addEventListener("pointermove", (ev) => { if (!G) return; if (G.mueve) G.mueve(ev); else if (G.c) rollMueve(ev); });
 addEventListener("pointerup", suelta); addEventListener("pointercancel", suelta);
 $("regla").addEventListener("pointerdown", (ev) => {
@@ -535,8 +524,8 @@ addEventListener("keydown", (ev) => {
   if (!T || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName) && !(ev.target.type === "range") || $("hoja").open) return; const k = ev.key.toLowerCase();
   if ((ev.ctrlKey || ev.metaKey) && k === "z") { ev.preventDefault(); return ev.shiftKey ? vuelve(adelante, atras) : vuelve(atras, adelante); }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (k === " ") { ev.preventDefault(); $("play").click(); } else if (k === "l") $("loop").click(); else if (k === "g") otraSeed(); else if (k === "t") nuevoB("tr");
-  else if (k === "escape") { if (U.notas.length) U.notas = []; else if (U.sel) U.sel = null; else U.que = "pista"; todo(); }
+  if (k === " ") { ev.preventDefault(); $("play").click(); } else if (k === "l") $("loop").click(); else if (k === "g") otraSeed(); else if (k === "t") nuevoB("tr"); else if (k === "f") Linea.grande(); else if (k === "+" || k === "-") Linea.zoom(k === "+" ? 1.6 : 1 / 1.6);
+  else if (k === "escape") { if (U.notas.length) U.notas = []; else if (U.sel) U.sel = null; else if (U.que !== "pista") U.que = "pista"; else U.grande = false; todo(); }
   else if (k === "delete" || k === "backspace") { ev.preventDefault(); const n = elegidas(); if (n.length) cambia(() => { n.forEach(quitaEd); U.notas = []; }); else if (U.que === "bloque") cambia(() => { S().bl = S().bl.filter((x) => x.id !== U.bl); U.que = "pista"; }); else if (tmSel()) cambia(() => { const q = Q(), t = tmSel(); q.tm = q.tm.filter((x) => x !== t); U.sel = null; }); }
 });
 const elegidas = () => NE.filter((n) => !n.rep && U.notas.includes(cn(n)));

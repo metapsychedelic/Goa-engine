@@ -13,7 +13,7 @@ Punto de partida para seguir el trabajo en un chat nuevo. Conversado con el usua
 ## Aprobado: una pantalla
 El mockup (`docs/mockup/una_pantalla.html`, se abre en el navegador) quedó aprobado el 28-12-2026 y se implementó en 0.282.0 en `/pantalla`.
 1. **Arriba, el tema:** línea de tiempo a escala como en un DAW, con loop libre y las pistas (pedido el 28-12, 0.284.0); ordenar, duplicar, alargar; el cambio va entre escena y escena.
-2. **Al centro, la escena abierta:** franja (armonía, tónica, cambios), pistas con sus notas; la elegida se abre con sus tramos y su editor.
+2. **Al centro, la escena abierta:** pistas (armonía, tónica y cambios subieron a la línea de tiempo en 0.285.0) con sus notas; la elegida se abre con sus tramos y su editor.
 3. **Abajo, lo elegido:** pista, tramo, notas, bloque, cambio, escena o tema.
 
 Reglas: un solo lugar para cada control; nada editado se pierde ni se pisa; todo lo que ocurre en el tiempo es un bloque (se arrastra, se estira y tiene su tarjeta «Largo»); ninguna función pierde rango.
