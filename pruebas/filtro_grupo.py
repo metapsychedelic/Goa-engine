@@ -57,7 +57,7 @@ def main():
     cfg = base(partes, [r], circuit={"activo": True})
     m, ev = tocar(cfg, 11)
     s1 = cc(ev, "Circuit", 0, 74)
-    todo &= ok(s1 and s1[0] == (4, 10) and all(4 <= c < 8 for c, _ in s1), f"Synth 1 parte cerrado en el compás 5 y se abre hasta el drop ({s1[:2]}…{s1[-1:]})")
+    todo &= ok(s1 and s1[0] == (4, 10) and all(4 <= c < 8 for c, _ in s1[:-1]) and s1[-1][0] == 8, f"Synth 1 parte cerrado en el compás 5, se abre hasta el drop y ahí vuelve a su patch ({s1[:2]}…{s1[-1:]})")
     vals = [v for _, v in s1]
     todo &= ok(vals == sorted(vals) and vals[-1] == 120, "sube siempre y llega a «hasta» en el último paso")
     maestro = cc(ev, "Circuit", 15, 74)
@@ -82,7 +82,7 @@ def main():
     cfg = base([], [r], bateria={"rise_libre": "R"}, circuit={"activo": True})
     m, ev = tocar(cfg, 8, antes=lambda m, i: m.pedir_subida(4) if i == 96 + 50 else None)
     s1 = cc(ev, "Circuit", 0, 74)
-    todo &= ok(s1 and s1[0] == (2, 10) and s1[-1][0] < 6, f"cierra en el uno de la subida y abre hasta el drop ({s1[0]}…{s1[-1]})")
+    todo &= ok(s1 and s1[0] == (2, 10) and s1[-2][0] < 6 and s1[-1][0] == 6, f"cierra en el uno de la subida, abre hasta el drop y ahí vuelve a su patch ({s1[0]}…{s1[-1]})")
 
     print("Probar")
     m, ev = tocar(base([], [r], circuit={"activo": True}), 5, antes=lambda m, i: m.probar_bateria("rise", r) if i == 50 else None)

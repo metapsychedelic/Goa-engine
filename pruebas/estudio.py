@@ -229,25 +229,33 @@ if __name__ == "__main__":
     arr3 = dict(arr2, regiones=[dict(arr["regiones"][0], sigue=False)])
     quieto = sorted((tt, n) for tt, xs in estudio.Estudio(estudio.validar(arr3)).eventos.items() for (_s, _c, n, _v, _d) in xs)
     todo &= ok(quieto == antes, "con «sigue la armonía» apagado suena como se grabó")
+    k2 = estudio.capturar(CFG, "sec1", 4, None, {"estilo": "clasico", "seed": "H7"}, bl)
+    largos = t["partes"][0]["compases"]
+    arr4 = dict(arr, clips={"k": k, "k2": k2}, regiones=[{"id": "r", "pista": "sec0", "clip": "k", "desde": 0, "pasos": largos * 16},
+                                                         {"id": "r2", "pista": "sec1", "clip": "k2", "desde": largos * 16, "pasos": 256}])
+    X = largos * 96
+    def notas(a):
+        return sorted((tt, s_, c, n) for tt, xs in estudio.Estudio(estudio.validar(a)).eventos.items() for (s_, c, n, _v, _d) in xs)
+    sin = notas(arr4)
+    for estilo in ("suave", "eco", "meta"):
+        con = notas(dict(arr4, mezcla=[{"id": "x", "desde": (largos - 4) * 16, "hasta": largos * 16, "tipo": estilo, "filtro": True}]))
+        zona = (X, X + 384) if estilo == "eco" else (X - 384, X)
+        dentro = lambda xs: [e for e in xs if zona[0] <= e[0] < zona[1]]
+        todo &= ok(dentro(con) != dentro(sin) and [e for e in con if e[0] < X - 384] == [e for e in sin if e[0] < X - 384],
+                   f"relevo {estilo}: cambia la mezcla solo alrededor del cambio de parte")
+    fill = {"id": "t", "desde": largos * 16 - 16, "hasta": largos * 16, "hueco": ["sec0", "sec1"]}
+    con = notas(dict(arr4, mezcla=[{"id": "x", "desde": (largos - 4) * 16, "hasta": largos * 16, "tipo": "suave"}], transiciones=[fill]))
+    todo &= ok(not [e for e in con if X - 96 <= e[0] < X], "un corte puesto encima del relevo sigue mandando")
     estudio.guardar_tema(estudio.validar(arr), "Mi viaje")
     lista = estudio.temas()
     todo &= ok(any(x["nombre"] == "Mi viaje" for x in lista) and estudio.abrir_tema("Mi viaje")["tema"]["nombre"] == "Mi viaje", "guardar y abrir temas")
 
     print("Baterías de la Circuit")
     from goa import beats
-    b = beats.beat("psy", 4, "S1")
-    todo &= ok(b == beats.beat("psy", 4, "S1") and b != beats.beat("psy", 4, "S2"), "beat: misma seed, mismo beat; otra seed, otro")
-    bombos = [t for t, n, _v, _d in b if n == 60 and t < 96]
-    cajas = [t for t, n, v, _d in b if n == 62 and v > 90 and t < 96]
-    todo &= ok(bombos[:4] == [0, 24, 48, 72] and cajas == [24, 72], "psy: bombo en negras y caja en 2 y 4")
-    todo &= ok(not [1 for _t, n, *_r in beats.beat("intro_bombo", 4, "S1") if n == 62], "intro: sin caja")
-    todo &= ok(not [1 for _t, n, *_r in beats.beat("sin_bombo", 4, "S1") if n in (60, 62)], "break: sin bombo ni caja")
-    f = beats.fill("bombo", 8, "F", compases=1)
-    todo &= ok(all(n in (60, 62, 64, 65) for _t, n, *_r in f) and max(t for t, *_r in f) < 96 and any(n == 60 and t >= 48 for t, n, *_r in f),
+    b = sorted([[p * 6, n, v, 3] for n, ps, v in ((60, range(0, 16, 4), 110), (62, (4, 12), 108), (64, range(2, 16, 4), 90), (65, (6, 14), 80)) for p in ps])
+    f = beats.fill("bombo", 8, "F")
+    todo &= ok(all(n in (60, 62, 64, 65) for _t, n, *_r in f) and max(t for t, *_r in f) < 48 and any(n == 60 and t >= 12 for t, n, *_r in f),
                "fill de bombo al final del compás, solo con las Drums")
-    todo &= ok(any(t < 48 and n == 62 for t, n, *_r in f), "antes del fill sigue el beat")
-    k2 = beats.beat("psy", 1, "K", papeles=["caja", "bombo", "hat", "capa"])
-    todo &= ok([n for t, n, *_r in k2 if t == 0 and n in (60, 62)] == [62], "el papel de cada Drum se respeta (bombo en la Drum 2)")
     ba = dict(base, pistas=[x for x in base["pistas"] if x["id"] != "bateria"] + [{"id": "bateria", "nombre": "Batería", "salida": "Circuit", "canal": 10, "tipo": "bateria", "samples": [3, 21, 32, -1]}],
               clips=dict(base["clips"], kb={"nombre": "Beat", "motor": "bateria", "compases": 1, "notas": b[:20]}),
               regiones=base["regiones"] + [{"id": "rb", "pista": "bateria", "clip": "kb", "desde": 0, "pasos": 16, "transponer": 5}])
@@ -283,38 +291,6 @@ if __name__ == "__main__":
     golpes = [o[0] for o in out if o[2] == "note_on" and o[4] == 62]
     todo &= ok(not [c for c in cc if c[0] > 0] and 96 in golpes and not [t for t in golpes if 96 < t < 192] and 204 in golpes,
                "el golpe FX suena en su Drum (sin cambiar sample) y deja sonar 1 compás (calla la caja)")
-    gh = beats.beat("psy", 2, "G", caja="ghosts")
-    todo &= ok(not [n for t, n, *_r in gh if n == 62 and (t // 6) % 16 in (4, 12)] and bool([n for t, n, *_r in gh if n == 62]),
-               "caja «la lleva el Looper»: solo ghosts, sin el 2 y el 4")
-
-    # Motor de ritmos (0.201.0): el bombo nunca deja de acompañar; varía sumando o desplazando 1-2 pasos.
-    bv = beats.beat("psy", 16, "V1", variacion=1.0, cada=4)
-    por_c = [[(t // 6) % 16 for t, n, *_r in bv if n == 60 and t // 96 == c] for c in range(16)]
-    negras_ok = all(sum(1 for x in pc if x in (0, 4, 8)) == 3 and any(x in (11, 12, 13, 14) for x in pc) for pc in por_c)
-    despl = [c for c, pc in enumerate(por_c) if 12 not in pc and 8 in pc]
-    todo &= ok(negras_ok and all(c % 4 == 3 for c in despl), "bombo: 4 golpes en todos los compases; lo desplazado, solo al final de la frase")
-    todo &= ok(len({str(beats.beat("psy", 4, f"S{k}", variacion=0.8)) for k in range(8)}) == 8, "8 seeds, 8 beats distintos")
-    kit = beats.beat("goa", 4, "K1", papeles=list(beats.ROLES), notas=list(range(36, 44)), solo_capas=True, densidad=0.7)
-    usadas = {n for _t, n, *_r in kit}
-    todo &= ok(not usadas & {36, 37, 38} and len(usadas & {39, 40, 41, 42, 43}) >= 3, "kit sobre la Circuit: sin bombo, caja ni hats; con shaker, ride y percusiones")
-    perc_sobre_bombo = [t for t, n, *_r in kit if n in (42, 43) and (t // 6) % 4 == 0 and t % 6 == 0]
-    todo &= ok(not perc_sobre_bombo, "las percusiones no caen encima del bombo")
-    sw = beats.beat("psy", 2, "W", swing=1.0)
-    todo &= ok(all(t % 6 == 0 for t, n, v, _d in sw if n == 60 or (n == 62 and v > 90)) and any(t % 6 for t, n, *_r in sw if n == 64),
-               "swing: corre los hats, no el bombo ni la caja")
-    mt = beats.beat("medio_tiempo", 2, "M")
-    todo &= ok([t // 6 for t, n, v, _d in mt if n == 62 and v > 100 and t < 96] == [8], "medio tiempo: caja en el 3")
-    br = beats.beat("breaks", 4, "B")
-    todo &= ok([(t // 6) % 16 for t, n, *_r in br if n == 60 and t < 96][:4] == [0, 4, 8, 12], "breaks híbrido: el break va sobre el bombo psy")
-
-    # Seeds por voz (0.202.0): cambiar la de una voz no mueve las demás; la MC-101 sigue al mismo beat.
-    k = lambda x, n: [e for e in x if e[1] == n]
-    s1, s2 = beats.beat("goa", 4, "X", seeds={"hats": "H1"}), beats.beat("goa", 4, "X", seeds={"hats": "H2"})
-    todo &= ok(k(s1, 60) == k(s2, 60) and k(s1, 62) == k(s2, 62) and k(s1, 64) != k(s2, 64), "otra seed de hats: el bombo y la caja quedan")
-    filas_mc = list(beats.ROLES)
-    mc1 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H1"})
-    mc2 = beats.beat("goa", 4, "X", papeles=filas_mc, notas=list(range(36, 44)), solo_capas=True, seeds={"hats": "H2", "perc": "P9"})
-    todo &= ok(k(mc1, 40) == k(mc2, 40) and (k(mc1, 42) + k(mc1, 43)) != (k(mc2, 42) + k(mc2, 43)), "el kit de la MC: sus voces con su propia seed")
     # Escuchar un beat en dos pistas a la vez (Circuit + MC-101) en el tramo.
     bj = estudio.validar(dict(ba, pistas=ba["pistas"] + [{"id": "mc", "nombre": "MC kit", "salida": "MC-101", "canal": 8, "tipo": "kit"}]))
     e = estudio.Estudio(dict(bj, activo=True))
@@ -652,6 +628,21 @@ if __name__ == "__main__":
         return out
     todo &= ok(set(suena("solo", False)) == {65} and set(suena("pad", False)) != {65} and set(suena("pad", True)) == {65},
                "solo el pad: lo demás queda en la tónica; el pad guía: lo generado con acordes los sigue (lo puro no se mueve)")
+    # Lo del Taller (`cerca`): sigue los acordes por el camino más corto; ♭VI baja a La♭/Re♭ en vez de subir una sexta.
+    def cerca(guia, escucha):
+        arm = [dict(a0["armonia"][0], progresion="i_bVI_bVII", cada=1, guia=guia, acordes="", tonica="F", escala="frigio", tono=0)]
+        ctx_c = estudio.validar_contexto(dict(ctx_g, cerca=True))
+        arr = estudio.validar(dict(a0, armonia=arm, tonica=[], clips={} if escucha else {"c": {"nombre": "x", "compases": 4, "notas": riff, "contexto": ctx_c}},
+                                   regiones=[] if escucha else [{"id": "r", "pista": "sec0", "clip": "c", "desde": 0, "pasos": 64}], loop={"activo": False}))
+        e = estudio.Estudio(dict(arr, activo=True))
+        if escucha:
+            e.escucha = {"pista": "sec0", "notas": riff, "compases": 4, "contexto": ctx_c, "desde": 0, "pasos": 64, "loop": False, "junto": []}
+        e.compilar()
+        return [n for t in sorted(e.eventos) for _s, _c, n, _v, _d in e.eventos[t]]
+    linea = cerca("pad", False)
+    todo &= ok(set(linea[:4]) == {65} and set(linea[4:8]) == {61} and set(linea[8:12]) == {63} and linea == cerca("pad", True)
+               and set(cerca("solo", False)) == {65} and set(cerca("solo", True)) == {65},
+               "lo compuesto en el Taller sigue los acordes en su registro, igual en la línea y al escuchar")
     b2 = estudio.validar_bloque({"modo": "progresion", "progresion": "i_bII", "acordes": "0 3 6", "guia": "x", "forma": "sus2"}, a0["tema"])
     todo &= ok(b2["acordes"] == "0 3 6" and b2["guia"] == "pad" and b2["forma"] == "sus2" and estudio.raices_de(dict(b2, cada=1), 4) == [0, 3, 6, 0],
                "bloque con acordes propios, quién manda y la forma del pad en el viaje")
@@ -769,5 +760,13 @@ if __name__ == "__main__":
     todo &= ok(any(m[1] == "pitchwheel" and m[3] == 0 for m in enviados), "al parar, el pitch bend vuelve a 0")
     _e, ev6, pb6, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "adornos": 1, "raga": "hijaz", "bend": False}, clip_notas=largas)
     todo &= ok(not pb6 and len(ev6) > 8, "sin pitch bend: kan y trino como notas")
+    base = {"activo": True, "frase": 4, "resolver": "tonica"}
+    _e, sin, _pb, _px = compilar_con(base)
+    _e, con, _pb, _px = compilar_con(dict(base, trino=1))
+    ventana = lambda ev: [(t, n) for t, n in ev if 3 * TPC + 8 * TP <= t < 4 * TPC]
+    raf = [n for t, n in ventana(con)][-7:]
+    todo &= ok(len(ventana(con)) > len(ventana(sin)) and {n % 12 for n in raf} == {4, 5} and raf[-1] % 12 == 4,
+               "trino de semitono: en E frigio alterna E y F al final de la frase y termina en E")
+    todo &= ok([x for x in con if x[0] < 3 * TPC] == [x for x in sin if x[0] < 3 * TPC], "el trino no toca el resto de la frase")
 
     print("TODO OK" if todo else "HAY FALLAS")

@@ -15,9 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, anclas, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, historia, plantillas, stomp_efectos, roll_seed, vinculo, presets_estudio
-from .config import (MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas,
-                     secciones_de_clip)
+from . import __version__, actualizar, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import lector_circuit, patches_circuit
+from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
 log = logging.getLogger("goa")
@@ -43,6 +43,7 @@ def _comprimido(cuerpo):
         _GZIP[clave] = gzip.compress(cuerpo, 6)
     return _GZIP[clave]
 MAX_CUERPO = 1024 * 1024  # la configuración trae las escenas
+MAX_PACK = 40 * 1024 * 1024        # un .circuittrackspack con sus samples
 MAX_BIBLIOTECA = 16 * 1024 * 1024  # biblioteca.json (los loops de tus MIDIs) subida desde la app
 
 
@@ -99,11 +100,15 @@ class Contexto:
         self.candado = candado
         self.ruta_config = ruta_config
         self.config = config
+        self.lector_circuit = lector_circuit.Lector()   # leer los patches de la Circuit por USB
+        self.preparando = threading.Lock()   # ordena los cambios del Estudio que compilan fuera del candado
         biblioteca.ubicar(Path(ruta_config).resolve().parent)   # biblioteca.json vive junto al config
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
         libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
         banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
+        patches_circuit.ubicar(Path(ruta_config).resolve().parent)  # patches_circuit.json (los patches de tu pack)
+        calculo.ubicar(Path(ruta_config).resolve().parent)          # los procesos de cálculo leen los mismos archivos
         self.estudio = estudio.Estudio(estudio.leer(config) or estudio.nuevo(config))
         self.estudio.cfg = config          # el pad en vivo se arma con los pads de la configuración
         self.estudio.compilar()
@@ -352,9 +357,15 @@ def crear_servidor(ctx, puerto):
             self.send_response(codigo)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            if len(cuerpo) > 20000 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                cuerpo = gzip.compress(cuerpo, 1)        # el tema entero por wifi: unas 8 veces menos
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(cuerpo)))
-            self.end_headers()
-            self.wfile.write(cuerpo)
+            try:
+                self.end_headers()
+                self.wfile.write(cuerpo)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True             # la página ya se había cerrado: lo pedido quedó hecho
 
         def _estatico(self, cuerpo, tipo, guardable):
             """Manda un archivo de la app comprimido (si el navegador acepta gzip). guardable: con
@@ -399,6 +410,11 @@ def crear_servidor(ctx, puerto):
                     self._json(psygoa.info())
                 except Exception as e:   # sin Node: la app avisa en vez de romper
                     self._json({"error": f"PsyGoaEngine no está disponible: {e}"})
+            elif self.path.split("?")[0] == "/api/goapsy":
+                # Goa to Psytrance (goa/goapsy.py): tipos y moldes, y qué molde eligió la seed en cada secuencia.
+                with ctx.candado:
+                    sonando = {str(i): s.goapsy_molde for i, s in enumerate(ctx.motor.secuencias) if s.goapsy_molde}
+                self._json(dict(goapsy.lista(), sonando=sonando))
             elif self.path.split("?")[0] == "/api/biblioteca":
                 # Biblioteca de MIDIs: resumen y clips (filtrados por tipo y pack) y, con ?sec=i, cuál suena en esa secuencia.
                 q = parse_qs(urlparse(self.path).query)
@@ -439,6 +455,10 @@ def crear_servidor(ctx, puerto):
                 html = (PAGINA.parent / "estudio.html").read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/taller", "/taller.html"):
+                html = (PAGINA.parent / "taller.html").read_text(encoding="utf-8")
+                html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
+                self._estatico(html.encode(), "text/html; charset=utf-8", False)
             elif self.path.split("?")[0] == "/api/estudio":
                 with ctx.candado:
                     cfg = ctx.config
@@ -454,12 +474,13 @@ def crear_servidor(ctx, puerto):
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
                                 "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala")} for x in conjunto.PRESETS],
                                 "formas_pad": list(conjunto.PADS),
-                                "beats": beats.ESTILOS, "fills": beats.FILLS,
+                                "fills": beats.FILLS,
                                 "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
                                 "plantillas": [{"clave": x["clave"], "nombre": x["nombre"], "partes": x["partes"], "compases": x["compases"],
-                                                "bpm": x["bpm"]} for x in plantillas.lista()]})
+                                                "bpm": x["bpm"]} for x in plantillas_estudio.lista() + [y for y in plantillas.lista() if y["origen"] != "yantra"]],
+                                "vestidas": list(plantillas_estudio.PLANTILLAS)})
             elif self.path.split("?")[0] == "/api/estudio/muestras":
                 self._json({"muestras": ctx.sampler.lista(), "estado": ctx.sampler.estado(), "dispositivos": ctx.sampler.dispositivos()})
             elif self.path.split("?")[0] == "/api/estudio/muestra":
@@ -594,6 +615,9 @@ def crear_servidor(ctx, puerto):
                 if estilo not in generador.ESTILOS_MOLDE:
                     estilo = "goa"
                 self._json({"molde": generador.molde_al_azar(random.Random(), estilo), "estilo": estilo})
+            elif self.path.split("?")[0] == "/api/patches_circuit":
+                with ctx.candado:
+                    self._json(self._estado_patches())
             elif self.path == "/api/muestras_circuit":
                 from .muestras_circuit import MUESTRAS
                 self._json({"muestras": [[n, MUESTRAS[n]] for n in sorted(MUESTRAS)]})
@@ -641,6 +665,21 @@ def crear_servidor(ctx, puerto):
                     self._json({"error": str(e)}, 400)
                     return
                 self._json({"ok": True, "nombre": guardado, "muestras": ctx.sampler.lista()})
+                return
+            if self.path.split("?")[0] == "/api/patches_circuit/subir":
+                # Un .circuittrackspack crudo (no JSON): de ahí salen los 128 patches.
+                if largo > MAX_PACK:
+                    self._json({"error": "El pack es muy grande (máx. 40 MB)"}, 413)
+                    return
+                try:
+                    leidos = patches_circuit.leer_pack(self.rfile.read(largo))
+                    with ctx.candado:
+                        patches_circuit.sumar(*leidos)
+                        datos = self._estado_patches()
+                except (ValueError, OSError) as e:
+                    self._json({"error": str(e)}, 400)
+                    return
+                self._json(dict(datos, ok=True, texto=f"{leidos[0]}: {len(leidos[1])} patches"))
                 return
             if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/estudio/beats/subir") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
@@ -734,14 +773,18 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/armonizar": self._estudio_armonizar,
                 "/api/estudio/generar": self._estudio_generar,
                 "/api/estudio/nuevo": self._estudio_nuevo,
-                "/api/estudio/presets": lambda d: self._json(presets_estudio.operar(d)),
-                "/api/estudio/compositor/plan": self._compositor_plan,
-                "/api/estudio/compositor/generar": self._compositor_generar,
-                "/api/estudio/compositor/regenerar": self._compositor_regenerar,
                 "/api/estudio/bateria": self._estudio_bateria,
                 "/api/estudio/grabar": self._estudio_grabar,
                 "/api/estudio/probar_drum": self._probar_drum,
+                "/api/estudio/probar_filtro": self._probar_filtro,
                 "/api/estudio/nota": self._estudio_nota,
+                "/api/estudio/midi": self._estudio_midi,
+                "/api/estudio/instrumento": self._estudio_instrumento,
+                "/api/estudio/tocado": self._estudio_tocado,
+                "/api/estudio/tocado/clip": self._estudio_tocado_clip,
+                "/api/estudio/idea": self._estudio_idea,
+                "/api/estudio/formacion": self._estudio_formacion,
+                "/api/estudio/juntas": self._estudio_juntas,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
                 "/api/vivo/modo": self._vivo_modo,
@@ -749,6 +792,10 @@ def crear_servidor(ctx, puerto):
                 "/api/vivo/accion": self._vivo_accion,
                 "/api/estudio/vivo/borrar": lambda d: (exportar.borrar_vivo(str(d.get("archivo", ""))), self._json({"ok": True, "vivo": exportar.temas_vivo()})),
                 "/api/estudio/circuit_proyecto": self._circuit_proyecto,
+                "/api/estudio/delay": self._estudio_delay,
+                "/api/circuit/fx": self._circuit_fx,
+                "/api/patches_circuit": self._patches_circuit,
+                "/api/circuit/fx/restaurar": self._circuit_fx_restaurar,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
                 "/api/estudio/muestra/borrar": self._muestra_borrar,
@@ -1889,18 +1936,41 @@ def crear_servidor(ctx, puerto):
         def _estudio_guardar(self, datos):
             """El arreglo completo (la app del PC lo manda entero al cambiar algo)."""
             nuevo = estudio.validar(datos.get("arreglo") if "arreglo" in datos else datos)
+            with ctx.preparando:        # un cambio a la vez; el reloj sigue mientras se compila
+                self._guardar_preparado(nuevo)
+
+        def _guardar_preparado(self, nuevo):
+            def viejo():
+                return nuevo["rev"] < (ctx.estudio.arreglo or {}).get("rev", 0)
+
+            recargar = {"ok": False, "recargar": True, "error": "El tema cambió en otra pantalla: se recarga con lo último"}
             with ctx.candado:
-                rev = (ctx.estudio.arreglo or {}).get("rev", 0)
-                if nuevo["rev"] < rev:
+                if viejo():
                     # Mientras editabas se grabó una toma (o se aprendió una perilla): la app recarga.
-                    self._json({"ok": False, "recargar": True, "error": "El arreglo cambió en Yantra (una toma grabada): se recarga"})
+                    self._json(recargar)
                     return
-                antes = ctx.estudio.activo
-                nuevo["activo"] = antes     # el modo se cambia con /api/estudio/modo
-                kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
-                ctx.estudio.soltar(ctx.motor._enviar_crudo)
+                nuevo["activo"] = ctx.estudio.activo     # el modo se cambia con /api/estudio/modo
                 ctx.estudio.cfg = ctx.config
-                ctx.estudio.poner(nuevo)
+                escucha = ctx.estudio.escucha
+            try:
+                listo = ctx.estudio.compilar_aparte(nuevo, escucha)
+            except Exception:  # noqa: BLE001 — `poner` (abajo) explica el error y deja lo anterior
+                log.exception("No se pudo compilar aparte")
+                listo = None
+            with ctx.candado:
+                if viejo():
+                    self._json(recargar)
+                    return
+                nuevo["activo"] = ctx.estudio.activo
+                nuevo["rev"] = (ctx.estudio.arreglo or {}).get("rev", 0) + 1     # quien guarde desde una copia anterior, recarga
+                kits_antes = {p["id"]: p.get("samples") for p in (ctx.estudio.arreglo or {}).get("pistas", []) if p.get("tipo") == "bateria"}
+                bend_antes = set(getattr(ctx.estudio, "bend_canales", ()))
+                if listo is None or ctx.estudio.escucha is not escucha:
+                    ctx.estudio.poner(nuevo)
+                else:
+                    ctx.estudio.adoptar(listo)
+                ctx.estudio.bend_canales = bend_antes | set(getattr(ctx.estudio, "bend_canales", ()))
+                ctx.estudio.soltar_lo_quitado(ctx.motor._enviar_crudo)   # lo que sigue en el tema no se corta
                 # Cambiaste el sample de una Drum: la Circuit lo carga al tiro (no hay que esperar al Play).
                 for p in nuevo["pistas"]:
                     if p.get("tipo") == "bateria" and p["id"] in kits_antes and kits_antes[p["id"]] != p.get("samples"):
@@ -1908,7 +1978,7 @@ def crear_servidor(ctx, puerto):
                             if b >= 0 and a != b:
                                 ctx.motor._enviar_crudo(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[k + 1], b)
             estudio.escribir(nuevo)
-            self._json({"ok": True})
+            self._json({"ok": True, "rev": nuevo["rev"]})
 
         def _estudio_capturar(self, datos):
             """Lo que toca un motor (sec0…, bajo, pads) en una parte del tema, como clip."""
@@ -1978,29 +2048,49 @@ def crear_servidor(ctx, puerto):
                 cfg = copy.deepcopy(ctx.config)
             # Parte de fábrica (como suena una secuencia nueva en la app): lo que quedó movido en Yantra
             # (velocidad ½, densidad baja, mutaciones, la seed decide…) no se cuela en lo que se genera.
-            cfg = estudio.de_fabrica(cfg, str(datos.get("motor", "")))
+            # El bajo con pasos escritos (step sequencer, piano roll): el motor del bajo no los toca, así que los toca
+            # el de una secuencia, una octava abajo (su tónica cae justo en la del bajo).
+            genera = motor_id
+            if motor_id == "bajo" and ajustes.get("estilo") == "roll":
+                genera = "sec0"
+                for k in ("conversa", "nota_uno", "nota_uno_vel"):
+                    ajustes.pop(k, None)
+            cfg = estudio.de_fabrica(cfg, genera)
             base = "%04X" % random.randrange(65536)
             res = []
             # Densidad y largo de nota exactos: el motor genera con todas sus notas y después quedan
             # justo las pedidas (en el motor son al azar por frase y no se notaban).
             dens = ajustes.pop("densidad", None)
             largo_nota = ajustes.pop("gate", None)
-            if dens is not None:
+            if dens is not None and (genera == "bajo" or genera.startswith("sec")) and ajustes.get("estilo") != "roll":
+                ajustes["densidad"], dens = float(dens), None      # en secuencias y bajos la densidad es fraseo: la aplica el motor
+            elif dens is not None:
                 ajustes["densidad"] = 1.0
+            if genera == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):
+                ajustes["conversa"] = 0.0     # sin lead en ese tramo no hay con quién conversar
             compases = int(datos.get("compases", 4))
             fijas = [str(x)[:20] for x in (datos.get("seeds") or [])][:12]   # las mismas opciones con otros ajustes
             if fijas:
                 cuantas = len(fijas)
-            for k in range(cuantas):
-                seed = fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}"
-                clip = estudio.capturar(cfg, str(datos.get("motor", "")), compases, parte, dict(ajustes, seed=seed),
-                                        datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None,
-                                        int(datos.get("desde_bloque") or 0), pura=pura,
-                                        en_parte=None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte")))
+            seeds = [fijas[k] if fijas else f"{base}-{random.randrange(65536):04X}" for k in range(cuantas)]
+            armonia = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None
+            en_parte = None if datos.get("en_parte") in (None, "") else int(datos.get("en_parte"))
+            clips = calculo.mapear(estudio.capturar, [
+                (cfg, genera, compases, parte, dict(ajustes, seed=s), armonia,
+                 int(datos.get("desde_bloque") or 0), pura, en_parte,
+                 datos.get("lead") if genera == "bajo" else None) for s in seeds])
+            for seed, clip in zip(seeds, clips):
+                if genera != motor_id:
+                    clip["notas"] = [[t, max(0, n - 12), *r] for t, n, *r in clip["notas"]]
+                    if "motor" in clip:
+                        clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
                                                clip.get("frase", 0))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
+                if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
+                    salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
+                    clip["modula"] = goapsy.modula(seed, ajustes, salida)   # la curva de filtro va con el clip
                 res.append({"seed": seed, "clip": clip})
             self._json({"candidatas": res})
 
@@ -2050,7 +2140,7 @@ def crear_servidor(ctx, puerto):
                 elif que == "cancelar_salto":
                     v.salto = None
                 elif que == "mute":
-                    v.mute(str(datos.get("pista", "")), enviar=m._enviar_crudo)
+                    v.mute(str(datos.get("pista", "")))
                 elif que == "sample":
                     v.disparar(str(datos.get("pista", "")), int(datos.get("slot", 0)))
                 elif que == "panico":
@@ -2080,6 +2170,72 @@ def crear_servidor(ctx, puerto):
                 sal = (ctx.config.get("bateria") or {}).get("salida") or "Circuit"
                 ctx.motor._enviar_crudo(sal, "program_change", 15, n - 1, 0)
             self._json({"ok": True})
+
+        def _estudio_delay(self, datos):
+            """Manda ya a la Circuit el delay del tema, para oírlo mientras se ajusta."""
+            tema = {k: int(datos.get(k, -1)) for k in (*delay_circuit.FINOS, *dict(delay_circuit.ENVIOS))}
+            tema["delay_figura"] = str(datos.get("delay_figura", ""))
+            valores = delay_circuit.valores_tema(dict(tema, delay=str(datos.get("delay", ""))))
+            with ctx.candado:
+                c = ctx.config.get("circuit") or {}
+                salida, canal = c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1
+                for numero, valor in delay_circuit.parametros(valores, ctx.config.get("delay_sync")):
+                    for cc, v in delay_circuit.nrpn(numero, valor):
+                        ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
+                for cc, v in delay_circuit.envios(tema):
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, v)
+            self._json({"ok": True})
+
+        def _circuit_fx(self, datos):
+            """Manda ya a la Circuit un efecto de sinte, para oírlo mientras se ajusta."""
+            n, clave, v = int(datos.get("synth", 1)), str(datos.get("clave", "")), int(datos.get("valor", -1))
+            with ctx.candado:
+                salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                for cc, x in fx_circuit.ccs({f"s{n}_{clave}": v}, n):
+                    ctx.motor._enviar_crudo(salida, "control_change", n - 1, cc, x)
+            self._json({"ok": True})
+
+        def _adaptador(self):
+            return getattr(ctx.puertos, "circuit", None) or patches_circuit.Adaptador()
+
+        def _estado_patches(self):
+            return dict(patches_circuit.estado(self._adaptador()), lectura=dict(ctx.lector_circuit.estado))
+
+        def _patches_circuit(self, datos):
+            """Opciones del adaptador, ajuste propio de un patch o {probar: 1-128, synth}: ponerlo en la Circuit."""
+            if ctx.lector_circuit.estado["leyendo"] and (datos.get("probar") or datos.get("usar")):
+                raise ValueError("Espera a que termine de leer la Circuit.")
+            if datos.get("leer"):
+                que = "todos" if datos["leer"] == "todos" else "actual"
+                ctx.lector_circuit.empezar(que, ctx.candado, self._adaptador(), lambda: ctx.motor.corriendo)
+                self._json(dict(self._estado_patches(), ok=True))
+                return
+            with ctx.candado:
+                if datos.get("probar"):
+                    n = 2 if int(datos.get("synth", 1)) == 2 else 1
+                    salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                    ctx.motor._enviar_crudo(salida, "program_change", n - 1, max(1, min(128, int(datos["probar"]))) - 1, 0)
+                    ctx.motor.circuit_fx = {k: v for k, v in ctx.motor.circuit_fx.items() if k[:2] != (salida, n - 1)}
+                else:
+                    patches_circuit.cambiar(datos)
+                self._json(dict(self._estado_patches(), ok=True))
+
+        def _circuit_fx_restaurar(self, datos):
+            """Recarga en la Circuit el último patch que Yantra le puso a ese sinte."""
+            n = 2 if int(datos.get("synth", 1)) == 2 else 1
+            with ctx.candado:
+                m = ctx.motor
+                salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
+                clave = (salida, n - 1)
+                del_estudio = getattr(m.estudio, "patch_enviado", {}).get(clave)     # 0-127
+                del_vivo = m.programas[clave] - 1 if clave in m.programas else None  # programas va 1-128
+                orden = (del_estudio, del_vivo) if m.en_estudio() else (del_vivo, del_estudio)
+                pedido = int(datos.get("patch", 0) or 0)      # el Taller dice cuál es el de su instrumento
+                patch = pedido - 1 if 1 <= pedido <= 128 else next((p for p in orden if p is not None), None)
+                if patch is not None:
+                    m._enviar_crudo(salida, "program_change", n - 1, patch, 0)
+                    m.circuit_fx = {k: v for k, v in m.circuit_fx.items() if k[:2] != clave}
+            self._json({"ok": True, "patch": None if patch is None else patch + 1})
 
         def _beats_subir(self, datos):
             """Un archivo del editor de templates: libreria_loops.json / libreria_generada.json (lista de
@@ -2117,6 +2273,191 @@ def crear_servidor(ctx, puerto):
                 enviar(p["salida"], "note_on", p["canal"] - 1, bateria.NOTAS[d], 110)
                 enviar(p["salida"], "note_off", p["canal"] - 1, bateria.NOTAS[d], 0)
             self._json({"ok": True})
+
+        def _probar_filtro(self, datos):
+            """Cierra el filtro del bajo 2 segundos y lo vuelve a abrir: para revisar la máquina sin darle Play."""
+            salida = str(datos.get("salida") or "")
+            canal, cc = max(1, min(16, int(datos.get("canal", 1)))) - 1, max(1, min(95, int(datos.get("cc", 80))))
+            reposo = datos.get("reposo") if datos.get("reposo") in (0, 64, 127) else 64
+            if not salida:
+                raise ValueError("Elige a qué máquina va el filtro del bajo")
+            with ctx.candado:
+                ctx.motor._enviar_crudo(salida, "control_change", canal, cc, 127 if reposo == 0 else 0)
+
+            def abrir():
+                with ctx.candado:
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, cc, reposo)
+            threading.Timer(2.0, abrir).start()
+            self._json({"ok": True})
+
+        def _estudio_midi(self, datos):
+            """El Taller: manda al tiro un cambio de patch o un CC a la máquina de una pista
+            ({pista, pc: 1-128} o {pista, cc: 0-127, valor: 0-127})."""
+            with ctx.candado:
+                p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == datos.get("pista") and x.get("salida")), None)
+                if p is None:
+                    raise ValueError("Esa pista no tiene máquina")
+                salida, canal = p["salida"], int(p["canal"]) - 1
+                if datos.get("pc") is not None:
+                    ctx.motor._enviar_crudo(salida, "program_change", canal, max(1, min(128, int(datos["pc"]))) - 1, 0)
+                if datos.get("cc") is not None:
+                    ctx.motor._enviar_crudo(salida, "control_change", canal, max(0, min(127, int(datos["cc"]))), max(0, min(127, int(datos.get("valor", 64)))))
+            self._json({"ok": True})
+
+        def _estudio_instrumento(self, datos):
+            """El Taller: crea un instrumento (una secuencia de Yantra) con su nombre, destino y canal:
+            {nombre, salida, canal}. Nace apagado, para que no suene solo en el modo en vivo."""
+            salida = str(datos.get("salida", "")).strip()[:60]
+            canal = int(datos.get("canal", 0))
+            if not salida or not 1 <= canal <= 16:
+                raise ValueError("Elige a qué máquina va y un canal de 1 a 16")
+            with ctx.candado:
+                filas = list(ctx.config["secuencia"])
+                if len(filas) >= MAX_SECUENCIAS:
+                    raise ValueError(f"Ya hay {MAX_SECUENCIAS} secuencias, que es el máximo: borra una en Motores")
+                usados = {s["nombre"] for s in filas}
+                letra = next(c for c in "ABCDEFGHIJ" if c not in usados)
+                fila = secuencia_nueva(filas[-1] if filas else None)
+                fila.update(nombre=str(datos.get("nombre", "")).strip()[:16] or letra, salida=salida, canal=canal,
+                            programa=0, activa=False)
+                nueva = normalizar(dict(ctx.config, secuencia=filas + [fila]))
+                Motor(nueva, lambda *a: None)  # valida antes de tocar nada
+                aviso = self._aplicar(nueva, "config")
+                ctx.version_externa += 1       # la app del teléfono se recarga y no lo pisa
+                pid = f"sec{len(filas)}"
+                # Si quedaba una pista vieja con ese mismo número, toma el destino nuevo.
+                for p in (ctx.estudio.arreglo or {}).get("pistas", []):
+                    if p["id"] == pid:
+                        p.update(nombre=f"Secuencia {fila['nombre']}", salida=salida, canal=canal)
+                        ctx.estudio.arreglo["rev"] = ctx.estudio.arreglo.get("rev", 0) + 1
+                        ctx.estudio.compilar()
+                        estudio.escribir(ctx.estudio.arreglo)
+            self._responder(aviso, id=pid)
+
+        def _estudio_tocado(self, datos):
+            """El Tocado del Taller. {accion: «config», cfg: {activo, pista, estilo, seed, modo, octava, …}}
+            prende o apaga las teclas de la MicroFreak con el estilo del instrumento; «grabar» {pasos} arma la
+            toma (empieza en el próximo inicio del loop); «cancelar»; «estado». Devuelve el estado de la toma."""
+            from .config import TOCADO_PATRON
+            accion = str(datos.get("accion", "estado"))
+            with ctx.candado:
+                te = ctx.motor.tocado_est
+                if accion == "config":
+                    c = dict(datos.get("cfg") or {})
+                    if c.get("activo"):
+                        p = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == c.get("pista") and x.get("salida")), None)
+                        if p is None:
+                            raise ValueError("Esa pista no tiene máquina")
+                        cfg = {k: c[k] for k in ("estilo", "seed", "modo", "octava", "techo", "recorrido", "doble", "vel_random") + TOCADO_PATRON if k in c}
+                        cfg.update(activo=True, salida=p["salida"], canal=int(p["canal"]))
+                        te.configurar(cfg, ctx.motor._enviar_crudo)
+                    else:
+                        te.configurar(None, ctx.motor._enviar_crudo)
+                elif accion == "grabar":
+                    te.grabar(max(1, min(512, int(datos.get("pasos", 64)))))
+                elif accion == "cancelar":
+                    te.cancelar()
+                self._json(te.estado())
+
+        def _estudio_tocado_clip(self, datos):
+            """Los golpes grabados hechos notas: {cfg, golpes, largo (pulsos), compases, cuantizar, armonia?}.
+            Con la armonía de la parte (pura: su tónica y escala). Devuelve {notas, contexto}."""
+            from .tocado_estudio import clip
+            arm = datos.get("armonia") if isinstance(datos.get("armonia"), dict) else {}
+            with ctx.candado:
+                tema = dict((ctx.estudio.arreglo or {}).get("tema") or {})
+            tonica, escala, tono = arm.get("tonica") or tema.get("tonica", "F"), arm.get("escala") or tema.get("escala", "frigio"), int(arm.get("tono") or 0)
+            compases = max(1, min(256, int(datos.get("compases", 8))))
+            golpes = [g for g in (datos.get("golpes") or [])[:2000] if isinstance(g, list) and len(g) >= 4]
+            notas = clip(dict(datos.get("cfg") or {}), golpes, int(datos.get("largo", 96)), compases, tonica, escala, 0, None, datos.get("cuantizar"))
+            if tono:
+                notas = [[t, max(0, min(127, n + tono)), v, d] for t, n, v, d in notas]
+            self._json({"notas": notas, "contexto": {"tonica": tonica, "escala": escala, "tono": tono, "raices": [0] * compases, "pura": True}})
+
+        def _seccion_taller(self, motor, ajustes):
+            """La sección del motor como la dejan los ajustes del Taller (de fábrica + lo elegido)."""
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            cfg = estudio._con_ajustes(estudio.de_fabrica(cfg, motor), motor, dict(ajustes or {}))
+            if motor.startswith("sec"):
+                return cfg["secuencia"][int(motor[3:])]
+            return cfg["dialogo"] if motor in ("llamada", "respuesta") else cfg.get(motor, {})
+
+        def _estudio_idea(self, datos):
+            """El panel de Ideas dentro del Taller: {motor, ajustes, modo, perfil?, variante?, evitar?}.
+            modo «seccion» (otra seed dentro del perfil de la escena), «ritmo» (otro ritmo, misma idea)
+            o «todo» (azar completo, puede escribir un step sequencer). Devuelve {seed, cambios, resumen}."""
+            motor, modo = str(datos.get("motor", "")), str(datos.get("modo", ""))
+            ajustes = dict(datos.get("ajustes") or {})
+            ajustes.pop("densidad", None); ajustes.pop("gate", None)
+            sec = self._seccion_taller(motor, ajustes)
+            if not motor.startswith("sec") and motor not in ("llamada", "respuesta"):
+                raise ValueError("Esto es para secuencias: en este motor usa «Otra idea»")
+            if modo == "seccion":
+                r = calculo.ejecutar(perfiles.buscar, sec, str(datos.get("perfil", "groove")), [str(x) for x in (datos.get("evitar") or [])][:16])
+                self._json({"seed": r["seed"], "cambios": r["cambios"], "resumen": r.get("resumen", "")})
+            elif modo == "ritmo":
+                r = perfiles.version(sec, str(datos.get("perfil", "groove")), int(datos.get("variante", 1) or 1))
+                self._json({"seed": sec.get("seed", ""), "cambios": r.get("cambios", r), "resumen": r.get("resumen", "")})
+            elif modo == "todo":
+                seed = "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+                base = normalizar({"secuencia": [sec]})["secuencia"][0]
+                cambios = anclas.todo_nuevo(base, seed, None)
+                final = normalizar({"secuencia": [dict(base, **cambios)]})["secuencia"][0]
+                for k in ("roll", "roll_gen", "recorrido", "roll_estado", "posicion"):
+                    cambios[k] = final[k]
+                nombre = final["estilo"] if final["estilo"] not in ("clasico", "psytrance") else f"{final['estilo']} · {final.get('figura', '')}"
+                self._json({"seed": seed, "cambios": cambios, "resumen": "step sequencer escrito por la seed" if final["estilo"] == "roll" else nombre})
+            else:
+                raise ValueError("Modo desconocido")
+
+        def _estudio_formacion(self, datos):
+            """Formación para los instrumentos del Taller: {seed, motores}. Devuelve, por motor, la sección
+            que eligió (estilo, figura, seed…) y su papel. No guarda nada: el Taller genera con eso."""
+            seed = str(datos.get("seed") or "").strip()[:24] or "%04X" % random.randrange(65536)
+            motores = [str(m) for m in (datos.get("motores") or [])]
+            with ctx.candado:
+                base = copy.deepcopy(ctx.config)
+            for m in motores:
+                base = estudio.de_fabrica(base, m)
+            cfg, roles, nombre, puntos, _detalle = calculo.ejecutar(formacion.armar, base, seed, motores)
+            fuera = {"salida", "canal", "nombre", "activo", "activa"}
+            secciones = {}
+            for m in roles:
+                s = cfg["secuencia"][int(m[3:])] if m.startswith("sec") else cfg["dialogo"] if m in ("llamada", "respuesta") else cfg.get(m, {})
+                secciones[m] = {k: v for k, v in s.items() if k not in fuera}
+            self._json({"seed": seed, "nombre": nombre, "secciones": secciones, "roles": formacion.describir(roles, cfg), "papeles": roles})
+
+        def _estudio_juntas(self, datos):
+            """Varias pistas del Taller generadas juntas (con la Relación): {pedidos: [{motor, ajustes, seed}],
+            compases, vinculo}. Densidad y largo de nota exactos por pista, como /api/estudio/generar."""
+            pedidos, extra = [], {}
+            for p in (datos.get("pedidos") or [])[:12]:
+                aj = dict(p.get("ajustes") or {})
+                dens, gate = aj.pop("densidad", None), aj.pop("gate", None)
+                if dens is not None and str(p["motor"]).startswith("sec") and aj.get("estilo") != "roll":
+                    aj["densidad"], dens = float(dens), None       # fraseo, en el motor
+                elif dens is not None:
+                    aj["densidad"] = 1.0
+                seed = str(p.get("seed") or "%04X-%04X" % (random.randrange(65536), random.randrange(65536)))[:20]
+                aj["seed"] = seed
+                pedidos.append({"motor": str(p["motor"]), "ajustes": aj})
+                extra[str(p["motor"])] = (dens, gate, seed)
+            compases = int(datos.get("compases", 8))
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            vin = datos.get("vinculo") if isinstance(datos.get("vinculo"), dict) else None
+            res = calculo.ejecutar(estudio.capturar_juntas, cfg, pedidos, compases, vin,
+                                   datos.get("armonia") if isinstance(datos.get("armonia"), dict) else None)
+            out = {}
+            for m, r in res.items():
+                dens, gate, seed = extra[m]
+                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
+                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
+                aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
+                if aj.get("estilo") == "goapsy" and m.startswith("sec"):
+                    out[m]["modula"] = goapsy.modula(seed, aj, cfg["secuencia"][int(m[3:])]["salida"])
+            self._json({"pistas": out})
 
         def _estudio_nota(self, datos):
             """El editor de clips: suena una nota corta en la máquina de la pista (al ponerla o moverla)."""
@@ -2171,17 +2512,15 @@ def crear_servidor(ctx, puerto):
                 self._json(dict(self._estado_estudio(), ok=True))
 
         def _estudio_bateria(self, datos):
-            """Beats o fills para una pista de batería: {modo: beat|fill, estilo, compases, pasos, papeles, densidad, ghost}."""
+            """Fills para una pista de batería: {estilo, pasos, papeles | kit y filas | samples, voces, cuantas, crash}.
+            Los beats se componen en la página (goa/web/baterista.js), no aquí."""
             papeles = [x for x in (datos.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
             notas_slot, motor = None, "bateria"
             if datos.get("kit"):
                 # Kit (MC-101 u otra): cada papel va a la nota de su fila.
-                filas = estudio.validar_filas_kit(datos.get("filas"))
-                con = [f for f in filas if f["papel"] in beats.ROLES]
-                if datos.get("modo") == "fill" and not any(f["papel"] in ("bombo", "caja") for f in con):
+                con = [f for f in estudio.validar_filas_kit(datos.get("filas")) if f["papel"] in beats.ROLES]
+                if not any(f["papel"] in ("bombo", "caja") for f in con):
                     raise ValueError("Para un fill, dale a alguna fila del kit el papel bombo o caja")
-                if not con:
-                    raise ValueError("Para generar, dale un papel a las filas del kit (bombo, caja, shaker, ride…)")
                 papeles, notas_slot, motor = [f["papel"] for f in con], [f["nota"] for f in con], "kit"
             elif datos.get("samples"):
                 # Pista de samples: cada slot con su papel; la nota es 36 + slot.
@@ -2189,123 +2528,42 @@ def crear_servidor(ctx, puerto):
                 notas_slot, motor = [estudio.NOTA_SLOT + k for k in range(len(papeles))], "samples"
                 if not any(x in beats.PAPELES for x in papeles):
                     raise ValueError("Para un fill, dale a algún slot el papel bombo o caja")
-            cuantas = max(1, min(12, int(datos.get("cuantas", 8))))
-            base = "%04X" % random.randrange(65536)
-            res = []
-            # Seeds por voz: «mismas» (rehacer las mismas opciones con otros ajustes), o «base» + «variar»
-            # (las voces con candado quedan; las de «variar» salen nuevas en cada opción).
-            mismas = [x for x in (datos.get("mismas") or []) if isinstance(x, dict)][:12]
-            base_sd = datos.get("base") if isinstance(datos.get("base"), dict) else None
-            variar = [v for v in (datos.get("variar") or []) if v in beats.VOCES]
-            if mismas:
-                cuantas = len(mismas)
-            # El beat va junto en la Circuit y en el kit de la MC-101 (mismas seeds): {filas} o {papeles}.
-            junto = datos.get("junto") if isinstance(datos.get("junto"), dict) else None
-            if junto is not None:
-                if junto.get("filas") is not None:
-                    jf = [f for f in estudio.validar_filas_kit(junto.get("filas")) if f["papel"] in beats.ROLES]
-                    j_pap, j_notas, j_capas = [f["papel"] for f in jf], [f["nota"] for f in jf], bool(junto.get("solo_capas", True))
-                else:
-                    j_pap = [x for x in (junto.get("papeles") or []) if x in beats.PAPELES][:4] or list(beats.PAPELES)
-                    j_notas, j_capas = None, False
-            for k in range(cuantas):
+            base, res = "%04X" % random.randrange(65536), []
+            for k in range(max(1, min(12, int(datos.get("cuantas", 8))))):
                 seed = f"{base}-{k}"
-                crash = False
-                if mismas:
-                    sd = {v: str(mismas[k].get(v) or seed) for v in beats.VOCES}
-                elif base_sd:
-                    sd = {v: (f"{base}-{k}-{v}" if v in variar or not base_sd.get(v) else str(base_sd[v])) for v in beats.VOCES}
-                else:
-                    sd = {v: seed for v in beats.VOCES}
-                seed = sd["bombo"] if len(set(sd.values())) == 1 else "/".join(sd[v] for v in beats.VOCES)
-                if datos.get("modo") == "fill":
-                    tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
-                    pasos = max(2, min(32, int(datos.get("pasos", 8))))
-                    notas, nombre, comp = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
-                                                         voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")]), f"Fill {tipo}", max(1, -(-pasos // 16))
-                    if datos.get("crash", True) and tipo in ("baterista", "mezcla"):
-                        crash = True
-                else:
-                    estilo = datos.get("estilo") if datos.get("estilo") in beats.ESTILOS else random.choice(list(beats.ESTILOS))
-                    comp = max(1, min(16, int(datos.get("compases", 4))))
-                    num = lambda k, d, a, b: max(a, min(b, float(datos.get(k, d) if datos.get(k) is not None else d)))
-                    notas = beats.beat(estilo, comp, seed, papeles, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)), notas=notas_slot,
-                                       caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
-                                       variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                       humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=bool(datos.get("solo_capas")) and motor == "kit", seeds=sd)
-                    nombre = f"Beat {estilo}"
-                    if junto is not None:
-                        otras = beats.beat(estilo, comp, seed, j_pap, float(datos.get("densidad", 0.6)), float(datos.get("ghost", 0.5)),
-                                           notas=j_notas, caja="ghosts" if datos.get("caja") == "ghosts" else "firme",
-                                           variacion=num("variacion", 0.4, 0, 1), cada=int(num("cada", 4, 1, 8)), swing=num("swing", 0, 0, 1),
-                                           humano=num("humano", 0.3, 0, 1), energia=int(num("energia", 4, 1, 4)), solo_capas=j_capas, seeds=sd)
-                clip = {"nombre": f"{nombre} · {comp}c", "motor": motor, "estilo": nombre, "seed": seed,
-                        "compases": comp, "notas": notas, "contexto": None, "seeds": sd, "crash": crash}
-                if junto is not None and datos.get("modo") != "fill":
-                    clip["junto"] = {"notas": otras}
-                res.append({"seed": seed, "clip": clip})
+                tipo = datos.get("estilo") if datos.get("estilo") in beats.FILLS else random.choice(list(beats.FILLS))
+                pasos = max(2, min(32, int(datos.get("pasos", 8))))
+                notas = beats.fill(tipo, pasos, seed, papeles, notas=notas_slot,
+                                   voces=[v for v in (datos.get("voces") or ["bombo", "caja"]) if v in ("bombo", "caja", "tom")])
+                comp = max(1, -(-pasos // 16))
+                res.append({"seed": seed, "clip": {"nombre": f"Fill {tipo} · {comp}c", "motor": motor, "estilo": f"Fill {tipo}", "seed": seed, "compases": comp,
+                                                   "notas": notas, "contexto": None, "crash": bool(datos.get("crash", True)) and tipo in ("baterista", "mezcla")}})
             self._json({"candidatas": res})
 
         def _estudio_poner(self, arreglo):
             with ctx.candado:
                 e = ctx.estudio
                 arreglo["activo"] = e.activo
+                arreglo["rev"] = (e.arreglo or {}).get("rev", 0) + 1
                 e.soltar(ctx.motor._enviar_crudo)
                 e.escucha = None
                 e.poner(arreglo)
             estudio.escribir(arreglo)
 
-        def _compositor_plan(self, datos):
-            from . import compositor
-            with ctx.candado:
-                datos=compositor.datos_kit(ctx.config,datos)
-                cfg=copy.deepcopy(ctx.config)
-            plan=compositor.planificar(datos)
-            if "rutas_base" in plan["opciones"]:
-                compositor._pistas(cfg,plan)  # validar canales antes de generar
-            self._json({"ok": True, "plan": plan})
-
-        def _compositor_regenerar(self, datos):
-            self._compositor_generar(datos, selectiva=True)
-
-        def _compositor_generar(self, datos, selectiva=False):
-            from . import compositor
-            def ocupado():
-                return ctx.motor.corriendo or ctx.estudio.corriendo or ctx.vivo.activo
-            with ctx.candado:
-                if ocupado():
-                    raise ValueError("Detén la reproducción y sal del modo Vivo antes de componer")
-                cfg = copy.deepcopy(ctx.config)
-                anterior = copy.deepcopy(ctx.estudio.arreglo)
-            if selectiva and not anterior:
-                raise ValueError("No hay tema abierto")
-            arreglo, plan, diagnostico = (compositor.regenerar(cfg, anterior, datos) if selectiva
-                                           else compositor.generar(cfg, datos, anterior))
-            with ctx.candado:
-                if ocupado() or ctx.config != cfg or ctx.estudio.arreglo != anterior:
-                    raise ValueError("Yantra cambió durante la generación; inténtalo de nuevo")
-                arreglo["rev"] = (anterior or {}).get("rev", 0) + 1
-                arreglo["activo"] = ctx.estudio.activo
-                ctx.estudio.poner(arreglo)
-                try:
-                    estudio.escribir(arreglo)
-                except OSError:
-                    ctx.estudio.poner(anterior)
-                    raise
-                ctx.estudio.escucha = None
-            self._json({"ok": True, "arreglo": arreglo, "plan": plan,
-                        "diagnostico": diagnostico})
-
         def _estudio_nuevo(self, datos):
             """Un tema desde cero: {nombre, tonica, escala, bpm, plantilla? | partes y compases}."""
             with ctx.candado:
                 cfg = copy.deepcopy(ctx.config)
+                antes = copy.deepcopy(ctx.estudio.arreglo) or {}
             plantilla = datos.get("plantilla") or None
-            if plantilla and plantilla not in {p["clave"] for p in plantillas.lista()}:
+            if plantilla and plantilla not in {p["clave"] for p in plantillas.lista() + plantillas_estudio.lista()}:
                 raise ValueError("Esa plantilla no existe")
             a = estudio.tema_nuevo(cfg, str(datos.get("nombre") or "Tema nuevo"), datos.get("tonica", "F"), datos.get("escala", "frigio"),
                                    datos.get("bpm", 140), plantilla, max(1, min(32, int(datos.get("partes", 8)))),
                                    max(1, min(64, int(datos.get("compases", 16)))))
+            for k in ("filtro_bajo", "filtro_bajo_cc", "filtro_bajo_reposo"):   # a dónde va el filtro del bajo se conserva
+                if antes.get(k) is not None:
+                    a[k] = antes[k]
             self._estudio_poner(a)
             self._json({"ok": True, "arreglo": a})
 
@@ -2325,7 +2583,7 @@ def crear_servidor(ctx, puerto):
 
         def _estudio_pincel(self, datos):
             """Un pincel del explorador sobre una frase: {notas, compases, tipo, zona [a, b] en pulsos, seed, params, opciones}."""
-            compases = max(1, min(64, int(datos.get("compases", 1))))
+            compases = max(1, min(estudio.MAX_COMPASES_CLIP, int(datos.get("compases", 1))))
             largo = compases * estudio.TICKS_POR_COMPAS
             notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
             with ctx.candado:
@@ -2378,35 +2636,45 @@ def crear_servidor(ctx, puerto):
                 ton = estudio._ton(datos["tonica"], datos["escala"])   # la armonía del tramo
             seed = str(datos.get("seed") or "%04X" % random.randrange(65536))[:24]
             cuantas = max(1, min(16, int(datos.get("cuantas", 8))))
-            self._json({"seed": seed, "candidatas": mutar.candidatas(notas, largo, seed, datos.get("opciones"), ton, cuantas)})
+            self._json({"seed": seed, "candidatas": calculo.ejecutar(mutar.candidatas, notas, largo, seed, datos.get("opciones"), ton, cuantas)})
 
         def _estudio_escuchar(self, datos):
             """Explorador: prueba unas notas en una pista (en loop), o deja de probar ({} o pista vacía)."""
             pista = str(datos.get("pista") or "")
-            with ctx.candado:
-                e = ctx.estudio
-                e.soltar(ctx.motor._enviar_crudo)
+            with ctx.preparando:
+                escucha = None
                 if pista:
                     compases = max(1, min(64, int(datos.get("compases", 1))))
-                    notas = estudio.validar({"clips": {"x": {"compases": compases, "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
-                    junto = []
-                    for j in (datos.get("junto") or [])[:3]:
+                    notas = estudio.validar({"clips": {"x": {"compases": int(datos.get("largo") or compases), "notas": datos.get("notas") or []}}})["clips"]["x"]["notas"]
+                    junto, en_linea = [], lambda x: {"clip": str(x.get("clip") or "")[:64], "corte": max(0, int(x.get("corte") or 0))}
+                    for j in (datos.get("junto") or [])[:12]:   # el Taller escucha la escena entera
                         if isinstance(j, dict) and j.get("pista"):
-                            jn = estudio.validar({"clips": {"x": {"compases": compases, "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
-                            junto.append({"pista": str(j["pista"]), "notas": jn})
-                    e.escucha = {"pista": pista, "notas": notas, "compases": compases,
+                            jn = estudio.validar({"clips": {"x": {"compases": int(j.get("largo") or compases), "notas": j.get("notas") or []}}})["clips"]["x"]["notas"]
+                            junto.append({"pista": str(j["pista"]), "notas": jn, "contexto": estudio.validar_contexto(j.get("contexto")), **en_linea(j)})
+                    escucha = {"pista": pista, "notas": notas, "compases": compases, "contexto": estudio.validar_contexto(datos.get("contexto")),
                                  "desde": max(0, int(datos.get("desde") or 0)), "pasos": max(0, int(datos.get("pasos") or 0)),
-                                 "loop": bool(datos.get("loop")), "junto": junto}
-                else:
-                    e.escucha = None
-                e.compilar()
-                self._json({"ok": True, "activo": e.activo})
+                                 "loop": bool(datos.get("loop")), "junto": junto, "solo": bool(datos.get("solo")),
+                                 "limpio": bool(datos.get("limpio")), **en_linea(datos)}
+                e = ctx.estudio
+                with ctx.candado:
+                    arreglo, rev = e.arreglo, (e.arreglo or {}).get("rev", 0)
+                listo = e.compilar_aparte(arreglo, escucha)# sin el candado: el reloj no espera
+                with ctx.candado:
+                    e.soltar(ctx.motor._enviar_crudo)
+                    if e.arreglo is arreglo and (arreglo or {}).get("rev", 0) == rev:
+                        e.adoptar(listo)
+                    else:                                 # justo cambió el tema: se rehace con el nuevo
+                        e.escucha = escucha
+                        e.compilar()
+                    activo = e.activo
+                self._json({"ok": True, "activo": activo})
 
         def _estudio_partes(self, datos):
             """Pone al día las partes de la regla con las del tema (no mueve las regiones)."""
             with ctx.candado:
                 a = copy.deepcopy(ctx.estudio.arreglo)
                 a["partes"] = estudio.partes_de(ctx.config)
+                a["rev"] = a.get("rev", 0) + 1
                 ctx.estudio.poner(a)
             estudio.escribir(a)
             self._json({"ok": True, "partes": a["partes"]})

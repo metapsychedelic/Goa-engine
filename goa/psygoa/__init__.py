@@ -21,6 +21,7 @@ TICKS_ORIGINAL_POR_PASO = 120   # el original va a 480 ppq: una semicorchea = 12
 TICKS_ORIGINAL_POR_TICK = 20    # y Yantra a 24 ppq: 6 ticks por semicorchea
 VARIACIONES = ("A", "B", "C", "D")
 RAIZ_FIJA = 42   # la raíz con que se pide al original (F#2); en el motor se transpone a la de la armonía
+GUIAS = ("yantra", "original")   # yantra: las notas pasan a grados y siguen la escala y la armonía del tema; original: tal cual
 
 
 class NodeNoDisponible(RuntimeError):
@@ -64,7 +65,8 @@ def opciones(cfg):
         macros = json.loads(cfg.get("psygoa_macros", "") or "{}")
     except (TypeError, ValueError):
         macros = {}
-    return {"modo": modo, "compases": max(1, min(32, int(cfg.get("psygoa_compases", 8) or 8))),
+    guia = cfg.get("psygoa_guia", "yantra")
+    return {"guia": guia if guia in GUIAS else "yantra", "modo": modo, "compases": max(1, min(32, int(cfg.get("psygoa_compases", 8) or 8))),
             "variacion": var if var in VARIACIONES else "A", "escala": cfg.get("psygoa_escala", "") or "",
             "macros": macros if isinstance(macros, dict) else {}, "vincular": bool(cfg.get("psygoa_vincular", True))}
 
@@ -82,6 +84,16 @@ def clip(seed, op):
                     json.dumps(op["macros"], sort_keys=True), op["vincular"])
 
 
+def _grado(nota, raiz, intervalos):
+    """La nota del original como grado de su escala (las cromáticas, al grado más cercano; en empate, abajo)."""
+    o, pc = divmod(nota - raiz, 12)
+    mejor = min(range(len(intervalos)), key=lambda i: (min(abs(pc - intervalos[i]), 12 - abs(pc - intervalos[i])), intervalos[i] > pc))
+    d = abs(pc - intervalos[mejor])
+    if 12 - d < d:                                        # la más cercana está en la octava de al lado
+        o += 1 if pc > intervalos[mejor] else -1
+    return mejor + 7 * o if len(intervalos) == 7 else round((mejor / len(intervalos)) * 7) + 7 * o
+
+
 def _silencio():
     return {"suena": False, "grado": 0, "acento": False, "slide": False, "octava": 0}
 
@@ -91,6 +103,10 @@ def patron(seed, op):
     notas con la altura original, el desfase dentro del paso (ticks de Yantra, así caben las fusas),
     el largo, la velocidad y el slide; y `cc` con el último valor del filtro del paso."""
     c = clip(seed, op)
+    try:
+        intervalos = info()["escalas"].get(c.get("escala"), [0, 1, 3, 5, 7, 8, 10])
+    except Exception:
+        intervalos = [0, 1, 3, 5, 7, 8, 10]
     total = op["compases"] * PASOS_COMPAS
     pasos = [_silencio() for _ in range(total)]
     por_paso = {}
@@ -100,11 +116,12 @@ def patron(seed, op):
         if not 0 <= paso < total:
             continue
         por_paso.setdefault(paso, []).append({"nota": n["p"], "ini": ini, "dur": max(1, round(n["d"] / TICKS_ORIGINAL_POR_TICK)),
-                                              "vel": n["v"], "slide": n["s"], "acento": n["a"]})
+                                              "vel": n["v"], "slide": n["s"], "acento": n["a"],
+                                              "grado": _grado(n["p"], c["raiz"], intervalos)})
     for paso, notas in por_paso.items():
         p = pasos[paso]
         p.update(suena=True, acento=any(n["acento"] for n in notas), slide=any(n["slide"] for n in notas),
-                 psygoa=notas, psygoa_raiz=c["raiz"])
+                 psygoa=notas, psygoa_raiz=c["raiz"], psygoa_guia=op.get("guia", "yantra"))
     for e in sorted(c["cc"], key=lambda e: e["tick"]):
         paso = e["tick"] // TICKS_ORIGINAL_POR_PASO
         if not 0 <= paso < total:

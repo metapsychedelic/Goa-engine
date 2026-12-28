@@ -6,7 +6,8 @@ import tomllib
 
 import json
 
-from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, pads, raga
+from . import fx_circuit
+from . import armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, goapsy, lead, lead90, leadpsy, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -65,7 +66,7 @@ ESQUEMA_SECCIONES = {
         "viaje": (str, "0 2 3 4", None, None),          # grados del camino del bajo
         "viaje_cada": (int, 1, 1, 16),                  # compases por acorde
         "viaje_pads": (str, "quintas", None, conjunto.PADS),
-        "voces": (str, "", None, 512),                   # hasta 8 voces completas de Viaje
+        "voces": (str, "", None, None),                  # papel:sigue:desfase:contrario por secuencia
         "viaje_preset": (str, "", None, None),           # nombre del preset (solo para mostrar)
         "viaje_cromatico": (bool, False, None, None),    # el bajo llega a cada acorde por semitono
     },
@@ -200,6 +201,12 @@ ESQUEMA_SECCIONES["bajo"] = {
     # Del hilo de Gearspace (X-Dream): el bajo en semicorcheas con acentos que siguen el ritmo del
     # lead (la primera secuencia activa): más fuerte donde ella ataca, más suave donde calla.
     "sigue_lead": (float, 0.0, 0.0, 1.0),
+    "en_armonia": (bool, False, None, None),   # si choca con los sintes, va a la raíz o a la quinta del acorde
+    "nota_uno": (bool, False, None, None),   # Goa 90: una nota en cada bombo (apagado = como lo escribe el estilo)
+    "nota_uno_vel": (int, 90, 1, 127),       # su velocidad
+    "aires": (float, 0.0, 0.0, 1.0),      # silencios propios de cada seed, por tiempos completos (0 = el estilo tal cual)
+    "conversa": (float, 0.0, 0.0, 1.0),   # contesta donde el lead calla y adelanta su próxima nota (0 = no)
+    "capa_canal": (int, 0, 0, 16),        # estilo «dos capas»: canal de la capa alta (0 = las dos por el del bajo)
     "seed": (str, "B-0001", None, None),
     "calla_antes": (int, 0, 0, 16),   # calla los últimos N pasos antes del cambio de parte/escena (0 = no)
 }
@@ -426,7 +433,28 @@ ESQUEMA_SECCIONES["circuit"] = {
     "subida_filtro": (bool, False, None, None),
     "filtro_tipo": (str, "pasa_altos", None, ("pasa_altos", "pasa_bajos")),
     "filtro_hasta": (int, 40, 1, 63),
+    # Delay propio (goa/delay_circuit.py), va en las escenas. Vacío o -1 = no lo toca.
+    "delay_figura": (str, "", None, ("", "n1_16", "n1_16p", "n1_8", "n1_8p", "n1_4")),
+    "delay_feedback": (int, -1, -1, 127),
+    "delay_width": (int, -1, -1, 127),
+    "delay_ratio": (int, -1, -1, 12),
+    "delay_slew": (int, -1, -1, 127),
 }
+
+# Qué número de sync del delay (0-35) es cada figura en la Circuit: de la máquina, no va en las
+# escenas. -1 = todavía no lo buscaste (el sync no se manda).
+ESQUEMA_SECCIONES["delay_sync"] = {k: (int, -1, -1, 35) for k in ("n1_16", "n1_16p", "n1_8", "n1_8p", "n1_4")}
+
+# Delay para todo el tema (panel «Delay» de Vivo): prendido, manda sobre el de las escenas.
+# No va en las escenas. Vacío o -1 = queda lo de la escena.
+ESQUEMA_SECCIONES["delay_tema"] = {
+    "activo": (bool, False, None, None),
+    **{k: ESQUEMA_SECCIONES["circuit"][k] for k in ("delay_figura", "delay_feedback", "delay_width",
+                                                     "delay_ratio", "delay_slew", "delay_s1", "delay_s2")},
+}
+
+# Efectos de cada sinte de la Circuit para todo el vivo (goa/fx_circuit.py). No va en las escenas. -1 = no se toca.
+ESQUEMA_SECCIONES["fx_circuit"] = {k: (int, -1, -1, m) for k, m in fx_circuit.CLAVES.items()}
 
 # Batería de la Circuit en los rises y fills (goa/bateria.py). Es de la máquina, no va en las
 # escenas. `sample_d1..4`: el sample que tienes normalmente en cada Drum (-1 = no lo sé): solo
@@ -750,7 +778,7 @@ ESQUEMA_SECUENCIA = {
     "separar": (bool, False, None, None),     # evita segundas, séptimas y tritonos con la primera secuencia
     "raga": (str, "", None, raga.NOMBRES),     # "" = sin raga · bhairav, bhairavi, todi, marwa, hijaz
     "ornamentos": (float, 0.5, 0.0, 1.0),     # cuánto adorna la raga: kan, meend, gamak, andolan
-    "bend_rango": (int, 2, 0, 24),            # semitonos del pitch bend del sinte (0 = no usa pitch bend)
+    "bend_rango": (int, 12, 0, 24),           # semitonos del pitch bend del sinte (0 = no usa pitch bend)
     "largo": (int, 16, 2, 64),
     "gate": (float, 0.55, 0.05, 1.0),
     "pedal": (float, 0.5, 0.0, 1.0),
@@ -761,13 +789,12 @@ ESQUEMA_SECUENCIA = {
     "remate": (float, 0.5, 0.0, 1.0),
     "zenon": (float, 0.0, 0.0, 1.0),          # frases con la nota larga zenon (justo después del bombo)
     "caida": (int, 0, 0, 24),                 # semitonos que cae la nota larga con el pitch bend (0 = no cae)
-    "bend_rango": (int, 12, 1, 24),           # rango de pitch bend del sinte del bajo
     "arco": (float, 0.0, 0.0, 1.0),           # notas largas que suben y vuelven con el pitch bend
     "arco_alto": (int, 12, 1, 24),            # cuánto sube el arco (semitonos)
     "ciclo": (int, 0, 0, 7),
     "registro": (int, 2, 1, 3),
     "variar": (float, 0.0, 0.0, 1.0),       # respuestas distintas en cada vuelta de la frase (0 = siempre la misma)
-    "huecos": (float, 0.5, 0.0, 1.0),       # psytrance: de la máscara de riff más llena a la más vacía
+    "huecos": (float, 0.0, 0.0, 1.0),       # psytrance: de la máscara de riff más llena a la más vacía
     # Psytrance «piano» (generador.piano_psy): golpes de notas del acorde en un ciclo de 4 compases.
     "piano_forma": (str, "seed", None, ("seed",) + generador.FORMAS_PIANO),
     "piano_ritmo": (str, "seed", None, ("seed",) + generador.RITMOS_PIANO),
@@ -781,6 +808,44 @@ ESQUEMA_SECUENCIA = {
     "piano_melancolia": (float, 0.6, 0.0, 1.0),
     "piano_psy": (float, 0.5, 0.0, 1.0),
     "piano_rango": (str, "compacto", None, generador.RANGOS_PIANO),
+    # Figura «melodía» (psytrance): el lead, la voz cantante (goa/lead.py). El remate usa «remate» como fuerza.
+    "lead_tipo": (str, "auto", None, ("auto",) + lead.TIPOS + ("noventa", "psy")),
+    "lead_tension": (float, 0.3, 0.0, 1.0),
+    "lead_resolucion": (str, "tonica", None, lead.RESOLUCIONES),
+    "lead_remate": (str, "auto", None, ("auto", "") + lead.REMATES),
+    "lead_adornos": (float, 0.5, 0.0, 1.0),
+    "lead_tonica": (float, 0.5, 0.0, 1.0),        # largas y fuertes que caen en la tónica (sin tocar tensiones ni cierres)
+    # Lead 90s (goa/lead90.py): célula impar, A A' A B, pedal y saltos, contra el bombo, aire para el delay, evolución.
+    "lead90_celula": (str, "auto", None, lead90.CELULAS),
+    "lead90_ciclo": (int, 1, 1, 4),
+    "lead90_pedal": (float, 0.4, 0.2, 0.6),
+    "lead90_saltos": (float, 0.6, 0.0, 1.0),
+    "lead90_silencio": (float, 0.25, 0.1, 0.45),
+    "lead90_slides": (float, 0.25, 0.0, 0.5),
+    "lead90_fusas": (float, 0.12, 0.0, 0.4),
+    "lead90_largo": (int, 32, 16, 32),
+    "lead90_fase": (str, "evoluciona", None, lead90.FASES),
+    "lead90_filtro": (bool, True, None, None),
+    "lead90_ritmo": (str, "sincopado", None, lead90.RITMOS),
+    "lead90_respiros": (str, "auto", None, lead90.RESPIROS),
+    "lead90_tonica": (float, 0.75, 0.0, 1.0),     # largas y fuertes que caen en la tónica
+    # Lead Psy (goa/leadpsy.py): silencio activo, golpe ancla, pregunta y respuesta, raíz, ráfagas, corte del 16.
+    "leadpsy_ritmo": (str, "sincopado", None, leadpsy.RITMOS),
+    "leadpsy_rol": (str, "ambos", None, leadpsy.ROLES),
+    "leadpsy_ancla": (str, "15", None, leadpsy.ANCLAS),
+    "leadpsy_raiz": (float, 0.6, 0.55, 0.9),
+    "leadpsy_silencio": (float, 0.52, 0.45, 0.6),
+    "leadpsy_disparos": (float, 0.4, 0.0, 1.0),
+    "leadpsy_rafagas": (float, 0.6, 0.0, 1.0),
+    "leadpsy_tipo_rafaga": (str, "auto", None, leadpsy.RAFAGAS),
+    "leadpsy_caidas": (float, 0.5, 0.0, 1.0),
+    "leadpsy_largo": (int, 16, 16, 32),
+    "leadpsy_fase": (str, "evoluciona", None, leadpsy.FASES),
+    "leadpsy_filtro": (bool, True, None, None),
+    "leadpsy_respiros": (str, "auto", None, leadpsy.RESPIROS),
+    "leadpsy_cortas": (float, 0.55, 0.25, 0.8),   # largo de las cortas (fracción de la semicorchea)
+    "leadpsy_largas": (float, 0.5, 0.0, 1.0),     # cuántas ligadas (nunca dos pegadas; 0 = ninguna)
+    "leadpsy_variacion": (float, 0.5, 0.0, 1.0),  # hipnosis (todo se repite) ↔ creatividad (respuestas y preguntas cambian)
     "seed": (str, "goa", None, None),
     "ancla": (str, "", None, 200),   # módulos que decide la seed (goa/anclas.py)
     # Biblioteca (estilo «biblioteca», goa/biblioteca.py): un loop de tus MIDIs en grados.
@@ -792,17 +857,28 @@ ESQUEMA_SECUENCIA = {
     "bib_tal_cual": (bool, False, None, None),  # «como viene»: sin mutación ni variaciones (la armonía sí lo mueve)
     "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
+    # Goa to Psytrance (estilo «goapsy», goa/goapsy.py): una línea de molde y su variación según el tipo.
+    "goapsy_tipo": (str, "", None, ("",) + goapsy.TIPOS),        # "" = lo elige la seed
+    "goapsy_molde": (str, "", None, 24),                         # id del molde fijado ("" = la seed)
+    "goapsy_cambio": (str, "todo", None, goapsy.CAMBIOS),        # nada (el molde) · final · medio · todo
+    "goapsy_filtro": (str, "molde", None, goapsy.FILTROS),       # la curva del molde, una rampa o ninguna
+    "goapsy_filtro_min": (int, 35, 0, 127),
+    "goapsy_filtro_max": (int, 100, 0, 127),
+    "goapsy_techo": (int, 24, 7, 48),                            # la nota más alta, en semitonos sobre la raíz
+    "goapsy_guia": (str, "yantra", None, goapsy.GUIAS),          # la escala del tema o los intervalos del molde
     # PsyGoaEngine (estilo «psygoa», goa/psygoa/): los 14 especialistas de Gemini, tal como suenan en el original.
     "psygoa_modo": (str, "narrative_talking_lead", None, None),   # id del especialista (goa.psygoa.modos())
     "psygoa_compases": (int, 8, 1, 32),
     "psygoa_variacion": (str, "A", None, ("A", "B", "C", "D")),
     "psygoa_escala": (str, "", None, None),            # "" = la que elige el modo con la seed
     "psygoa_macros": (str, "", None, None),            # JSON {"m1": 0.5, ...}; "" = los de la seed
-    "psygoa_vincular": (bool, True, None, None),       # la seed también decide escala y macros, como en el original
+    "psygoa_vincular": (bool, True, None, None),
+    "psygoa_guia": (str, "yantra", None, ("yantra", "original")),   # yantra: escala y armonía del tema; original: alturas tal cual       # la seed también decide escala y macros, como en el original
     "mutacion": (float, 0.0, 0.0, 1.0),
     "mutar_cada": (int, 8, 1, 64),
     "turno": (str, "", None, ("", "impares", "pares", "frase", "remate", "dos", "dos_b")),   # Yantra 2 (opcional): toca solo en los compases impares (pregunta) o pares (respuesta)
     "respuesta_par": (float, 0.0, 0.0, 1.0),  # en el 2.º compás de cada par, el último tiempo cambia de notas
+    "gestos": (float, 0.0, 0.0, 1.0),         # frase de 8 compases: algo distinto en cada uno y los silencios de la densidad en otro lugar (0 = el compás se repite tal cual)
     "operadores": (float, 0.0, 0.0, 1.0),     # variación del motivo al final de la frase (0 = apagada)
     "operador_frase": (int, 4, 1, 16),        # compases de la frase (el último lleva la variación)
     # Eco MIDI (del hilo de Gearspace: el delay de 3/16 es el efecto n.º 1 del Goa): repite cada
@@ -826,7 +902,7 @@ ESQUEMA_SECUENCIA = {
     "marbles_dispersion": (float, 0.5, 0.0, 1.0),
     "marbles_sesgo": (float, 0.5, 0.0, 1.0),
     "marbles_pasos": (float, 0.6, 0.0, 1.0),
-    "marbles_notas": (float, 0.7, 0.0, 1.0),
+    "marbles_notas": (float, 1.0, 0.0, 1.0),
     # Canon: la secuencia lee a otra (idea de Fugue Machine).
     "canon": (bool, False, None, None),
     "canon_de": (int, 0, 0, 7),               # índice de la secuencia que lee (0 = A)
@@ -913,6 +989,12 @@ ESQUEMA_SECUENCIA = {
 TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "registro", "huecos", "pedal",
                  "piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
                  "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango",
+                 "lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos", "lead_tonica",
+                 "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
+                 "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
+                 "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
+                 "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
+                 "leadpsy_respiros", "leadpsy_cortas", "leadpsy_largas", "leadpsy_variacion",
                  "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",
@@ -951,7 +1033,7 @@ ESQUEMA_CLIP = dict({k: v for k, v in ESQUEMA_SECUENCIA.items() if k not in CLAV
 
 # Clips del bajo y de los pads: sus valores musicales (sin salida, canal ni nota larga), un
 # nombre y si traen la variante (seed). Viven en clip_bajo y clip_pads.
-RUTEO_MOTOR = ("activo", "salida", "canal", "disparo", "filtro_cc")
+RUTEO_MOTOR = ("activo", "salida", "canal", "disparo", "filtro_cc", "capa_canal")
 LISTA_CLIPS = {"bajo": "clip_bajo", "pads": "clip_pads"}
 ESQUEMA_CLIP_MOTOR = {m: dict({"nombre": (str, "Clip", None, None)},
                               **{k: v for k, v in ESQUEMA_SECCIONES[m].items() if k not in RUTEO_MOTOR},
@@ -1316,6 +1398,8 @@ def _salidas(cfg):
         claves.append(cfg["texturas"]["salida"])
     if cfg["obertura"]["activo"] or "obertura" in cancion:
         claves.append(cfg["obertura"]["salida"])
+    if cfg["delay_tema"]["activo"] or fx_circuit.activo(cfg["fx_circuit"]):
+        claves.append(cfg["circuit"]["salida"])
     if cfg["looper"]["activo"] or cfg["looper"]["clip"] or "looper" in cancion:   # apagado, sigue abierta para callarlo
         claves.append(cfg["looper"]["salida"])
     if cfg["tocado"]["activo"]:

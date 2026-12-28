@@ -148,7 +148,9 @@ BAJO = {
 
 # Estilos de bajo que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_BAJO_POR_GENERO = {
-    "goa": ("rolling", "fullon", "tresillo", "galope", "saltado", "offbeat"),
+    "goa": ("rolling", "fullon", "tresillo", "galope", "saltado", "offbeat",
+            "goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303",
+            "goa90_capas", "goa90_grave", "goa90_alta"),
     "psytrance": ("rolling", "fullon", "galope", "saltado", "tresillo", "sincopado", "trote", "zenon"),
     "psy_chill": ("galope", "offbeat", "saltado", "dub", "zenon"),
     "chillgressive": ("chillgressive", "rolling", "offbeat", "galope", "sincopado", "trote"),
@@ -161,7 +163,7 @@ ESTILOS_BAJO_POR_GENERO = {
 
 # Estilos de secuencia que necesitan sonar también en el tiempo.
 POSICION_NECESARIA = {"largas": "todos", "ambient": "todos", "clasico": "todos", "psytrance": "todos", "roll": "todos",
-                      "biblioteca": "todos", "psygoa": "todos"}
+                      "biblioteca": "todos", "psygoa": "todos", "goapsy": "todos"}
 
 ORDEN = tuple(GENEROS)
 PARTES = ("pads", "dialogo", "secuencia", "bajo", "fx")

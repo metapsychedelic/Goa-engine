@@ -225,7 +225,7 @@ if __name__ == "__main__":
     for modo in ("libre", "guiada"):
         cfg = armar(modo=modo, tension=1.0, secuencia=True, progresion="i_bII")
         cfg["musica"]["escala"] = "frigio_dominante"
-        cfg["secuencia"][0].update(escala_color="persa", densidad=1.0, posicion="todos", estilo="psy_chill")
+        cfg["secuencia"][0].update(escala_color="persa", densidad=1.0, posicion="todos", estilo="psy_chill", seed="P0x")
         cfg = normalizar(cfg)
         salida, _ = correr(cfg, compases=8)
         sec = {n % 12 for _, n in de_secuencia(salida, cfg)}

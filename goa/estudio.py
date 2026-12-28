@@ -17,7 +17,9 @@ Los clips se capturan simulando el motor (como `formacion.tocar`): lo que toca u
 el bajo o los pads de una parte del tema, nota por nota, con su seed.
 """
 
+import bisect
 import copy
+import functools
 import json
 import math
 import logging
@@ -26,14 +28,17 @@ import threading
 import time
 from pathlib import Path
 
-from . import beats, fin_frase, forma, modulacion
+from . import delay_circuit, fx_circuit
+from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
+from . import goapsy
+from .patches_circuit import Reposo
 
 log = logging.getLogger("goa.estudio")
 
 TICKS_POR_COMPAS = 96
 PASOS = 16                 # pasos (semicorcheas) por compás
 TICKS_PASO = 6
-MAX_COMPASES_CLIP = 64
+MAX_COMPASES_CLIP = 256   # una escena del Taller puede durar lo que su parte (hasta 256)
 MAX_REGIONES = 2000
 MAX_CLIPS = 500
 COLORES = ["#b9a6ff", "#8fb8ff", "#f0a46b", "#7fd1c0", "#d9c27a", "#e58fb8", "#a7adc2", "#c7e07f"]
@@ -112,25 +117,34 @@ def nuevo(cfg):
     partes = partes_de(cfg)
     total = sum(p["compases"] for p in partes)
     armonia = [validar_bloque({"desde": 0, "compases": total, "progresion": (cfg.get("pads") or {}).get("progresion", "i_bII"),
-                               "cada": 2}, tema)]
+                               "cada": 2, "junto": True}, tema)]
     return {"version": 1, "activo": False, "tema": tema, "armonia": armonia, "partes": partes, "pistas": pistas,
             "clips": {}, "regiones": [], "loop": {"activo": False, "desde": 0, "hasta": 16}, "desde": 0}
 
 
-def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16):
+def tema_nuevo(cfg, nombre, tonica, escala, bpm, plantilla=None, partes=8, compases=16, seed=None):
     """Un tema desde cero: partes de una plantilla (o N partes iguales), una pista por motor
     principal y un solo bloque de armonía con la tónica y la escala elegidas."""
-    from . import plantillas
+    from . import plantillas, plantillas_estudio
     base = nuevo(cfg)
     tema = validar_tema({"nombre": nombre, "tonica": tonica, "escala": escala, "bpm": bpm})
-    if plantilla:
+    vestida = plantilla in plantillas_estudio.PLANTILLAS
+    if vestida:
+        import random
+        c = plantillas_estudio.componer(plantilla, base["pistas"], _escalas()[tema["escala"]],
+                                        random.randrange(10 ** 6) if seed is None else seed)
+        lista = c.pop("partes")
+        base.update(c)
+        base["energia_suena"] = True
+    elif plantilla:
         lista = [{"nombre": p["nombre"], "compases": p["compases"], "tipo": p.get("tipo", ""),
                   "energia": round((p.get("energia", 0.5) + p.get("energia_fin", p.get("energia", 0.5))) / 2, 2)}
                  for p in plantillas.partes_de(plantilla)]
     else:
         lista = [{"nombre": f"Parte {i + 1}", "compases": compases, "tipo": ""} for i in range(partes)]
     total = sum(p["compases"] for p in lista)
-    return validar(dict(base, tema=tema, partes=lista, armonia=[{"desde": 0, "compases": total}], activo=False))
+    armonia = [dict(b, junto=True) for b in (base["armonia"] if vestida else [{"desde": 0, "compases": total}])]
+    return validar(dict(base, tema=tema, partes=lista, armonia=armonia, activo=False))
 
 
 # --- Temas guardados (estudio_temas/ junto al config) ---
@@ -189,40 +203,6 @@ def _num(x, defecto, minimo=None, maximo=None, tipo=int):
     return v
 
 
-# Circuit Tracks Programmer's Reference v3, Drum Control (canal 10).
-CC_NIVEL_DRUM = {60:12,62:23,64:45,65:53}
-
-
-def _mezcla_bateria(pistas, solo, eventos, curvas):
-    """Escalar tras las transiciones. Las notas originales de los clips no cambian."""
-    rutas={}
-    for p in pistas.values():
-        if p.get("salida") and not p.get("mute") and (not solo or p.get("solo")):
-            ruta=p["salida"],p["canal"]-1
-            rutas[ruta]=None if ruta in rutas else p
-    ganancias={}
-    controles={}
-    for (sal,ch),p in rutas.items():
-        if not p or not p.get("mezcla_drum"): continue
-        if p["tipo"]=="kit":
-            for n in {f["nota"] for f in p["filas"]}:
-                if str(n) in p["mezcla_drum"]:
-                    ganancias[sal,ch,n]=p["mezcla_drum"][str(n)]
-        elif p["tipo"]=="bateria":
-            for n,cc in CC_NIVEL_DRUM.items():
-                if str(cc) in p.get("auto",{}) or (p["id"],cc) in curvas: continue
-                if str(n) in p["mezcla_drum"]:
-                    controles[sal,ch,cc]=p["mezcla_drum"][str(n)]
-    if ganancias:
-        for t,es in eventos.items():
-            nuevos=[]
-            for sal,ch,n,v,d in es:
-                g=ganancias.get((sal,ch,n),100)
-                if g: nuevos.append((sal,ch,n,min(127,max(1,round(v*g/100))),d))
-            eventos[t]=nuevos
-    return controles
-
-
 def validar(datos, salidas_validas=None):
     """Limpia un arreglo que llega de la app (nunca confiar en lo que llega). Un dato con un formato
     que no se esperaba da un ValueError claro (la app lo muestra) en vez de un error de Python."""
@@ -233,6 +213,14 @@ def validar(datos, salidas_validas=None):
         raise ValueError(f"El tema trae un dato con un formato raro ({type(e).__name__}: {e}); no se guardó. Avísale a Claude con este texto") from e
 
 
+def validar_cria(c):
+    """Opciones de «Rellenar tramo», del Taller (goa/web/criar.js)."""
+    c = c if isinstance(c, dict) else {}
+    return {"seed": _num(c.get("seed"), 1, 0, 65535), "reservar": [str(x)[:24] for x in (c.get("reservar") or [])[:32]],
+            "octava": bool(c.get("octava")), "sin_final": bool(c.get("sin_final")), "vaciar": bool(c.get("vaciar")),
+            "intruso": bool(c.get("intruso"))}
+
+
 def _validar(datos, salidas_validas=None):
     if not isinstance(datos, dict):
         raise ValueError("El arreglo tiene que ser un objeto")
@@ -240,6 +228,19 @@ def _validar(datos, salidas_validas=None):
     for p in (datos.get("partes") or [])[:64]:
         partes.append({"nombre": str(p.get("nombre", ""))[:32], "compases": _num(p.get("compases"), 16, 1, 256),
                        "tipo": str(p.get("tipo", ""))[:16], "energia": _num(p.get("energia"), 0.5, 0.0, 1.0, float)})
+        if p.get("escena"):
+            partes[-1]["escena"] = str(p["escena"])[:24]      # la escena del Taller que arma esta parte
+        if p.get("punto"):
+            partes[-1]["punto"] = _num(p.get("punto"), 0, 0, 3)   # ★1, ★2, ★3: las escenas que se componen a mano
+        if str(p.get("delay")) in delay_circuit.PRESETS:
+            partes[-1]["delay"] = str(p["delay"])      # delay propio de la parte (si no, el del tema)
+        fx = p.get("fx") if isinstance(p.get("fx"), dict) else {}
+        fx = {k: v for k, v in ((k, _num(fx.get(k), -1, -1, m)) for k, m in fx_circuit.CLAVES.items()) if v >= 0}
+        if fx:
+            partes[-1]["fx"] = fx      # efectos de sinte propios de la escena (encima de los del tema)
+        cr = p.get("cria")
+        if isinstance(cr, dict):      # rellenada desde la ★ (Taller): su seed y su candado
+            partes[-1]["cria"] = {"seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
     pistas, ids = [], set()
     for p in (datos.get("pistas") or [])[:32]:
         pid = str(p.get("id", ""))[:24] or f"p{len(pistas)}"
@@ -256,20 +257,12 @@ def _validar(datos, salidas_validas=None):
                        "nivel": _num(p.get("nivel"), 100, 0, 127),
                        "calla_antes": _num(p.get("calla_antes"), 0, 0, 16),
                        "fin": fin_frase.validar_capa(p.get("fin"), p.get("resolver"))})
-        mezcla=p.get("mezcla_drum")
-        if isinstance(mezcla,dict) and p.get("tipo") in ("bateria","kit"):
-            limite=127 if p["tipo"]=="bateria" else 150
-            niveles={str(n):_num(mezcla[str(n)],100,0,limite)
-                     for n in (CC_NIVEL_DRUM if p["tipo"]=="bateria" else range(128))
-                     if str(n) in mezcla}
-            if niveles: pistas[-1]["mezcla_drum"]=niveles
+        mezcla = p.get("mezcla_drum")
+        if p.get("tipo") in ("kit", "bateria") and isinstance(mezcla, dict):
+            niveles = {str(n): _num(mezcla[str(n)], 100, 0, 150) for n in range(128) if str(n) in mezcla}
+            if niveles:
+                pistas[-1]["mezcla_drum"] = niveles
         pistas[-1]["rec"] = bool(p.get("rec"))
-        pistas[-1]["afinacion"] = _num(p.get("afinacion"), 0, -48, 48) if pistas[-1]["tipo"] == "notas" else 0
-        arco=p.get("arco_bajo")
-        if pid=="bajo" and pistas[-1]["tipo"]=="notas" and isinstance(arco,dict):
-            pistas[-1]["arco_bajo"]=dict(activo=bool(arco.get("activo")),
-                amplitud=_num(arco.get("amplitud"),.35,0.,1.,float),
-                rango=_num(arco.get("rango"),2,1,48),cada=_num(arco.get("cada"),4,1,16))
         sc = p.get("sidechain") if isinstance(p.get("sidechain"), dict) else {}
         pistas[-1]["sidechain"] = {"on": bool(sc.get("on", False)), "fuente": str(sc.get("fuente") or "")[:24],
                                    "profundidad": _num(sc.get("profundidad"), 60, 0, 100), "recuperacion": _num(sc.get("recuperacion"), 4, 1, 32)}
@@ -322,6 +315,8 @@ def _validar(datos, salidas_validas=None):
         mods = validar_mods(c.get("mods"))
         if mods:
             clips[str(cid)[:24]]["mods"] = mods
+        if isinstance(c.get("modula"), dict) and c["modula"].get("filas"):
+            clips[str(cid)[:24]]["modula"] = modulacion.validar(c["modula"])      # LFO y matriz de la escena (Taller)
         gen = c.get("gen")
         if isinstance(gen, dict) and isinstance(gen.get("ajustes"), dict):
             # Con qué se generó (motor y ajustes, con su seed): para rehacerlo igual si cambia la armonía.
@@ -374,18 +369,54 @@ def _validar(datos, salidas_validas=None):
     tema = validar_tema(datos.get("tema") or {})
     del_tema = validar_armonia_tema(datos.get("armonia_tema"), tema) if isinstance(datos.get("armonia_tema"), dict) else None
     armonia = validar_armonia(datos.get("armonia"), tema, sum(p["compases"] for p in partes) or 128, del_tema)
+    crudos = datos.get("armonia") if isinstance(datos.get("armonia"), list) else []
+    armonia, viejos = limpiar_recorrido_viejo(crudos, armonia, tema)
     lp = datos.get("loop") or {}
     desde = _num(lp.get("desde"), 0, 0, 4096)
     loop = {"activo": bool(lp.get("activo")), "desde": desde, "hasta": _num(lp.get("hasta"), desde + 8, desde + 1, 4097)}
-    from . import compositor
-    meta = compositor.validar_meta(datos.get("compositor"))
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
+            "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
+            "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
+            "energia_suena": bool(datos.get("energia_suena")),   # los temas de antes suenan igual hasta activarla
+            "cria": validar_cria(datos.get("cria")),
+            # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
+            "filtro_bajo_cc": _num(datos.get("filtro_bajo_cc"), 80, 1, 95) if "filtro_bajo_reposo" in datos else 80,
+            "filtro_bajo_reposo": datos["filtro_bajo_reposo"] if datos.get("filtro_bajo_reposo") in (0, 64, 127) else 64,
+            "filtro_bajo": ({"salida": str(datos["filtro_bajo"]["salida"])[:64], "canal": _num(datos["filtro_bajo"].get("canal"), 1, 1, 16)}
+                            if isinstance(datos.get("filtro_bajo"), dict) and datos["filtro_bajo"].get("salida") else None),
+
             "pistas": pistas, "clips": clips, "regiones": regiones, "loop": loop, "desde": _num(datos.get("desde"), 0, 0, 4096),
             "aprender": validar_aprender(datos.get("aprender"), {p["id"] for p in pistas}), "rev": _num(datos.get("rev"), 0, 0, 10 ** 9),
             "banco": str(datos.get("banco") or "")[:60],
-            "transiciones": validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas}),
+            "transiciones": [t for t in validar_transiciones(datos.get("transiciones"), {p["id"] for p in pistas})
+                             if not (viejos and t["id"].startswith("rec"))],
             "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
-            **({"armonia_tema": del_tema} if del_tema else {}), **({"compositor": meta} if meta else {})}
+            **({"armonia_tema": del_tema} if del_tema else {}),
+            **({"taller": _validar_taller(datos.get("taller"), partes)} if isinstance(datos.get("taller"), dict) else {})}
+
+
+def _validar_taller(taller, partes):
+    """El estado de cada escena del Taller (lo que hace falta para rehacerla): {id: objeto}. Solo las que
+    siguen en alguna parte, y con un tope de tamaño (es configuración, no notas)."""
+    import json
+    vivas = {p.get("escena") for p in partes if p.get("escena")}
+    res = {}
+    favs = taller.get("_favs")
+    if isinstance(favs, list):   # ★ Mis ideas del Taller (de todo el tema, no de una escena)
+        try:
+            if len(json.dumps(favs)) <= 300_000:
+                res["_favs"] = json.loads(json.dumps(favs[:200]))
+        except (TypeError, ValueError):
+            pass
+    for k, v in list(taller.items())[:64]:
+        k = str(k)[:24]
+        if k in vivas and isinstance(v, dict):
+            try:
+                if len(json.dumps(v)) <= 600_000:
+                    res[k] = json.loads(json.dumps(v))
+            except (TypeError, ValueError):
+                continue
+    return res
 
 
 # --- Transiciones: un bloque sobre una zona del tema que abre el hueco (callan el bajo y la batería
@@ -424,6 +455,32 @@ def _capa(d, ids, **defecto):
     return res
 
 
+def limpiar_recorrido_viejo(crudos, armonia, tema):
+    """0.228–0.229 escribían el recorrido dentro de los bloques y los cortaban. Si quedan marcas, devuelve cada
+    bloque a como estaba (progresión, escala, tono) y junta los trozos iguales. (bloques, había marcas)"""
+    def marcado(b):
+        return isinstance(b, dict) and any(b.get(k) for k in ("centro", "anuncia", "prog_antes", "color"))
+    if not any(map(marcado, crudos)):
+        return armonia, False
+    res = []
+    for b in armonia:
+        o = next((x for x in crudos if isinstance(x, dict) and _num(x.get("desde"), 0, 0, 4096) == b["desde"]), {})
+        b = dict(b)
+        if o.get("prog_antes"):
+            modo, prog, acordes, giro = (str(o["prog_antes"]).split("|") + ["", "", "", ""])[:4]
+            b.update(validar_bloque(dict(b, modo=modo, progresion=prog, acordes=acordes, giro=giro), tema))
+        if o.get("color"):
+            b["escala"] = tema["escala"]
+        if o.get("anuncia") or o.get("prog_antes"):
+            b["tono"] = 0
+        u = res[-1] if res else None
+        if u and {k: v for k, v in u.items() if k not in ("desde", "compases")} == {k: v for k, v in b.items() if k not in ("desde", "compases")}:
+            u["compases"] += b["compases"]
+        else:
+            res.append(b)
+    return res, True
+
+
 def validar_transiciones(datos, ids):
     res = []
     for t in (datos if isinstance(datos, list) else [])[:128]:
@@ -435,20 +492,13 @@ def validar_transiciones(datos, ids):
         lista = lambda k: [x for x in (voces.get(k) if isinstance(voces.get(k), list) else []) if x in ids][:16]   # noqa: E731
         dens = t.get("densidad") if isinstance(t.get("densidad"), dict) else {}
         piv = t.get("pivote") if isinstance(t.get("pivote"), dict) else {}
-        bateria = t.get("bateria") if isinstance(t.get("bateria"), dict) else {}
-        redoblan = bateria.get("voces") if isinstance(bateria.get("voces"), list) else ["bombo","caja"]
         res.append({
             "id": str(t.get("id") or f"x{len(res)}")[:16], "desde": a, "hasta": b,
             "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
-            "bateria": dict(_capa(bateria, ids, on=True, fill="", crash=49, bombo=False, recta=False),
-                            nivel_bombo=_num(bateria.get("nivel_bombo"),100,0,150),
-                            nivel_caja=_num(bateria.get("nivel_caja"),100,0,150),
-                            nivel_crash=_num(bateria.get("nivel_crash"),100,0,100),
-                            voces=[x for x in redoblan if x in ("bombo","caja","tom")][:3] or ["bombo","caja"],
-                            respiro=_num(bateria.get("respiro"),0,0,4),nivel=_num(bateria.get("nivel"),100,0,100)),
-            "fx": dict(_capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),nivel=_num((t.get("fx") or {}).get("nivel") if isinstance(t.get("fx"),dict) else None,100,0,100)),
+            "bateria": _capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
+            "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
             "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
             # Puente entre escenas muy distintas: quién sale, quién entra de a poco, quién sigue por encima del corte.
@@ -465,6 +515,248 @@ def validar_transiciones(datos, ids):
             "semillas": {k: _num(v, 0, 0, 65535) for k, v in (t.get("semillas") if isinstance(t.get("semillas"), dict) else {}).items() if k in CAPAS_T},
         })
     return res
+
+
+def validar_tonica(datos, total):
+    """Los clips de la franja «Tónica»: en cada uno la casa cambia cada `cada` compases siguiendo `notas`
+    (semitonos desde la tónica de la armonía; negativos bajan). Sin encimas: cada clip empieza donde termina el anterior
+    o después. La armonía de abajo no se toca."""
+    clips = [x for x in (datos if isinstance(datos, list) else [])[:64] if isinstance(x, dict)]
+    res, fin = [], 0
+    for x in sorted(clips, key=lambda x: _num(x.get("desde"), 0, 0, 4096)):
+        desde = max(fin, _num(x.get("desde"), 0, 0, 4096))
+        compases = _num(x.get("desde"), 0, 0, 4096) + _num(x.get("compases"), 16, 1, 1024) - desde
+        notas = [_num(n, 0, -11, 11) for n in (x.get("notas") if isinstance(x.get("notas"), list) else [])[:32]]
+        if compases < 1 or not notas:
+            continue
+        res.append({"id": str(x.get("id") or f"t{len(res)}")[:16], "desde": desde, "compases": compases, "notas": notas,
+                    "cada": _num(x.get("cada"), 4, 1, 64), "fase": _num(x.get("fase"), 0, 0, 4096),
+                    "modo": "transportar" if x.get("modo") == "transportar" else "notas",
+                    "acordes": bool(x.get("acordes")), "anuncia": x.get("anuncia", True) is not False})
+        fin = desde + compases
+    return res
+
+
+def casas_por_compas(arreglo):
+    """Por compás del tema: None o (clip de tónica, semitonos de la casa que toca)."""
+    res = []
+    for x in arreglo.get("tonica") or []:
+        while len(res) < x["desde"]:
+            res.append(None)
+        res.extend((x, x["notas"][((k + x.get("fase", 0)) // x["cada"]) % len(x["notas"])]) for k in range(x["compases"]))
+    return res
+
+
+def _casa(escala, semis, modo):
+    """(grados, semitonos) con que se llega a la casa. Con «mismas notas» se cuenta en grados de la escala; una
+    nota de fuera de la escala solo se puede alcanzar transportando."""
+    iv = _escalas()[escala]
+    if modo == "notas" and semis % 12 in iv:
+        g = iv.index(semis % 12) - (len(iv) if semis < 0 else 0)
+        return (g + len(iv) if g < -4 else g), 0     # el bajo no se hunde
+    return 0, semis
+
+
+def aplicar_delay(a, cfg, mensajes):
+    """Al empezar cada parte, el delay de la Circuit que le toca (el suyo o el del tema)."""
+    c = (cfg or {}).get("circuit") or {}
+    destino = (c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1)
+    tema, x = a.get("tema") or {}, 0
+    for cc, v in delay_circuit.envios(tema):
+        mensajes.setdefault(0, []).append((destino[0], "control_change", destino[1], cc, v))
+    for parte in a.get("partes") or []:
+        propio = parte.get("delay")     # con preset propio, la parte no lleva los ajustes del tema
+        valores = delay_circuit.valores_preset(propio) if propio else delay_circuit.valores_tema(tema)
+        for numero, valor in delay_circuit.parametros(valores, (cfg or {}).get("delay_sync")):
+            mensajes.setdefault(x, []).extend((destino[0], "control_change", destino[1], cc, v)
+                                              for cc, v in delay_circuit.nrpn(numero, valor))
+        x += parte["compases"] * TICKS_POR_COMPAS
+
+
+def delay_en(a, cfg, pos):
+    """Lo que el delay debe tener en el pulso `pos`: [(salida, canal, cc, valor)]. Se manda en cada Play,
+    porque en la Circuit se puede haber pisado con un preset de la máquina."""
+    mensajes = {}
+    aplicar_delay(a, cfg, mensajes)
+    envios, numeros = {}, {}
+    for t in sorted(t for t in mensajes if t <= pos):
+        lista = mensajes[t]
+        for i, (salida, _tipo, canal, cc, v) in enumerate(lista):
+            if cc == 99:          # un NRPN son tres CC seguidos: 99, 98 y 6
+                numeros[lista[i + 1][4]] = [(salida, canal, c, x) for salida, _t, canal, c, x in lista[i:i + 3]]
+            elif cc not in (98, 6):
+                envios[cc] = (salida, canal, cc, v)
+    return list(envios.values()) + [m for n in sorted(numeros) for m in numeros[n]]
+
+
+def anunciar_cambios(a, eventos, pistas):
+    """Antes de cada cambio de casa de un clip con `anuncia`: las tres últimas semicorcheas del bajo van al semitono
+    vecino de la nota a la que llega y el acorde nuevo del pad entra un tiempo antes."""
+    for c in cambios_de_casa(a):
+        B = c * TICKS_POR_COMPAS
+        for pid in ("bajo", "pads"):
+            p = pistas.get(pid)
+            if p is None or p.get("tipo") != "notas":
+                continue
+            suyo = lambda e: (e[0], e[1]) == (p["salida"], p["canal"] - 1)   # noqa: E731
+            llegan = [t for t in eventos if B <= t < B + (TICKS_POR_COMPAS if pid == "bajo" else TICKS_PASO)
+                      and any(suyo(e) for e in eventos[t])]
+            if not llegan:
+                continue
+            if pid == "bajo":
+                meta = next(e[2] for e in eventos[min(llegan)] if suyo(e))
+                previas = [t for t in eventos if t < B and any(suyo(e) for e in eventos[t])]
+                if not previas:
+                    continue
+                previa = next(e[2] for e in eventos[max(previas)] if suyo(e))
+                paso = max(0, min(127, meta + (1 if meta < previa else -1)))
+                for t in range(B - 3 * TICKS_PASO, B):
+                    if t in eventos:
+                        eventos[t] = [(e[0], e[1], paso, e[3], e[4]) if suyo(e) else e for e in eventos[t]]
+                continue
+            A = B - 4 * TICKS_PASO
+            acorde = [(t - A, e) for t in llegan for e in eventos[t] if suyo(e)]
+            for t in llegan:
+                eventos[t] = [e for e in eventos[t] if not suyo(e)]
+            for t in [t for t in eventos if t < B]:
+                eventos[t] = [(e[0], e[1], e[2], e[3], min(e[4], A - t)) if suyo(e) else e
+                              for e in eventos[t] if not (suyo(e) and t >= A)]
+            for corrido, e in acorde:
+                eventos.setdefault(A, []).append((e[0], e[1], e[2], e[3], e[4] + corrido))
+
+
+def cambios_de_casa(a):
+    """Los compases donde un clip con `anuncia` cambia de casa (también al entrar en él y al salir)."""
+    casas = casas_por_compas(a)
+    res = []
+    for c in range(1, len(casas) + 1):
+        antes, ahora = casas[c - 1], casas[c] if c < len(casas) else None
+        if (antes[1] if antes else 0) != (ahora[1] if ahora else 0) and any(x and x[0].get("anuncia") for x in (antes, ahora)):
+            res.append(c)
+    return res
+
+
+def fills_de_tonica(a, pistas):
+    """Un fill de un compás antes de cada cambio anunciado, donde no hayas puesto ya una transición."""
+    bateria = next((p for t in ("kit", "bateria") for p in pistas.values() if p.get("tipo") == t), None)
+    if bateria is None:
+        return []
+    ocupados = {t["hasta"] for t in a.get("transiciones") or []}
+    crash = next((f["nota"] for f in bateria.get("filas") or [] if "crash" in str(f.get("nombre", "")).lower()), -1)
+    return validar_transiciones([{"id": f"ton{c}", "desde": c * PASOS - PASOS, "hasta": c * PASOS, "receta": "redoble_crash", "seed": c,
+                                  "bateria": {"on": True, "pista": bateria["id"], "crash": crash, "bombo": True, "fill": ""}}
+                                 for c in cambios_de_casa(a) if c * PASOS not in ocupados], set(pistas))
+
+
+def aplicar_energia(a, eventos, pistas, hay_solo):
+    """La energía de cada parte, al tocar (no cambia los clips). 50 % deja todo como está; más o menos sube o baja la
+    fuerza de secuencias, bajo y batería (±25 %). En el beat: con 35 % o menos sale la capa, con 20 % o menos también
+    la caja, y con 80 % o más entra la capa a contratiempo. El pad no se toca."""
+    import bisect
+    from .bateria import NOTAS as NOTAS_DRUM
+    partes = a.get("partes") or []
+    if not a.get("energia_suena") or not partes:
+        return
+    inicios, x = [], 0
+    for parte in partes:
+        inicios.append(x)
+        x += parte["compases"] * TICKS_POR_COMPAS
+    energia = lambda t: partes[bisect.bisect_right(inicios, t) - 1].get("energia", 0.5)   # noqa: E731
+    papel_de = {}                        # (destino, nota) → papel (se pregunta por cada golpe)
+    voces, papeles = set(), {}           # destinos con notas; destino de batería → {papel: nota}
+    for p in pistas.values():
+        if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p["id"] == "pads":
+            continue
+        d = (p["salida"], p["canal"] - 1)
+        if p.get("tipo") == "notas":
+            voces.add(d)
+        elif p.get("tipo") == "kit":
+            for f in p.get("filas") or []:
+                papeles.setdefault(d, {}).setdefault(f.get("papel"), set()).add(f["nota"])
+        elif p.get("tipo") == "bateria":
+            for k, papel in enumerate((p.get("papeles") or list(beats.PAPELES))[:4]):
+                papeles.setdefault(d, {}).setdefault(papel, set()).add(NOTAS_DRUM[k + 1])
+    for t in list(eventos):
+        if t >= x:
+            continue
+        e, quedan = energia(t), []
+        for ev in eventos[t]:
+            d = (ev[0], ev[1])
+            if d in papeles:
+                clave = (d, ev[2])
+                if clave not in papel_de:
+                    papel_de[clave] = next((k for k, notas in papeles[d].items() if ev[2] in notas), None)
+                papel = papel_de[clave]
+                if (papel == "capa" and e <= 0.35) or (papel == "caja" and e <= 0.2):
+                    continue
+            if d in papeles or d in voces:
+                ev = ev[:3] + (max(1, min(127, round(ev[3] * (1 + 0.5 * (e - 0.5))))), ev[4])
+            quedan.append(ev)
+        eventos[t] = quedan
+    for d, por_papel in papeles.items():
+        if not por_papel.get("capa") or not por_papel.get("bombo"):
+            continue
+        capa = min(por_papel["capa"])
+        con_bombo = {t // TICKS_POR_COMPAS for t, xs in eventos.items() if any((v[0], v[1]) == d and v[2] in por_papel["bombo"] for v in xs)}
+        for c in sorted(con_bombo):
+            if c * TICKS_POR_COMPAS >= x or energia(c * TICKS_POR_COMPAS) < 0.8:
+                continue
+            for paso in (2, 6, 10, 14):              # el contratiempo, si ahí no hay ya una capa
+                t = c * TICKS_POR_COMPAS + paso * TICKS_PASO
+                if not any((v[0], v[1]) == d and v[2] in por_papel["capa"] for v in eventos.get(t, [])):
+                    eventos.setdefault(t, []).append((d[0], d[1], capa, 84, TICKS_PASO))
+
+
+def compases_del_bajo(a, pistas, suenan, bloques):
+    """Los compases donde el bajo se mueve con los acordes: donde el bloque lo pide (`junto`, el pad guía) y en
+    esa parte algún sinte los sigue. Si los sintes se quedan en la tónica, el bajo también: juntos o ninguno.
+    `suenan`: [(pista, contexto, desde, hasta)] en compases."""
+    sigue = [(d, h) for pid, ctx, d, h in suenan if ctx and not ctx.get("pura") and pid not in ("bajo", "pads")
+             and (pistas.get(pid) or {}).get("tipo") == "notas" and not pistas[pid].get("mute")]
+    res, x = set(), 0
+    for p in a.get("partes", []):
+        y = x + p["compases"]
+        if any(d < y and h > x for d, h in sigue):
+            res |= {c for c in range(x, min(y, len(bloques))) if (b := bloques[c]) is not None and b.get("junto")
+                    and b["modo"] == "progresion" and b.get("guia", "pad") == "pad"}
+        x = y
+    return res
+
+
+def bajo_en_armonia(eventos, pistas, armonia_en, generadas, bloques):
+    """El bajo sale de la raíz solo si calza: si su nota queda a medio tono o en tritono de lo que tocan los sintes
+    mientras suena, va a la raíz del acorde (o a su quinta, si la raíz también choca) en el mismo registro. Solo
+    donde el bloque lo pide y solo en lo generado (`generadas`: {(pulso, nota)}): lo escrito a mano no se toca."""
+    import bisect
+    b = pistas.get("bajo")
+    if b is None or not generadas:
+        return
+    propio = (b["salida"], b["canal"] - 1)
+    voces = {(p["salida"], p["canal"] - 1) for i, p in pistas.items() if p.get("tipo") == "notas" and i not in ("bajo", "pads")} - {propio}
+    otras = sorted((t, t + e[4], e[2]) for t, xs in eventos.items() for e in xs if (e[0], e[1]) in voces)
+    inicios, largo = [o[0] for o in otras], max((o[1] - o[0] for o in otras), default=0)
+    for t, n in generadas:
+        c = t // TICKS_POR_COMPAS
+        if c >= len(bloques) or not (bloques[c] or {}).get("junto"):
+            continue
+        arm = armonia_en(c)
+        if arm is None or n % 12 == arm[1]:
+            continue
+        for k, e in enumerate(eventos.get(t, [])):
+            if (e[0], e[1]) != propio or e[2] != n:
+                continue
+            cerca = otras[bisect.bisect_left(inicios, t - largo):bisect.bisect_left(inicios, t + e[4])]
+            suenan = [m for x, y, m in cerca if y > t]
+
+            def choca(x):
+                return any((m - x) % 12 in (1, 6, 11) for m in suenan)
+            if not choca(n):
+                continue
+            raiz = n - (n - arm[1]) % 12
+            raiz = raiz + 12 if n - raiz > 6 else raiz
+            quinta = raiz + 7
+            firme = (quinta - arm[0]) % 12 in arm[2].intervalos
+            eventos[t][k] = (e[0], e[1], quinta if choca(raiz) and firme and not choca(quinta) else raiz, e[3], e[4])
 
 
 def aplicar_sidechain(eventos, pistas, hay_solo):
@@ -539,7 +831,7 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             if pid == puente:
                 continue                 # la voz puente sigue sonando por encima del corte
             p = pistas.get(pid)
-            if not suena(p) or not p.get("salida"):
+            if p is None:
                 continue
             if p.get("tipo") == "looper":
                 mensajes.setdefault(A, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))
@@ -563,67 +855,34 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
         p = pistas.get(cb["pista"])
         if cb["on"] and suena(p) and p.get("tipo") in ("bateria", "kit"):
             if p.get("tipo") == "kit":
-                filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES + ("tom",)]
+                filas = [f for f in p.get("filas") or [] if f["papel"] in beats.PAPELES]
                 papeles, notas_k = [f["papel"] for f in filas], [f["nota"] for f in filas]
             else:
                 papeles, notas_k = p.get("papeles") or list(beats.PAPELES), None
             receta = tr["receta"]
             pasos = tr["hasta"] - tr["desde"]
-            if (receta not in ("corte_seco", "drop", "respiro") or (receta=="respiro" and cb["fill"] in ("sombra","sombra_larga"))) and papeles and any(x in ("bombo", "caja", "tom") for x in papeles):
+            if receta not in ("corte_seco", "drop", "respiro") and papeles and any(x in ("bombo", "caja") for x in papeles):
                 tipo = cb["fill"] if cb["fill"] in beats.FILLS else ("redoble" if receta == "rise_largo"
                                                                        else rng.choice(("redoble", "caja", "bombo", "bombo_caja")))
                 largo = min(pasos, 64)
-                toms=list(dict.fromkeys(f["nota"] for f in p.get("filas",[]) if f.get("papel")=="tom"))
-                turno=random.Random(str(semilla("bateria"))+":tom").randrange(len(toms)) if len(toms)>1 else 0
-                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k, voces=cb.get("voces", ["bombo","caja"]), recta=cb.get("recta",False)):
-                    corte=max(0,largo-cb.get("respiro",0))*TICKS_PASO
-                    if 0 <= t < corte and cb.get("nivel",100):
-                        if len(toms)>1 and n==toms[0] and tipo in ("mezcla","baterista"):
-                            n=toms[turno%len(toms)]
-                            turno+=1
-                        destino=eventos.setdefault(B-largo*TICKS_PASO+t,[])
-                        clave=(p["salida"],p["canal"]-1,n)
-                        fuerza=cb.get("nivel",100)
-                        if notas_k and n in notas_k:
-                            fuerza*=cb.get("nivel_"+papeles[notas_k.index(n)],100)/100
-                        elif tipo in ("sombra","sombra_larga"):
-                            roles=beats._mapa(papeles,None)
-                            rol=next((r for r,nota in roles.items() if nota==n),"")
-                            fuerza*=cb.get("nivel_"+rol,100)/100
-                        if not fuerza: continue
-                        nota=(*clave,min(127,max(1,round(v*fuerza/100))),min(d,corte-t))
-                        # El remate puede coincidir con el golpe base del fill,
-                        # o con un clip si no hay hueco. Una caja física sólo
-                        # necesita un disparo en ese tick, no retriggers idénticos.
-                        iguales=[e for e in destino if e[:3]==clave]
-                        if iguales:
-                            nota=(*clave,max(e[3] for e in [nota,*iguales]),max(e[4] for e in [nota,*iguales]))
-                            destino[:]=[e for e in destino if e[:3]!=clave]
-                        destino.append(nota)
+                for t, n, v, d in beats.fill(tipo, max(2, largo), f"{semilla('bateria')}", papeles, notas=notas_k):
+                    eventos.setdefault(B - largo * TICKS_PASO + t, []).append((p["salida"], p["canal"] - 1, n, v, d))
             if p.get("tipo") == "kit":
-                if cb["crash"] >= 0 and cb.get("nivel_crash",100):
-                    eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], max(1,round(124*cb.get("nivel_crash",100)/100)), TICKS_PASO * 4))
+                if cb["crash"] >= 0:
+                    eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
                 bombo = next((f["nota"] for f in p.get("filas") or [] if f["papel"] == "bombo"), None)
             else:
                 pap = p.get("papeles") or list(beats.PAPELES)
                 bombo = NOTAS_DRUM[pap.index("bombo") + 1] if "bombo" in pap else None
-            if bombo is not None:
-                # El check gobierna realmente el uno: también si el clip
-                # entrante ya contiene un bombo en ese mismo pulso.
-                existentes = eventos.setdefault(B, [])
-                clave=(p["salida"],p["canal"]-1,bombo)
-                if cb["bombo"]:
-                    if not any(e[:3] == clave for e in existentes):
-                        existentes.append((*clave,120,3))
-                else:
-                    eventos[B]=[e for e in existentes if e[:3]!=clave]
+            if cb["bombo"] and bombo is not None:
+                eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, bombo, 120, 3))
         # 3. FX: una nota (un riser, un swell…) al empezar, en el último compás o en el uno.
         cf = tr["fx"]
         p = pistas.get(cf["pista"])
-        if cf["on"] and cf.get("nivel",100) and suena(p) and p.get("salida"):
+        if cf["on"] and suena(p) and p.get("salida"):
             t0 = A if cf["cuando"] == "empieza" else max(A, B - TICKS_POR_COMPAS) if cf["cuando"] == "ultimo" else B
             dur = (B - t0) if t0 < B else TICKS_POR_COMPAS
-            eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, max(0, cf["nota"]), max(1,round(110*cf.get("nivel",100)/100)), max(TICKS_PASO, dur)))
+            eventos.setdefault(t0, []).append((p["salida"], p["canal"] - 1, max(0, cf["nota"]), 110, max(TICKS_PASO, dur)))
         # 4. Sinte: lo que toca esa pista en la zona crece (swell), se repite cada vez más rápido
         # (stutter), o suena una nota larga en la tónica que crece hacia el uno.
         cs = tr["sinte"]
@@ -887,7 +1146,15 @@ def validar_tema(t):
             "tonica": ton, "escala": esc,
             # Para el vivo: el proyecto de la Circuit de este tema (1-64, 0 = no cambia) y la escena de la MC-101
             # (1-128, 0 = no cambia; un proyecto de la MC-101 para todo el set, una escena por tema).
-            "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128)}
+            "circuit_proyecto": _num(t.get("circuit_proyecto"), 0, 0, 64), "mc_escena": _num(t.get("mc_escena"), 0, 0, 128),
+            # Delay de la Circuit para todo el tema (goa/delay_circuit.py; "" = no lo toca).
+            "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else "",
+            **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()},
+            "delay_figura": delay_circuit.figura_valida(t.get("delay_figura")),
+            **{k: _num(t.get(k), -1, -1, 127) for k, _ in delay_circuit.ENVIOS},
+            # Efectos de cada sinte de la Circuit (goa/fx_circuit.py); lo que no está, no se toca.
+            "fx": {k: int(v) for k, v in ((k, _num((t.get("fx") or {}).get(k), -1, -1, m))
+                                          for k, m in fx_circuit.CLAVES.items()) if v >= 0}}
 
 
 def _grados(texto):
@@ -919,12 +1186,17 @@ def validar_bloque(b, tema):
             "acorde": b.get("acorde") if b.get("acorde") in _pads_mod().ACORDES else "menor_add9",
             "textura": b.get("textura") if b.get("textura") in _pads_mod().TEXTURAS else "acordes",
             "pulso": _num(b.get("pulso"), 0, 0, 8), "azar": bool(b.get("azar")),
+            # Pad grave: voces juntas, una octava abajo, sin sorpresas ni suspensiones.
+            "profundo": bool(b.get("profundo")),
             # False: usa la armonía del tema (como «armonía propia» apagada en una escena de la app).
             "propia": b.get("propia", True) is not False,
             # Giro al cerrar la frase (como en el psy): todo se desplaza en paralelo en los últimos compases
             # de cada frase de `giro_cada` y vuelve a la i (♭II, ♭VI→♭II, ♭VII→♭II o tritono sin resolver).
             "giro": b.get("giro") if b.get("giro") in GIROS else "",
-            "giro_cada": 16 if b.get("giro_cada") == 16 else 8}
+            "giro_cada": 16 if b.get("giro_cada") == 16 else 8,
+            # Bajo y sintes en armonía: si los sintes siguen los acordes, el bajo también; y si una nota suya
+            # choca con ellos, vuelve a la raíz o a la quinta (ver bajo_en_armonia). Apagado en lo de antes.
+            "junto": bool(b.get("junto"))}
 
 
 # Giros de cierre: (compases antes del fin de la frase, semitonos que se desplaza todo).
@@ -944,7 +1216,7 @@ def _pads_mod():
 
 
 CAMPOS_TEMA_ARMONIA = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma",
-                       "acorde", "textura", "pulso", "azar", "giro", "giro_cada")
+                       "acorde", "textura", "pulso", "azar", "profundo", "giro", "giro_cada", "junto")
 
 
 def validar_armonia_tema(d, tema):
@@ -974,7 +1246,7 @@ def validar_armonia(lista, tema, total, del_tema=None):
         res.append(b)
         x = b["desde"] + b["compases"]
     if not res:
-        res = [validar_bloque({"desde": 0, "compases": total}, tema)]
+        res = [validar_bloque({"desde": 0, "compases": total, "junto": True}, tema)]
     elif x < total:
         res[-1]["compases"] += total - x   # el último llega hasta el final del tema
     return res
@@ -988,12 +1260,21 @@ def validar_contexto(c):
         return None
     return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
             "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0],
-            **({"pura": True} if c.get("pura") else {})}
+            **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {})}
+
+
+def _cerca(ctx, destino):
+    """El destino con el acorde por el camino más corto (♭VI baja dos grados en vez de subir cinco): lo compuesto en
+    el Taller (`cerca`) sigue los acordes sin salirse de su registro."""
+    if destino is None or not ctx.get("cerca"):
+        return destino
+    n = len(_ton(destino[0], destino[1]).intervalos)
+    g = destino[2] % n
+    return (destino[0], destino[1], g - n if g > n // 2 else g, destino[3])
 
 
 def raices_de(bloque, compases):
     """El grado (de la escala) del acorde en cada compás del bloque."""
-    from . import pads
     return [camino_de(bloque)[(k // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
 
 
@@ -1053,15 +1334,25 @@ def _momento(bloque, grado, grado_sig, falta):
     return Momento(r, cl, rs, cls, falta), t
 
 
-def armonia_por_compas(arreglo, pura=False):
+def armonia_por_compas(arreglo, pura=False, centro=False):
     """Por compás del tema: (tonica, escala, grado del acorde, tono) o None. Con `pura`, el grado de
-    los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí."""
-    res = []
+    los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí.
+    Donde hay un clip de tónica, «transportando» mueve a todos; con «mismas notas» solo lo que pida `centro`
+    (bajo, pad y remates). Sin `acordes`, la progresión, el viaje, el giro y el tono del bloque quedan en pausa."""
+    res, casas = [], casas_por_compas(arreglo)
     for b in arreglo.get("armonia") or []:
         while len(res) < b["desde"]:
             res.append(None)
         for k, g in enumerate(raices_de(b, b["compases"])):
-            res.append((b["tonica"], b["escala"], 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)))
+            g, tono = 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)
+            casa = casas[len(res)] if len(res) < len(casas) else None
+            if casa is not None:
+                clip, semis = casa
+                grados, st = _casa(b["escala"], semis, clip["modo"])
+                if not clip.get("acordes"):
+                    g, tono = 0, 0
+                g, tono = g + (grados if centro else 0), tono + st
+            res.append((b["tonica"], b["escala"], g, tono))
     return res
 
 
@@ -1076,6 +1367,7 @@ def _ton(tonica, escala):
     return _tons[clave]
 
 
+@functools.lru_cache(maxsize=65536)
 def mapear(n, origen, destino):
     """Una nota de un clip, de su armonía (`origen`) a la del lugar donde suena (`destino`):
     (tonica, escala, grado del acorde, tono). Conserva su distancia en grados al acorde y su
@@ -1119,6 +1411,8 @@ def con_armonia(cfg, bloque, motor_id):
         c["musica"]["conjunto"] = "motores"
         c["pads"]["progresion"], c["pads"]["cambia_cada"] = bloque["progresion"], bloque["cada"]
         c["pads"]["azar"] = False
+        if bloque.get("profundo"):
+            c["pads"].update(apertura="cerrada", octava=-1, variacion=0.0, suspensiones=0.0, drone=False)
         if motor_id != "pads":
             c["pads"]["activo"], c["pads"]["suenan"] = True, False   # guían la armonía sin sonar
     return c
@@ -1142,8 +1436,14 @@ def config_de_parte(cfg, parte=None):
 
 def opciones():
     """Lo que se puede elegir al generar en el Estudio (lo valida igual `config.normalizar`)."""
-    from . import anclas, bajo, generador, pads, raga
-    return {"secuencia": {"estilo": [e for e in generador.ESTILOS if e not in ("roll", "biblioteca")],
+    from . import anclas, bajo, generador, lead, lead90, pads, raga
+    return {"secuencia": {"lead_tipo": [[t, lead.NOMBRES[t]] for t in lead.TIPOS] + [["noventa", "Lead 90s"], ["psy", "Lead Psy"]],
+                          "lead90_fase": list(lead90.FASES), "lead_remate": list(lead.REMATES),
+                          "lead_resolucion": list(lead.RESOLUCIONES),
+                          "piano": {"forma": list(generador.FORMAS_PIANO), "ritmo": list(generador.RITMOS_PIANO),
+                                    "ajuste": list(generador.AJUSTES_PIANO), "suena": list(generador.SUENA_PIANO),
+                                    "rango": list(generador.RANGOS_PIANO)},
+                          "estilo": [e for e in generador.ESTILOS if e != "roll"],
                           "figura_clasico": list(generador.FIGURAS), "figura_psy": list(generador.FIGURAS_PSY),
                           "posicion": list(generador.POSICIONES), "raga": list(raga.NOMBRES),
                           "ancla": list(anclas.MOTORES["secuencia"])},
@@ -1192,6 +1492,17 @@ def validar_filas_kit(datos):
                     "nota": _num(f.get("nota"), 36, 0, 127),
                     "papel": f.get("papel") if f.get("papel") in beats.ROLES + ("fx",) else ""})
     return res or [dict(x) for x in FILAS_KIT]
+
+
+def _mezcla_kit(pistas, eventos):
+    """Mixer de las baterías (Circuit y kit de la MC-101): escala la fuerza de cada sonido (0-150 %; 0 lo calla). No toca los clips."""
+    ganancia = {(p["salida"], p["canal"] - 1, int(n)): g for p in pistas.values()
+                if p.get("tipo") in ("kit", "bateria") and not p.get("mute") for n, g in (p.get("mezcla_drum") or {}).items()}
+    if not ganancia:
+        return
+    for t, es in eventos.items():
+        eventos[t] = [(s, c, n, min(127, max(1, round(v * ganancia.get((s, c, n), 100) / 100))), d)
+                      for s, c, n, v, d in es if ganancia.get((s, c, n), 100)]
 
 
 def validar_golpes(datos, kit=False):
@@ -1453,7 +1764,8 @@ def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
 def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
-    luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: 0,55 deja los largos del estilo
+    luego contratiempos, acentos) y, entre iguales, la seed decide. (Las secuencias no pasan
+    por aquí para la densidad: la aplica el motor como fraseo, goa/fraseo.py.) largo 0-1: 0,55 deja los largos del estilo
     como los hace la app; menos o más los acorta o estira en proporción; desde 95 %, ligadas."""
     import random
     res = [list(n) for n in notas]
@@ -1468,7 +1780,7 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
             # El remate (2.ª mitad del último compás de cada frase) queda antes que el relleno: con menos
             # densidad la frase se adelgaza, pero sigue rematando.
             compas = n[0] // TICKS_POR_COMPAS
-            if frase and compas % frase == frase - 1 and paso >= 8:
+            if frase > 1 and compas % frase == frase - 1 and paso >= 8:   # (con frase de 1, dejaba x.x.x.x. fijo en la 1.ª mitad)
                 f += 1.5
             return f
         elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
@@ -1541,8 +1853,18 @@ def frase_de(c, motor_id):
             s = {}
         if s.get("estilo") in ("clasico", "psytrance"):
             largos.append(int(s.get("frase", 2)))
+            if s.get("estilo") == "psytrance" and s.get("figura") == "melodia" and s.get("lead_tipo") == "psy":
+                largos.append(32 if int(s.get("leadpsy_largo", 16)) >= 32 else 16)   # bloques de 16 (o dos)
+            elif s.get("estilo") == "psytrance" and s.get("figura") == "melodia" and s.get("lead_tipo") == "noventa":
+                largos.append(int(s.get("lead90_largo", 32)) if int(s.get("lead90_largo", 32)) >= 32 else 16)   # su evolución
+            elif s.get("estilo") == "psytrance" and s.get("figura") == "melodia":
+                largos.append(16)           # el lead: dos vueltas de 8 compases (pregunta que queda abierta y respuesta)
+            elif s.get("estilo") == "psytrance" and s.get("figura") == "piano":
+                largos.append(4)            # el piano gira en ciclos de 4 compases
         if s.get("estilo") == "psygoa":   # el clip empieza donde empieza el loop del original
-            largos.append(int(s.get("psygoa_compases", 8)))
+            largos.append(int(s.get("psygoa_compases", 8)) * max(1, int(s.get("pulso", 1) or 1)))   # a ½ o ¼ el loop dura más
+        if s.get("estilo") in ("goapsy", "biblioteca"):   # su línea dura 8 compases (un clip de la biblioteca, 1, 2, 4 u 8)
+            largos.append(8 * max(1, int(s.get("pulso", 1) or 1)))
         if s.get("fusas"):
             largos.append(int(s.get("fusas_frase", 4)))
         if s.get("operadores"):
@@ -1550,14 +1872,45 @@ def frase_de(c, motor_id):
     res = 1
     for x in largos:
         res = lcm(res, max(1, x))
-    return res if res <= 16 else 4
+    return res if res <= 16 or res == 32 else 4
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None):
+def _lead_de_clip(lead, previos, tono):
+    """Función paso -> nota del lead (o None) desde las notas de un clip, que se repite cada tantos
+    compases. `previos`: compases de arranque que se descartan. Si caen varias, la más aguda."""
+    if not isinstance(lead, dict) or not lead.get("notas"):
+        return None        # sin clip: conversa con la secuencia de la app, como en vivo
+    vuelta = _num(lead.get("compases"), 8, 1, MAX_COMPASES_CLIP) * 16
+    notas = {}
+    for n in (lead.get("notas") or [])[:20000]:
+        try:
+            paso, alt = round(float(n[0]) / TICKS_PASO) % vuelta, int(n[1]) - tono
+        except (TypeError, ValueError, IndexError):
+            continue
+        notas[paso] = max(notas.get(paso, 0), alt)
+    return lambda p: notas.get((p - previos * 16) % vuelta)
+
+
+def _largo_escrito(c, motor_id):
+    """El largo, en fusas, del patrón escrito (step sequencer, piano roll) de una secuencia; 0 si no lo es."""
+    if not motor_id.startswith("sec"):
+        return 0
+    s = c["secuencia"][int(motor_id[3:])]
+    if s.get("estilo") != "roll":
+        return 0
+    try:
+        d = json.loads(s.get("roll_molde") or s.get("roll") or "{}") if s.get("roll_seed") else json.loads(s.get("roll") or "{}")
+        return max(0, min(64, int(d.get("largo") or 0))) * {"½": 4, "x2": 1}.get(d.get("vel"), 2)
+    except (ValueError, TypeError, AttributeError):
+        return 0
+
+
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None, lead=None):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
-    sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes."""
+    sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes.
+    `lead`: {notas, compases} del clip con que conversa el bajo (si su «conversa» está sobre 0)."""
     from .motor import Motor
     compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
     c = config_de_parte(cfg, parte)
@@ -1582,7 +1935,6 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         c = con_armonia(c, bloque, motor_id)
         # Los compases de arranque que se descartan se eligen para que el clip quede con los
         # mismos acordes que el tramo donde va (empieza en el compás `desde_bloque` del bloque).
-        from . import pads
         camino = camino_de(bloque)
         vuelta = bloque["cada"] * len(camino)
         previos = max(0, int(desde_bloque or 0)) % vuelta or vuelta
@@ -1599,6 +1951,10 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     opciones_p = [p for p in range(1, 4 * 16 + 1) if p % frase == en % frase]
     con_arm = [p for p in opciones_p if vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm]
     previos = (con_arm or opciones_p or [previos])[0]
+    escrito = _largo_escrito(c, motor_id)
+    if escrito:      # pasos escritos: el patrón parte en su paso 1 (si no, uno de 2 o 4 compases salía corrido uno)
+        justos = [p for p in range(1, 129) if p * 32 % escrito == 0 and (vuelta_arm is None or p % vuelta_arm == previos % vuelta_arm)]
+        previos = (justos or [previos])[0]      # el más corto: tras muchos compases el motor cambia de octava
     canal0 = canal - 1
     # Solo suena lo que se captura (los pads siguen guiando la armonía aunque no suenen).
     for i, s in enumerate(c.get("secuencia", [])):
@@ -1608,6 +1964,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
         c["secuencia"][int(motor_id[3:])]["activa"] = True
     elif motor_id == "bajo":
         c["bajo"]["activo"] = True
+        c["bajo"]["capa_canal"] = 0   # el clip es de una pista: las dos capas juntas (o elige «grave» y «alta»)
     elif motor_id == "pads":
         c["pads"]["activo"] = True
         c["pads"]["suenan"] = True
@@ -1630,6 +1987,12 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
 
     m = Motor(c, enviar)
     ref["m"] = m
+    m.origen_frase = previos - en   # los gestos de la seed (frase de 8 compases) parten con la parte
+    m.bajo.origen_frase = m.origen_frase
+    if m.bajo.alta:
+        m.bajo.alta.origen_frase = m.origen_frase
+    if motor_id == "bajo":
+        m.lead_externo = _lead_de_clip(lead, previos, bloque["tono"] if bloque else 0)
     m.start()
     total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):
@@ -1675,12 +2038,121 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     elif bloque is not None:
         raices = raices_de(bloque, compases + previos)[previos:]   # los compases de arranque se descartan
         contexto = {"tonica": bloque["tonica"], "escala": base_esc, "tono": bloque["tono"], "raices": raices}
-        if bloque["tono"]:
-            res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
+    if bloque is not None and bloque["tono"]:
+        # Generado en la tónica del bloque: el tono del bloque se suma aquí (el contexto lo dice), pura o no.
+        res = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in res]
     return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
             "fav": False, "compases": compases, "frase": frase, "notas": res}
+
+
+def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
+    """Las notas de varios motores tocando juntos en una sola simulación (como suenan en vivo), para que
+    la Relación entre secuencias (goa/vinculo.py) los haga escucharse. `pedidos`: [{motor, ajustes}];
+    `vinculo_cfg`: {roles: {motor: papel}, estilo, seed, densidad, registro, encuentro…}. Pura: con la
+    tónica y la escala del tema, sin acordes (como el Taller genera cada clip). Devuelve {motor: notas}."""
+    from .motor import Motor
+    from .config import ConfigError, normalizar
+    compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
+    mids = [str(p["motor"]) for p in pedidos]
+    c = copy.deepcopy(cfg)
+    for m in mids:
+        c = de_fabrica(c, m)
+    motores = {m[0]: m for m in motores_de(c)}
+    for m in mids:
+        if m not in motores:
+            raise ValueError(f"El motor {m} no existe")
+    for p in pedidos:
+        c = _con_ajustes(c, str(p["motor"]), dict(p.get("ajustes") or {}))
+    c = copy.deepcopy(c)
+    c["musica"]["conjunto"] = "motores"
+    bloque = None
+    if armonia:
+        # La tónica y la escala de la parte donde va (pura, como capturar): al sonar sigue su armonía.
+        bloque = validar_bloque(armonia, validar_tema({"tonica": armonia.get("tonica"), "escala": armonia.get("escala")}))
+        c["musica"]["tonica"], c["musica"]["escala"] = bloque["tonica"], bloque["escala"]
+        if c.get("armonia_tema"):
+            c["armonia_tema"] = dict(c["armonia_tema"], tonica=bloque["tonica"], escala=bloque["escala"])
+    for i, s in enumerate(c.get("secuencia", [])):
+        s["activa"] = f"sec{i}" in mids
+    c["bajo"]["activo"] = "bajo" in mids
+    c["pads"]["activo"] = "pads" in mids
+    if "pads" in mids:
+        c["pads"]["suenan"] = True
+    c["dialogo"]["activo"] = any(m in ("llamada", "respuesta") for m in mids)
+    for k in ("fx", "texturas"):
+        c[k]["activo"] = k in mids
+    v = dict(vinculo_cfg or {})
+    if v:
+        from . import vinculo as vin
+        nombres = {f"sec{i}": s["nombre"] for i, s in enumerate(c.get("secuencia", []))}
+        roles = {nombres[m]: r for m, r in (v.get("roles") or {}).items() if m in nombres and r in vin.ROLES}
+        c["vinculo"] = dict(c.get("vinculo") or {}, activo=True, roles=vin.roles_a_texto(roles),
+                            **{k: v[k] for k in ("seed", "estilo", "densidad", "registro", *vin.AJUSTES) if k in v})
+    else:
+        c["vinculo"] = dict(c.get("vinculo") or {}, activo=False)
+    c["entrada"] = dict(c["entrada"], nota_maxima=0)
+    try:
+        c = normalizar(c)
+    except ConfigError as e:
+        raise ValueError(str(e)) from e
+    from math import lcm
+    frase = 1
+    for m in mids:
+        frase = min(16, lcm(frase, max(1, frase_de(c, m))))
+    previos = frase
+    por_canal = {}
+    for m in mids:
+        _mid, _n, salida, canal, _t = motores[m]
+        por_canal.setdefault((salida, canal - 1), []).append(m)
+    eventos = {m: [] for m in mids}
+    ref = {}
+
+    def enviar(sal, tipo, ch, n, vel):
+        if "m" in ref and tipo in ("note_on", "note_off"):
+            for m in por_canal.get((sal, ch), ()):
+                eventos[m].append((ref["m"].tick, tipo if (tipo == "note_on" and vel > 0) else "note_off", n, vel))
+
+    mo = Motor(c, enviar)
+    ref["m"] = mo
+    mo.origen_frase = previos
+    mo.start()
+    total = (compases + previos) * TICKS_POR_COMPAS
+    for tick in range(total):
+        mo.reloj()
+        if tick % TICKS_POR_COMPAS == 1:
+            for ch in sorted(mo.disparos):
+                if mo.disparos[ch].raiz is None:
+                    mo.nota_on(ch, 41)
+    mo.stop()
+    inicio, fin = previos * TICKS_POR_COMPAS, total
+    res = {}
+    for m in mids:
+        abiertas, notas = {}, []
+        for t, tipo, n, vel in eventos[m]:
+            if tipo == "note_on":
+                if n in abiertas:
+                    t0, v0 = abiertas.pop(n)
+                    notas.append((t0, n, v0, max(1, t - t0)))
+                abiertas[n] = (t, vel)
+            elif n in abiertas:
+                t0, v0 = abiertas.pop(n)
+                notas.append((t0, n, v0, max(1, t - t0)))
+        for n, (t0, v0) in abiertas.items():
+            notas.append((t0, n, v0, max(1, fin - t0)))
+        lista = []
+        for t0, n, v0, dur in sorted(notas):
+            if inicio <= t0 < fin:
+                lista.append([t0 - inicio, n, v0, min(dur, fin - t0)])
+            elif t0 < inicio < t0 + dur:
+                lista.append([0, n, v0, min(t0 + dur, fin) - inicio])
+        if bloque is not None and bloque["tono"]:
+            lista = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in lista]
+        res[m] = {"notas": sorted(lista), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1,
+                  "contexto": ({"tonica": bloque["tonica"], "escala": c["musica"]["escala"], "tono": bloque["tono"],
+                                "raices": [0] * compases, "pura": True} if bloque is not None else None)}
+    return res
 
 
 def silencios_de(r, pista, finales):
@@ -1696,6 +2168,33 @@ def silencios_de(r, pista, finales):
         for f in finales:
             if base < f <= base + largo:
                 res.append((max(0, f - base - n * TICKS_PASO), f - base))
+    return sorted(res)
+
+
+def como_en_la_linea(a, voz, pista, ini, vuelta, finales):
+    """Lo que el Taller prueba, tal como está puesto en la línea: si su clip ya tiene regiones ahí, con el recorte, los
+    silencios, la transposición y los modificadores que les pusiste. [(pulso, nota, vel, dur, pulso en el clip, transponer)]"""
+    regiones = [r for r in a.get("regiones") or [] if voz.get("clip") and r.get("clip") == voz["clip"] and not r.get("inactiva")
+                and r["desde"] * TICKS_PASO < ini + vuelta and (r["desde"] + r["pasos"]) * TICKS_PASO > ini]
+    corte = voz.get("corte") or 0
+    clip = (a.get("clips") or {}).get(voz.get("clip")) or {}
+    if not regiones or not clip.get("compases"):
+        return [(t - corte, n, v, d, t, 0) for t, n, v, d in voz["notas"] if 0 <= t - corte < (vuelta if voz.get("clip") else 10 ** 9)]
+    sin_tono = pista.get("tipo") in ("bateria", "samples", "kit")
+    notas, comp, res = voz["notas"], clip["compases"], []
+    if clip.get("mods"):
+        notas = aplicar_mods(notas, comp, clip["mods"], clip.get("contexto"))
+    if clip.get("tarjetas"):
+        notas = aplicar_tarjetas(notas, comp, clip["tarjetas"], clip.get("contexto"))
+    for r in regiones:
+        base, largo, calla = r["desde"] * TICKS_PASO, r["pasos"] * TICKS_PASO, silencios_de(r, pista, finales)
+        for k in range(-r.get("recorte", 0) * TICKS_PASO, largo, comp * TICKS_POR_COMPAS):
+            for t, n, v, d in notas:
+                x = k + t
+                if not 0 <= x < largo or not ini <= base + x < ini + vuelta or any(p <= x < q for p, q in calla):
+                    continue
+                d = min([d, largo - x] + [p - x for p, _q in calla if p > x])
+                res.append((base + x - ini, n, v, d, t, 0 if sin_tono else r.get("transponer", 0)))
     return sorted(res)
 
 
@@ -1733,6 +2232,24 @@ class Estudio:
         self.compilar()
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
+    # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
+    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves", "reposos")
+
+    def compilar_aparte(self, arreglo, escucha):
+        """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
+        candado del reloj: compilar un tema grande en la Raspberry dura varios pulsos."""
+        aparte = copy.copy(self)
+        aparte.arreglo, aparte.escucha = arreglo, escucha
+        aparte.compilar()
+        return aparte
+
+    def adoptar(self, aparte):
+        """Pone a sonar lo que dejó listo `compilar_aparte` (instantáneo)."""
+        self.arreglo, self.escucha = aparte.arreglo, aparte.escucha
+        for nombre in self._COMPILADO:
+            if hasattr(aparte, nombre):
+                setattr(self, nombre, getattr(aparte, nombre))
+
     def poner(self, arreglo):
         # Si el arreglo nuevo no compila (un dato raro que pasó la validación), queda el anterior
         # sonando y la app recibe un error claro en vez de quedar el motor a medias.
@@ -1753,6 +2270,10 @@ class Estudio:
     def compilar(self):
         a = self.arreglo or {}
         pistas = {p["id"]: p for p in a.get("pistas", [])}
+        esc = self.escucha
+        if esc and esc.get("solo"):     # el Taller: suena solo la escena que se está armando
+            suyas = {esc["pista"]} | {j.get("pista") for j in esc.get("junto") or []}
+            pistas = {i: dict(p, mute=i not in suyas, solo=False) for i, p in pistas.items()}
         hay_solo = any(p.get("solo") for p in pistas.values())
         eventos = {}
         fin_regiones = 0
@@ -1781,6 +2302,16 @@ class Estudio:
             if not (sigue is not None and sigue["desde"] == r["desde"] + r["pasos"] and sigue["pista"] == r["pista"]):
                 mensajes.setdefault(fin, []).append((p["salida"], "control_change", p["canal"] - 1, 7, 0))   # calla al terminar
         esc = self.escucha
+        # Bajo y sintes en armonía: dónde el bajo sigue los acordes y qué notas suyas son generadas.
+        bloques_b, junto_en, del_bajo = bloques_por_compas(a), set(), set()
+        if any((b or {}).get("junto") for b in a.get("armonia") or []):
+            clips_b = a.get("clips") or {}
+            suenan_b = [(r["pista"], (clips_b.get(r.get("clip")) or {}).get("contexto") if r.get("sigue", True) else None,
+                         r["desde"] / PASOS, (r["desde"] + r["pasos"]) / PASOS) for r in a.get("regiones", []) if not r.get("inactiva")]
+            if esc and esc.get("pasos"):
+                suenan_b += [(v["pista"], v.get("contexto"), esc["desde"] / PASOS, (esc["desde"] + esc["pasos"]) / PASOS)
+                             for v in [esc] + (esc.get("junto") or [])]
+            junto_en = compases_del_bajo(a, pistas, suenan_b, bloques_b)
         dac_esc = {}
         tapas = {}   # pista → (desde, hasta) en pulsos: lo que se prueba reemplaza ese tramo
         if esc and esc["pista"] in pistas:
@@ -1795,31 +2326,57 @@ class Estudio:
                 fin = (lp["hasta"] if lp.get("activo") else max(finales[-1] // TICKS_POR_COMPAS if finales else 0, 16)) * TICKS_POR_COMPAS
             vuelta = esc["compases"] * TICKS_POR_COMPAS
             # Lo que se prueba puede sonar en varias pistas a la vez (un beat: la Circuit y la MC-101).
-            juntas = [(esc["pista"], esc["notas"])] + [(j["pista"], j["notas"]) for j in esc.get("junto") or [] if j.get("pista") in pistas]
-            for pid, notas_p in juntas:
+            juntas = [(v["pista"], como_en_la_linea(a, v, pistas[v["pista"]], ini, vuelta, finales), v.get("contexto"))
+                      for v in [esc] + [j for j in esc.get("junto") or [] if j.get("pista") in pistas]]
+            bloques_e = bloques_por_compas(a)
+            arm_esc, arm_esc_pura = armonia_por_compas(a), armonia_por_compas(a, pura=True)
+            arm_esc_c, arm_esc_c_pura = armonia_por_compas(a, centro=True), armonia_por_compas(a, pura=True, centro=True)
+            for pid, notas_p, ctx_e in juntas:
+                # El Taller manda el contexto armónico de lo que prueba: suena con la armonía de la parte donde
+                # está (viaje, tono, acordes), igual que cuando queda como región en la línea de tiempo.
+                ctx_e = ctx_e if ctx_e and arm_esc and (pistas[pid].get("tipo") not in ("bateria", "samples", "kit")) else None
+                de_casa = pid in ("pads", "bajo")     # solo ellos siguen el centro del recorrido
+                destinos_e = ((arm_esc_c if de_casa else arm_esc) if (ctx_e and (not ctx_e.get("pura") or pid == "pads"))
+                              else (arm_esc_c_pura if de_casa else arm_esc_pura))
                 p = pistas[pid]
                 tapas[pid] = (ini, fin) if esc.get("pasos") else (0, 10 ** 9)
                 slots = p.get("slots") or []
                 for k in range(ini, fin, vuelta):
-                    for t, nota, vel, dur in notas_p:
+                    for t, nota, vel, dur, t_clip, transp in notas_p:
                         if k + t >= fin:
                             continue
+                        if ctx_e is not None:
+                            cc_e = (t_clip // TICKS_POR_COMPAS) % len(ctx_e["raices"])
+                            dest = (k + t) // TICKS_POR_COMPAS
+                            # «Solo el pad»: lo demás queda en la tónica, igual que en la línea de tiempo.
+                            solo_pad = pid != "pads" and dest < len(bloques_e) and (bloques_e[dest] or {}).get("modo") == "progresion" and bloques_e[dest].get("guia") == "solo"
+                            des = (arm_esc_c_pura if de_casa else arm_esc_pura) if solo_pad else destinos_e
+                            ctx_n = ctx_e
+                            if pid == "bajo" and dest in junto_en and ctx_e.get("pura"):
+                                des, ctx_n = arm_esc_c, {"cerca": True}   # con los sintes, por el camino más corto
+                            nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
+                                                          _cerca(ctx_n, des[dest]) if dest < len(des) else None)))
+                            if pid == "bajo" and not transp % 12:
+                                del_bajo.add((k + t, max(0, min(127, nota + transp))))
+                        if transp:
+                            nota = max(0, min(127, nota + transp))
                         if p.get("tipo") == "samples":
                             j = nota - NOTA_SLOT
                             if 0 <= j < len(slots) and slots[j]["muestra"]:
                                 dac_esc.setdefault(k + t, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
                         else:
-                            n = max(0, min(127, nota + p.get("afinacion", 0))) if p.get("tipo") == "notas" else nota
-                            eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, n, vel, min(dur, fin - k - t)))
+                            eventos.setdefault(k + t, []).append((p["salida"], p["canal"] - 1, nota, vel, min(dur, fin - k - t)))
         por_compas = armonia_por_compas(a)
         por_compas_pura = armonia_por_compas(a, pura=True)
+        con_centro = armonia_por_compas(a, centro=True)
+        con_centro_pura = armonia_por_compas(a, pura=True, centro=True)
         bloques = bloques_por_compas(a)
         tema = a.get("tema") or {}
         bend_canales = set()
 
         def armonia_en(compas):
             """(tónica, raíz del acorde, Tonalidad) del compás, para la capa de fin de frase."""
-            arm = por_compas[compas] if compas < len(por_compas) else None
+            arm = con_centro[compas] if compas < len(con_centro) else None
             if arm is None:
                 if tema.get("tonica") not in NOTAS:
                     return None
@@ -1829,8 +2386,8 @@ class Estudio:
             raiz = t.nota(48 + t.tonica, arm[2], "escala") % 12
             return t.tonica, raiz, t
         cambios = set()          # compases donde cambia el acorde (para «anticipar», como en Yantra)
-        for k in range(1, len(por_compas)):
-            if por_compas[k] != por_compas[k - 1]:
+        for k in range(1, len(con_centro)):
+            if con_centro[k] != con_centro[k - 1]:
                 cambios.add(k)
         dac = dac_esc
         regiones_c, clips_c = list(a.get("regiones", [])), dict(a.get("clips") or {})
@@ -1894,6 +2451,7 @@ class Estudio:
                         bq = bloques[dest] if dest < len(bloques) else None
                         guiada = bq is not None and bq["modo"] == "progresion" and bq.get("guia", "pad") == "pad"
                         solo_pad = bq is not None and bq["modo"] == "progresion" and bq.get("guia") == "solo"
+                        de_casa = es_pad or r["pista"] == "bajo"
                         if es_pad:
                             destinos = por_compas          # el pad siempre toca los acordes
                         elif solo_pad:
@@ -1904,8 +2462,15 @@ class Estudio:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
                         else:
                             destinos = por_compas_pura if ctx.get("pura") else por_compas
+                        if de_casa:
+                            destinos = con_centro_pura if destinos is por_compas_pura else con_centro
+                        ctx_n = ctx
+                        if r["pista"] == "bajo" and dest in junto_en and ctx.get("pura"):
+                            destinos, ctx_n = con_centro, {"cerca": True}   # con los sintes, por el camino más corto
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      destinos[dest] if dest < len(destinos) else None)
+                                      _cerca(ctx_n, destinos[dest]) if dest < len(destinos) else None)
+                        if r["pista"] == "bajo" and not transp % 12:
+                            del_bajo.add((base + ini, max(0, min(127, nota + transp))))
                     n = max(0, min(127, nota + transp))
                     if p.get("tipo") == "samples":
                         slots = p.get("slots") or []
@@ -1915,7 +2480,7 @@ class Estudio:
                         continue
                     emitidas.append([base + ini, p["salida"], p["canal"] - 1, n, vel, d])
             capa = p.get("fin") or {}
-            if capa.get("activo") and not es_pad and p.get("tipo") == "notas":
+            if capa.get("activo") and not (self.escucha or {}).get("limpio") and not es_pad and p.get("tipo") == "notas":
                 capa = dict(capa, _fines=fin_frase.fines(a.get("partes", []), capa))
                 estilo_clip = str(((clip.get("gen") or {}).get("ajustes") or {}).get("estilo") or clip.get("estilo") or "").split(" ")[0]
                 bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, armonia_en,
@@ -1926,69 +2491,91 @@ class Estudio:
                     bend_canales.add((p["salida"], p["canal"] - 1))
                 emitidas = [n for n in emitidas if base <= n[0] < base + largo]
             for t_abs, sal, ch, n, vel, d in emitidas:
-                n = max(0, min(127, n + p.get("afinacion", 0))) if not sin_tono else n
                 eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}
-        self._programas_ruta = {}
-        # Las rutas compartidas pueden tener una nota sostenida hasta el relevo.
-        # En ese caso retrasar el PC hasta el note-off, siempre antes del ataque.
-        finales_ruta = {}
-        for t,es in eventos.items():
-            for sal,ch,_,_,dur in es:
-                finales_ruta.setdefault((sal,ch),set()).add(t+dur)
         for p in pistas.values():
             if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
             for k, (paso, prog, _n) in enumerate(p.get("patches") or []):
                 # Un poquito antes del paso, para que la primera nota ya suene con el patch nuevo.
-                ruta=p["salida"],p["canal"]-1
-                inicio=paso*TICKS_PASO
-                tick=max(0,inicio-2)
-                if p["id"] in ((a.get("compositor") or {}).get("opciones",{}).get("patches_roles") or {}):
-                    finales_pc=finales_ruta.get(ruta,set())
-                    if inicio in finales_pc: tick=inicio
-                    elif inicio-1 in finales_pc: tick=max(0,inicio-1)
-                mensajes.setdefault(tick, []).append((ruta[0],"program_change",ruta[1],prog-1,0))
-                self._programas_ruta.setdefault(ruta,[]).append((tick,prog-1))
+                mensajes.setdefault(max(0, paso * TICKS_PASO - 2), []).append((p["salida"], "program_change", p["canal"] - 1, prog - 1, 0))
             for cc, pts in (p.get("auto") or {}).items():
                 for t, v in curva_a_mensajes(pts):
                     autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
         for p in pistas.values():
-            if p.get("tipo") == "bateria" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+            if p.get("tipo") == "bateria" and p.get("golpes") and not (self.escucha or {}).get("limpio") and not p.get("mute") and not (hay_solo and not p.get("solo")):
                 golpes_fx(eventos, mensajes, p)
-            if p.get("tipo") == "kit" and p.get("golpes") and not p.get("mute") and not (hay_solo and not p.get("solo")):
+            if p.get("tipo") == "kit" and p.get("golpes") and not (self.escucha or {}).get("limpio") and not p.get("mute") and not (hay_solo and not p.get("solo")):
                 # Un kit toca varios sonidos a la vez: el golpe es solo una nota (crash, swell…), sin cortar nada.
                 for paso, nota, _s, vel, _d in p["golpes"]:
                     eventos.setdefault(paso * TICKS_PASO, []).append((p["salida"], p["canal"] - 1, nota, vel, TICKS_PASO * 4))
-        aplicar_sidechain(eventos, pistas, hay_solo)
-        if a.get("transiciones"):
-            aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo)
-        # Arco de bajo editable: se calcula sobre notas realmente audibles tras
-        # silencios, recortes y transiciones. No se envía a canales compartidos.
-        pb=pistas.get("bajo",{})
-        arco=pb.get("arco_bajo",{})
-        ruta=(pb.get("salida"),pb.get("canal",1)-1)
-        if arco.get("activo") and arco.get("amplitud",0)>0 and ruta[0] and not pb.get("mute") and (not hay_solo or pb.get("solo")) and not (pb.get("fin",{}).get("activo") and pb.get("fin",{}).get("bend")) and not any(
-                p is not pb and not p.get("mute") and (not hay_solo or p.get("solo")) and (p.get("salida"),p.get("canal",1)-1)==ruta for p in pistas.values()):
-            periodo=arco["cada"]
-            candidatos=sorted((t,d) for t,es in eventos.items() for sal,ch,_,_,d in es if (sal,ch)==ruta)
-            paginas=set()
-            for j,(t,d) in enumerate(candidatos):
-                pagina=t//(periodo*TICKS_POR_COMPAS)
-                if pagina in paginas or t//TICKS_POR_COMPAS%periodo!=periodo-1 or d<12: continue
-                if j and candidatos[j-1][0]+candidatos[j-1][1]>t: continue
-                if j+1<len(candidatos) and candidatos[j+1][0]<t+d: continue
-                paginas.add(pagina)
-                pico=round(8191*arco["amplitud"]/arco["rango"])
-                for k,v in ((0,0),(d//4,pico//2),(d//2,pico),(3*d//4,pico//2),(d,0)):
-                    mensajes.setdefault(t+k,[]).append((ruta[0],"pitchwheel",ruta[1],v,0))
-                bend_canales.add(ruta)
+        bajo_en_armonia(eventos, pistas, armonia_en, del_bajo, bloques_b)
+        limpio = bool((self.escucha or {}).get("limpio"))   # el Taller componiendo: sin efectos ni modificadores
+        if not limpio:
+            aplicar_energia(a, eventos, pistas, hay_solo)
+        aplicar_sidechain(eventos, pistas, hay_solo)   # también componiendo en el Taller: ahí está su control
+        bloques_mz = [] if limpio else a.get("mezcla") or []
+        if bloques_mz:
+            def a_la_armonia_de_a(nota, de, donde):
+                """Una nota que B toca en el compás `de`, llevada a la armonía del compás `donde` (de A)."""
+                if de >= len(por_compas_pura) or donde >= len(por_compas_pura):
+                    return nota
+                o, d = por_compas_pura[de], por_compas_pura[donde]
+                return nota if o is None or d is None or o == d else max(0, min(127, mapear(nota, o, d)))
+            cfg_sc = (getattr(self, "cfg", None) or {}).get("scatter") or {}
+            cortes = [0] + finales[:-1]
+            dj.aplicar(bloques_mz, eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a, cortes,
+                           (cfg_sc.get("salida", "MC-101"), int(cfg_sc.get("canal", 16)) - 1))
+        fills = [] if limpio else fills_de_tonica(a, pistas)
+        transiciones = [] if limpio else a.get("transiciones") or []
+        if transiciones or fills:
+            aplicar_transiciones(dict(a, transiciones=transiciones + fills), eventos, mensajes, pistas, hay_solo)
+        if not limpio:
+            anunciar_cambios(a, eventos, pistas)
+        aplicar_delay(a, getattr(self, "cfg", None), mensajes)
+        cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
+        self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
+                                                   (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
+                                                   a.get("filtro_bajo_cc", 80), a.get("filtro_bajo"), a.get("filtro_bajo_reposo", 64))
+        # Lo que mueve una transición también vuelve a su sitio al parar o al saltar el loop: su mensaje de
+        # vuelta cae justo al final, y si ahí termina el loop no alcanzaba a salir.
+        for tr in transiciones:
+            cl, p = tr.get("filtro") or {}, pistas.get((tr.get("filtro") or {}).get("pista"))
+            if tr.get("on", True) and cl.get("on") and p and p.get("salida"):
+                self.filtro_claves.setdefault((p["salida"], p["canal"] - 1, cl["cc"]), max(0, cl.get("final", 127)))
+            for pid in tr.get("hueco") or []:
+                p = pistas.get(pid)
+                if p and p.get("tipo") == "looper":
+                    self.filtro_claves.setdefault((p["salida"], p["canal"] - 1, 7), p.get("nivel", 100))
         self.curvas_mod = self._modulacion(pistas, hay_solo, eventos, autos, finales, fin_regiones)
-        self.niveles_drum=_mezcla_bateria(pistas,hay_solo,eventos,self.curvas_mod)
-        self.enviar_niveles=True
+        # El valor de reposo de cada control que mueven la modulación o las curvas: vuelve ahí al parar.
+        self.reposos = {}
+        for p in pistas.values():
+            if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
+                continue
+            base, curvas = {}, {int(cc) for cc, pts in (p.get("auto") or {}).items() if pts}
+            for f in (p.get("mod") or {}).get("filas", []):
+                if f.get("on"):
+                    base.setdefault(f["cc"], f["centro"])
+                    if f.get("espejo_cc", -1) >= 0:
+                        base.setdefault(f["espejo_cc"], f["espejo_centro"])
+            for cc, v in base.items():
+                if cc in curvas:
+                    continue      # ese control ya lo lleva una curva (el filtro de la escena, del Taller)
+                self.reposos[(p["salida"], p["canal"] - 1, cc)] = v
+        if limpio:      # sin modulación: esos controles se quedan en su centro. Las curvas (filtro de la escena) suenan.
+            autos, self.curvas_mod = {}, {}
+            for p in pistas.values():
+                if not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
+                    continue
+                for cc, pts in (p.get("auto") or {}).items():
+                    for t, v in curva_a_mensajes(pts):
+                        autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
+        self._modula_clips(pistas, hay_solo, eventos, autos)
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
+        _mezcla_kit(pistas, eventos)
         self.eventos = eventos
         self.mensajes = mensajes
         self.largo = max(finales[-1] // TICKS_POR_COMPAS if finales else 0, fin_regiones) * TICKS_POR_COMPAS
@@ -2027,6 +2614,76 @@ class Estudio:
                     autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
         return curvas
 
+    def _modula_clips(self, pistas, hay_solo, eventos, autos):
+        """La modulación que cada escena del Taller lleva en sus clips: vale solo mientras suena su región, parte de cero
+        con ella y se suma a lo que ya haya ahí (el filtro de la escena, una curva dibujada o la matriz de la pista).
+        Al terminar, el control vuelve a lo que diga la línea o a su base."""
+        clips = (self.arreglo or {}).get("clips") or {}
+        filas_de = lambda r: [f for f in ((clips.get(r.get("clip")) or {}).get("modula") or {}).get("filas", []) if f.get("on")]
+        suenan = lambda p: p and p.get("salida") and not p.get("mute") and not (hay_solo and not p.get("solo")) and p.get("tipo") not in ("looper", "samples")
+        regiones = sorted((r for r in (self.arreglo or {}).get("regiones") or [] if not r.get("inactiva") and suenan(pistas.get(r.get("pista"))) and filas_de(r)),
+                          key=lambda r: r["desde"])
+        if not regiones:
+            return
+        previos = {}            # (pista, cc) -> [(pulso, valor)] de antes: curvas y matriz de la pista
+        for t in sorted(autos):
+            for pid, cc, _s, _c, v in autos[t]:
+                previos.setdefault((pid, cc), []).append((t, v))
+        solo_clip = {}          # lo nuevo, por (pista, cc): {pulso: valor}
+        fuentes = {f["fuente_pista"] for r in regiones for f in filas_de(r) if f["fuente"] == "bombo"}
+        golpes = {}
+        for q in pistas.values():
+            if q["id"] in fuentes:
+                nb = _notas_bombo(q)
+                golpes[q["id"]] = sorted((t, v) for t, xs in eventos.items() for (s, c, n, v, _d) in xs
+                                         if s == q["salida"] and c == q["canal"] - 1 and n in nb)
+        for r in regiones:
+            p, ini = pistas[r["pista"]], r["desde"] * TICKS_PASO
+            fin = ini + r["pasos"] * TICKS_PASO
+            notas = [(t - ini, v) for t, xs in eventos.items() if ini <= t < fin for (s, c, _n, v, _d) in xs
+                     if s == p["salida"] and c == p["canal"] - 1]
+            bombos = {k: [(t - ini, v) for t, v in xs if ini <= t < fin] for k, xs in golpes.items()}
+
+            def antes(cc, t, pid=p["id"]):
+                """El valor que ya tenía el control en `t` (el último mandado), o None."""
+                xs = previos.get((pid, cc)) or []
+                i = bisect.bisect_right(xs, (t, 999)) - 1
+                return xs[i][1] if i >= 0 else None
+
+            def dibujado(cc, a=ini, b=fin, pid=p["id"]):
+                """¿Hay algo puesto aquí mismo? Si la curva es de otra parte, no cuenta: manda la base de la fila."""
+                return (pid, cc) in self.curvas_mod or any(a <= x[0] < b for x in ((pistas[pid].get("auto") or {}).get(str(cc)) or []))
+            filas, desfase = filas_de(r), r.get("recorte", 0) * TICKS_PASO
+            de_aqui = {cc: dibujado(cc) for cc in modulacion._por_cc(filas)}
+            salen = modulacion.en_clip(filas, notas, fin - ini, bombos, desfase, clips[r["clip"]]["compases"] * TICKS_POR_COMPAS,
+                                       lambda cc, t, a=ini: antes(cc, a + t) if de_aqui[cc] else None)
+            for cc, fs in modulacion._por_cc(filas).items():
+                clave, canal = (p["id"], cc), (p["salida"], p["canal"] - 1, cc)
+                d = solo_clip.setdefault(clave, dict(previos.get(clave) or []))
+                vuelve = antes(cc, fin)
+                for t in [t for t in d if ini <= t < fin]:
+                    del d[t]
+                for t, v in salen[cc]:
+                    d[ini + t] = v
+                # Lo que dibuja «Goa to Psytrance» parte de 0: al terminar vuelve abierto (o al punto del patch), no a 0.
+                base = Reposo(110) if fs[0].get("semilla") == goapsy.MARCA else fs[0]["centro"]
+                d.setdefault(fin, base if vuelve is None else vuelve)
+                aqui = antes(cc, ini) if de_aqui[cc] else None
+                self.reposos.setdefault(canal, base if aqui is None else aqui)
+        for t in list(autos):
+            autos[t] = [x for x in autos[t] if (x[0], x[1]) not in solo_clip]
+        for (pid, cc), d in solo_clip.items():
+            p, pts, ultimo = pistas[pid], [], None
+            for t, v in sorted(d.items()):
+                if v == ultimo and not isinstance(v, Reposo):
+                    continue
+                if pts and t - pts[-1][0] > modulacion.PASO_CC:
+                    pts.append([t - 1, ultimo])      # se mantiene hasta aquí (al saltar el loop no se inventa una rampa)
+                pts.append([t, v])
+                autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
+                ultimo = v
+            self.curvas_mod[(pid, cc)] = pts
+
     def _loop(self):
         esc = self.escucha
         if esc and esc.get("loop") and esc.get("pasos"):
@@ -2045,14 +2702,65 @@ class Estudio:
         lp = self._loop()
         self.pos = lp[0] if lp else int(a.get("desde", 0)) * TICKS_POR_COMPAS
         self.dac_ult = self.pos - 1
+        self.reponer_delay = True    # en el primer pulso: el delay completo, partas donde partas
         self.corriendo = True
 
+    def _abrir_filtros(self, enviar):
+        """Lo que el filtro grupal dejó cerrado vuelve a abierto (Stop, salto del loop, clip borrado)."""
+        movidos = getattr(self, "filtro_movido", {})
+        for (salida, canal, cc), abierto in movidos.items():
+            enviar(salida, "control_change", canal, cc, abierto)
+        movidos.clear()
+
+    def _movio(self, salida, canal, cc):
+        v = getattr(self, "reposos", {}).get((salida, canal, cc))
+        if v is not None:
+            if not hasattr(self, "mod_movido"):
+                self.mod_movido = {}
+            self.mod_movido[(salida, canal, cc)] = v
+
     def soltar(self, enviar):
+        self._abrir_filtros(enviar)
+        movidos = getattr(self, "mod_movido", {})      # modulación y curvas: a su reposo
+        for (salida, canal, cc), v in movidos.items():
+            enviar(salida, "control_change", canal, cc, v)
+        movidos.clear()
         for _fin, salida, canal, nota in self.sonando:
             enviar(salida, "note_off", canal, nota, 0)
         self.sonando = []
         for salida, canal in getattr(self, "bend_canales", ()):
             enviar(salida, "pitchwheel", canal, 0, 0)   # el pitch bend de los adornos vuelve siempre a 0
+
+    def soltar_lo_quitado(self, enviar):
+        """Después de cambiar el arreglo: apaga solo las notas que ya no deberían estar sonando aquí
+        (borradas, movidas, calladas); las demás siguen y terminan donde diga el arreglo nuevo."""
+        self._abrir_filtros(enviar)      # si el clip de filtro sigue ahí, vuelve a cerrar en el próximo paso
+        for clave, v in list(getattr(self, "mod_movido", {}).items()):
+            if clave in self.reposos:
+                continue                 # sigue modulado (o con su reposo): no se corta
+            # Se quitó esa modulación mientras sonaba: el control vuelve a su curva o a su base, no queda donde lo pilló.
+            salida, canal, cc = clave
+            curva = next((pts for p in (self.arreglo or {}).get("pistas", []) if (p.get("salida"), p.get("canal", 0) - 1) == (salida, canal)
+                          for c, pts in (p.get("auto") or {}).items() if int(c) == cc and pts), None)
+            enviar(salida, "control_change", canal, cc, v if curva is None else curva[0][1] if self.pos < curva[0][0] else valor_en(curva, self.pos))
+            del self.mod_movido[clave]
+        if self.sonando:
+            vigentes = {}
+            for t, eventos in self.eventos.items():
+                if t < self.pos:
+                    for salida, canal, nota, _vel, dur in eventos:
+                        if t + dur > self.pos:
+                            vigentes[(salida, canal, nota)] = t + dur
+            quedan = []
+            for _fin, salida, canal, nota in self.sonando:
+                fin = vigentes.get((salida, canal, nota))
+                if fin is None or not self.activo:
+                    enviar(salida, "note_off", canal, nota, 0)
+                else:
+                    quedan.append((fin, salida, canal, nota))
+            self.sonando = quedan
+        for salida, canal in getattr(self, "bend_canales", ()):
+            enviar(salida, "pitchwheel", canal, 0, 0)
 
     def stop(self, enviar):
         if self.sampler is not None:
@@ -2088,10 +2796,13 @@ class Estudio:
         if getattr(self, "preparar", False):
             self.preparar = False
             self._preparar(enviar)
-        if self.enviar_niveles:
-            for (sal,ch,cc),valor in self.niveles_drum.items():
-                enviar(sal,"control_change",ch,cc,valor)
-            self.enviar_niveles=False
+        if getattr(self, "reponer_delay", False):
+            self.reponer_delay = False
+            for salida, canal, cc, v in delay_en(self.arreglo or {}, getattr(self, "cfg", None), self.pos):
+                enviar(salida, "control_change", canal, cc, v)
+            self._fx(enviar, forzar=True)
+        else:
+            self._fx(enviar)      # entró otra parte (o cambiaste sus efectos): solo lo distinto
         self._enviar = enviar
         if self.dac and self.sampler is not None:
             self._disparar_dac(lp)
@@ -2102,6 +2813,7 @@ class Estudio:
             if self.grabando and self._tocando(pid, cc):
                 continue      # la perilla manda: no pelear con la curva que había
             enviar(salida, "control_change", canal, cc, v)
+            self._movio(salida, canal, cc)
         if self.sonando:
             quedan = []
             for s in self.sonando:
@@ -2115,6 +2827,14 @@ class Estudio:
                 self._patch(enviar, salida, canal, a)
                 continue
             enviar(salida, tipo, canal, a, b)
+            abierto = getattr(self, "filtro_claves", {}).get((salida, canal, a))
+            if tipo == "control_change" and abierto is not None:
+                if not hasattr(self, "filtro_movido"):
+                    self.filtro_movido = {}
+                if b == abierto:
+                    self.filtro_movido.pop((salida, canal, a), None)
+                else:
+                    self.filtro_movido[(salida, canal, a)] = abierto
         for salida, canal, nota, vel, dur in self.eventos.get(self.pos, ()):
             # La misma nota que ya suena en esa máquina: se corta antes de volver a tocarla.
             for s in [s for s in self.sonando if s[1:] == (salida, canal, nota)]:
@@ -2150,18 +2870,52 @@ class Estudio:
         if self.patch_enviado.get((salida, canal)) != prog:
             self.patch_enviado[(salida, canal)] = prog
             enviar(salida, "program_change", canal, prog, 0)
+            c = (getattr(self, "cfg", None) or {}).get("circuit") or {}
+            if salida == c.get("salida", "Circuit") and canal + 1 in fx_circuit.SINTES:
+                getattr(self, "fx_puesto", {}).pop(canal, None)     # el patch pisó sus efectos: se reponen
+                self._fx(enviar, (canal,), forzar=True)
+
+    def _fx_de_parte(self, n):
+        """Efectos del Synth n en la parte que suena: los del tema y, encima, los de la escena."""
+        a = self.arreglo or {}
+        valores, x = dict((a.get("tema") or {}).get("fx") or {}), 0
+        for parte in a.get("partes") or []:
+            x += parte["compases"] * TICKS_POR_COMPAS
+            if self.pos < x:
+                valores.update(parte.get("fx") or {})
+                break
+        return {clave: (v, lista) for clave, v, lista in fx_circuit.de_sinte(valores, n)}
+
+    def _fx(self, enviar, canales=(0, 1), forzar=False):
+        """Pone los efectos de cada sinte al cambiar de parte. Si la escena deja de usar alguno, recarga el patch
+        (es la única forma de que vuelva a como viene) y vuelve a poner los suyos."""
+        salida = ((getattr(self, "cfg", None) or {}).get("circuit") or {}).get("salida", "Circuit")
+        if not hasattr(self, "fx_puesto"):
+            self.fx_puesto = {}
+        for canal in canales:
+            quiero = self._fx_de_parte(canal + 1)
+            antes = self.fx_puesto.get(canal, {})
+            ahora = {clave: v for clave, (v, _l) in quiero.items()}
+            if ahora == antes and not forzar:
+                continue
+            todo = forzar
+            patch = getattr(self, "patch_enviado", {}).get((salida, canal))
+            if set(antes) - set(ahora) and patch is not None:
+                enviar(salida, "program_change", canal, patch, 0)
+                todo = True
+            for clave, (v, lista) in quiero.items():
+                if todo or antes.get(clave) != v:
+                    for cc, x in lista:
+                        enviar(salida, "control_change", canal, cc, x)
+            self.fx_puesto[canal] = ahora
 
     def _preparar(self, enviar):
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
         baterías, el patch y el valor de cada automatización que valen en este punto."""
         from .bateria import CC_SAMPLE
-        self.enviar_niveles=True
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
-        for (salida,canal),cambios in getattr(self,"_programas_ruta",{}).items():
-            vigente=max((x for x in cambios if x[0]<=self.pos),key=lambda x:x[0],default=None)
-            if vigente: self._patch(enviar,salida,canal,vigente[1])
         for p in pistas:
             if p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") in ("looper", "samples"):
                 continue
@@ -2169,15 +2923,26 @@ class Estudio:
                 for k, smp in enumerate(p.get("samples") or []):
                     if smp is not None and smp >= 0:
                         enviar(p["salida"], "control_change", p["canal"] - 1, CC_SAMPLE[k + 1], smp)
+            vale = [x for x in (p.get("patches") or []) if x[0] * TICKS_PASO - 2 < self.pos]
+            if vale:
+                self._patch(enviar, p["salida"], p["canal"] - 1, vale[-1][1] - 1)
+            if (self.escucha or {}).get("limpio"):
+                for (salida, canal, cc), v in self.reposos.items():
+                    if (salida, canal) == (p["salida"], p["canal"] - 1):
+                        enviar(salida, "control_change", canal, cc, v)
             for cc, pts in (p.get("auto") or {}).items():
-                v = valor_en(pts, self.pos)
+                # Antes del primer punto vale el primero: si quedó cerrado de una escucha anterior (paraste
+                # a mitad de un break, por ejemplo), al volver a tocar la máquina recupera su valor.
+                v = valor_en(pts, self.pos) if pts and self.pos >= pts[0][0] else (pts[0][1] if pts else None)
                 if v is not None:
                     enviar(p["salida"], "control_change", p["canal"] - 1, int(cc), v)
+                    self._movio(p["salida"], p["canal"] - 1, int(cc))
             for (pid_m, cc_m), pts in self.curvas_mod.items():
                 if pid_m == p["id"]:
                     v = valor_en(pts, self.pos)
                     if v is not None:
                         enviar(p["salida"], "control_change", p["canal"] - 1, int(cc_m), v)
+                        self._movio(p["salida"], p["canal"] - 1, int(cc_m))
 
     # --- Grabar perillas (automatización) y MIDI learn ---
 
@@ -2260,4 +3025,5 @@ class Estudio:
                 "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS,
                 "grabando": self.grabando, "modo_toma": self.modo_toma, "aprendiendo": self.aprendiendo,
                 "monitor": self.monitor, "rev": (self.arreglo or {}).get("rev", 0),
-                "toma": sum(len(v) for v in self.toma.values())}
+                "toma": sum(len(v) for v in self.toma.values()),
+                "escuchando": bool(self.escucha), "escucha_solo": bool((self.escucha or {}).get("solo"))}

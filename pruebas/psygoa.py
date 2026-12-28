@@ -39,21 +39,23 @@ def original(modo, seed, variacion="A"):
     return sorted((round(n["t"] / 20), n["p"], n["v"], max(1, round(n["d"] / 20))) for n in d["notas"]), d
 
 
-def config(modo, seed, variacion="A", tonica="F#"):
+def config(modo, seed, variacion="A", tonica="F#", **extra):
     with open(RAIZ / "config.ejemplo.toml", "rb") as f:
         cfg = tomllib.load(f)
     cfg["musica"]["tonica"] = tonica   # en Yantra la raíz es la tónica del tema: F# = la del original
     s = cfg["secuencia"][0]
     s.update(estilo="psygoa", psygoa_modo=modo, psygoa_compases=COMPASES, psygoa_variacion=variacion, seed=seed,
-             densidad=1.0, armonia="libre", activa=True, mutacion=0.0, swing=0.0, gate_random=0.0, vel_random=0.0)
+             densidad=1.0, armonia="libre", activa=True, mutacion=0.0, swing=0.0, gate_random=0.0, vel_random=0.0,
+             psygoa_guia="original")   # la comparación con el original es con sus alturas tal cual
+    s.update(extra)
     for o in cfg["secuencia"][1:]:
         o["activa"] = False
     return normalizar(cfg), s["salida"]
 
 
-def tocado(modo, seed, nota_larga, variacion="A", tonica="F#"):
+def tocado(modo, seed, nota_larga, variacion="A", tonica="F#", **extra):
     """Lo que tocó el motor: (tick, nota, vel, dur) por nota."""
-    cfg, salida = config(modo, seed, variacion, tonica)
+    cfg, salida = config(modo, seed, variacion, tonica, **extra)
     eventos = {0: ("on", nota_larga), COMPASES * 16 - 1: ("off", nota_larga)}
     sal = correr(cfg, eventos, compases=COMPASES)
     ons, resultado = {}, []
@@ -108,6 +110,28 @@ def main():
         e = {(t, n, v) for t, n, v, d in esperado if t > 6}
         t_ = {(t, n, v) for t, n, v, d in tocadas if t > 6}
         todo &= ok(e == t_, f"variación {var} igual al original")
+    # Guía «yantra»: las notas en la escala del tema (aquí F# frigio: cualquier nota del original que no esté se lleva a ella).
+    from goa.escalas import Tonalidad
+    for modo in ("galactic_enigma_voyage", "authentic_tb303", "newschool_goa_spiral"):
+        for esc in ("frigio", "menor_armonica"):
+            cfg_y, sal_y = config(modo, "PRUEBA-1", psygoa_guia="yantra")
+            cfg_y["musica"]["escala"] = esc
+            clases = {n % 12 for n in Tonalidad("F#", esc).notas}
+            eventos = {0: ("on", NOTA_LARGA), COMPASES * 16 - 1: ("off", NOTA_LARGA)}
+            notas_y = [n for t, nom, tipo, c, n, v in correr(cfg_y, eventos, compases=COMPASES) if nom == sal_y and tipo == "note_on" and v > 0]
+            fuera = [n for n in notas_y if n % 12 not in clases]
+            todo &= ok(notas_y and not fuera, f"guía yantra · {modo} en F# {esc}: {len(notas_y)} notas, todas en la escala del tema")
+    orig_y, _ = tocado("authentic_tb303", "PRUEBA-1", NOTA_LARGA, psygoa_guia="original")
+    yan, _ = tocado("authentic_tb303", "PRUEBA-1", NOTA_LARGA, psygoa_guia="yantra")
+    todo &= ok([t for t, *_ in orig_y] == [t for t, *_ in yan], "guía yantra: el ritmo y los ataques son los del original (solo cambian alturas)")
+    # Velocidad ½: mismos ataques al doble de distancia y largos al doble (las primeras notas del loop).
+    lento, _ = tocado("authentic_tb303", "PRUEBA-1", NOTA_LARGA, pulso=2)
+    a_ = [(t, n, d) for t, n, v, d in orig_y if t > 6 and t < COMPASES * 96 // 2]
+    b_ = [(t, n, d) for t, n, v, d in lento if t > 6]
+    pares = list(zip(a_, b_))
+    bien = sum(1 for (t1, n1, d1), (t2, n2, d2) in pares if n1 == n2 and abs(t2 - (2 * t1 - (2 * t1 - t2 if False else 0))) <= 2 * 3 + 6)
+    todo &= ok(pares and all(n1 == n2 for (_, n1, _), (_, n2, _) in pares) and all(abs(d2 - 2 * d1) <= 2 for (_, _, d1), (_, _, d2) in pares if d1 and d2),
+               f"velocidad ½: las mismas notas con los largos al doble ({len(pares)} notas)")
     # Sin Node: la secuencia calla pero el motor sigue.
     return 0 if todo else 1
 

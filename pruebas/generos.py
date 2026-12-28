@@ -89,7 +89,7 @@ if __name__ == "__main__":
     largas = [generador._generar(f"x{k}", "largas", 16, 0.5) for k in range(12)]
     todo &= ok(all(2 <= sum(p["suena"] for p in l) <= 4 and l[0]["suena"] and l[0]["grado"] == 0 for l in largas),
                "notas largas: de 2 a 4 de 16 desde el uno, empezando en la raíz")
-    amb = generador.generar("x", "ambient", 13)
+    amb = generador._generar("x", "ambient", 13, 0.5)
     todo &= ok(sum(p["suena"] for p in amb) == 2 and amb[0]["suena"], "ambient: 2 notas en 13 pasos")
     for genero in generos.ORDEN:
         cfg = generos.aplicar(base(), genero)

@@ -84,6 +84,14 @@ function renderArmonia() {
       : desdeParte ? `Usa la armonía del tema (${tonoTexto(cfg.armonia_tema)}): lo que cambies aquí cambia todas las partes que la siguen.`
       : cfg.parte.length ? `La siguen todas las partes sin armonía propia.${conPropia.length ? " Con la suya: " + conPropia.map(([p, i]) => `${i + 1} · ${p.nombre} (${tonoTexto(musicaDeEscena(p.escena))})`).join(", ") + "." : ""}`
       : "La armonía del tema. Las partes que armes la siguen, salvo las que tengan armonía propia."),
+    el("div", {className: "campo"}, ["Combinaciones seguras", (() => {
+      const pr = cfg.pads || {}, c0 = porMotor && guiada ? Combinaciones.LISTA.find((c) => c.escala === m.escala && c.progresion === pr.progresion && !pr.azar) : null;
+      return Combinaciones.menu(c0 ? c0.clave : "", (c) => {
+        Object.assign(m, {escala: c.escala, conjunto: "motores", armonia: "guiada"});
+        Object.assign(cfg.pads, {progresion: c.progresion, cambia_cada: c.cada, acorde: "quintas", azar: false});
+        cfg.bajo.en_armonia = true; cfg.bajo.armonia = "general";
+        reflejar(); renderArmonia(); guardar(); aviso(`${c.nombre}: ${c.texto}`); }, "Combinaciones seguras"); })()]),
+    ayuda("Escala y acordes que calzan, por carácter: cambia la escala, la progresión de los pads y prende «Bajo en armonía con los sintes». La tónica no cambia. Los pads tienen que estar activos."),
     bloqueConjunto(m, () => { reflejar(); renderArmonia(); guardar(); }),
     campo("Género para todo", segmentado(GENEROS, m.genero, (v) => cambiarGenero(v, base ? {base: true} : {}), 3)),
     ayuda(GENERO_TEXTO[m.genero] + " Pone la escala y los ajustes de este género en todos los motores (lo mismo que sus clips de fábrica)."),
@@ -466,6 +474,8 @@ function renderTocar() {
   const caja = $("tocar_extra"); caja.innerHTML = "";
   caja.append(...[bloqueEnergia(), conCancion ? null : bloqueSubida(), bloqueFrases(), conCancion ? null : bloquePiloto()].filter(Boolean));
   $("tocar_forma").replaceChildren(bloqueForma());
+  tarjetaDelayVivo();
+  tarjetaFxSinteVivo();
   renderMutes();
   if (ultimoEstado) pintarTocar(ultimoEstado);
 }

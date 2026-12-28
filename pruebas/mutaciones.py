@@ -93,7 +93,7 @@ if __name__ == "__main__":
     pegados = []
     for estilo in generador.ESTILOS:
         for pedal in (0.0, 0.5, 0.8, 0.95):
-            for seed in ("A1", "B2", "C3"):
+            for seed in ("M10x", "M20x", "M30x"):
                 patron = generador.generar(seed, estilo, 16, pedal)
                 if not any(p["suena"] for p in patron):
                     continue

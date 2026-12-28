@@ -23,6 +23,7 @@ from .motor_bateria import BateriaMotor
 from .motor_filtro import FiltroMotor
 from .motor_forma import FormaMotor
 from .pads import ACORDES, Pads, _cerca
+from .patches_circuit import Fijo, Reposo
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO, Secuencia, celda_molde
 from .obertura import Obertura
 from .texturas import Texturas
@@ -65,6 +66,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._fijar_octavas(config)
         self.secuencias = []
         self.vinculo = None   # Relación entre secuencias (goa/vinculo.py)
+        self.filtros_goapsy = {}   # (salida, canal, cc) -> reposo del filtro que mueve un «Goa to Psytrance»
         self.conjunto, self.viaje, self._indices = "motores", None, {}
         self.disparos = {}
         self.corriendo = False
@@ -73,6 +75,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.pads = None
         self.dialogo = None
         self.bajo = None
+        self.lead_externo = None   # Estudio: paso -> nota del lead con que conversa el bajo (goa/estudio.py)
         self.config = None
         self.config_aplicada = None
         self.config_en_cola = None  # cambios que entran en el próximo compás
@@ -84,6 +87,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.base = None            # la configuración que pidió la app (sin energía ni transición)
         self.conductor = forma.Conductor()
         self.director = Director()
+        self.origen_frase = 0       # al generar un clip: los compases de arranque que se descartan
         self.origen_progresion = 0  # compás donde parte la progresión de los pads
         self.puente = None          # (tonalidad nueva, base de los pads, paso del cambio) durante un acorde puente
         self.version_base = 0       # sube cuando la canción cambia de parte (la app se recarga)
@@ -104,12 +108,16 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.texturas = None
         self.obertura = None
         self.tocado = Tocado()      # lo que tocas con el teclado de la MicroFreak (goa/tocado.py)
+        from .tocado_estudio import TocadoEstudio
+        self.tocado_est = TocadoEstudio()   # el mismo, mientras suena el Estudio (el Taller): goa/tocado_estudio.py
         # Subida de FX: {"desde": paso, "hasta": paso del drop, "origen": manual, cancion o piloto}
         self.subida = None
         self.subida_pedida = None   # compases de la subida pedida desde la app (0 = cancelar)
         self.subida_final = None    # subida pedida para los últimos N compases de la parte
         self.relanzar_parte = False  # «quedarse» cuando la parte siguiente ya entraba
         self.scatter_nota = None     # (salida, canal, nota) del pad de Scatter apretado
+        self.circuit_fx = {}         # efectos de sinte ya mandados: (salida, canal, clave) -> valor
+        self.circuit_delay = {}      # NRPN del delay ya mandado: número -> (salida, canal, valor)
         self.circuit_envios = {}     # cc -> {"valor", "obj", "desde", "p0", "largo"}: envíos de la Circuit
         self._bateria_reiniciar()
         self._filtro_grupo_reiniciar()
@@ -587,6 +595,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 self.programas[(salida, canal)] = programa
                 self.enviar(salida, "program_change", canal, programa - 1, 0)
                 recien.add((salida, canal))
+                # El patch nuevo pisó sus efectos: se vuelven a mandar en este paso.
+                self.circuit_fx = {k: v for k, v in self.circuit_fx.items() if k[:2] != (salida, canal)}
                 log.info("Program Change %d a %s canal %d", programa, salida, canal + 1)
         self._filtro_de_parches(config, recien)
 
@@ -609,6 +619,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 continue
             self.parches[(salida, canal)] = ccs
             for cc, v in ccs:
+                v = Fijo(v)
                 if self.corriendo and (salida, canal) in recien:
                     self.cc_pendientes.append((self.tick + 3, salida, canal, cc, v))
                 else:
@@ -731,6 +742,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.subida, self.subida_pedida, self.subida_final = None, None, None
         self._bateria_reiniciar()
         self._filtro_grupo_reiniciar()
+        self.circuit_delay = {}
+        self.circuit_fx = {}
         self.circuit_envios = {}   # en cada Start los envíos se vuelven a mandar (por si los moviste a mano)
         self.corriendo = True
         self.looper_pendiente = None
@@ -752,6 +765,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self._bateria_soltar()
         self._bateria_crash_ya()
         self._soltar_filtro_grupo()
+        self._soltar_goapsy()
         self.bateria_prueba = self.filtro_prueba = None
         self.apagar_todo()
         self.subida = None
@@ -776,6 +790,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if self.tick % 96:
                     return   # prendido con el tema sonando: entra en el próximo compás
                 self.estudio.start()
+            self.tocado_est.pulso(self.estudio)   # la grabación de lo que tocas, alineada con el loop
             self.estudio.tick(self._enviar_crudo)
             return
         if self.cc_pendientes:
@@ -850,11 +865,15 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         return self._momento(paso, raiz)
 
     def tocado_on(self, tecla, velocidad):
+        if self.en_estudio() and self.tocado_est.tecla_on(self.estudio, tecla, velocidad, self._enviar_crudo):
+            return   # en el Taller: con el estilo del instrumento y la armonía de la escena que suena
         tick = max(self.tick, 0)
         self.tocado.tecla_on(tecla, velocidad, tick, self._momento_tocado(tick // TICKS_POR_PASO), self.enviar,
                              self.corriendo)
 
     def tocado_off(self, tecla):
+        if self.en_estudio() and self.tocado_est.tecla_off(self.estudio, tecla, self._enviar_crudo):
+            return
         self.tocado.tecla_off(tecla, max(self.tick, 0), self.enviar)
 
     def _lfo_secuencias(self):
@@ -998,26 +1017,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         falta = v.falta(paso, o)
         actual, siguiente = t.nota(raiz, v.grado(paso, o), "escala"), t.nota(raiz, v.grado(paso + falta, o), "escala")
         clases = lambda r: frozenset(conjunto.estables(t, r, [f for f in v.forma if f < 7]))  # noqa: E731
-        # El bajo conduce el viaje. Si hay pad audible, las voces se guían por
-        # su acorde realizado (incluido un drone fijo), más la raíz del bajo.
-        if self.pads.activo and self.pads.suenan and v.pads != "mudos":
-            disparo = self.disparos[self.pads.disparo].raiz
-            _, ca = self.pads.acorde_en(paso, disparo)
-            _, cs = self.pads.acorde_en(paso + falta, disparo)
-            if ca is not None and cs is not None:
-                return armonia.Momento(actual, frozenset(ca | {actual % 12}),
-                                       siguiente, frozenset(cs | {siguiente % 12}), falta)
         return armonia.Momento(actual, clases(actual), siguiente, clases(siguiente), falta)
 
     def _contra_viaje(self, paso, raiz):
-        """Lo que suena debajo en el viaje (acorde realizado de los pads y bajo)."""
+        """Lo que suena debajo en el viaje (acorde de los pads y bajo), para evitar choques."""
         v, t = self.viaje, self.tonalidad_bajo
         bajo = t.nota(raiz, v.grado(paso, self.origen_progresion), "escala")
         base = raiz if v.pads == "drone" else bajo
-        if self.pads.activo and self.pads.suenan and v.pads != "mudos":
-            _, clases = self.pads.acorde_en(paso, self.disparos[self.pads.disparo].raiz)
-            if clases is not None:
-                return clases | {bajo % 12}, bajo
         return conjunto.estables(t, base, v.forma) | {bajo % 12}, bajo
 
     def _paso_bajo(self, paso):
@@ -1032,6 +1038,13 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         raiz = self.disparos[self.bajo.disparo].raiz
         if raiz is None:
             return
+        if self.bajo.en_armonia:
+            self.bajo.suenan = lambda: [n for s in self.secuencias if s.activa for n, fin in s.sonando.items() if fin > self.tick]
+        if self.lead_externo is not None:
+            self.bajo.lead_en = self.lead_externo      # Estudio: conversa con las notas del clip que le pasan
+        elif self.bajo.conversa or self.bajo.alta is not None:
+            hay = any(s.activa for s in self.secuencias)   # sin lead no hay con quién conversar
+            self.bajo.lead_en = (lambda p, r=raiz: self._lead_en(p, paso, r)) if hay else None
         modo = {"viaje": "guiada", "solo_pad": "libre"}.get(self.conjunto) or self._modo_armonia(self.bajo.armonia)
         if modo == "guiada":
             momento = self._momento(paso, raiz)
@@ -1040,6 +1053,25 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             self.bajo.paso(paso, self.tick, raiz, momento, self.anticipar, self.enviar)
         else:
             self.bajo.paso(paso, self.tick, raiz, None, False, self.enviar)
+
+    def _lead_en(self, p, ahora, raiz):
+        """La nota del lead (la primera secuencia activa) en el paso `p`, o None si no ataca. En el
+        paso de ahora es lo que de verdad tocó; hacia adelante, lo que dice su patrón (la clase de
+        la nota, sobre la raíz que manda la armonía)."""
+        s = next((x for x in self.secuencias if x.activa), None)
+        if s is None:
+            return None
+        if p == ahora:
+            return s.toco[1] if s.toco is not None and s.toco[0] == p else None
+        if not s.patron or s.canon or s.bib_exactas or (s.pulso > 1 and (p - s.corrimiento) % s.pulso):
+            return None
+        i = _indice(s, p)
+        n = s.patron[i]
+        if ("psygoa" in n or "grado" not in n or not n["suena"] or s.corte(self._en_frase(s, p), i) >= s.densidad
+                or not (n.get("libre") or generador.pasa_posicion(s.posicion, p // s.pulso))
+                or celda_molde(s.molde_vivo, s.molde_prob, s.seed, p // s.pulso, s.filtro) == "-"):
+            return None
+        return (s.tonalidad or self.tonalidad).nota(raiz, n["grado"] + s.relacion, "escala")
 
     def _raiz_con_pads(self, raiz):
         if raiz is not None and self.seguir_pads and self.pads.activo and self.pads.raiz_acorde is not None:
@@ -1084,6 +1116,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 _anotar_huella(s, paso)
 
     def _tocar_paso_secuencias(self, paso, solo_canal=None):
+        if self.filtros_goapsy:
+            self._soltar_goapsy(siguen=True)
         tocadas = []   # las secuencias ya tocadas en este paso (la primera activa es la referencia)
         # Relación entre secuencias (opcional, goa/vinculo.py): deciden en orden de papel.
         v = self.vinculo if self.vinculo is not None and self.vinculo.activo else None
@@ -1125,7 +1159,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             i = _indice(s, fuente if ciclo is None else fuente % (ciclo * s.pulso))
             p = s.patron[i]
             x = s.extra[p.get("fuente", i) % len(s.extra)]
-            pasa = generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
+            # El lead (figura melodía) decide él dónde cae cada nota: no lo filtra la posición.
+            pasa = p.get("libre") or generador.pasa_posicion(s.posicion, fuente // s.pulso)   # más lenta: en su propia rejilla
             tresillo = self._tresillo(s, paso)
             if tresillo is not None and paso % 4 == 3:
                 pasa = False   # tresillo: 3 notas por tiempo (el cuarto paso calla)
@@ -1150,13 +1185,16 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     if s.canon_atras:
                         k = len(src.patron) - 1 - (k % len(src.patron))
                     j = _indice(src, k)
-                    p = generador.nota_canon(src.patron[j], s.canon_transporte, s.canon_inversion)
+                    original = dict(src.patron[j], **(src.gesto(k // 16 - self._origen_turno() - self.origen_frase, k % 16) or {}))
+                    p = generador.nota_canon(original, s.canon_transporte, s.canon_inversion)
                     de_canon, j_canon = src, j
                     x = src.extra[p.get("fuente", j) % len(src.extra)]
                     pasa = generador.pasa_posicion(src.posicion, k)   # suena donde sonaba el original
             if "cc" in p and s.activa and p["cc"] != getattr(s, "roll_cc", None):
                 # Piano roll: la curva de filtro dibujada, paso a paso por el CC del filtro.
                 s.roll_cc = p["cc"]
+                if s.goapsy is not None:
+                    self.filtros_goapsy[(s.salida, s.canal, s.cc_filtro)] = s.filtro_reposo
                 self.enviar(s.salida, "control_change", s.canal, s.cc_filtro, p["cc"])
             if "psygoa_cc" in p and s.activa:
                 # PsyGoaEngine: los demás CC de su automatización (resonancia…), con el número del original.
@@ -1190,8 +1228,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
             umbral = s.densidad if v is None else v.umbral_densidad(s, s.densidad)
+            corte = x["densidad"]
+            if de_canon is not None:
+                corte = de_canon.corte(k - 16 * (self._origen_turno() + self.origen_frase), j_canon)
+            elif umbral < 1 or (s.gestos > 0 and s.por_grupos):
+                corte = s.corte(self._en_frase(s, paso), i)
+            if s.gestos and de_canon is None and not s.poli:
+                # Los gestos de la seed: algo distinto en cada compás de la frase de 8.
+                gesto = s.gesto(paso // s.pulso // 16 - (self._origen_turno() + self.origen_frase) // s.pulso, paso // s.pulso % 16)
+                if gesto:
+                    p = dict(p, **gesto)
             if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
-                    or not p["suena"] or x["densidad"] >= umbral))):
+                    or not p["suena"] or corte >= umbral))):
                 s.slide_previo = False
                 continue
             if "roll" in p:
@@ -1243,7 +1291,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             if "psygoa" in p:
                 # PsyGoaEngine: las notas del original tal cual (altura, ataque, largo, velocidad, slide);
                 # solo se transponen a la raíz que manda la armonía, conservando octava e intervalos.
-                self._tocar_psygoa(s, p, paso, raiz - REGISTRO_MELODICO)
+                self._tocar_psygoa(s, p, paso, raiz - REGISTRO_MELODICO, momento, i)
                 s.slide_previo = False
                 continue
             # El canon no se adorna con las notas vecinas de su propio patrón (no son las que toca).
@@ -1267,7 +1315,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             else:
                 nota = tonalidad.nota(raiz, p["grado"] + s.relacion, self.adaptacion) + 12 * octava
             fuerte = generador.es_fuerte(s.posicion, paso)
-            if momento is not None:
+            if momento is not None and not p.get("libre"):   # el lead escribe sus tensiones a propósito: no se llevan al acorde
                 quien = de_canon or s   # el canon se ajusta a la armonía igual que la original
                 azar_arm = azar_fijo(f"{quien.seed}:armonia:{j_canon if de_canon else i}")
                 ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(quien, paso, momento.falta)
@@ -1341,6 +1389,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 else:
                     g = p["roll_gate"] if p.get("roll_gate") is not None else gate
                     duracion = max(1, round(largo_t * g) - (1 if g >= 0.98 else 0))
+            elif p.get("hasta_otra") and not slide:
+                # Largas y ambient: hasta la nota siguiente; con menos gate del de fábrica, más corta.
+                duracion = max(1, round(p["sostener"] * TICKS_POR_PASO * min(1.0, gate / 0.55)) - 1)
             elif p.get("sostener") and not slide:
                 # Nota sostenida del patrón (pulsos del psytrance): dura varios pasos.
                 duracion = max(1, round(p["sostener"] * TICKS_POR_PASO) - 1)
@@ -1401,6 +1452,17 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 s.sonando[nota] = max(s.sonando[nota], inicio + duracion)
             elif "roll" in p and not slide and (p.get("ratchet", 1) > 1 or p.get("orn")):
                 self._tocar_roll(s, p, inicio, nota, velocidad, duracion, tonalidad)
+            elif not slide and p.get("rafaga"):
+                # Lead Psy: la ametralladora (n golpes cada t ticks desde `desde`, en crescendo), misma nota.
+                n, t, desde = (list(p["rafaga"]) + [0])[:3]
+                for k in range(int(n)):
+                    vel = max(1, min(127, round(velocidad * (0.55 + 0.45 * k / max(1, n - 1)))))
+                    self._programar(s, inicio + desde + k * t, nota, vel, max(1, t - 1))
+            elif not slide and p.get("fusa"):
+                # Lead 90s: doble golpe en fusas (la misma nota o medio tono arriba), nervio mecánico.
+                mitad = TICKS_POR_PASO // 2
+                self._programar(s, inicio, nota, velocidad, max(1, mitad - 1))
+                self._programar(s, inicio + mitad, nota + (1 if p["fusa"] == "semi" else 0), max(1, velocidad - 12), max(1, mitad - 1))
             elif not slide and (fusas := _fusas(s, paso, velocidad)) is not None:
                 # Remate en fusas: dos golpes de fusa en crescendo hacia el uno.
                 mitad = TICKS_POR_PASO // 2
@@ -1481,14 +1543,39 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             s.roll_anterior = suena
         return suena
 
-    def _tocar_psygoa(self, s, p, paso, raiz):
-        """Las notas de un paso del PsyGoaEngine, como las escribió el original. `raiz`: la nota larga
-        (con la armonía) sin el registro melódico; el original se pidió sobre `psygoa_raiz`."""
+    def _soltar_goapsy(self, siguen=False):
+        """El filtro que movía un «Goa to Psytrance» vuelve a su reposo cuando ya no lo mueve nadie (otro
+        estilo, apagada, sin filtro o al parar): el sinte no queda cerrado donde lo pilló."""
+        vivos = {(s.salida, s.canal, s.cc_filtro) for s in self.secuencias
+                 if siguen and s.activa and s.goapsy is not None and s.goapsy["filtro"] != "no"}
+        for clave in [k for k in self.filtros_goapsy if k not in vivos]:
+            salida, canal, cc = clave
+            self.enviar(salida, "control_change", canal, cc, Reposo(self.filtros_goapsy.pop(clave)))
+            for s in self.secuencias:
+                if (s.salida, s.canal, s.cc_filtro) == clave:
+                    s.roll_cc = None
+
+    def _tocar_psygoa(self, s, p, paso, raiz, momento=None, i=0):
+        """Las notas de un paso del PsyGoaEngine. `raiz`: la nota larga (con la armonía) sin el registro
+        melódico; el original se pidió sobre `psygoa_raiz`. Con la guía «yantra» cada nota es un grado de
+        su escala tocado en la escala del tema sobre la raíz que manda la armonía (como las demás
+        secuencias, y con la armonía guiada si está); con «original», las alturas tal cual, transpuestas.
+        A ½ o ¼ de velocidad los ataques y los largos se estiran igual."""
         desv = ((raiz % 12) - (p["psygoa_raiz"] % 12) + 6) % 12 - 6   # transposición mínima, sin saltar de octava
+        base = p["psygoa_raiz"] + desv
+        tonalidad = s.tonalidad or self.tonalidad
+        lento = max(1, s.pulso)
         primera = True
         for n in p["psygoa"]:
-            nota = n["nota"] + desv + 12 * s.octava
-            self._programar(s, self.tick + n["ini"], nota, max(1, min(127, n["vel"])), n["dur"])
+            if p.get("psygoa_guia", "yantra") == "yantra" and "grado" in n:
+                nota = tonalidad.nota(base, n["grado"] + s.relacion, self.adaptacion) + 12 * s.octava
+                if momento is not None:
+                    azar_arm = azar_fijo(f"{s.seed}:armonia:{i}")
+                    ultima = momento.cambia_pronto and self._ultima_antes_del_cambio(s, paso, momento.falta)
+                    nota = armonia.ajustar(nota, momento, self.tonalidad, paso % 4 == 0, ultima, self.tension, self.anticipar, azar_arm)
+            else:
+                nota = n["nota"] + desv + 12 * s.octava
+            self._programar(s, self.tick + n["ini"] * lento, nota, max(1, min(127, n["vel"])), max(1, n["dur"] * lento))
             if primera:
                 s.toco = (paso, nota, n["acento"] or paso % 4 == 0, n["ini"])
                 primera = False
@@ -1627,15 +1714,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         c = getattr(self.conductor, "cancion", None)
         return int(c.get("origen") or 0) if isinstance(c, dict) else 0
 
-    @staticmethod
-    def _ultima_antes_del_cambio(s, paso, falta):
+    def _en_frase(self, s, paso):
+        """Pasos (del patrón) desde que parte la frase de 8 compases."""
+        return (paso - 16 * (self._origen_turno() + self.origen_frase)) // s.pulso
+
+    def _ultima_antes_del_cambio(self, s, paso, falta):
         """True si ninguna otra nota de la secuencia suena antes del cambio de acorde."""
         for k in range(1, falta):
             q = paso + k
             j = _indice(s, q)
             pq = s.patron[j]
             if (pq["suena"] and generador.pasa_posicion(s.posicion, q)
-                    and s.extra[pq.get("fuente", j)]["densidad"] < s.densidad):
+                    and s.corte(self._en_frase(s, q), j) < s.densidad):
                 return False
         return True
 

@@ -100,7 +100,7 @@ def main():
             A.actualizar(config, pi)
             bien &= ok(False, "con cambios a mano avisa")
         except A.ErrorActualizacion as ex:
-            bien &= ok("a mano" in str(ex), f"con cambios a mano avisa: «{ex}»")
+            bien &= ok("cambios locales" in str(ex), f"con cambios a mano avisa: «{ex}»")
         bien &= ok((pi / "goa" / "__init__.py").read_text() == '__version__ = "mía"\n', "y no toca esos cambios")
         git(pi, "checkout", "-q", "--", "goa/__init__.py")
 

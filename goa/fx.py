@@ -29,6 +29,7 @@ import math
 import random
 
 from . import armonia
+from .patches_circuit import Reposo
 
 TICKS_POR_PASO = 6
 PASOS_POR_COMPAS = 16
@@ -120,7 +121,7 @@ class Fx:
         self.caida = bool(cfg.get("caida", True))
         self.kit = bool(cfg.get("kit_circuit", False))
         self.cc_corte = int(cfg.get("cc_corte", 74))
-        self.reposo = int(cfg.get("filtro_reposo", 100))
+        self.reposo = Reposo(int(cfg.get("filtro_reposo", 100)))
         # Fondo: notas largas y el filtro en ritmo.
         self.fondo = bool(cfg.get("fondo", False))
         self.fondo_notas = cfg.get("fondo_notas", "raiz")

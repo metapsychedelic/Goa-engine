@@ -60,7 +60,7 @@ function desplTexto(x) {
   return x === 0 ? t : `${t} (${Math.round(x * 100)} %)`;
 }
 const ESTILOS = [["rolling","Rolling"],["galope","Galope"],["arpegio3","Arpegio 3"],["acido","Ácido 303"],
-  ["psy_chill","Psy chill"],["euclidiano","Euclidiano"],["largas","Notas largas"],["ambient","Ambient"],["clasico","Goa clásico"],["psytrance","Psytrance"],["roll","Step sequencer / piano roll"],["marbles","Marbles"],["biblioteca","Biblioteca"],["psygoa","PsyGoaEngine (Gemini)"]];
+  ["psy_chill","Psy chill"],["euclidiano","Euclidiano"],["largas","Notas largas"],["ambient","Ambient"],["clasico","Goa clásico"],["psytrance","Psytrance"],["roll","Step sequencer / piano roll"],["marbles","Marbles"],["biblioteca","Biblioteca"],["psygoa","PsyGoaEngine (Gemini)"],["goapsy","Goa to Psytrance"]];
 const POSICIONES = [["onbeat","Con el bombo"],["offbeat","Entre bombos"],["todos","Todas"],["desplazado","Corrida"]];
 const POS_TEXTO = {onbeat: "Las notas caen junto al bombo.", offbeat: "Entre bombo y bombo: el clásico del psytrance.",
   todos: "Todas las semicorcheas.", desplazado: "Corrida una semicorchea: sensación de tropiezo."};
@@ -70,7 +70,10 @@ const FORMAS_TEXTO = {entrelazado: "La respuesta toca solo en los huecos que dej
   turnos: "La llamada toca unos compases y después contesta la respuesta."};
 const ESTILOS_BAJO = [["sincopado","Sincopado","· · B B · · B ·"],["rolling","Rolling","K B B B"],["fullon","Full-on","K B B B ♪"],["tresillo","Tresillo","K ³B B"],
   ["galope","Galope","K · B B"],["saltado","Saltado","K B · B"],["offbeat","Offbeat","K · B ·"],
-  ["chillgressive","Chillgressive","K B b B"],["trote","Trote 3-3-2","· B · B · · B ·"],["zenon","Zenon / swampy","· B— · B——"],["dub","Dub","B · · b"],["sub","Sub","B — —"]];
+  ["chillgressive","Chillgressive","K B b B"],["trote","Trote 3-3-2","· B · B · · B ·"],["zenon","Zenon / swampy","· B— · B——"],["dub","Dub","B · · b"],["sub","Sub","B — —"],
+  ["goa90","Goa 90 · du du dum","B B B—"],["goa90_var","Goa 90 · variado","B B B— ♪"],["goa90_mezcla","Goa 90 · mezcla","B—B B—B B—"],
+  ["goa90_lsd","Goa 90 · ligado (LSD)","B—BB—BB—"],["goa90_303","Goa 90 · línea 303","BB♪B BB♪B"],
+  ["goa90_capas","Goa 90 · dos capas","B♪♪♪ ♪♪B♪"],["goa90_grave","Goa 90 · capa grave","B— B— B—"],["goa90_alta","Goa 90 · capa alta","♪♪♪♪ ♪♪♪♪"]];
 const LFO_FORMAS = [["seno","Seno"],["triangulo","Triángulo"],["azar","Al azar"],["sube","Sube"],["baja","Baja"]];
 const LFO_CICLOS = [["0.25","1 tiempo"],["0.5","2 tiempos"],["1","1 compás"],["2","2 compases"],["4","4 compases"],["8","8 compases"],["16","16 compases"],["32","32 compases"]];
 const TEXTO_BAJO = {rolling: "Bombo, bajo, bajo, bajo: el rolling clásico del Goa y el full-on.",
@@ -84,7 +87,15 @@ const TEXTO_BAJO = {rolling: "Bombo, bajo, bajo, bajo: el rolling clásico del G
   trote: "Grupos de 3+3+2 entre los bombos (packs Progressive y Apex): una síncopa que avanza y nunca cae en el bombo.",
   zenon: "Zenonesque y swampy: notas largas, a veces sincopadas (entran en la «y» o la «a» y se quedan por encima del bombo). La variante elige la figura; con slide y portamento se arrastran.",
   dub: "En el uno, antes del tres y en el tres: notas largas y mucho silencio.",
-  sub: "Una nota grave por acorde, ligada: casi un drone."};
+  sub: "Una nota grave por acorde, ligada: casi un drone.",
+  goa90: "Du du dum: dos cortas y una larga en cada tiempo, también sobre el bombo. El galope del Goa de los 90.",
+  goa90_var: "El du du dum que cambia cada 4 compases (octavas, ♭2, ♭7, la figura dada vuelta y slides), en una vuelta de 16. Movimiento en 0: tal como está escrito.",
+  goa90_mezcla: "Notas ligadas sobre el bombo, du du dum y línea 303, en una vuelta de 16 compases. Movimiento en 0: tal como está escrito.",
+  goa90_lsd: "Notas ligadas que cruzan el bombo: dos compases en la raíz y dos que contestan en la segunda de la escala. Movimiento en 0: tal como está escrito.",
+  goa90_303: "Semicorcheas en la raíz con acentos, octavas, ♭7, ♭2, 4, 5 y slides. El final cambia cada compás. Movimiento en 0: tal como está escrito.",
+  goa90_capas: "Una capa grave en 3+3+2 y una línea rápida una octava arriba. Salen juntas por el canal del bajo o, si eliges «Canal de la capa alta», cada una por el suyo.",
+  goa90_grave: "Solo la capa grave de «dos capas»: notas largas en 3+3+2.",
+  goa90_alta: "Solo la capa alta de «dos capas»: semicorcheas una octava arriba."};
 
 let cfg = null, temporizador = null, uid = 0, ultimoEstado = null;
 const $ = (id) => document.getElementById(id);
@@ -330,9 +341,25 @@ function numeroDecimal(obj, k, etiqueta, min, max, paso, alCambiar) {
   return el("label", {className: "campo"}, [etiqueta, inp]);
 }
 
+// Los patches del pack cargado en la Circuit (goa/patches_circuit.py): sus nombres y cómo es cada uno.
+let PATCHES_CI = null, patchesCiPedidos = false;
+function cargarPatchesCi(ya) {
+  if (patchesCiPedidos && !ya) return;
+  patchesCiPedidos = true;
+  fetch("/api/patches_circuit").then((r) => r.json()).then((d) => { PATCHES_CI = d; renderPatchesCi(); if (!ya) renderMotores(); }).catch(() => { patchesCiPedidos = false; });
+}
+const nombrePatchCi = (n) => (PATCHES_CI && PATCHES_CI.nombres && PATCHES_CI.nombres[n - 1]) || "";
+function patchDeCircuit(obj) {
+  cargarPatchesCi();
+  if (!/circuit/i.test(obj.salida || "") || ![1, 2].includes(+obj.canal) || !PATCHES_CI || !(PATCHES_CI.nombres || []).length) return null;
+  const s = el("select", {"aria-label": "Patch de la Circuit", onchange: () => { obj.programa = +s.value; renderMotores(); guardar(); }}, [
+    el("option", {value: 0, textContent: "No cambia (el que tenga la Circuit)", selected: !obj.programa}),
+    ...PATCHES_CI.nombres.map((x, k) => el("option", {value: k + 1, textContent: `${k + 1} · ${x}`, selected: obj.programa === k + 1}))]);
+  return campo("Patch de la Circuit", s);
+}
 function programaDe(obj) {
   return el("div", {style: "display:flex;flex-direction:column;gap:4px"}, [
-    numeroDe(obj, "programa", "Parche (Program Change, 0 = no cambia)", 0, 128),
+    patchDeCircuit(obj) || numeroDe(obj, "programa", "Parche (Program Change, 0 = no cambia)", 0, 128),
     ayuda("Le pide ese parche al sinte al dar Play y cada vez que una escena o una parte de la canción lo cambia (en su primer compás). Se guarda en las escenas."),
   ]);
 }

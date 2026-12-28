@@ -89,6 +89,8 @@
 <main>
   <section class="vista" id="v-tocar" aria-label="Tocar">
     <div id="tocar_escenas"></div>
+    <div id="tocar_delay"></div>
+    <div id="tocar_fxsinte"></div>
     <div style="display:flex;flex-direction:column;gap:8px">
       <h3>Motores</h3>
       <div class="mutes" id="mutes"></div>
@@ -174,6 +176,10 @@
       <label class="fila" style="min-height:44px"><span>Reenviar también el reloj y Start/Stop<br><span class="mut">Apágalo si el reloj maestro está en la cadena (la MC-101): así no le vuelve su propio reloj</span></span>
         <input type="checkbox" id="thru_reloj"></label>
     </div>
+    <div class="card" id="patches_ci_card">
+      <h2>Patches de la Circuit</h2>
+      <div id="patches_ci_resto" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
     <div class="card" id="biblioteca_card">
       <h2>Biblioteca de MIDIs</h2>
       <div id="biblioteca_resto"></div>
@@ -237,6 +243,8 @@
 </div></nav>
 <div class="guardado" id="aviso" role="status" aria-live="polite"></div>
 
+<script src="/app/combinaciones.js"></script>
+<script src="/app/fxsinte.js"></script>
 <script src="/app/js/1-base.js"></script>
 <script src="/app/js/2-motores.js"></script>
 <script src="/app/js/3-vivo.js"></script>

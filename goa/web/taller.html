@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yantra Estudio · Taller de escena</title>
+<style>
+body{margin:0;background:#0b0a14;color:#eeeaf8;font:14px system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #25223f}
+header .nota{flex:1;color:#a7a2c4;font-size:12px}
+main{max-width:1200px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+button,select,a.b{font:inherit;color:inherit;background:none;border:1px solid #38345a;border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+a.b{display:inline-flex;align-items:center;text-decoration:none}
+select,input[type=text]{background:#15132a}
+input[type=text]{font:inherit;color:inherit;border:1px solid #38345a;border-radius:10px;min-height:38px;padding:0 10px}
+button.p{background:#f2b866;border-color:#f2b866;color:#0b0a14;font-weight:700}
+button:disabled{opacity:.4;cursor:default}
+.pista{background:#15132a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fila b{min-width:130px}
+summary{cursor:pointer;color:#c9c5dd;min-height:28px}
+.son{display:grid;grid-template-columns:34px 116px 30px 80px repeat(16,minmax(16px,1fr));gap:4px;align-items:center;padding:2px 0}
+.son button{min-height:30px;padding:0;border-radius:6px}
+.son.apagado{opacity:.45}
+.son .paso{font-size:11px;font-weight:700;color:#0b0a14}
+.son .paso.uno{border-color:#6a648f}
+.son .paso.on{background:color-mix(in srgb,#f2b866 var(--f,100%),#15132a);border-color:#f2b866}
+.aparato{color:#f2b866;font-weight:700;margin:10px 0 4px}
+@media (max-width:760px){.son{grid-template-columns:30px 90px 28px repeat(16,minmax(10px,1fr))}.son input{display:none}}
+input[type=range]{accent-color:#f2b866;width:100%}
+.ctls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 20px;padding-top:6px}
+.ctl{display:flex;gap:10px;align-items:center;min-height:40px}
+.ctl>span:first-child{min-width:110px;font-size:12px;color:#c9c5dd}
+.ctl select{flex:1;min-width:0}
+.ctl>span:last-child:not(:first-child){min-width:64px;text-align:right;white-space:nowrap}
+.rot{min-width:86px;font-weight:700}
+button.sel{background:#3a3560;border-color:#f2b866}
+.son .paso.aveces{border-bottom:3px solid #f2b866}
+.macros{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px}
+.macros .ctl>span:first-child{min-width:64px;font-size:14px;color:inherit}
+.son button.nom{text-align:left;padding:0 6px;border-color:transparent;white-space:nowrap;overflow:hidden}
+.son button.nom span,.son button.nom small{display:block;overflow:hidden;text-overflow:ellipsis}
+.son button.nom small{font-size:10px;line-height:1.1;color:#a7a2c4}
+.son button.nom.sel{border-color:#f2b866}
+.capa{border:1px solid #38345a;border-radius:10px;padding:10px;margin:4px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.capa .ctls{width:100%}
+.mascara{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;width:100%;height:46px}
+.mascara .barra{min-height:0;height:100%;padding:0;border-radius:4px;background:linear-gradient(to top,#f2b866 var(--p),#15132a var(--p))}
+.mascara .barra.uno{border-color:#6a648f}
+.carriles{display:flex;flex-direction:column;gap:3px;overflow-x:auto}
+.carril{display:grid;grid-template-columns:150px 150px 150px 1fr;gap:6px;align-items:center;min-width:900px}
+.carril select,.carril button{min-height:30px;font-size:12px;padding:0 6px}
+.nomc{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.franja,.regla{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:1px;height:26px;touch-action:none;user-select:none}
+.franja .c{background:#1d1a35;border-radius:2px;cursor:pointer}
+.franja .c.uno{box-shadow:inset 1px 0 #6a648f}
+.franja .c.on{background:#f2b866}
+.regla .c{font-size:10px;color:#a7a2c4;border-bottom:2px solid #38345a;cursor:pointer;overflow:visible;white-space:nowrap}
+.regla .c.sel{border-bottom-color:#f2b866;background:rgba(242,184,102,.15)}
+.regla .c.ahora{background:#f2b866;color:#0b0a14}
+header label{display:flex;gap:6px;align-items:center}
+.inst summary{font-size:15px}
+.aviso{background:#3a2a12;border-radius:8px;padding:6px 10px}
+.roll{display:grid;grid-template-columns:44px repeat(16,minmax(14px,1fr));gap:2px;margin-top:6px}
+.roll .nn{font-size:11px;color:#a7a2c4;align-self:center}
+.roll .rc{min-height:18px;height:18px;padding:0;border-radius:3px;border-color:#2a2747}
+.roll .rc.uno{border-left-color:#6a648f}
+#pasos-panel{position:fixed;left:0;right:0;bottom:0;height:62vh;z-index:50;display:flex;flex-direction:column;background:#0b0a14;border-top:2px solid #f2b866;box-shadow:0 -8px 30px #000a}
+#pasos-panel>.fila{padding:6px 12px;margin:0;flex:none}
+#pasos-panel>.fila b{min-width:0;width:auto;flex:none}
+@media(max-width:600px){#pasos-panel>.fila b{display:none}#pasos-panel{height:70vh}body.con-pasos{padding-bottom:72vh}}
+#pasos-panel iframe{flex:1;width:100%;border:0;background:#0b0a14}
+body.con-pasos{padding-bottom:64vh}
+body.pasos-alto #pasos-panel{height:92vh}
+.roll .rc.on{background:#8fb8ff;border-color:#8fb8ff}
+button.sel,#ver-taller.sel,#ver-tema.sel{background:#3a3560;border-color:#f2b866}
+.vt{display:grid;gap:8px;align-items:stretch;overflow-x:auto}
+.vt-rot{font-size:12px;color:#a7a2c4;align-self:center}
+.vt-escena{display:flex;flex-direction:column;gap:4px}
+.vt-abrir{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:76px;padding:8px 10px;background:#24345a;border:none;text-align:left}
+.vt-escena.taller .vt-abrir{background:#3d3366}
+.vt-escena.abierta .vt-abrir{outline:2px solid #f2b866}
+.vt-abrir span{font-size:11px;color:#c9c5dd}
+.vt-mover{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.vt-mover button{min-height:28px}
+.cvoces{display:block;width:100%}.cvoz{display:block;width:100%;border-top:1px solid #25223f;padding:10px 0}.cvoz-cab{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.cvoz-cab .ctl{display:inline-flex;align-items:center;gap:6px}.cvoz-cab .ctl span{font-size:12px;color:#9a95c6}.pincel-fila{display:block;width:100%;max-width:820px;margin-top:8px}.pincel-fila .cvoz-cab{margin-top:6px}
+.vt-celda{display:flex;align-items:center;justify-content:center;font-size:12px;border:1px solid #25223f;border-radius:10px;min-height:40px}
+.vt-energia{height:80px;background:#15132a;border:1px solid #25223f;border-radius:10px;display:flex;align-items:flex-end;cursor:pointer;overflow:hidden}
+.vt-barra{width:100%;background:#c79a5c;border-radius:6px}
+.vt-pila{display:flex;flex-direction:column;gap:4px}
+.vt select{min-width:0;width:100%;font-size:13px;padding:0 6px}
+.vt-rot{position:sticky;left:0;z-index:2;background:#15132a;padding-right:6px;height:100%;display:flex;align-items:center}
+body[data-vista="tema"] .toca,body[data-vista="tema"] label:has(#solo){display:none}
+.mut{color:#a7a2c4;font-size:12px}
+.toca,.irescena{display:inline-flex;gap:8px;align-items:center}
+@media (max-width:760px){
+.toca{position:fixed;left:0;right:0;bottom:0;z-index:30;justify-content:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#0b0a14ee;border-top:1px solid #25223f}
+body{padding-bottom:72px}
+.son{grid-template-columns:26px 64px 24px repeat(16,minmax(0,1fr)) !important;gap:2px !important}.son .paso{min-width:0;padding:0}
+}
+/* Modulación (goa/web/modula.js) */
+.es-mod{display:flex;flex-direction:column;gap:8px}
+.es-mod .antes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.es-mod .mod-fila{border:1px solid #25223f;border-radius:10px;padding:8px}
+.es-mod label{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.es-mod input[type=range]{width:110px}
+.es-mod select{max-width:210px}.es-mod .mod-curva{flex:1 1 100%;color:#f2b866}
+.es-mod .mod-pasos{display:flex;flex:1 1 100%;gap:2px;height:72px;align-items:stretch}
+.es-mod .mod-pasos input{flex:1;min-width:0;width:auto;margin:0;padding:0;writing-mode:vertical-lr;direction:rtl}
+.mod-matriz{border-collapse:collapse}.mod-matriz td,.mod-matriz th{border:1px solid #2f2b4d}
+.mod-matriz tbody th{position:sticky;left:0;background:#15132a;padding:0 8px;z-index:1}
+.mod-matriz input{height:34px;color:inherit;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <a class="b" href="/estudio">← Línea de tiempo</a>
+  <button type="button" id="ver-taller" class="sel">Taller de escena</button>
+  <button type="button" id="ver-tema">Escenas del tema</button>
+  <span class="nota" id="nota">Cargando…</span>
+  <span class="irescena"><button type="button" id="antes" aria-label="Parte anterior" title="Parte anterior">◀</button><label>Escena <select id="escena"><option value="">Elige una parte…</option></select></label><button type="button" id="despues" aria-label="Parte siguiente" title="Parte siguiente">▶</button></span>
+  <label>Nueva de <select id="largo"><option>8</option><option>16</option><option selected>32</option><option>64</option><option>128</option></select> c</label>
+  <button type="button" id="nueva">+ Nueva escena</button>
+  <select id="derivar" aria-label="Derivar escena"><option value="">Derivar escena…</option><option value="copia">Copiar igual a la siguiente</option><option value="mas">Siguiente con más energía</option><option value="igual">Variación (misma energía)</option><option value="menos">Siguiente con menos energía</option><optgroup label="Conectar con la siguiente escena"><option value="con:drop">⇢ Break + drop</option><option value="con:halftime">⇢ Half-time</option><option value="con:barrido">⇢ Barrido de filtro</option><option value="con:suave">⇢ Puente suave</option><option value="con:corte">⇢ Corte con fill</option></optgroup></select>
+  <label title="Apagado: suenan también las otras pistas del tema en esa parte"><input type="checkbox" id="solo" checked> Solo la escena</label>
+  <label title="Apagado: se oye solo lo que compones, sin modulación de la pista, transiciones, Mezcla ni energía"><input type="checkbox" id="efectos"> Efectos y modificadores</label>
+  <span class="toca"><button type="button" id="tocar" class="p" title="Barra espaciadora">▶ Escuchar</button>
+  <button type="button" id="parar">■ Parar</button>
+  <button type="button" id="deshacer" title="Deshacer lo último en esta escena (Ctrl+Z)">↶ Deshacer</button></span>
+</header>
+<main id="pistas"></main>
+<script src="/app/ritmo.js"></script>
+<script src="/app/baterista.js"></script>
+<script src="/app/combinaciones.js"></script>
+<script src="/app/partes.js"></script>
+<script src="/app/modula.js"></script>
+<script src="/app/conector.js"></script>
+<script src="/app/criar.js"></script>
+<script src="/app/fxsinte.js"></script>
+<script src="/app/taller.js"></script>
+</body>
+</html>

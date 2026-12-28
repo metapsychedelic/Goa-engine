@@ -54,7 +54,7 @@ let motorSel = leerLocal("motor", "pads");
 // marcan qué motores cambiaron: editando, contra cómo estaba la escena al entrar; si no,
 // contra la última escena que lanzaste.
 let edicion = null;   // {escena, nombre, original (datos de la escena al entrar)}
-const RUTEO = new Set(["salida", "canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe", "puerto", "borrador", "reloj", "presets"]);
+const RUTEO = new Set(["salida", "canal", "capa_canal", "disparo", "escucha", "nombre", "cc_corte", "cc_resonancia", "cc_filtro", "filtro_reposo", "parar", "nivel", "canal_cuerdas", "canal_cuernos", "canal_coro", "canal_percusion", "canal_control", "nota_taiko", "nota_tambor", "nota_golpe", "puerto", "borrador", "reloj", "presets"]);
 function referenciaEscena() {
   if (edicion) return edicion.original;
   const i = cfg && cfg.forma.escena;
@@ -182,28 +182,6 @@ function renderSelector() {
   sel.append(el("button", {type: "button", className: "mas", textContent: "⇅", "aria-label": "Ordenar la lista", title: "Ordenar la lista", onclick: () => { ordenando = true; renderSelector(); }}));
 }
 
-// Formación: una seed para los motores marcados, con roles que se complementan (lead,
-// contrapunto, pulso, colchón, bajo…). Arma varias combinaciones por dentro, se queda con la
-// que menos se pisa y la aplica a lo que suena: queda en la escena que suena.
-const ROLES_TEXTO = {lead: "lead", contra: "contrapunto", pulso: "pulso", adorno: "adorno", bajo: "bajo", pads: "colchón",
-  dialogo: "pregunta y respuesta", fx: "efectos de fondo", texturas: "texturas"};
-let formacionHistoria = [];
-function idsFormacion() {
-  return [...cfg.secuencia.map((s, i) => ["sec" + i, s.nombre]), ["bajo", "Bajo"], ["pads", "Pads"], ["dialogo", "Diálogo"], ["fx", "FX"], ["texturas", "Texturas"], ["armonia", "Escala del tema"]]
-    .filter(([id]) => id.startsWith("sec") || id === "armonia" || cfg[id]);
-}
-async function armarFormacion(seed) {
-  const f = cfg.formacion || {};
-  const motores = String(f.motores || "").split(",").filter(Boolean);
-  if (!motores.length) { aviso("Marca al menos un motor para la formación", true); return; }
-  try {
-    await enviarPendiente();
-    aviso("Armando la formación…");
-    const d = await api("/api/formacion", {seed, motores});
-    await recargar(); await estado();
-    aviso(`${d.nombre}: ${d.roles.map((r) => `${r.nombre} ${r.rol}`).join(" · ")}`);
-  } catch (x) { aviso(x.message, true); }
-}
 function renderFormacion() {
   // La Formación vive ahora en Ideas → «Toda la parte» (una seed para las que suenan, sin pisarse).
   const caja = $("formacion_caja"); if (caja) { caja.innerHTML = ""; caja.hidden = true; }
@@ -232,8 +210,6 @@ function renderMotoresAhora() {
   }
   if (vista === "ideas" && typeof renderIdeas === "function") renderIdeas();   // la misma secuencia, en Ideas
 }
-// Nombres de antes: cualquier cambio vuelve a dibujar el motor que está a la vista.
-const renderPads = () => renderMotores(), renderBajo = () => renderMotores(), renderDialogo = () => renderMotores(), renderSecuencias = () => renderMotores();
 
 function cabMotor(titulo, sub, obj, k, extra, accion) {
   const estado = el("span", {className: "pill", "data-salida": obj.salida || "", style: "display:none"});
@@ -325,9 +301,21 @@ function panelPads() {
       (v) => { p.textura = v; renderMotores(); guardar(); }, 3)),
     ayuda(p.textura === "nota" ? "Solo la raíz de cada acorde, grave: una guía clara de la progresión para programar encima."
       : p.textura === "raiz_acorde" ? "El acorde con su raíz una octava abajo. Ocupa una voz del sinte." : "Acordes completos."),
+    campo("Pads profundos", segmentado([["i_bII|frigio", "Hipnótico"], ["drone_modal|frigio", "Con bajada"], ["i_bII_bVII_i|frigio_dominante", "Oriental"]],
+      p.octava === -1 && p.apertura === "cerrada" ? `${p.progresion}|${cfg.musica.escala}` : "", (v) => {
+        const [progresion, escala] = v.split("|");
+        Object.assign(p, {progresion, acorde: "quintas", textura: "raiz_acorde", apertura: "cerrada", octava: -1, cambia_cada: 8,
+          variacion: 0, suspensiones: 0, pulso: 0, ritmo: "euclides", azar: false, drone: false});
+        cfg.musica.escala = escala;
+        if (cfg.armonia_tema) cfg.armonia_tema.escala = escala;
+        renderMotores(); guardar(); }, 3)),
+    ayuda("Graves y sin sorpresas, un acorde cada 8 compases. También cambian la escala de todo el tema."),
     bloqueVariante(p, "pads", "pads"),
     el("div", {className: "card principales"}, [
-      el("label", {className: "campo"}, ["Progresión", (() => { const s = select(PROGRESIONES, "progresion");
+      el("label", {className: "campo"}, ["Progresión", (() => {
+        const sep = Combinaciones.separar(cfg.musica.escala, PROGRESIONES.map((x) => x[0])), s = el("select", {onchange: () => { p.progresion = s.value; guardar(); }},
+          [["Firmes en esta escala", sep.firmes], ["Tensas en esta escala (algún acorde inestable)", sep.tensas]].filter(([, ks]) => ks.length).map(([t, ks]) => el("optgroup", {label: t},
+            PROGRESIONES.filter((x) => ks.includes(x[0])).map(([v, n]) => el("option", {value: v, textContent: n, selected: v === p.progresion})))));
         s.addEventListener("change", () => renderMotores()); return s; })()]),
       casilla(p, "azar", "Al azar", "Parte de la progresión elegida y la va variando: la primera vuelta suena tal cual y después cambia uno o dos acordes por otros de la escala.", () => renderMotores()),
       p.azar ? campo("Nueva variación cada (vueltas de la progresión)", segmentado([["1","1"],["2","2"],["4","4"]], String(p.azar_cada || 2), (v) => { p.azar_cada = parseInt(v); guardar(); }, 3)) : null,
@@ -408,6 +396,13 @@ function panelBajo() {
       ["dub", "sub"].includes(b.estilo) ? null : campo("Ciclo de alturas", segmentado([["0","Sin ciclo"],["5","De 5"],["7","De 7"]], String(b.ciclo || 0),
         (v) => { b.ciclo = parseInt(v); guardar(); renderMotores(); }, 3)),
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
+      !b.estilo.startsWith("goa90") ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
+      b.estilo.startsWith("goa90") && b.nota_uno ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
+      b.estilo === "sub" ? null : deslizador(b, "aires", "Silencios de la seed", 0, 1, 0.05, (x) => x === 0 ? "ninguno: el estilo tal cual" : `${porcentaje(x)} · tiempos completos`),
+      casilla(b, "en_armonia", "En armonía con los sintes", "Si una nota del bajo choca con lo que tocan, va a la raíz o a la quinta del acorde"),
+      ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : deslizador(b, "conversa", "Conversa con el lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),
+      ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : ayuda("El bajo contesta donde calla el lead (la primera secuencia activa) y, al final del compás, adelanta la nota con que parte el siguiente. En 0 suena como siempre."),
+      b.estilo === "goa90_capas" ? numeroDe(b, "capa_canal", "Canal de la capa alta (0 = junto con el bajo)", 0, 16, renderMotores) : null,
       deslizador(b, "evolucion", "Evolución", 0, 1, 0.05,
         (x) => x === 0 ? "fijo" : x < 0.4 ? `cambia de a poco (${porcentaje(x)})` : x < 0.7 ? `va cambiando (${porcentaje(x)})` : `cambia mucho (${porcentaje(x)})`),
       deslizador(b, "transponer", "Transponer", -7, 7, 1, (x) => x === 0 ? "desde la raíz" : `${x > 0 ? "+" : ""}${x} grado${Math.abs(x) > 1 ? "s" : ""}${x === 4 ? " (la quinta)" : x === 2 ? " (la tercera)" : ""}`),
@@ -515,11 +510,11 @@ function panelBajo() {
 // --- Editor de secuencia, por intención: cada tarjeta junta lo que sirve para lo mismo y lo que
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
-const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance"]],
+const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance","goapsy"]],
   ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita (step sequencer y piano roll)", ["roll"]], ["De tus MIDIs", ["biblioteca"]], ["PsyGoaEngine v3.9 (14 especialistas)", ["psygoa"]]];
-const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca") && !f[1].includes("psygoa"));   // el Tocado arma su melodía con tu ritmo
+const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca") && !f[1].includes("psygoa")).map(([n, l]) => [n, l.filter((x) => x !== "goapsy")]);   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
-const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos", psygoa: "todos"};  // = generos.POSICION_NECESARIA
+const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos", psygoa: "todos", goapsy: "todos"};  // = generos.POSICION_NECESARIA
 const nombreEstilo = (v) => (ESTILOS.find((x) => x[0] === v) || [, v])[1];
 const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
@@ -566,7 +561,7 @@ function estiloDeSecuencia(s, clave) {
   const fig = figuraTexto(s);
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: anclada(s, "estilo") ? (fig ? fig + " · la seed" : "la seed") : fig, elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
-      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : s.estilo === "psygoa" ? panelPsygoa(s) : []});
+      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : s.estilo === "psygoa" ? panelPsygoa(s) : s.estilo === "goapsy" ? panelGoapsy(s) : []});
 }
 // Canon (idea de Fugue Machine): la secuencia lee a otra con retraso, velocidad, dirección,
 // transporte e inversión.
@@ -660,6 +655,40 @@ function panelRoll(s) {
   ];
 }
 
+// Goa to Psytrance (goa/goapsy.py): una línea de tus packs como molde y su variación según el tipo.
+let GOAPSY = null;
+const goapsyClave = {};
+const cargarGoapsy = () => fetch("/api/goapsy").then((r) => r.json()).then((d) => { GOAPSY = d; renderMotores(); }).catch(() => { GOAPSY = GOAPSY || {error: "No se pudieron leer los moldes"}; });
+const CAMBIO_GOAPSY = [["nada", "Nada"], ["final", "Finales"], ["medio", "Medio"], ["todo", "Todo"]];
+function panelGoapsy(s) {
+  const i = cfg.secuencia.indexOf(s), clave = JSON.stringify([s.seed, s.goapsy_tipo, s.goapsy_molde]);
+  if (goapsyClave[i] !== clave) {   // qué molde eligió la seed lo sabe el motor
+    goapsyClave[i] = clave;
+    setTimeout(async () => { try { await enviarPendiente(); } catch (e) {} cargarGoapsy(); }, 400);
+  }
+  if (!GOAPSY) return [ayuda("Cargando los moldes…")];
+  if (GOAPSY.error) return [ayuda(GOAPSY.error)];
+  const cambiar = (k, v) => { s[k] = v; if (k === "goapsy_tipo") s.goapsy_molde = ""; renderMotores(); guardar(); };
+  const lista = GOAPSY.moldes.filter((m) => !s.goapsy_tipo || m.tipo === s.goapsy_tipo);
+  const nombreTipo = (t) => (GOAPSY.tipos.find((x) => x[0] === t) || [, t])[1];
+  const suena = GOAPSY.moldes.find((m) => m.id === s.goapsy_molde) || (GOAPSY.sonando || {})[i];
+  const molde = el("select", {"aria-label": "Molde", onchange: () => cambiar("goapsy_molde", molde.value)}, [
+    el("option", {value: "", textContent: `Lo elige la seed (${lista.length})`, selected: !s.goapsy_molde}),
+    ...lista.map((m) => el("option", {value: m.id, textContent: `${m.n} · ${nombreTipo(m.tipo)}${m.filtro ? " · con filtro" : ""}`, selected: m.id === s.goapsy_molde}))]);
+  return [
+    campo("Tipo", segmentado([["", "La seed"], ...GOAPSY.tipos], s.goapsy_tipo || "", (v) => cambiar("goapsy_tipo", v), 3)),
+    campo("Molde", molde),
+    suena ? ayuda(`Suena: ${suena.n} · ${nombreTipo(suena.tipo)}`) : null,
+    campo("Cuánto cambia el molde", segmentado(CAMBIO_GOAPSY, s.goapsy_cambio || "todo", (v) => cambiar("goapsy_cambio", v), 4)),
+    ayuda({nada: "El molde tal cual.", final: "Solo los finales de cada 4 compases.", medio: "Los finales de los pares y el tercer compás.", todo: "Toda la línea, según su tipo."}[s.goapsy_cambio || "todo"]),
+    campo("Filtro", segmentado([["molde", "El del molde"], ["rampa", "Rampa lenta"], ["no", "Sin filtro"]], s.goapsy_filtro || "molde", (v) => cambiar("goapsy_filtro", v), 3)),
+    s.goapsy_filtro === "no" ? null : deslizador(s, "goapsy_filtro_min", "Filtro cerrado", 0, 127, 1, (v) => String(v)),
+    s.goapsy_filtro === "no" ? null : deslizador(s, "goapsy_filtro_max", "Filtro abierto", 0, 127, 1, (v) => String(v)),
+    deslizador(s, "goapsy_techo", "Nota más alta", 7, 48, 1, (v) => `+${v} semitonos`),
+    campo("Escala", segmentado([["yantra", "La del tema"], ["original", "La del molde"]], s.goapsy_guia || "yantra", (v) => cambiar("goapsy_guia", v), 2)),
+    GOAPSY.propios ? null : ayuda("Suenan los moldes de respaldo: sube tu biblioteca.json (Ajustes → Biblioteca de MIDIs) para usar los de tus packs."),
+  ].filter(Boolean);
+}
 // PsyGoaEngine v3.9 de Gemini (goa/psygoa/): sus 14 especialistas, con las notas del original.
 let PSYGOA = null, psygoaPedida = false;
 function cargarPsygoa() {
@@ -775,6 +804,80 @@ function panelBiblioteca(s) {
     ayuda("El loop va en grados sobre la nota larga: cambia con la nota larga, los pads (seguir pads, guiada), el viaje y el modo según la energía. Mutación, molde, Déjà vu, polimetría, canon, octava, techo, swing y lo demás de abajo se aplican encima, como en cualquier secuencia. Con «Al azar con la seed», «Otra» (en Variante) elige otro clip del tipo y pack."),
   ];
 }
+// Ajustes → Patches de la Circuit: el pack, y cómo adapta Yantra lo que manda al patch que suena.
+async function pedirPatchesCi(cuerpo, ruta) {
+  try {
+    const r = await fetch(ruta || "/api/patches_circuit", {method: "POST", headers: {"Content-Type": ruta ? "application/octet-stream" : "application/json"}, body: ruta ? cuerpo : JSON.stringify(cuerpo)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "No se pudo guardar");
+    PATCHES_CI = d; renderPatchesCi(); renderMotores();
+    if (cuerpo.leer) seguirLecturaCi();
+    if (d.texto) aviso(d.texto);
+  } catch (e) { aviso(e.message, true); }
+}
+// Leer los patches de la propia Circuit: va en la Pi; aquí solo se sigue el avance.
+let siguiendoCi = false;
+async function seguirLecturaCi() {
+  if (siguiendoCi) return;
+  siguiendoCi = true;
+  try {
+    while (PATCHES_CI && PATCHES_CI.lectura && PATCHES_CI.lectura.leyendo) {
+      await new Promise((r) => setTimeout(r, 500));
+      PATCHES_CI = await (await fetch("/api/patches_circuit")).json();
+      renderPatchesCi();
+    }
+    renderMotores();
+    const l = PATCHES_CI.lectura || {};
+    if (l.error || l.texto) aviso(l.error || l.texto, !!l.error);
+  } catch (e) { aviso("Se perdió la conexión con Yantra mientras leía la Circuit", true); } finally { siguiendoCi = false; }
+}
+function sinteCi(x, n) {
+  const p = x.perfil, a = x.ajuste, op = PATCHES_CI.opciones;
+  const elegir = el("select", {"aria-label": `Patch del Synth ${n}`, onchange: () => { if (+elegir.value) pedirPatchesCi({probar: +elegir.value, synth: n}); }}, [
+    el("option", {value: 0, textContent: x.patch ? "—" : "No sé cuál suena: elígelo", selected: !x.patch}),
+    ...PATCHES_CI.nombres.map((t, k) => el("option", {value: k + 1, textContent: `${k + 1} · ${t}`, selected: x.patch === k + 1}))]);
+  const paso = (txt, k, v) => el("button", {type: "button", textContent: txt, onclick: () => pedirPatchesCi({patch: x.patch, [k]: v})});
+  return el("div", {style: "display:flex;flex-direction:column;gap:6px;margin:8px 0"}, [
+    campo(`Synth ${n}`, elegir),
+    p ? ayuda([p.modo_nombre + (p.modo < 2 ? " (de un acorde suena una nota)" : ""), p.glide ? "con glide: los slides se deslizan" : "sin glide", p.sensible ? "la fuerza le mueve el sonido" : "casi no responde a la fuerza",
+      p.cc === 74 ? "filtro directo" : `el filtro lo abre la macro ${p.cc - 79}`, `punto ${x.punto} de 127`].join(" · ")) : null,
+    p ? el("div", {className: "fila", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap"}, [
+      el("span", {textContent: `Octava de este patch: ${a.octava > 0 ? "+" : ""}${a.octava}`}), paso("−", "octava", a.octava - 1), paso("+", "octava", a.octava + 1),
+      el("span", {textContent: `Fuerza: ${a.fuerza < 0 ? `${op.fuerza < 0 ? "automática" : "la general"} (${x.fuerza || "sin tocar"})` : a.fuerza || "sin tocar"}`}),
+      paso("−", "fuerza_patch", Math.max(0, (a.fuerza < 0 ? x.fuerza || 96 : a.fuerza) - 5)), paso("+", "fuerza_patch", Math.min(127, (a.fuerza < 0 ? x.fuerza || 96 : a.fuerza) + 5)),
+      a.fuerza < 0 ? null : paso("Usar la general", "fuerza_patch", -1)].filter(Boolean)) : null].filter(Boolean));
+}
+function renderPatchesCi() {
+  const caja = $("patches_ci_resto");
+  if (!caja) return;
+  cargarPatchesCi();
+  const d = PATCHES_CI;
+  const input = el("input", {type: "file", accept: ".circuittrackspack,.zip", style: "display:none", onchange: () => { if (input.files[0]) pedirPatchesCi(input.files[0], "/api/patches_circuit/subir"); input.value = ""; }});
+  const subir = el("button", {type: "button", textContent: "Subir un archivo de pack", onclick: () => input.click()});
+  if (!d) { caja.replaceChildren(el("span", {className: "mut", textContent: "Cargando…"})); return; }
+  const lec = d.lectura || {};
+  if (lec.leyendo) seguirLecturaCi();
+  const leer = el("button", {type: "button", className: "prim", disabled: !!lec.leyendo, onclick: () => pedirPatchesCi({leer: "todos"}),
+    textContent: lec.leyendo && lec.que === "todos" ? `Leyendo la Circuit… ${lec.hechos} de 128` : "Leer patches de la Circuit"});
+  const pack = el("select", {"aria-label": "Pack cargado en la Circuit", onchange: () => pedirPatchesCi({usar: pack.value})}, d.packs.map((k) => el("option", {value: k, textContent: k, selected: k === d.usar})));
+  const auto = d.opciones.fuerza < 0;
+  const fuerza = el("input", {type: "number", min: 0, max: 127, value: auto ? 120 : d.opciones.fuerza, "aria-label": "Fuerza en la Circuit", onchange: () => pedirPatchesCi({fuerza: Math.max(0, +fuerza.value || 0)})});
+  const modoFuerza = segmentado([["auto", "Automática"], ["fija", "Elegida"]], auto ? "auto" : "fija", (v) => pedirPatchesCi({fuerza: v === "auto" ? -1 : 120}), 2);
+  const si = el("input", {type: "checkbox", checked: d.opciones.adaptar, onchange: () => pedirPatchesCi({adaptar: si.checked})});
+  caja.replaceChildren(...[input,
+    d.packs.length ? campo("Pack cargado en la Circuit", pack) : ayuda("Yantra necesita conocer los patches de la Circuit para adaptarse al que suene."),
+    leer,
+    ayuda("Con la Circuit parada y conectada por USB a la Pi. Va pasando los 128 patches por el Synth 1 y al final te deja el sonido que tenías."),
+    subir,
+    el("label", {style: "display:flex;gap:8px;align-items:center"}, [si, "Adaptar lo que Yantra manda a los sintes de la Circuit"]),
+    campo("Fuerza de las notas", modoFuerza),
+    auto ? ayuda("Según el patch: 104 si la fuerza le mueve el sonido (todo el pack 2 de Goa to Psytrance) y 120 si no. Los acentos se mantienen.") : campo("Fuerza (0 = sin tocar)", fuerza),
+    ...(d.packs.length ? d.sintes.map((x, k) => sinteCi(x, k + 1)) : []),
+    d.packs.length ? el("button", {type: "button", textContent: "Ver el patch que suena ahora", disabled: !!lec.leyendo, onclick: () => pedirPatchesCi({leer: "actual"})}) : null,
+    ayuda("El filtro sale por la macro que lo abre en cada patch: 67 es como viene, menos cierra y más abre; al terminar una subida vuelve a su punto."),
+    ayuda("Importante: deja el proyecto de la Circuit en escala cromática (vista Scales) y guárdalo. Con otra escala, la Circuit corre las notas de Yantra que no estén en ella, y eso no se puede cambiar por MIDI."),
+  ].filter(Boolean));
+}
 function botonSubirBiblioteca() {
   const input = el("input", {type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
     const f = input.files[0];
@@ -786,6 +889,7 @@ function botonSubirBiblioteca() {
       aviso(`Biblioteca: ${d.resumen.total} clips`);
       for (const k of Object.keys(bibClave)) delete bibClave[k];
       if (typeof BIB_IDEAS !== "undefined") { BIB_IDEAS.cache = {}; BIB_IDEAS.resumen = null; }   // Ideas vuelve a pedir la lista
+      GOAPSY = null; cargarGoapsy();
       cargarBiblioteca(true);
     } catch (e) { aviso(e.message, true); }
     input.value = "";
@@ -794,19 +898,20 @@ function botonSubirBiblioteca() {
     el("button", {type: "button", className: "prim", textContent: BIB && BIB.resumen.total ? "Reemplazar biblioteca.json" : "Subir biblioteca.json", onclick: () => input.click()})]);
 }
 function renderBibliotecaAjustes() {
+  renderPatchesCi();
   const caja = $("biblioteca_resto");
   if (!caja) return;
   cargarBiblioteca();
   const res = BIB && BIB.resumen;
   caja.replaceChildren(
     el("span", {className: "mut", textContent: !res ? "Cargando…" : res.total
-      ? `${res.total} clips de ${res.packs.length} pack${res.packs.length === 1 ? "" : "s"}: ` + TIPOS_BIB.map(([k, n]) => `${n.toLowerCase()} ${res.tipos[k] || 0}`).join(", ")
+      ? `${res.total} clips de ${res.packs.length} pack${res.packs.length === 1 ? "" : "s"}: ` + TIPOS_BIB.map(([k, n]) => `${n.toLowerCase()} ${res.tipos[k] || 0}`).join(", ") + (res.moldes ? ` · ${res.moldes} moldes de Goa to Psytrance` : "")
       : "Todavía sin biblioteca"}),
     botonSubirBiblioteca(),
-    ayuda("En el PC: python3 herramientas/biblioteca_midi.py \"D:/produccion_musica/midi\" arma biblioteca.json en _Yantra_aprendizaje (cada pista de un MIDI multipista queda como un clip propio, con su tipo y su tonalidad). Súbelo aquí: reemplaza el anterior. En una secuencia, estilo «Biblioteca»."));
+    ayuda("En el PC, «Actualizar biblioteca Yantra.bat» hace todo solo. A mano: python3 herramientas/biblioteca_midi.py \"D:/produccion_musica/midi\" arma biblioteca.json en _Yantra_aprendizaje (cada pista de un MIDI multipista queda como un clip propio, con su tipo y su tonalidad). Súbelo aquí: reemplaza el anterior. En una secuencia, estilo «Biblioteca»."));
 }
 const FAMILIAS_BAJO = [["Rodantes", ["rolling","fullon","galope","tresillo"]], ["Con aire", ["offbeat","saltado","sincopado","trote","chillgressive"]], ["Largas", ["zenon"]],
-  ["Lentos", ["dub","sub"]]];
+  ["Goa 90", ["goa90","goa90_var","goa90_mezcla","goa90_lsd","goa90_303","goa90_capas","goa90_grave","goa90_alta"]], ["Lentos", ["dub","sub"]]];
 
 // --- Variante y clips: un solo componente para todos los motores ---
 // Variante plegable: cerrada, la seed que suena, el clip y «Otra»; abierta, A/B, favoritas, la
@@ -823,7 +928,7 @@ async function cargarFabrica(motor) {
 async function intentar(f) { try { await f(); } catch (e) { aviso(e.message, true); } }
 async function aplicarAntes() { clearTimeout(temporizador); await api("/api/config", cfg); }
 
-const IGNORAR_CLIP = new Set(["nombre", "con_variante", "fabrica", "activa", "activo", "disparo", "salida", "canal", "filtro_cc",
+const IGNORAR_CLIP = new Set(["nombre", "con_variante", "fabrica", "activa", "activo", "disparo", "salida", "canal", "capa_canal", "filtro_cc",
   "llamada_salida", "llamada_canal", "respuesta_salida", "respuesta_canal"]);
 // Qué motor es cada id: «sec0», «bajo», «pads», «dialogo».
 const motorDeId = (id) => id.startsWith("sec") ? "secuencia" : id;
@@ -854,7 +959,6 @@ function nombreClipDe(id) {
   const cambio = Object.keys(c).some((k) => !IGNORAR_CLIP.has(k) && !(k === "seed" && c.con_variante === false) && k in v && v[k] !== c[k]);
   return f.clip + (cambio ? " · modificado" : "");
 }
-const nombreClipFila = (i) => nombreClipDe(`sec${i}`);
 
 function pestanaClip(id) {
   const n = nombreClipDe(id);
@@ -1038,6 +1142,7 @@ function pintarFila(caja, f) {
 function campoLargo(s) {
   if (s.estilo === "roll") return [ayuda("Con Piano roll el largo es el «Largo del loop» del editor.")];
   if (s.estilo === "biblioteca") return [ayuda("Con Biblioteca el largo lo da el clip (o el tramo que elijas en Estilo).")];
+  if (s.estilo === "goapsy") return [ayuda("Goa to Psytrance dura 8 compases, con sus propios largos de nota.")];
   if (s.estilo === "psygoa") return [ayuda("Con PsyGoaEngine el largo son los compases que elijas en Estilo.")];
   if (FRASEADOS.includes(s.estilo)) return [ayuda(`Con ${nombreEstilo(s.estilo)} el largo lo da la frase (en Estilo).`)];
   return [
@@ -1067,8 +1172,8 @@ function panelSecuencia(i) {
     el("div", {className: "grupos"}, [
       grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : s.estilo === "biblioteca" ? "largo del clip" : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "densidad", "Densidad", 0, 1, 0.05, (v) => v === 1 ? "todas las notas" : porcentaje(v)),
-        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
-        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" ? null : ayuda(POS_TEXTO[s.posicion]),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" ? null : ayuda(POS_TEXTO[s.posicion]),
         ...campoLargo(s),
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),
@@ -1093,6 +1198,7 @@ function panelSecuencia(i) {
         deslizador(s, "mutacion_ritmo", "Mutación de ritmo", 0, 1, 0.05, (v) => s.bloqueada ? "congelada" : v === 0 ? "apagada" : porcentaje(v), () => renderMotores()),
         deslizador(s, "respuesta_par", "Respuesta en el compás par", 0, 1, 0.05, (v) => v === 0 ? "apagada" : `${porcentaje(v)} de las notas del tiempo 4`),
         s.respuesta_par > 0 ? ayuda("Como en los packs: en el 2.º compás de cada par, el último tiempo toma otras notas (♭7, 5.ª, ♭3, octava, ♭2) y el siguiente vuelve. Distinto en cada par, mismo ritmo.") : null,
+        s.estilo !== "roll" ? deslizador(s, "gestos", "Vida de la frase (8 compases)", 0, 1, 0.05, (v) => v === 0 ? "el compás se repite igual" : `${Math.round(v * 200)} % · mueve también los aires de la densidad`) : null,
         s.estilo === "roll" ? null : deslizador(s, "operadores", "Variación del motivo al final de la frase", 0, 1, 0.05, (v) => v === 0 ? "apagada" : `${porcentaje(v)} de las frases`, () => renderMotores()),
         s.estilo !== "roll" && s.operadores > 0 ? deslizador(s, "operador_frase", "Largo de la frase", 1, 16, 1, (v) => v === 1 ? "cada compás" : `${v} compases (el último varía)`) : null,
         s.estilo !== "roll" && s.operadores > 0 ? ayuda("Como un compositor varía un motivo sin perderlo: el último compás de la frase entra una semicorchea tarde (síncopa), abre sus intervalos con el mismo contorno, o salta de octava en semicorcheas débiles. Cada frase elige uno, siempre igual con la misma seed.") : null,
@@ -2449,6 +2555,95 @@ function grupoBateriaCircuit() {
   ]);
 }
 
+// Delay de la Circuit: los mismos valores de goa/delay_circuit.py [clave, nombre, figura, feedback, width, ratio].
+const FIGURAS_DELAY = [["n1_16", "1/16"], ["n1_16p", "1/16 ."], ["n1_8", "1/8"], ["n1_8p", "1/8 ."], ["n1_4", "1/4"]];
+const PRESETS_DELAY = [["galope", "Lead galope", "n1_16p", 55, 127, 0], ["goa", "Clásico Goa", "n1_8p", 70, 110, 0],
+  ["negra", "Negra espacial", "n1_4", 60, 100, 0], ["cruzado", "Cruzado 3:4", "n1_8", 65, 127, 2],
+  ["zenon", "Zenon seco", "n1_16", 30, 60, 0], ["rise", "Cola de rise", "n1_8p", 100, 127, 4]];
+const RATIOS_DELAY = ["1:1", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "3:1", "1:3", "4:1", "1:4", "1:apagado", "apagado:1"];
+
+const SYNC_REFERENCIA = {n1_16: 4, n1_16p: 6, n1_8: 7, n1_8p: 9, n1_4: 10};   // del MiniNova, sin confirmar en la Circuit
+
+// Los controles del delay sobre «x» (la escena o el delay de todo el tema).
+function controlesDelay(x, redibujar) {
+  const actual = PRESETS_DELAY.find((p) => x.delay_figura === p[2] && x.delay_feedback === p[3] && x.delay_width === p[4] && x.delay_ratio === p[5]);
+  const poner = (f, fb, w, r) => { Object.assign(x, {delay_figura: f, delay_feedback: fb, delay_width: w, delay_ratio: r}); guardar(); redibujar(); };
+  const sinNumero = (v) => v < 0 ? "no lo toca" : String(v);
+  return [
+    el("div", {className: "x-chips"}, [
+      ...PRESETS_DELAY.map(([, nombre, f, fb, w, r]) => el("button", {type: "button", textContent: nombre, "aria-pressed": actual && actual[1] === nombre ? "true" : "false", onclick: () => poner(f, fb, w, r)})),
+      el("button", {type: "button", textContent: "No tocarlo", onclick: () => { x.delay_slew = -1; poner("", -1, -1, -1); }})]),
+    campo("Figura", segmentado([["", "—"], ...FIGURAS_DELAY], x.delay_figura, (v) => { x.delay_figura = v; guardar(); redibujar(); }, 3)),
+    deslizador(x, "delay_feedback", "Feedback", -1, 127, 1, sinNumero),
+    deslizador(x, "delay_width", "Width (estéreo)", -1, 127, 1, sinNumero),
+    deslizador(x, "delay_ratio", "Ratio izquierda:derecha", -1, 12, 1, (v) => v < 0 ? "no lo toca" : RATIOS_DELAY[v]),
+    deslizador(x, "delay_slew", "Slew", -1, 127, 1, sinNumero),
+  ];
+}
+
+// El número de sync de cada figura (de la máquina): los cinco juntos.
+function numerosSync(redibujar) {
+  const n = cfg.delay_sync;
+  return [
+    ayuda("Qué número de sync es cada figura en tu Circuit. Los de referencia vienen de otro sinte de Novation: compruébalos de oído."),
+    el("button", {type: "button", textContent: "Usar los de referencia (4, 6, 7, 9, 10)", onclick: () => { Object.assign(n, SYNC_REFERENCIA); guardar(); redibujar(); }}),
+    ...FIGURAS_DELAY.map(([k, nombre]) => deslizador(n, k, `Sync ${nombre}`, -1, 35, 1, (v) => v < 0 ? "sin poner" : String(v))),
+  ];
+}
+
+function grupoDelayCircuit(x) {
+  const figura = FIGURAS_DELAY.find((f) => f[0] === x.delay_figura);
+  return grupo("g-ci-delay", "Delay de esta escena", figura ? figura[1] : "no lo toca", [
+    ayuda(cfg.delay_tema.activo ? "Ahora manda el delay de todo el tema (Vivo › Delay)." : "Cada escena puede tener el suyo. Para uno solo en todo el tema: Vivo › Delay."),
+    ...controlesDelay(x, renderMotores),
+  ]);
+}
+
+// Vivo: el delay de todo el tema, los envíos y los números de sync, todo en un solo lugar.
+function tarjetaDelayVivo() {
+  const caja = $("tocar_delay");
+  if (!caja || !cfg.delay_tema) return;
+  const t = cfg.delay_tema, figura = FIGURAS_DELAY.find((f) => f[0] === t.delay_figura);
+  const redibujar = () => sinSaltos(tarjetaDelayVivo);
+  caja.replaceChildren(recordar(el("details", {className: "grupo"}, [
+    el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: "Delay"}),
+      el("span", {textContent: t.activo ? `todo el tema · ${figura ? figura[1] : "sin figura"}` : "por escena"})])]),
+    el("div", {className: "cuerpo"}, [
+      casilla(t, "activo", "Usar este delay en todo el tema", "Manda sobre el de las escenas. Se oye con el reloj corriendo.", redibujar),
+      deslizador(t, "delay_s1", "Envío · Synth 1", -1, 127, 1, envioTexto),
+      deslizador(t, "delay_s2", "Envío · Synth 2", -1, 127, 1, envioTexto),
+      ...controlesDelay(t, redibujar),
+      ...numerosSync(redibujar),
+    ])]), "g-vivo-delay", false));
+}
+
+// Vivo: los efectos de Synth 1 y 2, con su «Restaurar».
+function tarjetaFxSinteVivo() {
+  const caja = $("tocar_fxsinte");
+  if (!caja || !cfg.fx_circuit) return;
+  const x = cfg.fx_circuit;
+  const redibujar = () => sinSaltos(tarjetaFxSinteVivo);
+  const puestos = Object.values(x).filter((v) => v >= 0).length;
+  const sinte = (n) => recordar(el("details", {className: "grupo"}, [
+    el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: `Synth ${n}`})])]),
+    el("div", {className: "cuerpo"}, [
+      el("button", {type: "button", textContent: "Restaurar", onclick: async () => {
+        for (const [k] of FX_SINTE) x[`s${n}_${k}`] = -1;
+        await api("/api/config", cfg);
+        const r = await api("/api/circuit/fx/restaurar", {synth: n});
+        redibujar();
+        alert(r.patch ? `Synth ${n}: recargué el patch ${r.patch}.` : `Synth ${n}: quedó en «no tocar». Aprieta el pad del patch en la Circuit.`);
+      }}),
+      ...FX_SINTE.map(([k, nombre, max]) => deslizador(x, `s${n}_${k}`, nombre, -1, max, 1,
+        (v) => textoFx(k, v))),
+    ])]), `g-vivo-fx${n}`, false);
+  caja.replaceChildren(recordar(el("details", {className: "grupo"}, [
+    el("summary", {}, [el("span", {className: "cab"}, [el("b", {textContent: "Efectos del sinte"}),
+      el("span", {textContent: puestos ? `${puestos} puestos` : "no toca nada"})])]),
+    el("div", {className: "cuerpo"}, [ayuda("Distorsión, chorus o phaser, EQ y macros de la Circuit. Se oyen con el reloj corriendo. Cargar un patch los pisa y Yantra los repone."), sinte(1), sinte(2)]),
+  ]), "g-vivo-fx", false));
+}
+
 function panelCircuit() {
   const x = cfg.circuit;
   const envios = ENVIOS_CIRCUIT.filter(([k]) => x[k] >= 0).map(([k, n]) => `${n.toLowerCase()} ${x[k]}`);
@@ -2471,6 +2666,7 @@ function panelCircuit() {
         x.subida_filtro ? deslizador(x, "filtro_hasta", "Hasta dónde llega", 1, 63, 1, (v) => `${v} (${x.filtro_tipo === "pasa_bajos" ? "CC " + (64 - v) : "CC " + (64 + v)})`) : null,
         ayuda("CC 74 en el canal de proyecto: 64 = apagado, menos = pasa bajos, más = pasa altos. Al parar (Stop) también vuelve a 64."),
       ]),
+      grupoDelayCircuit(x),
       grupoBateriaCircuit(),
       grupo("g-ci-midi", "Salida MIDI", `${salidaTexto({salida: x.salida, canal: x.canal_control})}`, [
         el("div", {className: "dos"}, [destinoDe(x, renderMotores), numeroDe(x, "canal_control", "Canal de proyecto", 1, 16, renderMotores)]),

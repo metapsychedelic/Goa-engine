@@ -7,7 +7,7 @@ import json
 import math
 import random
 
-from . import biblioteca, generador
+from . import biblioteca, fraseo, generador, goapsy
 from .psygoa import opciones as psygoa_opciones
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
@@ -37,6 +37,12 @@ def celda_molde(molde, prob, seed, paso, filtro=True):
 
 PIANO = ("piano_forma", "piano_ritmo", "piano_notas", "piano_golpes", "piano_separacion", "piano_desplazar",
          "piano_ajuste", "piano_suena", "piano_inicio", "piano_melancolia", "piano_psy", "piano_rango")
+LEAD = ("lead_tipo", "lead_tension", "lead_resolucion", "lead_remate", "lead_adornos", "lead_tonica",
+        "lead90_celula", "lead90_ciclo", "lead90_pedal", "lead90_saltos", "lead90_silencio", "lead90_slides",
+        "lead90_fusas", "lead90_largo", "lead90_fase", "lead90_filtro", "lead90_ritmo", "lead90_respiros", "lead90_tonica",
+        "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
+        "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
+        "leadpsy_respiros", "leadpsy_cortas", "leadpsy_largas", "leadpsy_variacion")
 
 
 class Secuencia:
@@ -53,16 +59,18 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
-        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa"):
+        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa", "goapsy"):
             self.posicion = "todos"   # el piano roll y los loops de la biblioteca ya dicen en qué paso va cada nota
         # Biblioteca: qué loop de tus MIDIs toca y cómo (goa/biblioteca.py).
         self.bib = biblioteca.opciones(cfg)
         self.psygoa = psygoa_opciones(cfg) if self.estilo == "psygoa" else None   # modo, compases, variación y macros del PsyGoaEngine
         self.psygoa_clip = None   # lo que dio el original (etiqueta, escala, macros), lo pone reiniciar
+        self.goapsy = goapsy.opciones(cfg) if self.estilo == "goapsy" else None   # Goa to Psytrance: tipo, molde, cambio, filtro
+        self.goapsy_molde = None  # el molde que suena (lo pone reiniciar)
         self.bib_clip = None      # el clip que suena (lo pone reiniciar)
         self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
-        self.tal_cual = self.estilo == "psygoa" or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
+        self.tal_cual = self.estilo in ("psygoa", "goapsy") or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0)) + int(cfg.get("octava_mano", 0))   # la de la seed + la tuya
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
@@ -92,9 +100,12 @@ class Secuencia:
         # Goa clásico: su patrón dura la frase (2 o 4 compases), no `largo`.
         self.clasico = {"figura": cfg.get("figura", "auto"), "frase": int(cfg.get("frase", 2)),
                         "remate": float(cfg.get("remate", 0.5)), "ciclo": int(cfg.get("ciclo", 0)),
-                        "registro": int(cfg.get("registro", 2)), "huecos": float(cfg.get("huecos", 0.5)),
+                        "registro": int(cfg.get("registro", 2)), "huecos": float(cfg.get("huecos", 0.0)),
                         # Figura «piano» (psytrance): ver generador.piano_psy.
                         "piano": {k[6:]: cfg[k] for k in PIANO if k in cfg},
+                        # Figura «melodía» (psytrance): el lead (goa/lead.py); el remate usa «remate» como fuerza.
+                        "lead": {(k[5:] if k.startswith("lead_") else "90_" + k[7:] if k.startswith("lead90_") else "psy_" + k[8:]): cfg[k]
+                                 for k in LEAD if k in cfg},
                         # Con raga y ornamentos desde 30 %, la respuesta cierra con su frase típica.
                         "raga": cfg.get("raga", "") if float(cfg.get("ornamentos", 0.5)) >= 0.3 else ""}
         # Respuestas distintas: cada vuelta de la frase toca otra respuesta (B, C) y
@@ -113,6 +124,7 @@ class Secuencia:
         self.mutacion_ritmo = float(cfg.get("mutacion_ritmo", 0.0))
         # Variación del motivo al final de la frase (opcional): proporción de frases cuyo último
         # compás lleva un operador (corrido, abierto u octavas) y largo de la frase.
+        self.gestos = max(0.0, min(1.0, float(cfg.get("gestos", 0.0))))
         self.operadores = max(0.0, min(1.0, float(cfg.get("operadores", 0.0))))
         self.operador_frase = max(1, int(cfg.get("operador_frase", 4)))
         # Eco MIDI (3/16, 1/8…): repeticiones más suaves, en los huecos del patrón.
@@ -231,6 +243,9 @@ class Secuencia:
                 print(f"psygoa: {e}")
                 self.patron, self.psygoa_clip = [psygoa._silencio() for _ in range(16)], {"error": str(e)}
             self.largo = len(self.patron)
+        elif self.estilo == "goapsy":
+            self.patron, self.goapsy_molde = goapsy.patron(self.seed, self.goapsy)
+            self.largo = len(self.patron)
         elif self.estilo == "biblioteca":
             self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
             self.largo = len(self.patron)
@@ -242,8 +257,52 @@ class Secuencia:
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
-        self.extra = generador.extras(self.seed, self.largo)
+        self.extra = generador.extras(self.seed, self.largo, self.estilo)
         self.dejavu_base = None   # con Déjà vu: el patrón propio (el que muta); self.patron es su variante
+
+    def gesto(self, compas, paso):
+        """Lo que la frase de 8 compases cambia en este paso ({} si nada). Se arma sobre el patrón vivo:
+        si muta, los gestos siguen a las notas nuevas."""
+        if self.gestos <= 0:
+            return None
+        if getattr(self, "_gestos_de", None) is not self.patron:
+            self._gestos_de = self.patron
+            self._gestos = generador.gestos(self.patron, self.seed, self.estilo, self.gestos)
+        return self._gestos.get((compas % generador.COMPASES_GESTOS, paso))
+
+    @property
+    def por_grupos(self):
+        return (self.estilo == "psytrance" and generador.figura_de(
+            self.seed, self.clasico.get("figura", "auto"), "psytrance") in ("pulsos", "mantra", "tresillo"))
+
+    def corte(self, k, i):
+        """El número contra el que se mide la densidad en el paso `i` del patrón (`k`: pasos desde que
+        parte la frase de 8 compases): si es menor que la densidad, la nota suena (goa/fraseo.py). El
+        step sequencer no frasea: es lo que escribiste."""
+        if self.estilo == "roll":
+            return self.extra[self.patron[i].get("fuente", i) % len(self.extra)]["densidad"]
+        clave = (self.gestos, self.posicion)
+        if getattr(self, "_corte_de", None) is not self.patron or self._corte_clave != clave:
+            self._corte_de, self._corte_clave = self.patron, clave
+            # Los leads y los loops duran más de 8 compases: cada bloque de 8 respira con sus propias notas.
+            n, self._cortes = len(self.patron), {}
+            self._bloques = max(1, -(-n // fraseo.PASOS))
+            bloques = [[] for _ in range(self._bloques)]
+            for q in range(fraseo.PASOS * self._bloques):
+                p = self.patron[(q - self.corrimiento) % n]
+                if p["suena"] and (p.get("libre") or generador.pasa_posicion(self.posicion, q)):
+                    bloques[q // fraseo.PASOS].append((q % fraseo.PASOS, p.get("cede", 0)))
+            if self.por_grupos:
+                figura = generador.figura_de(self.seed, self.clasico.get("figura", "auto"), "psytrance")
+                # Figuras de célula fija: todas las seeds tenían el mismo ritmo; ahora cada una calla otros tiempos.
+                parte = fraseo.suena_parte(f"psy:{self.seed}", self.gestos)
+                for b, notas in enumerate(bloques):
+                    self._cortes.update({b * fraseo.PASOS + q: v / parte for q, v in fraseo.cortes_grupos(notas, f"psy:{figura}:{self.seed}").items()})
+                bloques = []
+            for b, notas in enumerate(bloques):
+                semilla = f"{self.estilo}:{self.seed}" + (f":{b}" if b else "")
+                self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes(notas, semilla, self.gestos).items()})
+        return self._cortes.get(k % (fraseo.PASOS * self._bloques), 0.9)
 
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""
@@ -253,6 +312,8 @@ class Secuencia:
             return (self.seed, self.estilo, self.roll)
         if self.estilo == "psygoa":
             return (self.seed, self.estilo, json.dumps(self.psygoa, sort_keys=True))
+        if self.estilo == "goapsy":
+            return (self.seed, self.estilo, tuple(sorted(self.goapsy.items())), biblioteca.version())
         if self.estilo == "biblioteca":
             return (self.seed, self.estilo, tuple(sorted(self.bib.items())), biblioteca.version())
         if self.estilo == "marbles":
@@ -271,6 +332,7 @@ class Secuencia:
             return
         vuelta = (compas // frase) % n
         otra = generador.clasico(self.seed, pedal=self.pedal, vuelta=vuelta, familia=self.estilo, **self.clasico)
+        otra = generador.completar(otra, self.estilo, generador.figura_de(self.seed, self.clasico.get("figura", "auto"), self.estilo))
         self.patron = generador.con_respuesta(self.patron, otra, frase)
         guardado = getattr(self, "_director_patron", None)
         if guardado is not None:

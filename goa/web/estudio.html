@@ -10,13 +10,15 @@
 <header class="es-top">
   <div class="es-logo">yantra</div>
   <div class="es-titulo"><b>Estudio</b><span id="es-sub">cargando…</span></div>
+  <a href="/taller" style="color:inherit;border:1px solid currentColor;border-radius:8px;padding:4px 10px;text-decoration:none">Taller de escena</a>
   <button type="button" id="es-temas-abrir" title="Tema nuevo, guardar, abrir">Temas</button>
-  <button type="button" id="es-compositor">Compositor</button>
-  <button type="button" id="es-afinar">Afinación / MIDI</button>
+  <button type="button" id="es-fxsinte-abrir" title="Distorsión, chorus o phaser, EQ y macros de los sintes de la Circuit">FX sinte</button>
+  <button type="button" id="es-delay-abrir" title="Delay de la Circuit: todo el tema, por parte y números de sync">Delay</button>
   <label class="es-modo" title="Con el modo prendido, la Raspberry toca el arreglo en vez de generar">
     <input type="checkbox" id="es-modo"> <span>Modo Estudio</span>
   </label>
   <div class="es-reloj" id="es-reloj">—</div>
+  <button type="button" id="es-taller-suena" hidden title="Mientras suena, el Taller tapa la línea de tiempo">■ Parar la escucha del Taller</button>
   <div class="es-acciones">
     <label class="es-ajuste">Rejilla <select id="es-ajuste" title="A qué se ajustan mover, recortar y marcar">
       <option value="64">4 compases</option><option value="32">2 compases</option><option value="16">Compás</option>
@@ -58,6 +60,10 @@
           <div class="es-cab es-cab-arm"><b>Armonía</b><span>clic: editar · borde: mover el límite</span></div>
           <div class="es-carril" id="es-arm"></div>
         </div>
+        <div class="es-fila es-filarm">
+          <div class="es-cab es-cab-arm"><b>Tónica</b><span>clic: editar · arrastrar o borde</span></div>
+          <div class="es-carril" id="es-ton"></div>
+        </div>
         <div id="es-pistas"></div>
         <div class="es-cursor" id="es-cursor" hidden></div>
       </div>
@@ -72,8 +78,17 @@
   </main>
 </div>
 <div class="es-explorador" id="es-temas" hidden></div>
+<div class="es-explorador" id="es-delay" hidden></div>
+<div class="es-explorador" id="es-fxsinte" hidden></div>
 <div class="es-aviso" id="es-aviso" role="status" aria-live="polite"></div>
+<script src="/app/ritmo.js"></script>
+<script src="/app/baterista.js"></script>
+<script src="/app/combinaciones.js"></script>
+<script src="/app/partes.js"></script>
+<script src="/app/modula.js"></script>
+<script src="/app/reparto.js"></script>
+<script src="/app/criar.js"></script>
+<script src="/app/fxsinte.js"></script>
 <script src="/app/estudio.js"></script>
-<script src="/app/compositor.js"></script>
 </body>
 </html>

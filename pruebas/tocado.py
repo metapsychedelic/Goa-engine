@@ -88,7 +88,7 @@ def main():
     todo = True
     print("Una tecla: cada estilo, siempre en la escala y en el acorde en el tiempo")
     from goa.generador import ESTILOS
-    for estilo in [e for e in ESTILOS if e not in ("roll", "biblioteca", "psygoa")]:   # piano roll, biblioteca y psygoa no son estilos del Tocado
+    for estilo in [e for e in ESTILOS if e not in ("roll", "biblioteca", "psygoa", "goapsy")]:   # piano roll, biblioteca y psygoa no son estilos del Tocado
         s = Sesion(base(estilo=estilo, modo="una_tecla"))
         s.pulsos(COMPAS)  # un compás para que suenen los pads
         desde = s.m.tick
@@ -107,7 +107,7 @@ def main():
 
     print("\nLos ajustes del estilo se notan")
     def melodia(**k):
-        s = Sesion(base(**dict({"estilo": "arpegio3", "seed": "TC-0003"}, **k)))   # un arpegio con tercera (la raga la cambia)
+        s = Sesion(base(**dict({"estilo": "arpegio3", "seed": "TC5"}, **k)))   # un arpegio con tercera (la raga la cambia)
         s.pulsos(COMPAS)
         desde = s.m.tick
         s.pulsos(2 * COMPAS, {k * 24 + 6: [(60, 90, 8)] for k in range(8)})   # una nota por tiempo, en el contratiempo

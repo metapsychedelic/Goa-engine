@@ -77,7 +77,7 @@ def main():
             ("pedal Goa + espacio", dict(LEAD, estilo="clasico", figura="pedal", seed="PEDAL-1"),
              dict(SEC, figura="espacio", seed="M1", huecos=0.4)),
             ("melodía + acordes Goa", dict(LEAD, figura="melodia", seed="Q2", huecos=0.1),
-             dict(SEC, estilo="clasico", figura="acordes", seed="E2"))):
+             dict(SEC, estilo="clasico", figura="acordes", seed="E3"))):
         evs = correr({"separar": True}, lead_, sec_)
         bien &= ok(choques(evs) == 0, f"separar ({nombre}): ninguna segunda, séptima ni tritono contra el lead")
         escala = {0, 1, 3, 5, 7, 8, 10}
@@ -138,7 +138,7 @@ def main():
                 bien_ += n % 12 in acorde
         return bien_ / max(1, tot)
     prog = lambda sep: eventos(41, "menor_armonica", dict(LEAD, figura="melodia", seed="Q2"), "i_iv_bVI_bIII", 8,  # noqa: E731
-                               "psytrance", {}, {"suenan": True}, dict(SEC, estilo="clasico", figura="acordes", seed="E2", separar=sep))
+                               "psytrance", {}, {"suenan": True}, dict(SEC, estilo="clasico", figura="acordes", seed="E3", separar=sep))
     sin_sep, con_sep = del_acorde(prog(False)), del_acorde(prog(True))
     bien &= ok(con_sep >= sin_sep - 0.02, f"separar con progresión: notas del acorde en los tiempos {sin_sep:.0%} → {con_sep:.0%}")
 

@@ -10,11 +10,14 @@ from . import armonia, copia, forma, fx, generador
 from .azar import azar as azar_fijo
 from .escalas import Tonalidad
 from .pads import _cerca, progresion_aleatoria, raiz_tension
+from .patches_circuit import Reposo
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO
 
 log = logging.getLogger("goa")
 
 # Circuit Tracks (programmer's reference v3), en el canal de proyecto:
+from . import delay_circuit, fx_circuit
+
 CIRCUIT_ENVIOS = (("reverb_s1", 88), ("reverb_s2", 89), ("delay_s1", 111), ("delay_s2", 112))
 CIRCUIT_CC_FILTRO = 74          # filtro maestro: 0-63 pasa bajos, 64 apagado, 65-127 pasa altos
 CIRCUIT_FILTRO_APAGADO = 64
@@ -315,7 +318,7 @@ class FormaMotor:
             if clave in siguen:
                 continue
             if reposo is not None and valor != reposo:  # None: se queda donde llegó
-                self.enviar(clave[0], "control_change", clave[1], clave[2], reposo)
+                self.enviar(clave[0], "control_change", clave[1], clave[2], Reposo(reposo))
             del self.cc_secuencias[clave]
 
     def _paso_fx(self, paso):
@@ -554,11 +557,18 @@ class FormaMotor:
         poco hacia los de la escena, y en la subida el filtro maestro se abre desde 64
         (apagado) hasta 64 ± filtro_hasta; en el drop vuelve a 64."""
         c = (self.config or {}).get("circuit") or {}
+        self._fx_circuit(c.get("salida", "Circuit"))
+        t = (self.config or {}).get("delay_tema") or {}
+        if t.get("activo"):
+            if not c.get("activo"):   # con la Circuit apagada, el panel solo mueve el delay
+                c = dict(c, activo=True, subida_filtro=False, reverb_s1=-1, reverb_s2=-1, delay_s1=-1, delay_s2=-1)
+            c = dict(c, **{k: v for k, v in t.items() if k != "activo" and v not in ("", -1)})
         if not c.get("activo"):
             self._soltar_filtro_circuit()
             return
         salida, canal = c.get("salida", "Circuit"), int(c.get("canal_control", 16)) - 1
         compases = int(c.get("envios_compases", 4))
+        self._delay_circuit(c, salida, canal)
         for clave, cc in CIRCUIT_ENVIOS:
             objetivo = int(c.get(clave, -1))
             st = self.circuit_envios.get(cc)
@@ -601,6 +611,28 @@ class FormaMotor:
                 self.circuit_filtro = quiero
         else:
             self._soltar_filtro_circuit()
+
+    def _delay_circuit(self, c, salida, canal):
+        """Sync, feedback, width, ratio y slew del delay: se mandan al cambiar (y en cada Start)."""
+        quiero = delay_circuit.parametros(c, (self.config or {}).get("delay_sync"))
+        for numero, valor in quiero:
+            if self.circuit_delay.get(numero) != (salida, canal, valor):
+                for cc, v in delay_circuit.nrpn(numero, valor):
+                    self.enviar(salida, "control_change", canal, cc, v)
+        self.circuit_delay = {n: (salida, canal, v) for n, v in quiero}
+
+    def _fx_circuit(self, salida):
+        """Efectos de cada sinte: se mandan al cambiar, en cada Start y tras cargar un patch."""
+        valores = (self.config or {}).get("fx_circuit")
+        nuevos = {}
+        for n in fx_circuit.SINTES:
+            for clave, v, lista in fx_circuit.de_sinte(valores, n):
+                k = (salida, n - 1, clave)
+                nuevos[k] = v
+                if self.circuit_fx.get(k) != v:
+                    for cc, x in lista:
+                        self.enviar(salida, "control_change", n - 1, cc, x)
+        self.circuit_fx = nuevos
 
     def _soltar_filtro_circuit(self):
         """El filtro maestro de la Circuit vuelve a 64 (apagado) si el motor lo movió."""

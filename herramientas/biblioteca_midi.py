@@ -53,7 +53,7 @@ NOTAS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 NOMBRES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 PACKS = {"chakra": "Chakra", "impact": "Impact", "ghosthack": "Ghosthack", "euphoria": "Euphoria",
-         "apex": "Apex", "analog": "Analog", "progressive": "Prog"}
+         "apex": "Apex", "analog": "Analog", "progressive": "Prog", "goa circuit": "Goa to Psy"}
 
 TIPOS = ("bajo", "riff", "arpegio", "melodia", "acordes", "largas")
 PISTAS_TIPO = [  # (expresión sobre el nombre, tipo)
@@ -452,18 +452,62 @@ def tonos_de_kits(rutas, base):
     return tonos
 
 
+_RE_SYNTH = re.compile(r"^synth [12]\.mid$", re.I)   # proyectos de la Circuit exportados: «Synth 1.mid» y «Synth 2.mid»
+
+
+def tonos_de_circuit(rutas, base):
+    """Los dos sintes de un proyecto de la Circuit comparten tónica: la nota que manda en el bajo (el más grave),
+    si las notas del otro caben en alguna escala sobre ella (≥ 92 %). Si no caben, cada uno se mide solo."""
+    carpetas, tonos = defaultdict(list), {}
+    for ruta in rutas:
+        if _RE_SYNTH.match(os.path.basename(ruta)):
+            carpetas[os.path.dirname(ruta)].append(ruta)
+    for lista in carpetas.values():
+        if len(lista) != 2:
+            continue
+        datos = []
+        for ruta in lista:
+            ppq, pistas = leer_midi(ruta)
+            notas = [n for p in pistas for n in p["notas"] if n[4] != 9]
+            if notas:
+                datos.append((sorted(n[2] for n in notas)[len(notas) // 2], ruta, notas, perfil(notas, ppq)))
+        if len(datos) != 2:
+            continue
+        datos.sort(key=lambda d: d[0])
+        bajo = datos[0][3]
+        t = max(range(12), key=lambda k: bajo[k])
+        if bajo[t] < 0.5 * sum(bajo) or len(datos[0][2]) < 4:
+            continue
+        for _, ruta, _notas, pesos in datos:
+            cubre = {e: sum(pesos[(t + iv) % 12] for iv in ESCALAS[e]) / sum(pesos) - 0.004 * PREFERENCIA.index(e) for e in ESCALAS}
+            mejor = max(cubre, key=cubre.get)
+            if cubre[mejor] >= 0.92 - 0.004 * PREFERENCIA.index(mejor):
+                tonos[ruta] = (t, mejor, "bajo")
+    return tonos
+
+
 def analizar(carpeta, ignorar=("_Yantra_aprendizaje",)):
     clips, errores, rutas = [], [], []
     for raiz, dirs, archivos in os.walk(carpeta):
         dirs[:] = sorted(d for d in dirs if d not in ignorar)
         rutas += [os.path.join(raiz, a) for a in sorted(archivos) if a.lower().endswith((".mid", ".midi"))]
-    tonos = tonos_de_kits(rutas, carpeta)
+    tonos = dict(tonos_de_kits(rutas, carpeta), **tonos_de_circuit(rutas, carpeta))
     for ruta in rutas:
         try:
             clips.extend(analizar_archivo(ruta, carpeta, tonos.get(ruta)))
         except Exception as e:   # un archivo roto no frena el resto
             errores.append(f"{os.path.relpath(ruta, carpeta)}: {e}")
-    return {"version": 1, "clips": clips, "errores": errores}
+    # Los proyectos de la Circuit repiten líneas entre sí: queda una de cada.
+    vistas, unicos = set(), []
+    for c in clips:
+        if _RE_SYNTH.match(os.path.basename(c["archivo"])):
+            c["n"] = f"{c['archivo'].split('/')[-2]} · {c['n']}"
+            clave = json.dumps([c["pk"], c["voces"]])
+            if clave in vistas:
+                continue
+            vistas.add(clave)
+        unicos.append(c)
+    return {"version": 1, "clips": unicos, "errores": errores}
 
 
 def main(argv):

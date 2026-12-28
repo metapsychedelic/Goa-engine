@@ -25,6 +25,7 @@ def ok(cond, texto):
 def base():
     c = normalizar(ejemplo(True))
     a, b = c["secuencia"]
+    a["seed"], b["seed"] = "R0-0", "R0-1"
     tercera = dict(copy.deepcopy(a), nombre="C", estilo="psytrance", figura="riff", posicion="todos",
                    salida="MC-101", canal=5, seed="C-77")
     c["secuencia"].append(tercera)
