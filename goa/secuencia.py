@@ -7,7 +7,7 @@ import json
 import math
 import random
 
-from . import biblioteca, generador, goapsy
+from . import biblioteca, fraseo, generador, goapsy
 from .psygoa import opciones as psygoa_opciones
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
@@ -100,7 +100,7 @@ class Secuencia:
         # Goa clásico: su patrón dura la frase (2 o 4 compases), no `largo`.
         self.clasico = {"figura": cfg.get("figura", "auto"), "frase": int(cfg.get("frase", 2)),
                         "remate": float(cfg.get("remate", 0.5)), "ciclo": int(cfg.get("ciclo", 0)),
-                        "registro": int(cfg.get("registro", 2)), "huecos": float(cfg.get("huecos", 0.5)),
+                        "registro": int(cfg.get("registro", 2)), "huecos": float(cfg.get("huecos", 0.0)),
                         # Figura «piano» (psytrance): ver generador.piano_psy.
                         "piano": {k[6:]: cfg[k] for k in PIANO if k in cfg},
                         # Figura «melodía» (psytrance): el lead (goa/lead.py); el remate usa «remate» como fuerza.
@@ -272,27 +272,20 @@ class Secuencia:
 
     def corte(self, k, i):
         """El número contra el que se mide la densidad en el paso `i` del patrón (`k`: pasos desde que
-        parte la frase): si es menor que la densidad, la nota suena. Con «gestos» en 0 es siempre el
-        mismo y los silencios quedan fijos. Al subirlo, en cada vuelta de la frase de 8 los números se
-        reparten de nuevo entre las notas que suenan: mismos silencios en cantidad, en otro lugar. Unos
-        pocos pasos no se mueven (el ritmo se reconoce) y el uno se cuida más."""
-        propio = lambda j: self.extra[self.patron[j].get("fuente", j) % len(self.extra)]["densidad"]  # noqa: E731
-        if self.gestos <= 0 or self.tal_cual or self.estilo == "roll":
-            return propio(i)
-        if getattr(self, "_corte_de", None) is not self.patron:
-            self._corte_de, self._cortes = self.patron, {}
-        vuelta = k // self.largo % generador.COMPASES_GESTOS
-        if vuelta not in self._cortes:
-            valores = [propio(j) for j in range(len(self.patron))]
-            mueven = [j for j, p in enumerate(self.patron) if p["suena"]
-                      and azar_fijo(f"{self.seed}:espacio:{self.estilo}:{j}") < 1.5 * self.gestos]
-            if vuelta:
-                otros = [valores[j] for j in mueven]
-                random.Random(f"espacios:{self.estilo}:{self.seed}:{vuelta}").shuffle(otros)
-                for j, v in zip(mueven, otros):
-                    valores[j] = v
-            self._cortes[vuelta] = valores
-        return self._cortes[vuelta][i] * (0.35 if k % 16 == 0 else 1.0)
+        parte la frase de 8 compases): si es menor que la densidad, la nota suena (goa/fraseo.py). El
+        step sequencer no frasea: es lo que escribiste."""
+        if self.estilo == "roll":
+            return self.extra[self.patron[i].get("fuente", i) % len(self.extra)]["densidad"]
+        clave = (self.gestos, self.posicion)
+        if getattr(self, "_corte_de", None) is not self.patron or self._corte_clave != clave:
+            self._corte_de, self._corte_clave = self.patron, clave
+            n, notas = len(self.patron), []
+            for q in range(fraseo.PASOS):
+                p = self.patron[(q - self.corrimiento) % n]
+                if p["suena"] and (p.get("libre") or generador.pasa_posicion(self.posicion, q)):
+                    notas.append((q, p.get("cede", 0)))
+            self._cortes = fraseo.cortes(notas, f"{self.estilo}:{self.seed}", self.gestos)
+        return self._cortes.get(k % fraseo.PASOS, 0.9)
 
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""
@@ -322,6 +315,7 @@ class Secuencia:
             return
         vuelta = (compas // frase) % n
         otra = generador.clasico(self.seed, pedal=self.pedal, vuelta=vuelta, familia=self.estilo, **self.clasico)
+        otra = generador.completar(otra, self.estilo, generador.figura_de(self.seed, self.clasico.get("figura", "auto"), self.estilo))
         self.patron = generador.con_respuesta(self.patron, otra, frase)
         guardado = getattr(self, "_director_patron", None)
         if guardado is not None:

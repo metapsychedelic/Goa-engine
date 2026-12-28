@@ -602,7 +602,7 @@ const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ ag
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos) y los silencios de la densidad
 // en otro lugar. 0 = el compás se repite igual.
-const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll", "goapsy", "biblioteca", "psygoa"];   // los que ya traen su frase
+const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll"];   // el step sequencer: suena lo escrito
 // PsyGoaEngine (Gemini): sus 14 especialistas, con escala y macros de cada uno (GET /api/psygoa).
 let PSYGOA = null;
 function controlPsygoa(t) {
@@ -688,9 +688,9 @@ async function rehacerConversa(cambiados) {
 function controlSinte(t) {
   if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
-  if (t.estilo === "goapsy") return controlGoapsy(t);
-  if (t.estilo === "biblioteca") return controlBiblioteca(t);
-  if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
+  if (t.estilo === "goapsy") return [...controlGoapsy(t), VIDA_FRASE];
+  if (t.estilo === "biblioteca") return [...controlBiblioteca(t), VIDA_FRASE];
+  if (t.estilo === "psygoa") return [...controlPsygoa(t), VIDA_FRASE];   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
     (t.control || {}).figura !== "melodia" && ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
     ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA, SIN_VIDA.includes(t.estilo) ? null : VIDA_FRASE, ...extraFigura(t, o)].filter(Boolean);

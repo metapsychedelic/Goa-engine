@@ -2062,7 +2062,9 @@ def crear_servidor(ctx, puerto):
             # justo las pedidas (en el motor son al azar por frase y no se notaban).
             dens = ajustes.pop("densidad", None)
             largo_nota = ajustes.pop("gate", None)
-            if dens is not None:
+            if dens is not None and genera.startswith("sec") and ajustes.get("estilo") != "roll":
+                ajustes["densidad"], dens = float(dens), None      # en las secuencias la densidad es fraseo: la aplica el motor
+            elif dens is not None:
                 ajustes["densidad"] = 1.0
             if genera == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):
                 ajustes["conversa"] = 0.0     # sin lead en ese tramo no hay con quién conversar
@@ -2084,7 +2086,7 @@ def crear_servidor(ctx, puerto):
                         clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
-                                               clip.get("frase", 0), vida=ajustes.get("gestos"))
+                                               clip.get("frase", 0))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
                     salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
@@ -2433,7 +2435,9 @@ def crear_servidor(ctx, puerto):
             for p in (datos.get("pedidos") or [])[:12]:
                 aj = dict(p.get("ajustes") or {})
                 dens, gate = aj.pop("densidad", None), aj.pop("gate", None)
-                if dens is not None:
+                if dens is not None and str(p["motor"]).startswith("sec") and aj.get("estilo") != "roll":
+                    aj["densidad"], dens = float(dens), None       # fraseo, en el motor
+                elif dens is not None:
                     aj["densidad"] = 1.0
                 seed = str(p.get("seed") or "%04X-%04X" % (random.randrange(65536), random.randrange(65536)))[:20]
                 aj["seed"] = seed
@@ -2448,8 +2452,7 @@ def crear_servidor(ctx, puerto):
             out = {}
             for m, r in res.items():
                 dens, gate, seed = extra[m]
-                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0),
-                                       vida=next(p["ajustes"] for p in pedidos if p["motor"] == m).get("gestos"))
+                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
                 out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
                 aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
                 if aj.get("estilo") == "goapsy" and m.startswith("sec"):

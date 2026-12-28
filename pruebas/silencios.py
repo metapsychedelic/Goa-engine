@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from goa import estudio
+from goa import estudio, generador
 from goa.config import normalizar
 
 SEEDS = [f"{k * 2654435761 % 65536:04X}-{k * 40503 % 65536:04X}" for k in range(1, 41)]
@@ -25,7 +25,7 @@ def main():
     fabrica = estudio.de_fabrica(normalizar(tomllib.loads((raiz / "config.ejemplo.toml").read_text("utf-8"))), "sec0")
 
     def notas(estilo, seed, compases=8, **x):
-        return estudio.capturar(fabrica, "sec0", compases, None, dict({"estilo": estilo, "seed": seed, "gestos": 0.5}, **x),
+        return estudio.capturar(fabrica, "sec0", compases, None, dict({"estilo": estilo, "seed": seed, "gestos": 0.5, "densidad": 1.0}, **x),
                                 {"tonica": "F", "escala": "frigio"}, 0, pura=True)["notas"]
 
     def callados(ns):
@@ -53,39 +53,39 @@ def main():
     todo &= ok(set(una) == {1}, "con «gestos» en 0 el compás se repite tal cual")
     mas = [sum(len({tuple((t % 96, n, v, d) for t, n, v, d in notas("rolling", s, gestos=g) if t // 96 == c) for c in range(8)}) for s in SEEDS) / 40 for g in (0.2, 0.5, 1.0)]
     todo &= ok(mas[0] < mas[1] < mas[2], f"y subirlo suma cambios ({', '.join(f'{x:.1f}' for x in mas)} compases distintos de 8)")
-    quitados = [[tuple(t for t, *_ in notas(e, s, densidad=0.7) if t < 96) for s in SEEDS] for e in ("rolling", "arpegio3")]
-    iguales = sum(a == b for a, b in zip(*quitados))
-    todo &= ok(iguales <= 2, f"con densidad 70 % tampoco ({iguales} de 40)")
-    for estilo in ("rolling", "acido", "euclidiano"):
-        def ataques(s, **x):
-            llenos = {t // 6 for t, *_ in notas(estilo, s, gestos=x.get("gestos", 0.5))}
-            suenan = {t // 6 for t, *_ in notas(estilo, s, **x)}
-            return [frozenset(p % 16 for p in llenos - suenan if p // 16 == c) for c in range(8)]
-        quietos = [ataques(s, densidad=0.75, gestos=0.0) for s in SEEDS]
-        vivos = [ataques(s, densidad=0.75) for s in SEEDS]
-        lugares = [sum(len(set(c)) for c in m) / 40 for m in (quietos, vivos)]
-        todo &= ok(lugares[0] == 1 and lugares[1] >= 4, f"{estilo}: densidad 75 %: los silencios caen en {lugares[1]:.1f} dibujos distintos cada 8 compases (con «gestos» en 0, siempre igual)")
-        cuantos = [sum(len(x) for c in m for x in c) / 320 for m in (quietos, vivos)]
-        todo &= ok(abs(cuantos[0] - cuantos[1]) < 0.8, f"{estilo}: y son más o menos los mismos ({cuantos[0]:.1f} y {cuantos[1]:.1f} por compás)")
-        uno = [sum(0 in x for c in m for x in c) / 320 for m in (quietos, vivos)]
-        todo &= ok(uno[1] <= 0.1, f"{estilo}: el uno casi no se pierde ({uno[1]:.0%} de los compases)")
-    niveles = [{t // 6 for t, *_ in notas("acido", "ABCD-1234", densidad=d)} for d in (0.3, 0.6, 0.9, 1.0)]
-    todo &= ok(all(a <= b for a, b in zip(niveles, niveles[1:])), "subir la densidad agrega notas sin cambiar las que hay")
-    # En el Taller y el Estudio la densidad es exacta y se aplica sobre el clip (`estudio.exacto`).
-    for estilo in ("rolling", "arpegio3", "acido"):
-        dibujos, quedan, unos, sube = [], True, 0, True
-        for s in SEEDS:
-            ns = notas(estilo, s)
-            por = {d: estudio.exacto(ns, 8, d, None, s, 1, vida=0.5) for d in (0.5, 0.75, 0.9)}
-            quedan &= all(len(x) == round(len(ns) * d) for d, x in por.items())
-            sube &= all(n in por[0.75] for n in por[0.5]) and all(n in por[0.9] for n in por[0.75])
-            dibujos.append(len({tuple(n[0] % 96 for n in por[0.75] if n[0] // 96 == c) for c in range(8)}))
-            unos += sum(n[0] % 96 < 6 for n in ns) - sum(n[0] % 96 < 6 for n in por[0.75])
-        todo &= ok(quedan and sube, f"{estilo}, clip: quedan justo las notas pedidas y subir la densidad solo agrega")
-        todo &= ok(sum(dibujos) / 40 >= 6 and unos == 0, f"{estilo}, clip al 75 %: {sum(dibujos) / 40:.1f} compases distintos de 8, sin perder el uno")
-    fijo = [estudio.exacto(notas("rolling", s, gestos=0.0), 8, 0.75, None, s, 1, vida=0.0) for s in SEEDS]
-    todo &= ok(all(len({tuple(n[0] % 96 for n in x if n[0] // 96 == c) for c in range(8)}) == 1 for x in fijo), "clip con «gestos» en 0: los silencios quedan fijos")
-    todo &= ok(len({tuple(n[0] for n in x if n[0] < 96) for x in fijo}) >= 30, "y cada seed los pone en otro lugar")
+    # Densidad = fraseo (0.280.0, goa/fraseo.py).
+    fila = lambda ns: [frozenset(t % 96 // 6 for t, *_ in ns if t // 96 == c) for c in range(8)]  # noqa: E731
+    straight = [("rolling", {}), ("arpegio3", {}), ("acido", {}), ("marbles", {})] + [("clasico", {"figura": f}) for f in generador.FIGURAS] + [("psytrance", {"figura": "octavas"})]
+    for estilo, x in straight:
+        todo &= ok(all(len(c) == 16 for s in SEEDS[:12] for c in fila(notas(estilo, s, gestos=0.0, densidad=1.0, **x))), f"{estilo} {x.get('figura', '')}: al 100 % suenan las 16")
+    todo &= ok(all(c == {i for i in range(16) if i % 4 != 1} for s in SEEDS[:12] for c in fila(notas("galope", s, gestos=0.0))), "galope: al 100 % es su galope, sin huecos de más ni rellenos")
+    for estilo, x in (("rolling", {}), ("acido", {}), ("galope", {}), ("psy_chill", {}), ("psytrance", {"figura": "puntillo"}), ("goapsy", {})):
+        partes, sube, dibujos = [], True, 0
+        for s in SEEDS[:15]:
+            lleno = {n[0] // 6 for n in notas(estilo, s, **x)}
+            por = {d: {n[0] // 6 for n in notas(estilo, s, densidad=d, **x)} for d in (0.3, 0.5, 0.75, 0.9)}
+            partes.append([len(por[d]) / len(lleno) / d for d in por])
+            sube &= por[0.3] <= por[0.5] <= por[0.75] <= por[0.9] <= lleno
+            dibujos += len({frozenset(p % 16 for p in por[0.75] if p // 16 == c) for c in range(8)})
+        medias = [sum(c) / len(partes) for c in zip(*partes)]
+        todo &= ok(all(0.9 < m < 1.1 for m in medias) and sube, f"{estilo}: suena la parte pedida y subir la densidad solo agrega ({', '.join(f'{m:.2f}' for m in medias)})")
+        todo &= ok(dibujos / 15 >= 3, f"{estilo} al 75 %: {dibujos / 15:.1f} compases distintos de 8")
+    grupos = []
+    for s in SEEDS:
+        suenan = {n[0] // 6 for n in notas("rolling", s, densidad=0.5)}
+        largos, n = [], 0
+        for p in range(129):
+            if p in suenan and p < 128:
+                n += 1
+            elif n:
+                largos.append(n)
+                n = 0
+        grupos.append(sum(largos) / len(largos))
+    todo &= ok(sum(grupos) / 40 >= 3, f"rolling al 50 %: quedan frases, no notas sueltas (grupos de {sum(grupos) / 40:.1f} notas; al azar serían 2)")
+    todo &= ok(all(len(set(fila(notas("rolling", s, gestos=0.0, densidad=0.75)))) == 1 for s in SEEDS[:15]), "con «gestos» en 0 todos los compases respiran igual")
+    todo &= ok(len({fila(notas("rolling", s, densidad=0.6))[1] for s in SEEDS}) >= 20, "y cada seed respira distinto")
+    piso = sum(all(0 in c for c in fila(notas("rolling", s, densidad=0.5))) for s in SEEDS)
+    todo &= ok(piso >= 38, f"el uno no se pierde al 50 % ({piso} de 40 seeds)")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")

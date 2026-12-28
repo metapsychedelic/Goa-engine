@@ -1081,6 +1081,9 @@ const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
   trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", biblioteca: "Biblioteca (tus MIDIs)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
+// Densidad = fraseo (goa/fraseo.py): 100 % es la línea completa; al bajar se abren aires, no caen notas sueltas.
+const TXT_DENSIDAD = (v) => `${Math.round(v * 100)} % · ${v >= 0.98 ? "línea completa" : v >= 0.85 ? "respiros" : v >= 0.65 ? "pregunta y respuesta" : v >= 0.4 ? "frases con espacio" : "solo motivos"}`;
+const TXT_VIDA = (v) => v === 0 ? "todos los compases iguales" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`;
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
   // del tiempo a los riffs y figuras y sonaban a notas al azar.
@@ -1143,7 +1146,7 @@ function pintarGenerar(cont, obj) {
     cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO),
       ...(aj.estilo === "goapsy" ? controlesGoapsy : controlesBiblioteca)(aj, sel, repintar),
       sel("Velocidad", "pulso", [1, 2, 4], {1: "Completa", 2: "½", 4: "¼"}), sel("Octava", "octava", octavas, nombresOct),
-      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
+      rango("Densidad", "densidad", 0, 1, 0.05, TXT_DENSIDAD), rango("Vida de la frase", "gestos", 0, 1, 0.05, TXT_VIDA),
       el("p", {className: "es-ayuda", textContent: aj.estilo === "goapsy" ? "Una línea de tus packs y su variación: dura 8 compases y trae sus largos y su fuerza. El filtro queda en la modulación del clip (se oye al dejarlo en la pista)." : "Un clip de tus MIDIs en la escala del tema; si es más corto que el tramo, se repite."}));
   } else if (tipo === "secuencia") {
     const s = op.secuencia || {};
@@ -1155,11 +1158,11 @@ function pintarGenerar(cont, obj) {
     }
     cont.append(sel("Posición", "posicion", s.posicion || [], NOMBRES_POS), sel("Velocidad", "pulso", [1, 2, 4, 8], {1: "Normal", 2: "½", 4: "¼", 8: "⅛"}),
       sel("Octava", "octava", octavas, nombresOct), sel("Raga", "raga", s.raga || [""], {"": "Sin raga"}),
-      rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
+      rango("Densidad", "densidad", 0, 1, 0.05, TXT_DENSIDAD), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
     // Fin de frase (automático, como en la app): cae en el último compás de cada frase de la parte.
     const pct = (v) => `${Math.round(v * 100)} %`;
     if (aj.estilo !== "roll" || G.todo)
-      cont.append(rango("Vida de la frase", "gestos", 0, 1, 0.05, (v) => v === 0 ? "el compás se repite igual" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás, y los silencios de la densidad cambian de lugar" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`));
+      cont.append(rango("Vida de la frase", "gestos", 0, 1, 0.05, TXT_VIDA));
     const fin = [sel("Frase de", "fusas_frase", [2, 4, 8, 16], {2: "2 compases", 4: "4 compases", 8: "8 compases", 16: "16 compases"}),
       rango("Remate en fusas", "fusas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`),
       rango("Variación al final", "operadores", 0, 1, 0.05, (v) => `${pct(v)} de las frases`)];
@@ -1291,14 +1294,14 @@ function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
   if (tipo === "secuencia" && aj.estilo === "psygoa" && !G.todo) {
     // El original trae su ritmo, sus largos y sus slides: nada de densidad, largo de nota, posición, velocidad ni remates.
-    for (const k of ["densidad", "gate", "posicion", "raga", "gestos", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    for (const k of ["densidad", "gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     aj.psygoa_guia = aj.psygoa_guia || "yantra";
     aj.psygoa_compases = aj.psygoa_compases || 4;
     if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
     return aj;
   }
   if (tipo === "secuencia" && ["goapsy", "biblioteca"].includes(aj.estilo) && !G.todo) {
-    for (const k of ["gate", "posicion", "raga", "gestos", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    for (const k of ["gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     return aj;
   }
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }

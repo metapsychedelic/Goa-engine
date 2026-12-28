@@ -33,6 +33,7 @@ def main():
         distintos = len({clave(p) for p in pats})
         ritmos = len({tuple((x["suena"], x.get("sostener"), x.get("gate_mult")) for x in p) for p in pats})   # ataques y largos
         minimo_ritmos = 4 if figura in ("pulsos", "mantra", "piano") else 15   # negras sostenidas: el ritmo es la figura
+        minimo_ritmos = {"tresillo": 1, "octavas": 2, "rafaga": 4}.get(figura, minimo_ritmos)   # 100 % de densidad: su dibujo completo (el ritmo cambia al bajarla)
         bien &= ok(distintos >= 33 and ritmos >= minimo_ritmos and all(any(x["suena"] for x in p) for p in pats),
                    f"{estilo}{' · ' + figura if figura else ''}: {distintos} versiones, {ritmos} ritmos")
     pat = g.generar("goa", "rolling", 16, 0.5)

@@ -729,7 +729,7 @@ def _psy_pulsos(rng, frase, remate, huecos, rr):
             t = i // 4
             g, o = (u, 1) if t == 3 else (0, octavas[t])
             p = _paso(g, o, acento=(t == 0))
-            p["sostener"] = 4 if huecos < 0.5 else 2   # negras sostenidas (o corcheas con aire)
+            p["sostener"] = 4 if 0 < huecos < 0.5 else 2   # corcheas con aire (o negras sostenidas)
             resultado.append(p)
     return resultado
 
@@ -1264,7 +1264,7 @@ COLOR_SEED = {0: 1.5, 1: 2.0, 2: 3.0, 3: 2.0, 4: 2.5, -1: 3.0, 6: 1.0}   # grado
 LLENA = 13
 
 
-def variar_seed(patron, seed, lento=False, estilo=""):
+def variar_seed(patron, seed, lento=False, estilo="", figura=""):
     if not patron:
         return patron
     rng = random.Random(f"varia:{estilo}:{seed}")
@@ -1278,7 +1278,7 @@ def variar_seed(patron, seed, lento=False, estilo=""):
     llena = por_compas >= LLENA and not sostenidas
     quitar, agregar, octavas, colores = set(), set(), set(), {}
     largos = {}
-    if llena:
+    if llena or (por_compas >= 6 and not sostenidas):
         if rng.random() < 0.65:     # articulación: qué notas del ciclo van llenas y cuáles cortas
             ciclo = rng.choice((3, 4, 6, 8, 16))
             llenas = set(rng.sample(range(ciclo), max(1, round(ciclo * rng.choice((0.25, 0.4, 0.6))))))
@@ -1286,7 +1286,7 @@ def variar_seed(patron, seed, lento=False, estilo=""):
     if por_compas >= 3 and estilo != "clasico" and (not llena or estilo == "psytrance"):
         k = min(len(lugares) - 1, rng.choice((0, 1, 1, 2, 2, 3)), max(1, int(por_compas * 0.4)))
         quitar = set(rng.sample(lugares, k))
-    if not sostenidas and not llena:
+    if not sostenidas and not llena and estilo != "galope":      # el galope es su silencio: no se rellena
         huecos = sorted({pos(i) for i in range(len(patron)) if not patron[i]["suena"]
                          and (patron[i - 1]["suena"] or patron[(i + 1) % len(patron)]["suena"])} - quitar)
         if huecos:
@@ -1304,12 +1304,14 @@ def variar_seed(patron, seed, lento=False, estilo=""):
     for i, p in enumerate(patron):
         q = dict(p)
         if q["suena"] and pos(i) in quitar:
-            q["suena"] = False
+            if lento or figura in ("pulsos", "espacio", "mantra", "piano"):
+                q["suena"] = False     # las de notas largas: la seed sigue eligiendo cuáles faltan
+            q["cede"] = 0.35       # con la densidad al 100 % suena; al bajarla es de las primeras en irse
         elif not q["suena"] and pos(i) in agregar:
             vecina = patron[i - 1] if patron[i - 1]["suena"] else patron[(i + 1) % len(patron)]
             if vecina["suena"]:
                 q = {k: v for k, v in vecina.items() if k not in ("fuente", "acento", "sostener", "retraso")}
-                q.update(suena=True, acento=False, gate_mult=0.55)
+                q.update(suena=True, acento=False, gate_mult=0.55, cede=0.3)
         if q["suena"]:
             if pos(i) in octavas:
                 q["octava"] = 0 if q.get("octava", 0) > 0 else q.get("octava", 0) + 1
@@ -1322,6 +1324,33 @@ def variar_seed(patron, seed, lento=False, estilo=""):
         nuevo.append(q)
     if not any(q["suena"] for q in nuevo):
         return patron
+    return nuevo
+
+
+# --- 100 % de densidad = la línea completa (0.280.0) ---
+# En estos estilos suenan las 16 semicorcheas; los pasos que el estilo dejaba en silencio van sin acento
+# y son los primeros en irse al bajar la densidad (`cede`, ver goa/fraseo.py). En los demás el ritmo es
+# el estilo (galope, euclidiano, puntillo…): 100 % es su dibujo completo, sin huecos de más.
+STRAIGHT = ("acido", "clasico")      # marbles tiene su propia perilla «Notas» (de fábrica, 100 %)
+
+
+def completar(patron, estilo, figura=""):
+    if not (estilo in STRAIGHT or (estilo == "psytrance" and figura == "octavas")):
+        return patron
+    if not any(p["suena"] for p in patron) or any(p.get(k) for p in patron for k in ("sostener", "retraso", "libre")):
+        return patron
+    nuevo = [dict(p) for p in patron]
+    previo = next(p for p in reversed(patron) if p["suena"])
+    for p, q in zip(patron, nuevo):
+        if p["suena"]:
+            previo = p
+            continue
+        if estilo != "acido":      # este ya trae su nota en los pasos callados
+            q.update(grado=previo["grado"], octava=previo.get("octava", 0))
+        q.update(suena=True, acento=False, slide=False, cede=0.5)
+        if "pref_acento" in q:
+            q.update(pref_acento=0.3, pref_slide=0.0)
+        q.setdefault("gate_mult", 0.8)
     return nuevo
 
 
@@ -1367,7 +1396,7 @@ def gestos(patron, seed, estilo, cantidad=0.5):
                 bolsa.pop(g, None)          # no el mismo gesto dos veces seguidas
             if respiros >= 2 or not cierre:
                 bolsa.pop("respiro", None)
-            if len(suena) == 16:
+            if len(suena) == 16 or estilo == "galope":
                 bolsa.pop("relleno", None)
             gesto = _elegir(rng, bolsa)
             largo = {"octava": rng.choice((1, 2, 3)), "vecina": 1, "acentos": 16, "corte": rng.choice((3, 4, 6)),
@@ -1462,12 +1491,14 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
         patron = clasico(seed, pedal=pedal, **opciones)
         if any(p.get("libre") for p in patron):
             return patron   # el lead ya trae su fraseo de 16 compases: callar por lugar del compás le rompería la frase
-        return variar_seed(patron, seed, estilo=estilo)
+        figura = figura_de(seed, opciones.get("figura", "auto"), estilo)
+        return completar(variar_seed(patron, seed, estilo=estilo, figura=figura), estilo, figura)
     if estilo in ("rolling", "galope", "psy_chill", "arpegio3", "largas", "ambient", "euclidiano"):
         lento = estilo in ("largas", "ambient")
         patron = variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=lento, estilo=estilo)
         return _sostenidas(patron) if lento else patron
-    return _generar(seed, estilo, largo, pedal, caracter, inercia, estricto, marbles)
+    patron = _generar(seed, estilo, largo, pedal, caracter, inercia, estricto, marbles)
+    return patron if estricto and estilo == "acido" else completar(patron, estilo)   # el ácido estricto trae sus 13-14 notas
 
 
 def _generar(seed, estilo, largo, pedal, caracter="", inercia=0.0, estricto=False, marbles=None):
@@ -1661,7 +1692,7 @@ MARBLES_UMBRALES = (0, 16, 32, 64, 128, 192, 255)
 # más alto que en su menor): tónica, 5.ª, 3.ª y 7.ª, ♭2, 4.ª y 6.ª.
 MARBLES_PESOS = {0: 255, 4: 192, 2: 128, 6: 128, 1: 96, 3: 64, 5: 32}
 MARBLES_RANGO = 7          # grados hacia cada lado de la raíz (una octava)
-MARBLES_DEFECTO = {"dispersion": 0.5, "sesgo": 0.5, "pasos": 0.6, "notas": 0.7}
+MARBLES_DEFECTO = {"dispersion": 0.5, "sesgo": 0.5, "pasos": 0.6, "notas": 1.0}
 
 
 def marbles_parametros(dispersion, sesgo):

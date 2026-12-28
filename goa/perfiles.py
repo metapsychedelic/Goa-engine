@@ -67,7 +67,7 @@ def medir(cfg, compases=COMPASES):
         i = _indice(s, paso)
         p = s.patron[i]
         x = s.extra[p.get("fuente", i) % len(s.extra)]
-        if (not p.get("suena") or x["densidad"] >= s.densidad
+        if (not p.get("suena") or s.corte(paso // s.pulso, i) >= s.densidad
                 or not generador.pasa_posicion(s.posicion, paso // s.pulso)
                 or celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro) == "-"):
             continue

@@ -793,7 +793,7 @@ ESQUEMA_SECUENCIA = {
     "ciclo": (int, 0, 0, 7),
     "registro": (int, 2, 1, 3),
     "variar": (float, 0.0, 0.0, 1.0),       # respuestas distintas en cada vuelta de la frase (0 = siempre la misma)
-    "huecos": (float, 0.5, 0.0, 1.0),       # psytrance: de la máscara de riff más llena a la más vacía
+    "huecos": (float, 0.0, 0.0, 1.0),       # psytrance: de la máscara de riff más llena a la más vacía
     # Psytrance «piano» (generador.piano_psy): golpes de notas del acorde en un ciclo de 4 compases.
     "piano_forma": (str, "seed", None, ("seed",) + generador.FORMAS_PIANO),
     "piano_ritmo": (str, "seed", None, ("seed",) + generador.RITMOS_PIANO),
@@ -901,7 +901,7 @@ ESQUEMA_SECUENCIA = {
     "marbles_dispersion": (float, 0.5, 0.0, 1.0),
     "marbles_sesgo": (float, 0.5, 0.0, 1.0),
     "marbles_pasos": (float, 0.6, 0.0, 1.0),
-    "marbles_notas": (float, 0.7, 0.0, 1.0),
+    "marbles_notas": (float, 1.0, 0.0, 1.0),
     # Canon: la secuencia lee a otra (idea de Fugue Machine).
     "canon": (bool, False, None, None),
     "canon_de": (int, 0, 0, 7),               # índice de la secuencia que lee (0 = A)
