@@ -3,6 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Tramos y tónica (0.287.0)
+
+- [ ] Repartir → «Otra seed y estilo», y en Toque → «Largo · N tramos» para igualarlos. Después mueve Largo.
+- [ ] Abre tus bloques de Tónica: si sale «Ojo», aprieta Corregir y compara de oído.
+
 ## Secuencias ordenadas (0.286.0)
 
 - [ ] Secuencia → Ritmo y Toque: mueve Densidad y Largo en varios estilos, en Gemini y en un tema traído. ¿Se oye el cambio sin perder las notas?

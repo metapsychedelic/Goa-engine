@@ -74,7 +74,7 @@ header .d{margin-left:auto}
 
 
 #div{flex:none;height:7px;cursor:ns-resize;touch-action:none;background:var(--bg)}#div:hover{background:var(--accbg)}
-#abajo{user-select:none;-webkit-user-select:none;flex:none;max-height:35%;overflow:auto;border-top:2px solid var(--acc);background:var(--panel);padding:7px 14px 9px}
+#abajo{user-select:none;-webkit-user-select:none;flex:none;height:36%;overflow:auto;border-top:2px solid var(--acc);background:var(--panel);padding:7px 14px 9px}
 #abajo .cab{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px;min-height:34px}
 #abajo .cab .fin{margin-left:auto}
 #abajo h3{margin:0;font-size:17px}
@@ -101,7 +101,7 @@ header .d{margin-left:auto}
 #aviso{color:var(--ink);font-size:13px}
 #guiad{border:1px solid var(--acc);border-radius:12px;background:var(--panel);color:var(--ink);max-width:600px;width:calc(100% - 32px);padding:18px 20px}
 #guiad::backdrop{background:#0008}#guiad h2{margin:0 0 8px;font-size:20px}#guiad li{margin:7px 0}
-@media(max-width:860px){#abajo{max-height:none}}
+@media(max-width:860px){#abajo{height:auto}}
 @media(max-width:560px){.fs{--c:1!important;grid-template-rows:none;grid-auto-flow:row}.teclas{display:none}}
 @media(pointer:coarse){.fi select,.fi input:not([type=range]),.bl .f button,.oct button,.hist button{min-height:42px}}
 

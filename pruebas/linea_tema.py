@@ -231,6 +231,21 @@ def main():
         quieto()
         revisa("las pistas se pueden plegar", js("$('lt-pistas').style.display") == "none")
         pg.click("#lt-plega")
+        # Los recorridos de tónica son los del Estudio: grados de la escala, no semitonos
+        js("(() => { const s = S(); cambia(() => { s.bl = s.bl.filter((b) => b.k !== 'ton'); s.bl.push({id: 'tonp', k: 'ton', a: 0, b: s.compases * 16, on: true, d: {notas: [0, -1, 0], cada: 2, fase: 0, modo: 'notas', acordes: false, anuncia: true}}); }); U.que = 'bloque'; U.bl = 'tonp'; todo(); })()")
+        quieto()
+        iv = js("E.escalas[D.tema.escala]")
+        bien = [-((-iv[g % 7]) % 12) for g in (0, -1, 0)]
+        bien = [x + 12 if x < -7 else x for x in bien]
+        foto("tonica")
+        pg.click("#corrige-ton")
+        quieto()
+        revisa("un recorrido viejo se corrige a los grados de la escala", js("BL().d.notas") == bien, (js("BL().d.notas"), bien))
+        pg.fill("#c-bloque-Notas", "F# E C#")
+        pg.keyboard.press("Tab")
+        quieto()
+        ton = js("NOTA.indexOf(D.tema.tonica)")
+        revisa("se pueden escribir las notas", [(ton + x) % 12 for x in js("BL().d.notas")] == [6, 4, 1], js("BL().d.notas"))
         cuad = js("(() => { let t = performance.now(); for (let i = 0; i < 60; i++) Linea.pinta(); return (performance.now() - t) / 60; })()")
         print(f"      dibujarla cuesta {cuad:.2f} ms")
         revisa("sin errores en la página", not errores, errores)

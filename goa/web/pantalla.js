@@ -428,7 +428,7 @@ function filas(s) {
 }
 // La pista abierta se ve entera al elegirla o al cambiar el alto del panel, carril de fuerza o curva incluido.
 function aLaVista() {
-  const C = $("centro"), c = $("cv-" + U.fila), k = [U.esc, U.fila, C.clientHeight].join(); if (movil() || !c || U.vk === k) return;
+  const C = $("centro"), c = $("cv-" + U.fila), k = [U.esc, U.fila, C.clientHeight, c && c.offsetHeight].join(); if (movil() || !c || U.vk === k) return;
   U.vk = k; const R = C.getBoundingClientRect(), a = R.top + $("fijo").offsetHeight, r = c.getBoundingClientRect(), y = r.top - 29;
   if (r.bottom > R.top + C.clientHeight) C.scrollTop += Math.min(r.bottom - R.top - C.clientHeight, y - a); else if (y < a) C.scrollTop += y - a;
 }
