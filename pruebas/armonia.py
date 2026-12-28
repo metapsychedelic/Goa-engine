@@ -67,7 +67,9 @@ if __name__ == "__main__":
     todo &= ok(correr(cfg, compases=16)[0] == salida, "misma variante, misma salida")
 
     cfg = armar(cambia_cada=8)
+    respiro, generador.RESPIRO = generador.RESPIRO, 0   # sin el respiro del final de la frase
     notas = de_secuencia(correr(cfg, compases=8)[0], cfg)
+    generador.RESPIRO = respiro
     compases = [[(t % 96, n) for t, n in notas if t // 96 == c] for c in range(1, 7)]
     todo &= ok(all(c == compases[0] for c in compases), "con el mismo acorde, el motivo se repite igual (no varía al azar)")
 
@@ -225,7 +227,7 @@ if __name__ == "__main__":
     for modo in ("libre", "guiada"):
         cfg = armar(modo=modo, tension=1.0, secuencia=True, progresion="i_bII")
         cfg["musica"]["escala"] = "frigio_dominante"
-        cfg["secuencia"][0].update(escala_color="persa", densidad=1.0, posicion="todos", estilo="psy_chill")
+        cfg["secuencia"][0].update(escala_color="persa", densidad=1.0, posicion="todos", estilo="psy_chill", seed="P0x")
         cfg = normalizar(cfg)
         salida, _ = correr(cfg, compases=8)
         sec = {n % 12 for _, n in de_secuencia(salida, cfg)}

@@ -1986,6 +1986,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
 
     m = Motor(c, enviar)
     ref["m"] = m
+    m.origen_frase = previos - en   # el respiro de la seed cae en el último compás de cada cuatro de la parte
     if motor_id == "bajo":
         m.lead_externo = _lead_de_clip(lead, previos, bloque["tono"] if bloque else 0)
     m.start()
@@ -2111,6 +2112,7 @@ def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
 
     mo = Motor(c, enviar)
     ref["m"] = mo
+    mo.origen_frase = previos
     mo.start()
     total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):

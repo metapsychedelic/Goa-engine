@@ -256,7 +256,7 @@ class Secuencia:
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
-        self.extra = generador.extras(self.seed, self.largo)
+        self.extra = generador.extras(self.seed, self.largo, self.estilo)
         self.dejavu_base = None   # con Déjà vu: el patrón propio (el que muta); self.patron es su variante
 
     def firma(self):

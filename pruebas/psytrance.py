@@ -59,11 +59,11 @@ def main():
     todo &= ok(all(t % 24 == 0 for t in largos), "una nota por tiempo, en la negra")
 
     print("\nMísticas")
-    evs = eventos(44, "frigio", dict(figura="tresillo", seed="M1", frase=2, remate=0.0), None, 2, "psytrance")
+    evs = eventos(44, "frigio", dict(figura="tresillo", seed="T0x", frase=2, remate=0.0), None, 2, "psytrance")
     ons = sorted(t for s, t, ti, n, v in evs if s == "LEAD" and ti == "note_on")
     rel = [t - ons[0] for t in ons[:3]]
     todo &= ok(rel == [0, 8, 16], f"tresillo de corchea: pulsos {rel} (0, 8, 16 de la negra)")
-    evs = eventos(45, "frigio", dict(figura="mantra", seed="M1", frase=4, raga="hijaz", ornamentos=0.0), None, 4, "psytrance")
+    evs = eventos(45, "frigio", dict(figura="mantra", seed="H0x", frase=4, raga="hijaz", ornamentos=0.0), None, 4, "psytrance")
     canto = [n % 12 for s, t, ti, n, v in evs if s == "LEAD" and ti == "note_on" and t >= 3 * 96 + evs[0][1]]
     todo &= ok({10, 1} <= set(canto), "mantra con Hijaz canta el ♭2 y la 3.ª mayor (segunda aumentada)")
     p = g.clasico("M1", "espacio", 2, familia="psytrance")

@@ -31,7 +31,7 @@ def main():
     for estilo, figura in casos:
         pats = [g.generar(s, estilo, 16, 0.5, clasico_opciones={"figura": figura} if figura else None) for s in SEEDS]
         distintos = len({clave(p) for p in pats})
-        ritmos = len({tuple(x["suena"] for x in p) for p in pats})
+        ritmos = len({tuple((x["suena"], x.get("sostener"), x.get("gate_mult")) for x in p) for p in pats})   # ataques y largos
         minimo_ritmos = 4 if figura in ("pulsos", "mantra", "piano") else 15   # negras sostenidas: el ritmo es la figura
         bien &= ok(distintos >= 33 and ritmos >= minimo_ritmos and all(any(x["suena"] for x in p) for p in pats),
                    f"{estilo}{' · ' + figura if figura else ''}: {distintos} versiones, {ritmos} ritmos")

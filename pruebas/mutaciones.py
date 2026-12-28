@@ -53,6 +53,8 @@ def ok(condicion, texto):
 
 if __name__ == "__main__":
     todo = True
+    from goa import generador as _g
+    respiro, _g.RESPIRO = _g.RESPIRO, 0   # sin el respiro del final de la frase: aquí se mide solo la mutación
     for estilo in ("rolling", "galope", "arpegio3", "acido"):
         fijo = correr({"estilo": estilo, "mutacion": 0.0})
         muta = correr({"estilo": estilo, "mutacion": 0.8, "mutar_cada": 2})
@@ -93,7 +95,7 @@ if __name__ == "__main__":
     pegados = []
     for estilo in generador.ESTILOS:
         for pedal in (0.0, 0.5, 0.8, 0.95):
-            for seed in ("A1", "B2", "C3"):
+            for seed in ("M10x", "M20x", "M30x"):
                 patron = generador.generar(seed, estilo, 16, pedal)
                 if not any(p["suena"] for p in patron):
                     continue

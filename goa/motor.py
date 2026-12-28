@@ -87,6 +87,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.base = None            # la configuración que pidió la app (sin energía ni transición)
         self.conductor = forma.Conductor()
         self.director = Director()
+        self.origen_frase = 0       # al generar un clip: los compases de arranque que se descartan
         self.origen_progresion = 0  # compás donde parte la progresión de los pads
         self.puente = None          # (tonalidad nueva, base de los pads, paso del cambio) durante un acorde puente
         self.version_base = 0       # sube cuando la canción cambia de parte (la app se recarga)
@@ -1227,6 +1228,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
             umbral = s.densidad if v is None else v.umbral_densidad(s, s.densidad)
+            if p.get("respiro") and (paso // 16 - self._origen_turno() - self.origen_frase) % 4 == 3:
+                pasa = False   # el respiro de la seed: solo al final de la frase de 4 compases
             if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
                     or not p["suena"] or x["densidad"] >= umbral))):
                 s.slide_previo = False
@@ -1378,6 +1381,9 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 else:
                     g = p["roll_gate"] if p.get("roll_gate") is not None else gate
                     duracion = max(1, round(largo_t * g) - (1 if g >= 0.98 else 0))
+            elif p.get("hasta_otra") and not slide:
+                # Largas y ambient: hasta la nota siguiente; con menos gate del de fábrica, más corta.
+                duracion = max(1, round(p["sostener"] * TICKS_POR_PASO * min(1.0, gate / 0.55)) - 1)
             elif p.get("sostener") and not slide:
                 # Nota sostenida del patrón (pulsos del psytrance): dura varios pasos.
                 duracion = max(1, round(p["sostener"] * TICKS_POR_PASO) - 1)

@@ -1254,10 +1254,23 @@ def _orden_azar(seed, vuelta, largo):
 COLOR_SEED = {0: 1.5, 1: 2.0, 2: 3.0, 3: 2.0, 4: 2.5, -1: 3.0, 6: 1.0}   # grados de TRANSICIONES (la mutación los sigue)
 
 
-def variar_seed(patron, seed, lento=False):
+# Desde 0.279.0 esta capa no deja agujeros fijos. Antes callaba 0-3 lugares del compás con un azar
+# que no miraba el estilo: rolling, arpegio 3 y clásico salían con los mismos silencios para la
+# misma seed, repetidos en cada compás (33 de 40 seeds). Ahora el azar es de cada estilo y:
+# - una línea llena (LLENA notas o más por compás) no calla: liga (la nota de antes se sostiene
+#   sobre el paso), cambia el largo de algunas notas y, en algunas seeds, respira al final de la
+#   frase (`respiro`: el motor lo aplica solo en el 4.º compás de cada cuatro);
+# - las figuras del clásico con silencios propios conservan los suyos, sin otros encima;
+# - los demás ritmos (galope, psy chill, psytrance, euclidiano…) siguen moviendo sus silencios.
+LLENA = 13
+RESPIRO = 0.4      # cuántas seeds respiran al final de la frase
+LIGADAS = {"rolling": (0, 0, 0, 1, 1, 2), "arpegio3": (0, 0, 1, 1, 2, 3)}
+
+
+def variar_seed(patron, seed, lento=False, estilo=""):
     if not patron:
         return patron
-    rng = random.Random(f"varia:{seed}")
+    rng = random.Random(f"varia:{estilo}:{seed}")
     pos = lambda i: i % 16
     suenan = [i for i, p in enumerate(patron) if p["suena"]]
     if len(suenan) < 2:
@@ -1265,16 +1278,29 @@ def variar_seed(patron, seed, lento=False):
     lugares = sorted({pos(i) for i in suenan})
     por_compas = len(suenan) / max(1, (len(patron) + 15) // 16)
     sostenidas = any(p.get("sostener") or p.get("retraso") for p in patron)
+    llena = por_compas >= LLENA and not sostenidas
     quitar, agregar, octavas, colores = set(), set(), set(), {}
-    if por_compas >= 3:
+    ligar, largos, respiro = set(), {}, set()
+    if llena:
+        # Nunca el uno, ni el paso que sigue a un bombo (en contratiempo la nota de antes no suena).
+        for q in rng.sample([q for q in lugares if q and q % 4 != 1], rng.choice(LIGADAS.get(estilo, (0, 0, 1, 1, 2)))):
+            if not {q - 1, q + 1} & ligar:
+                ligar.add(q)
+        if rng.random() < 0.65:     # articulación: qué notas del ciclo van llenas y cuáles cortas
+            ciclo = rng.choice((3, 4, 6, 8, 16))
+            llenas = set(rng.sample(range(ciclo), max(1, round(ciclo * rng.choice((0.25, 0.4, 0.6))))))
+            largos = {q: 1.7 if q % ciclo in llenas else 0.8 for q in range(16)}
+        if rng.random() < RESPIRO:
+            respiro = set(rng.choice(((15,), (14, 15), (13, 14), (13, 14, 15))))
+    elif por_compas >= 3 and estilo != "clasico":
         k = min(len(lugares) - 1, rng.choice((0, 1, 1, 2, 2, 3)), max(1, int(por_compas * 0.4)))
         quitar = set(rng.sample(lugares, k))
-    if not sostenidas:
+    if not sostenidas and not llena:
         huecos = sorted({pos(i) for i in range(len(patron)) if not patron[i]["suena"]
                          and (patron[i - 1]["suena"] or patron[(i + 1) % len(patron)]["suena"])} - quitar)
         if huecos:
             agregar = set(rng.sample(huecos, min(len(huecos), rng.choice((0, 1, 1, 2, 2) if not lento else (0, 1)))))
-    resto = [q for q in lugares if q not in quitar]
+    resto = [q for q in lugares if q not in quitar and q not in ligar]
     if resto:
         octavas = set(rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))))
         for q in rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))):
@@ -1300,10 +1326,26 @@ def variar_seed(patron, seed, lento=False):
                 q["grado"] = colores[pos(i)]
         if acentos is not None and q["suena"]:
             q["acento"] = pos(i) in acentos
+        if q["suena"] and largos and "gate_mult" not in q:
+            q["gate_mult"] = largos[pos(i)]
+        if pos(i) in respiro:
+            q["respiro"] = True
         nuevo.append(q)
+    for i, q in enumerate(nuevo):
+        if q["suena"] and i and pos(i) in ligar and nuevo[i - 1]["suena"]:
+            nuevo[i - 1]["sostener"] = 2
+            q.update(suena=False, acento=False)
     if not any(q["suena"] for q in nuevo):
         return patron
     return nuevo
+
+
+def _sostenidas(patron):
+    """Largas y ambient: cada nota dura hasta la siguiente (`hasta_otra`: el gate la acorta)."""
+    suenan = [i for i, p in enumerate(patron) if p["suena"]]
+    for i, j in zip(suenan, suenan[1:] + [suenan[0] + len(patron)] if suenan else ()):
+        patron[i] = {k: v for k, v in patron[i].items() if k != "gate_mult"} | {"sostener": j - i, "hasta_otra": True}
+    return patron
 
 
 # --- Lo que decide la seed: ver goa/anclas.py ---
@@ -1334,9 +1376,11 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
         patron = clasico(seed, pedal=pedal, **opciones)
         if any(p.get("libre") for p in patron):
             return patron   # el lead ya trae su fraseo de 16 compases: callar por lugar del compás le rompería la frase
-        return variar_seed(patron, seed)
+        return variar_seed(patron, seed, estilo=estilo)
     if estilo in ("rolling", "galope", "psy_chill", "arpegio3", "largas", "ambient", "euclidiano"):
-        return variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=estilo in ("largas", "ambient"))
+        lento = estilo in ("largas", "ambient")
+        patron = variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=lento, estilo=estilo)
+        return _sostenidas(patron) if lento else patron
     return _generar(seed, estilo, largo, pedal, caracter, inercia, estricto, marbles)
 
 
@@ -1385,7 +1429,7 @@ def _generar(seed, estilo, largo, pedal, caracter="", inercia=0.0, estricto=Fals
 # fijo: con el pedal, la mitad volvía a la raíz y las seeds sonaban parecidas. Ahora la seed
 # elige un motivo corto (3 a 8 notas) que se repite sobre el ritmo del estilo (con 3 o 5 notas
 # sobre un ritmo de 4 se corre y hace un gancho largo), su registro (octavas), su contorno,
-# dónde cae el acento, algún silencio y una respuesta al final del compás. El ritmo base
+# dónde cae el acento y una respuesta al final del compás. El ritmo base
 # del estilo no cambia: rolling sigue siendo rolling.
 LARGOS_MOTIVO = {3: 3.0, 4: 2.0, 5: 2.5, 6: 2.0, 8: 1.5}
 CONTORNOS = ("libre", "sube", "baja", "ola")
@@ -1440,15 +1484,9 @@ def _motivo(rng, estilo, largo, pedal, caracter, inercia):
         respuesta = respuesta[1:] + respuesta[:1]   # la respuesta no empieza en la raíz
     # Acento: el del estilo o en el comienzo del motivo.
     acento_motivo = rng.random() < 0.4
-    # Silencios: hasta 2 pasos que no son tiempo fuerte (no en psy chill: es su ritmo).
-    callar = set()
-    if estilo != "psy_chill" and largo >= 8:
-        for _ in range(rng.choice((0, 0, 1, 2))):
-            callar.add(rng.choice([i for i in range(largo) if i % 4]))
     patron, k = [], 0
     inicio_respuesta = largo - 4 if largo >= 12 else largo
     for i, (suena, acento) in enumerate(ritmo):
-        suena = suena and i not in callar
         if i >= inicio_respuesta and respuesta:
             j = k % 3
             grado, octava = respuesta[j], 0
@@ -1690,7 +1728,7 @@ def variante_dejavu(base, seed, k, cambio, que="ambos", pedal=0.5, fraseado=Fals
     return nuevo
 
 
-def extras(seed, largo):
+def extras(seed, largo, estilo=""):
     """Valores al azar fijos por paso, uno por cada control de afinación.
 
     Como cada paso tiene su número fijo, subir la densidad (o los slides,
@@ -1699,7 +1737,9 @@ def extras(seed, largo):
     """
     rng = random.Random(f"extras:{seed}")
     largo = max(largo, 16)  # el ácido referencia pasos de su compás de 16
-    return [{"densidad": rng.random(), "slide": rng.random(), "acento": rng.random(),
+    # Qué notas quita la densidad: propio de cada estilo (si no, al bajarla todos quedaban con los mismos huecos).
+    quita = random.Random(f"densidad:{estilo}:{seed}")
+    return [{"densidad": quita.random(), "slide": rng.random(), "acento": rng.random(),
              "salto": rng.random(), "direccion": 1 if rng.random() < 0.7 else -1,
              "repeticion": rng.random(), "larga": rng.random()} for _ in range(largo)]
 
