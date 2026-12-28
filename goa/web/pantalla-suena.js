@@ -23,7 +23,7 @@ async function toca() {
 const boton_ = () => { $("play").textContent = (maq() ? U.tocando : web) ? "■ Parar" : "▶ Tocar"; };
 function sigue() {
   if (tic) return; let n = 0;
-  tic = setInterval(async () => { if (document.hidden && n++ % 8) return; try { est = await api("/api/estudio/estado"); est.en = performance.now(); if (!est.activo) { U.tocando = false; clearInterval(tic); tic = null; pos = null; boton_(); pinta(); } else pasoRecorrido(); } catch (e) { /* un momento sin servidor */ } }, 280);
+  tic = setInterval(async () => { if (document.hidden && n++ % 8) return; try { est = await api("/api/estudio/estado"); est.en = performance.now(); Mas.mira(est); if (!est.activo) { U.tocando = false; clearInterval(tic); tic = null; pos = null; boton_(); pinta(); } else pasoRecorrido(); } catch (e) { /* un momento sin servidor */ } }, 280);
 }
 function donde(compas) { let a = 0; for (const e of T.escenas) { if (compas < a + e.compases) return {id: e.id, t: (compas - a) * 96}; a += e.compases; } return null; }
 function textoReloj() { const s = pos && T.escenas.find((x) => x.id === pos.id); return s ? `${s.nombre} · ${Math.floor(pos.t / 96) + 1}.${(Math.floor(pos.t / 24) & 3) + 1} de ${s.compases}` : `${D.tema.bpm} BPM · ${D.tema.tonica}`; }

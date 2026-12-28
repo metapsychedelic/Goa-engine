@@ -473,6 +473,11 @@ def crear_servidor(ctx, puerto):
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
             elif self.path.split("?")[0] == "/api/tiempos":
                 self._json(self._tiempos_estado())
+            elif self.path.split("?")[0] == "/api/obra/otro":
+                try:
+                    self._obra_otro(parse_qs(urlparse(self.path).query).get("archivo", [""])[0])
+                except ValueError as e:
+                    self._json({"error": str(e)}, 404)
             elif self.path.split("?")[0] == "/api/obra":
                 self._obra_leer()
             elif self.path.split("?")[0] == "/api/estudio":
@@ -1992,7 +1997,7 @@ def crear_servidor(ctx, puerto):
                 a, estado = ctx.estudio.arreglo, self._estado_estudio()
             o = (a or {}).get("obra")
             self._json({"obra": o, "ajena": bool(o) and o.get("huella") != obra.huella(a), "tema": a["tema"], "pistas": a["pistas"], "filas": obra.filas_de(a["pistas"]),
-                        "rev": a.get("rev", 0), "loop": a.get("loop"), "fines": a.get("fines") or {}, "energia_suena": bool(a.get("energia_suena")), "estado": estado,
+                        "rev": a.get("rev", 0), "loop": a.get("loop"), "fines": a.get("fines") or {}, "energia_suena": bool(a.get("energia_suena")), "aprender": a.get("aprender") or [], "estado": estado,
                         "vacio": not a.get("regiones"), "escenas": [{"nombre": p["nombre"], "compases": p["compases"]} for p in a["partes"]]})
 
         def _obra_armar(self, o, datos, base):
@@ -2008,7 +2013,7 @@ def crear_servidor(ctx, puerto):
                     if m:
                         a["pistas"].append({"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4], "color": estudio.COLORES[len(a["pistas"]) % len(estudio.COLORES)], "nivel": 100})
             a["pistas"] = [p for p in a["pistas"] if p["id"] not in (datos.get("quitar") or [])]
-            for k in ("fines", "energia_suena", "loop"):
+            for k in ("energia_suena", "loop", "aprender"):
                 if k in datos:
                     a[k] = datos[k]
             with ctx.candado:
@@ -2074,6 +2079,12 @@ def crear_servidor(ctx, puerto):
                 with ctx.candado:
                     listo["rev"] = (ctx.estudio.arreglo or {}).get("rev", 0)
                 self._guardar_preparado(listo, lambda: {"copia": copia})
+
+        def _obra_otro(self, archivo):
+            """Otro tema guardado, para traer sus secuencias: {filas, escenas, secs}, ya en la escala del tema abierto."""
+            with ctx.candado:
+                cfg, tema = copy.deepcopy(ctx.config), dict(ctx.estudio.arreglo["tema"])
+            self._json(obra.para_traer(estudio.abrir_tema(archivo), cfg, tema["tonica"], tema["escala"]))
 
         def _obra_ir(self, datos):
             """El loop y dónde sigue: {loop: [desde, hasta] en compases o null, saltar?: compás, sonar?: bool}."""

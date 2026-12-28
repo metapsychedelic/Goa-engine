@@ -452,7 +452,7 @@ async function cambiarGenero(genero, motor = {}) {
 // --- Navegación ---
 
 // La app nueva parte en Tema (la línea de tiempo); una sola vez, también para quien ya tenía otra guardada.
-let vista = leerLocal("vista_v2", null) === null ? "cancion" : leerLocal("vista", "cancion");
+let vista = location.hash === "#ajustes" ? "ajustes" : leerLocal("vista_v2", null) === null ? "cancion" : leerLocal("vista", "cancion");
 escribirLocal("vista_v2", 1);
 // Tablet horizontal (pantalla ancha): Tocar queda siempre a la izquierda y las pestañas eligen
 // lo de la derecha. Se elige solo por el ancho; en el teléfono todo sigue igual.

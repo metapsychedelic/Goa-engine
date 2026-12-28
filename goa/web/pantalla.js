@@ -76,7 +76,19 @@ function hazTm(q, a, b, r = {}) {
   pisa(q, x); return x;
 }
 // El beat de un tramo es suyo entero: se compone para sus compases.
-function beatTm(q, x) { if (!x.r.bat) { x.r.bat = cl(q.r.bat); } x.r.golpes = Controles.componer(x.r.bat, (x.b - x.a) / 16); return x.r.bat; }
+function beatTm(q, x) { if (!x.r.bat) { x.r.bat = cl(q.r.bat); } x.r.golpes = conLib(x.r, (x.b - x.a) / 16); return x.r.bat; }
+// El beat compuesto, con el de la librería encima en la máquina que elegiste. Un fill entra desde su paso, pegado al final.
+const LIBRE = {c: {K: 60, S: 62, H: 64, P: 65}, m: {K: 36, S: 38, H: 42, P: 37}};
+function conLib(r, compases) {
+  const g = Controles.componer(r.bat, compases), b = r.lib, tot = compases * 16; if (!b) return g;
+  const de = b.desde != null ? Math.max(0, tot - 32 + b.desde) : 0, firme = b.negras && ["beat", "top", "intro"].includes(b.tipo);
+  for (const d of ["c", "m"]) {
+    if (!b.en.includes(d)) continue; const off = (r.bat.off || {})[d] || [], ns = g[d].filter((n) => n[0] < de * 6);
+    for (const k in LIBRE[d]) { if (off.includes(LIBRE[d][k])) continue; for (let p = de; p < tot; p++) { const s = b.desde != null ? p - tot + 32 : p % 32, v = k === "K" && firme ? (s % 16 === 0 ? 114 : s % 4 === 0 ? 106 : 0) : (b.carriles[k] || [])[s]; if (v) ns.push([p * 6, LIBRE[d][k], v, 3]); } }
+    g[d] = ns.sort((x, y) => x[0] - y[0]);
+  }
+  return g;
+}
 // Cambia algo de la receta: en los compases elegidos (crea el tramo si hace falta) o en toda la pista.
 function pon(k, v, q = Q()) {
   const b = barras(), en = b ? (tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16)).r : q.r;
@@ -96,13 +108,13 @@ function otraSeed() {
     if (!b) recordar(q);
     if (f.tipo === "bat") {
       soltarFijo(q);
-      if (b) { const x = tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16); beatTm(q, x); Controles.ideaBeat(x.r.bat, b[1] - b[0] + 1, [q.r.bat]); beatTm(q, x); x.r.seed = nueva(); }
-      else { Controles.ideaBeat(q.r.bat, q.r.comp || S().compases, [cl(q.r.bat)]); componBat(q); q.r.seed = nueva(); }
+      if (b) { const x = tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16); delete x.r.lib; beatTm(q, x); Controles.ideaBeat(x.r.bat, b[1] - b[0] + 1, [q.r.bat]); beatTm(q, x); x.r.seed = nueva(); }
+      else { delete q.r.lib; Controles.ideaBeat(q.r.bat, q.r.comp || S().compases, [cl(q.r.bat)]); componBat(q); q.r.seed = nueva(); }
     } else pon("seed", nueva());
   });
   const m = manos(q); di(`Otra seed${U.sel ? ` en los compases ${U.sel[0] + 1} a ${U.sel[1] + 1}` : ""}${m ? ` · tus ${m} retoques siguen` : ""}`);
 }
-function componBat(q) { if (!q.r.bat) q.r.bat = Controles.beatNuevo("goa"); q.r.golpes = Controles.componer(q.r.bat, q.r.comp || Math.min(32, S().compases)); }
+function componBat(q) { if (!q.r.bat) q.r.bat = Controles.beatNuevo("goa"); q.r.golpes = conLib(q.r, q.r.comp || Math.min(32, S().compases)); }
 function crea(r) {
   const f = FI(), s = S();
   cambia(() => { const i = uid(); T.secs[i] = secNueva(r || recetaNueva(f)); if (s.madre) s.propias = [...new Set([...(s.propias || []), f.id])]; s.q[f.id] = i; s.on[f.id] = true; });
@@ -113,9 +125,9 @@ function separar(e = S(), f = U.fila) {
 }
 
 // ---- Cambios, deshacer y guardado ----
-const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots"];
+const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec"];
 let atras = [], adelante = [], ultK = "", ultT = 0, servidor = null;
-const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, fines: D.fines, energia_suena: D.energia_suena});
+const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena});
 function cambia(fn, k = "", callado) {
   const a = performance.now();
   if (!k || k !== ultK || a - ultT > 900) { atras.push(foto()); if (atras.length > 60) atras.shift(); adelante = []; }
@@ -132,7 +144,7 @@ function vuelve(de, a) {
   if (!de.length) return;
   a.push(foto());
   const x = JSON.parse(de.pop());
-  T = x.T; D.tema = x.tema; D.pistas = x.pistas; D.fines = x.fines; D.energia_suena = x.energia_suena; ultK = "";
+  T = x.T; D.tema = x.tema; D.pistas = x.pistas; D.energia_suena = x.energia_suena; ultK = "";
   asegura(); todo(); guardar();
 }
 function asegura() {
@@ -148,7 +160,7 @@ async function enviar() {
   enVuelo = true;
   const datos = {obra: T, rev: D.rev, foco: [U.esc, U.fila], vistos: vistos()};
   if (JSON.stringify(D.tema) !== servidor.tema) datos.tema = D.tema;
-  if (JSON.stringify(D.fines) !== servidor.fines) datos.fines = D.fines;
+  const apr = JSON.stringify(D.aprender); if (apr !== servidor.aprender) datos.aprender = D.aprender;
   if (D.energia_suena !== servidor.energia_suena) datos.energia_suena = D.energia_suena;
   const difs = {};
   for (const p of D.pistas) for (const k of CAMPOS) if (JSON.stringify(p[k]) !== (servidor.pistas[p.id] || {})[k]) (difs[p.id] = difs[p.id] || {})[k] = p[k];
@@ -159,7 +171,7 @@ async function enviar() {
   try {
     const r = await api("/api/obra", datos);
     if (r.recargar) { di("El tema cambió en otra pantalla: lo volví a cargar.", true); pendiente = false; atras = []; adelante = []; return await cargar(); }
-    D.rev = r.rev; servidor.tema = conTema; servidor.fines = JSON.stringify(D.fines); servidor.energia_suena = D.energia_suena;
+    D.rev = r.rev; servidor.tema = conTema; servidor.aprender = apr; servidor.energia_suena = D.energia_suena;
     recuerdaPistas(r.pistas);
     if (!pendiente && !relojG) { D.pistas = r.pistas; D.filas = r.filas; if (nuevas.length || datos.quitar) { asegura(); todo(); } }
     if (JSON.stringify(r.casa) !== casa && !pendiente && !relojG) T = (await api("/api/obra")).obra;       // cambió la escala: lo compuesto pasó a la nueva
@@ -323,8 +335,11 @@ function pintaRoll(c, s, f) {
 const cn = (n) => n.tm + "|" + n.id, datosEd = (n) => { const z = trozoEn(n.t); return Object.assign({pr: 100, rp: 1, co: 0}, z.ed[n.id] || {}); };
 // La máquina de una pista dice qué controles tiene (los mismos destinos de la modulación).
 function maquina(p = pistaDe()) { const s = (p.salida || "").toLowerCase(), M = ((E.opciones || {}).modulacion || {}).maquinas || {}; const k = /fm-?1|shrub/.test(s) ? "shrub" : /microfreak/.test(s) ? "microfreak" : /mc-?101/.test(s) ? "mc101" : /circuit/.test(s) ? "circuit" : ""; return Object.assign({clave: k || "libre"}, M[k] || {destinos: []}); }
-const ccDe = (re, def) => { const d = (maquina().destinos || []).find((x) => re.test(x[0])); return d ? d[1] : def; }, ccActual = () => U.cc ?? ccDe(/cutoff|frecuencia/i, 74);
-const nombreCC = (cc) => ((maquina().destinos || []).find((x) => x[1] === cc) || [`CC ${cc}`])[0], curvaDe = () => ((Q() || {}).cu || {})[ccActual()] || [];
+const ccDe = (re, def) => { const d = (maquina().destinos || []).find((x) => re.test(x[0])); return d ? d[1] : def; }, ccActual = () => (FI().tipo !== "bat" ? (U.cc != null && !/:/.test(U.cc) ? U.cc : ccDe(/cutoff|frecuencia/i, 74)) : /:/.test(U.cc) ? U.cc : (([x]) => (x ? x[0] : "m:74"))(ccBat()));
+// En la batería cada control dice de qué máquina es: «m:74» es el 74 de la MC-101.
+const ccBat = (f = FI()) => ["m", "c"].flatMap((d) => { const p = D.pistas.find((x) => x.id === f[d]); return p ? (maquina(p).destinos || []).map((x) => [`${d}:${x[1]}`, `${d === "c" ? "Circuit" : "MC-101"} · ${x[0]}`]) : []; });
+const curvas = (q = Q()) => { const k = FI().tipo === "bat" ? "cub" : "cu"; return (q[k] = q[k] || {}); };
+const nombreCC = (cc) => (/:/.test(cc) ? (ccBat().find((x) => x[0] === cc) || [0, `CC ${cc.slice(2)}`])[1] : (maquina().destinos || []).find((x) => x[1] === cc) || [`CC ${cc}`])[0], curvaDe = () => (Q() ? curvas()[ccActual()] : null) || [];
 const valorCurva = (p, t) => { if (!p.length) return 64; if (t <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (t <= p[i][0]) { const [a, x] = p[i - 1], [b, y] = p[i]; return x + (y - x) * (t - a) / Math.max(1, b - a); } return p[p.length - 1][1]; };
 function pintaEnergia() { const c = $("energia"); if (!c) return; const [g, w, h] = CV(c), n = total(); let x = 0; for (const e of T.escenas) { const W = e.compases / n * w; g.fillStyle = e.id === U.esc ? "#b9a6ff" : "#544d78"; g.fillRect(x + 1, h - Math.max(2, e.energia * (h - 2)), W - 2, h); x += W; } }
 
@@ -364,8 +379,8 @@ function barra(s) {
   const sep = () => el("i", {className: "s"}), h = [["nota", "Nota", "Toca en vacío para poner; toca una nota para elegirla (Shift suma), doble toque la borra; arrastra para mover; tira del final para alargar"], ["contorno", "Contorno", "Dibuja una línea y las notas la siguen, siempre en la escala"], ["borrar", "Borrar", "Pasa por encima para borrar"]];
   $("barra").replaceChildren(el("h2", {textContent: s.nombre}), bt("Escena", () => { U.que = U.que === "escena" ? "pista" : "escena"; todo(); }, {sel: U.que === "escena", id: "b-esc", title: "Nombre, largo, versiones, secciones, relación, hijas"}), bt("Otra idea de la escena", ideaEscena, {title: "Seed nueva en cada pista sin candado"}), sep(),
     ...h.map(([k, n, t]) => bt(n, () => { U.tool = k; todo(); }, {sel: U.tool === k, title: t, id: "h-" + k})), sep(), el("span", {className: "mut", textContent: "Carril"}), bt("Fuerza", () => { U.carril = "fuerza"; todo(); }, {sel: U.carril === "fuerza", id: "k-f"}), bt("Curva", () => { U.carril = "curva"; todo(); }, {sel: U.carril === "curva", id: "k-c", title: "Dibuja cómo se mueve un control de la máquina"}),
-    U.carril === "curva" && FI().tipo !== "bat" ? el("select", {id: "k-cc", style: {width: "auto"}, ariaLabel: "Control de la curva", onchange: (ev) => { U.cc = +ev.target.value; todo(); }}, opc((maquina().destinos || []).length ? maquina().destinos.map((x) => [x[1], x[0]]) : [[74, "Filtro (74)"], [71, "Resonancia (71)"], [1, "Mod (1)"], [7, "Volumen (7)"]], ccActual())) : "",
-    U.carril === "curva" && curvaDe().length ? bt("Quitar curva", () => cambia(() => { delete Q().cu[ccActual()]; }), {id: "k-q"}) : "", sep(),
+    U.carril === "curva" ? el("select", {id: "k-cc", style: {width: "150px"}, ariaLabel: "Control de la curva", onchange: (ev) => { U.cc = /:/.test(ev.target.value) ? ev.target.value : +ev.target.value; todo(); }}, opc(FI().tipo === "bat" ? ccBat() : (maquina().destinos || []).length ? maquina().destinos.map((x) => [x[1], x[0]]) : [[74, "Filtro (74)"], [71, "Resonancia (71)"], [1, "Mod (1)"], [7, "Volumen (7)"]], ccActual())) : "",
+    U.carril === "curva" && curvaDe().length ? bt("Quitar curva", () => cambia(() => { delete curvas()[ccActual()]; }), {id: "k-q"}) : "", U.carril === "curva" ? Mas.botonPerillas(true) : "", sep(),
     el("label", {className: "f mut"}, ["Rejilla ", el("select", {id: "rej", style: {width: "auto"}, onchange: (ev) => { U.rej = +ev.target.value; todo(); }}, opc([[1, "1 paso"], [2, "Corchea"], [4, "Negra"], [8, "Blanca"], [16, "Compás"], [64, "4 compases"]], U.rej))]),
     bt("Franja", () => { U.franja = !U.franja; todo(); }, {sel: U.franja, id: "b-fr", title: "Mostrar u ocultar armonía, tónica y cambios"}), el("span", {className: "mut", textContent: "Ver"}),
     ...[2, 4, 8, 16].filter((x) => x < s.compases).map((x) => bt(x + " c", () => zoom(x), {sel: U.vb === x, id: "v-" + x})), bt("Toda", () => zoom(999), {sel: U.vb === s.compases, id: "v-t"}));
@@ -373,13 +388,13 @@ function barra(s) {
 function zoom(x) { const c = U.b0 + U.vb / 2; U.vb = Math.min(x, S().compases); U.b0 = Math.round(c - U.vb / 2); todo(); }
 function ideaEscena() {
   let n = 0;
-  cambia(() => { for (const f of D.filas) { const q = Q(S(), f.id); if (!q || q.lock || !suena(S(), f.id) || f.tipo === "looper" || f.tipo === "golpes") continue; recordar(q); delete q.fijo; q.r.seed = nueva(); if (f.tipo === "bat") { Controles.ideaBeat(q.r.bat = q.r.bat || Controles.beatNuevo(), q.r.comp || 8, [cl(q.r.bat)]); componBat(q); } n++; } });
+  cambia(() => { for (const f of D.filas) { const q = Q(S(), f.id); if (!q || q.lock || !suena(S(), f.id) || f.tipo === "looper" || f.tipo === "golpes") continue; recordar(q); delete q.fijo; q.r.seed = nueva(); if (f.tipo === "bat") { delete q.r.lib; Controles.ideaBeat(q.r.bat = q.r.bat || Controles.beatNuevo(), q.r.comp || 8, [cl(q.r.bat)]); componBat(q); } n++; } });
   di(n ? `Otra idea en ${n} pistas. Lo hecho a mano y lo que tiene candado sigue.` : "No hay pistas para cambiar: ponles una secuencia o abre sus candados.");
 }
 
 // ---- La franja: armonía, tónica y cambios ----
 const donB = (x) => { const f = (v) => `${(v >> 4) + 1}${v % 16 ? "." + ((v % 16 >> 2) + 1) + (v % 4 ? "." + (v % 4 + 1) : "") : ""}`; return `${f(x.a)} → ${f(x.b)} · ${nl(x.b - x.a)}`; };
-const nomTm = (x, q = Q()) => (x.r.calla ? "Callado" : [seedCorta(x.r.seed || q.r.seed), x.r.bat ? (Baterista.ESTILOS[x.r.bat.partida] || {}).n : x.r.estilo ? Controles.NOMBRES_ESTILO[x.r.estilo] || x.r.estilo : "", x.r.dens != null ? x.r.dens + "%" : "", x.r.oct ? `oct ${x.r.oct > 0 ? "+" : ""}${x.r.oct}` : "", Object.keys(x.ed || {}).length ? "✎" : ""].filter(Boolean).join(" · "));
+const nomTm = (x, q = Q()) => (x.r.calla ? "Callado" : [seedCorta(x.r.seed || q.r.seed), x.r.lib ? "♪ " + x.r.lib.nombre : x.r.bat ? (Baterista.ESTILOS[x.r.bat.partida] || {}).n : x.r.estilo ? Controles.NOMBRES_ESTILO[x.r.estilo] || x.r.estilo : "", x.r.dens != null ? x.r.dens + "%" : "", x.r.oct ? `oct ${x.r.oct > 0 ? "+" : ""}${x.r.oct}` : "", Object.keys(x.ed || {}).length ? "✎" : ""].filter(Boolean).join(" · "));
 const nomB = (x) => Paneles.nombre(x), BL = (id = U.bl) => (S().bl || []).find((x) => x.id === id);
 const boton = (x, top) => el("button", {type: "button", className: `bq${(x.k ? x.id === U.bl && U.que === "bloque" : (tmSel() || {}).id === x.id) ? " sel" : ""}${x.on === false || (x.r || {}).calla ? " off" : ""}`, id: "b-" + x.id, data: {b: x.id}, style: {"--k": COL[x.k || "tm"], top: top + "px"}, title: `${x.k ? nomB(x) : nomTm(x)} · ${donB(x)}`}, [el("i", {className: "i"}), el("span", {textContent: x.k ? nomB(x) : nomTm(x)}), el("i", {className: "d"})]);
 function apila(s) { const L = (s.bl || []).filter((x) => "trmzvo".includes(x.k)).sort((a, b) => a.a - b.a || b.b - a.b), fin = [], f = {}; for (const x of L) { let k = fin.findIndex((v) => v <= x.a); if (k < 0) k = fin.length; fin[k] = x.b; f[x.id] = k; } return [f, Math.max(1, fin.length)]; }
@@ -442,7 +457,7 @@ function filaTramos(s, q) {
 }
 function nuevoTm(a, b) { let x; const q = Q(); cambia(() => { x = hazTm(q, a, b, {seed: nueva()}); if (FI().tipo === "bat") { x.r.bat = cl(q.r.bat || Controles.beatNuevo()); Controles.ideaBeat(x.r.bat, (b - a) / 16, [q.r.bat]); beatTm(q, x); } }, "", true); U.sel = [a / 16, b / 16 - 1]; todo(); di("Tramo con su seed. Lo que muevas abajo cambia solo este tramo."); }
 // Al resortear, los tramos que comparten seed (A y B) la siguen compartiendo.
-function dado(q, f) { const m = {}; for (const x of q.tm) { const k = x.r.seed || "·"; m[k] = m[k] || {seed: nueva()}; x.r.seed = m[k].seed; if (f.tipo === "bat") { x.r.bat = x.r.bat || cl(q.r.bat); if (!m[k].seeds) { Controles.ideaBeat(x.r.bat, (x.b - x.a) / 16, [q.r.bat]); m[k].seeds = cl(x.r.bat.seeds); } x.r.bat.seeds = cl(m[k].seeds); beatTm(q, x); } } }
+function dado(q, f) { const m = {}; for (const x of q.tm) { const k = x.r.seed || "·"; m[k] = m[k] || {seed: nueva()}; x.r.seed = m[k].seed; if (f.tipo === "bat") { delete x.r.lib; x.r.bat = x.r.bat || cl(q.r.bat); if (!m[k].seeds) { Controles.ideaBeat(x.r.bat, (x.b - x.a) / 16, [q.r.bat]); m[k].seeds = cl(x.r.bat.seeds); } x.r.bat.seeds = cl(m[k].seeds); beatTm(q, x); } } }
 function parte(f, q, a, z, w, m) {
   const ES = f.tipo === "bat" ? Object.keys(Controles.GROOVES) : Controles.estilos(f.id).map((x) => x[0]).filter((x) => !["roll", "biblioteca", "goapsy", "psygoa", "marbles"].includes(x)), al = (l) => l[Math.random() * l.length | 0], AB = [{}, {}]; let k = 0;
   const una = () => { const r = {seed: nueva()}; if (m[0] === "e") { if (f.tipo === "bat") r.bat = Object.assign(cl(q.r.bat), Controles.grooveDe(al(ES)), {seeds: null}); else r.estilo = al(ES); } if (m === "ed") { r.dens = lim(Math.round((q.r.dens || 100) * (.4 + Math.random() * .7)), 15, 100); if (f.tipo === "bat") r.bat.densidad = r.dens; else r.control = {gate: +(.25 + Math.random() * .65).toFixed(2)}; } if (f.tipo === "bat" && !r.bat) r.bat = Object.assign(cl(q.r.bat), {seeds: null}); return r; };
@@ -484,7 +499,7 @@ function rollMueve(ev) {
   if (g.q === "borrar") { const n = notaEn(z, x, y); if (n) { g.idos.push(n); NE = NE.filter((w) => w !== n); } }
   if (g.q === "contorno") { const x0 = g.x1 ?? x, a = z.t0 + Math.min(x0, x) / z.px, b = z.t0 + Math.max(x0, x) / z.px; for (const n of NE) if (!n.rep && n.t + 3 >= a - 3 && n.t <= b + 3) { n.n = escribe(n.t, z.S(y)); refrescaEd(n); n.mueve = 1; g.toca.set(n, n.t); } g.x1 = x; }
   if (g.q === "fuerza") { const v = lim(Math.round((z.h - y) / (LANE - 6) * 127), 1, 127); for (const n of NE) if (!n.rep && Math.abs(z.X(n.t) + 3 - x) < Math.max(4, z.px * 3)) { n.v = v; g.toca.set(n, n.t); } }
-  if (g.q === "curva") { const v = lim(Math.round((z.h - 4 - y) / (LANE - 8) * 127), 0, 127), k = Math.round(t / 12) * 12, k0 = g.k0 ?? k; g.cu = g.cu.filter((p) => !(p[0] >= Math.min(k, k0) && p[0] <= Math.max(k, k0))); g.cu.push([Math.min(k, S().compases * 96 - 1), v]); if (g.k0 != null && g.k0 !== k) g.cu.push([g.k0, g.v0]); g.k0 = k; g.v0 = v; g.cu.sort((a, b) => a[0] - b[0]); Q().cu[ccActual()] = g.cu; }
+  if (g.q === "curva") { const v = lim(Math.round((z.h - 4 - y) / (LANE - 8) * 127), 0, 127), k = Math.round(t / 12) * 12, k0 = g.k0 ?? k; g.cu = g.cu.filter((p) => !(p[0] >= Math.min(k, k0) && p[0] <= Math.max(k, k0))); g.cu.push([Math.min(k, S().compases * 96 - 1), v]); if (g.k0 != null && g.k0 !== k) g.cu.push([g.k0, g.v0]); g.k0 = k; g.v0 = v; g.cu.sort((a, b) => a[0] - b[0]); curvas()[ccActual()] = g.cu; }
   pinta();
 }
 function suelta() {
@@ -497,7 +512,7 @@ function suelta() {
   if (["mueve", "largo"].includes(g.q)) { if (!g.movio) return todo(); hecho(); const vs = g.o.map((o) => [o[0], o[1]]); cambia(() => vs.forEach(([n, t0]) => { n.mueve = 0; ponEd(n, t0); if (golpes() && FI().tipo === "bat" && n.id.split(".")[1].slice(1) !== String(n.n)) cambiaCarril(n, t0); })); return; }
   if (g.q === "borrar") { hecho(); if (g.idos.length) cambia(() => g.idos.forEach(quitaEd)); return; }
   if (g.q === "contorno" || g.q === "fuerza") { hecho(); if (g.toca.size) cambia(() => g.toca.forEach((t0, n) => { n.mueve = 0; ponEd(n, t0); })); return; }
-  if (g.q === "curva") { hecho(); cambia(() => { Q().cu[ccActual()] = g.cu; }); }
+  if (g.q === "curva") { hecho(); cambia(() => { curvas()[ccActual()] = g.cu; }); }
 }
 function cambiaCarril(n, t0) { const z = trozoEn(t0), v = z.ed[n.id], m = n.s >= 128; if (v.g) z.ed[n.id] = null; else delete z.ed[n.id]; delete v.g; z.ed[`${Math.floor(v.t / 6)}.${m ? "m" : "c"}${n.n}`] = v; }
 $("pistas").addEventListener("pointerdown", (ev) => {
@@ -535,7 +550,7 @@ function sueltaEscena(g) { if (!g.va) return; g.c.classList.remove("lleva"); con
 $("centro").addEventListener("wheel", (ev) => { if (!T || !(ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY) || ev.ctrlKey)) return; ev.preventDefault(); if (ev.ctrlKey) return zoom(lim(ev.deltaY > 0 ? U.vb * 2 : U.vb / 2, 1, 256)); U.b0 = lim(U.b0 + Math.sign(ev.deltaX || ev.deltaY) * Math.max(1, U.vb >> 3), 0, S().compases - U.vb); pinta(); }, {passive: false});
 { const d = $("div"); d.onpointerdown = (ev) => { d.setPointerCapture(ev.pointerId); const y0 = ev.clientY, h0 = $("abajo").offsetHeight; G = {q: "bloque", mueve: (e2) => { const h = lim(h0 + y0 - e2.clientY, 60, innerHeight - 260); $("abajo").style.height = h + "px"; $("abajo").style.maxHeight = h + "px"; }, fin: todo}; }; d.ondblclick = () => { $("abajo").style.height = $("abajo").style.maxHeight = ""; todo(); }; }
 $("undo").onclick = () => vuelve(atras, adelante); $("redo").onclick = () => vuelve(adelante, atras);
-$("b-tema").onclick = () => { U.que = U.que === "tema" ? "pista" : "tema"; todo(); }; $("b-temas").onclick = () => Paneles.temas();
+$("b-tema").onclick = () => { U.que = U.que === "tema" ? "pista" : "tema"; todo(); }; $("b-temas").onclick = () => Paneles.temas(); $("b-aj").onclick = () => Mas.ajustes();
 addEventListener("resize", () => { clearTimeout(U.rz); U.rz = setTimeout(todo, 120); });
 addEventListener("keydown", (ev) => {
   if (!T || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName) && !(ev.target.type === "range") || $("hoja").open) return; const k = ev.key.toLowerCase();
@@ -549,9 +564,15 @@ const elegidas = () => NE.filter((n) => !n.rep && U.notas.includes(cn(n)));
 function pintaElegidas() { if (U.notas.length) { const hay = new Set(NE.map(cn)); U.notas = U.notas.filter((k) => hay.has(k)); } }
 
 // ---- Empezar ----
+// Algo cambió en el servidor sin que lo pidieras aquí (una toma de perillas, una perilla aprendida): se lee, y se puede deshacer.
+async function refresca() {
+  if (relojG || enVuelo) return false; const d = await api("/api/obra"); if (relojG || enVuelo || !d.obra) return false;
+  atras.push(foto()); adelante = []; ultK = ""; Object.assign(D, d); T = d.obra; V = {}; F = null; NE = [];
+  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena}; recuerdaPistas(D.pistas); asegura(); todo(); return true;
+}
 async function cargar() {
   D = await api("/api/obra"); E = E || await api("/api/estudio"); T = D.obra; V = {}; F = null; NE = [];
-  servidor = {tema: JSON.stringify(D.tema), fines: JSON.stringify(D.fines), energia_suena: D.energia_suena}; recuerdaPistas(D.pistas);
+  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena}; recuerdaPistas(D.pistas);
   if (!T) return Paneles.inicio();
   for (const e of T.escenas) { e.q = e.q || {}; e.on = e.on || {}; e.bl = e.bl || []; }
   $("inicio")?.remove(); document.body.classList.remove("sin");

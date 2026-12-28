@@ -351,7 +351,12 @@ def main():
     teclado = Teclado(ctx)
     ctx.teclado = teclado
     # El pedal Zoom (Stomp): sigue la sección «stomp» de lo que suena (app, escenas, partes).
-    stomp = Stomp(lambda: motor.base.get("stomp") if motor.base else None)
+    def pedal():
+        base = (motor.base or {}).get("stomp")
+        suyo = ctx.estudio.pedal() or ctx.vivo.pedal()       # el tema que suena manda sobre el modo de siempre
+        return dict(base or {}, activo=True, **suyo) if suyo else base
+
+    stomp = Stomp(pedal)
     ctx.stomp = stomp
     RELOJ_STOMP = ("clock", "start", "stop", "continue")
 

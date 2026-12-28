@@ -21,12 +21,12 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import beats, calculo, estudio, goapsy, modulacion
+from . import beats, calculo, estudio, fin_frase, goapsy, modulacion
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
 VOCES = ("igual", "calla", "medio", "stutter", "gate", "sube", "insiste", "arpegio", "entra_b", "agudos", "redoble", "redoble_bombo", "bombo")
-COLAS = ("", "remate", "eco", "sostiene")
+COLAS = ("", "remate", "eco", "sostiene", "reversa")
 BOMBOS, CAJAS = (36, 60), (38, 62)
 
 
@@ -69,6 +69,8 @@ def _receta(r, tramo=False):
     for k in ("bat", "golpes"):                      # el beat: cómo lo compuso la página, y sus notas
         if isinstance(r.get(k), dict):
             res[k] = _limpio(r[k], 400_000)
+    if isinstance(r.get("lib"), dict):               # un beat de la librería puesto encima (la página arma sus golpes)
+        res["lib"] = _limpio(r["lib"], 20_000)
     if "golpes" in res:
         res["golpes"] = {d: _notas(res["golpes"].get(d), 64) for d in ("c", "m")}
     return res
@@ -90,7 +92,7 @@ def _ediciones(ed):
             res[k] = None
             continue
         res[k] = {"t": _n(x.get("t"), 0, 0, 256 * COMPAS), "n": _n(x.get("n"), 60, -48, 175), "v": _n(x.get("v"), 100, 1, 127), "d": _n(x.get("d"), 6, 1, 64 * COMPAS)}
-        for c, a, b, d in (("pr", 0, 100, 100), ("rp", 1, 8, 1), ("co", 0, 9, 0)):
+        for c, a, b, d in (("pr", 0, 100, 100), ("rp", 1, 8, 1), ("co", 0, 9, 0), ("ds", 0, 256, 0)):
             if c in x and _n(x[c], d, a, b) != d:
                 res[k][c] = _n(x[c], d, a, b)
         if x.get("g"):
@@ -111,6 +113,18 @@ def _secuencia(q, largo):
            "cu": {str(_n(k, 74, 0, 127)): v for k, v in estudio.validar_auto(q.get("cu")).items()},
            "mods": estudio.validar_mods(q.get("mods")), "tarjetas": estudio.validar_tarjetas(q.get("tarjetas"), 256 * COMPAS),
            "hist": [_limpio(h, 60_000) for h in (q.get("hist") or [])[-12:] if isinstance(h, dict)]}
+    if isinstance(q.get("cub"), dict):               # las curvas de la batería dicen de qué máquina son: «m:74»
+        res["cub"] = {f"{d}:{cc}": v for d in ("c", "m") for cc, v in estudio.validar_auto({k[2:]: x for k, x in q["cub"].items() if str(k)[:2] == d + ":"}).items()}
+    fs = q.get("fines")
+    if isinstance(fs, dict):                         # fines de frase distintos: por el compás donde terminan (desde 1)
+        fs = {k.partition("@")[2]: v for k, v in fin_frase.validar_zonas({f"x@{k}": v for k, v in fs.items()}, {"x"}).items() if int(k.partition("@")[2])}
+        if fs:
+            res["fines"] = fs
+    tc = q.get("tocado")
+    if isinstance(tc, dict):                         # lo tocado en el teclado: los golpes, para rehacerlos con otro estilo o seed
+        res["tocado"] = {**_limpio({k: tc[k] for k in ("modo", "estilo", "seed", "cuantizar") if isinstance(tc.get(k), str)}, 400),
+                         "largo": _n(tc.get("largo"), 0, 0, 256 * COMPAS),
+                         "golpes": [[_n(x, 0, 0, 256 * COMPAS) for x in g[:4]] for g in (tc.get("golpes") or [])[:2000] if isinstance(g, list) and len(g) >= 4]}
     if isinstance(q.get("modula"), dict) and q["modula"].get("filas"):
         res["modula"] = modulacion.validar(q["modula"])
     fl = q.get("fills")
@@ -203,6 +217,9 @@ def validar(o, pistas):
         for k in ("fx", "delay", "punto"):
             if e.get(k):
                 x[k] = _limpio(e[k], 4000) if k == "fx" else e[k]
+        pedal = validar_pedal(e.get("stomp"))
+        if pedal:
+            x["stomp"] = pedal
         escenas.append(x)
     for x in escenas:                                # una madre que no existe, o en círculo, no cuenta
         m, camino = x.get("madre"), {x["id"]}
@@ -215,6 +232,9 @@ def validar(o, pistas):
     arm = o.get("arm") if isinstance(o.get("arm"), dict) else {}
     return {"version": 1, "casa": casa, "arm": _limpio(arm, 4000), "escenas": escenas,
             "secs": {i: _secuencia(crudas[i], c * 16) for i, c in usadas.items()}, "favs": (_limpio(o.get("favs"), 400_000) or [])[:200] if isinstance(o.get("favs"), list) else []}
+
+
+validar_pedal = estudio.validar_pedal
 
 
 # ---------------------------------------------------------------- filas y tipos
@@ -485,7 +505,7 @@ def tramos_de(q, compases):
 def expandir(q, compases, tipo, pide, crudas=False):
     """Una secuencia a lo largo de su escena. `pide(receta, compases, donde)` da las notas de un trozo o None.
     Devuelve ([[t, nota, vel, dur]], notas del editor o None, ¿faltan?)."""
-    sal, ids, falta = [], [], False
+    sal, ids, falta, calla = [], [], False, []
     P = q["r"]["comp"] or compases
     if q.get("fijo"):
         P = q["fijo"]["compases"]
@@ -497,6 +517,8 @@ def expandir(q, compases, tipo, pide, crudas=False):
             if t >= L * COMPAS:
                 continue
             suenan = _repite({**(ed_[i] if h else {}), "t": t, "n": n, "v": v, "d": d}, vuelta, r["seed"]) if h else ((t, d, v),)
+            if h and ed_[i].get("ds"):
+                calla.append((en * COMPAS + t, n, ed_[i]["ds"] * PASO))
             for t2, d2, v2 in suenan:
                 if t2 < L * COMPAS:
                     sal.append([en * COMPAS + t2, max(0, min(127, n + o)), v2, min(d2, (compases - en) * COMPAS - t2)])
@@ -526,6 +548,8 @@ def expandir(q, compases, tipo, pide, crudas=False):
                     if h:
                         e = {**ed_[i], "t": t}
                         suenan = _repite(e, k, r["seed"])
+                        if e.get("ds"):
+                            calla.append((c * COMPAS + t, n, e["ds"] * PASO))
                     else:
                         suenan = ((t, d, v),)
                     for t2, d2, v2 in suenan:
@@ -546,6 +570,8 @@ def expandir(q, compases, tipo, pide, crudas=False):
             xs, ed_ = trozo(notas, tm["ed"], r, PT, tipo), tm["ed"]
             for k in range(0, L, PT):
                 poner(xs, r, a + k, min(PT, L - k), k // PT, tm["id"])
+    for t, n, d in calla:                            # «deja sonar»: ese sonido no vuelve a golpear mientras dura la cola
+        sal = [x for x in sal if not (x[1] == n and t < x[0] < t + d)]
     return sorted(x for x in sal if x[3] > 0), ids if crudas else None, falta
 
 
@@ -603,12 +629,14 @@ def voz_en_zona(notas, modo, a, b, sig, bat, raiz_b=None):
     return sorted(fuera + nuevas)
 
 
-def silencio_y_cola(notas, d, f, b, soy_cola):
+def silencio_y_cola(notas, d, f, b, soy_cola, reversa=False):
     """El silencio antes del uno (de `f` a `b`) y lo que queda sonando en él."""
     ult = [n for n in notas if n[0] < f][-1:]
     res = [[t, n, v, min(x, f - t)] for t, n, v, x in notas if t < f] + [n for n in notas if n[0] >= b]
     c = d.get("cola") or {}
-    if soy_cola and ult and b > f:
+    if reversa and b > f:                            # un sample al revés que crece y termina justo en el uno
+        res.append([f, _n(c.get("nota"), 60, 0, 127), 112, b - f])
+    elif soy_cola and ult and b > f:
         _, n, v, _x = ult[0]
         if c.get("t") == "eco":
             paso, k, t = {1: 6, 2: 12, 3: 18, 4: 24}.get(_n(c.get("eco"), 3, 1, 4), 18), 1, f
@@ -630,7 +658,7 @@ def con_silencio(t, pistas):
         return [t]
     corte, bat, voces, fx = t["hasta"] - sil, t.get("bateria") or {}, t.get("voces") or {}, t.get("fx") or {}
     en_uno, cola = fx.get("cuando") == "uno", t.get("cola") or {}
-    libres = {voces.get("puente") if voces.get("on") else None, cola.get("voz") if cola.get("t") else None}
+    libres = {voces.get("puente") if voces.get("on") else None, (cola.get("pista") if cola.get("t") == "reversa" else cola.get("voz")) if cola.get("t") else None}
     antes = {**t, "hasta": corte, "bateria": {**bat, "crash": -1, "bombo": False}, "voces": {**voces, "entra": []}, "fx": {**fx, "on": bool(fx.get("on")) and not en_uno}}
     uno = {"id": f"{t['id'][:14]}_u", "on": t["on"], "receta": "corte_seco", "seed": t.get("seed", 0), "desde": corte, "hasta": t["hasta"], "hueco": [i for i in pistas if i not in libres],
            "bateria": bat, "voces": {**voces, "sale": []}, "fx": {**fx, "on": bool(fx.get("on")) and en_uno}}
@@ -802,12 +830,13 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     clips, regiones, partes, armonia, tonica, trans, mezcla = {}, [], [], [], [], [], []
     patches = {i: [] for i in pistas}
     autos = {i: {} for i in pistas}
+    fines = {}
     ini = 0
     for k, e in enumerate(escenas):
         C, base = e["compases"], ini * 16
         sig = escenas[k + 1] if k + 1 < len(escenas) else None
         parte = {"nombre": e["nombre"], "compases": C, "tipo": e["tipo"], "energia": e["energia"], "escena": e["id"]}
-        for c in ("fx", "delay", "punto"):
+        for c in ("fx", "delay", "punto", "stomp"):
             if e.get(c):
                 parte[c] = e[c]
         partes.append(parte)
@@ -841,7 +870,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 continue
             despues = hechas.get((sig["id"], fid)) if sig else None
 
-            def encima(notas, prox, bat, desfase=0, L=C):
+            def encima(notas, prox, bat, desfase=0, L=C, pid=fid):
                 """Las voces del cambio, el silencio y la cola, sobre las notas de la escena."""
                 for b in e["bl"]:
                     if not b["on"] or b["k"] not in ("vo", "tr"):
@@ -854,8 +883,10 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     else:
                         s = _n(b["d"].get("sil"), 0, 0, 16) * PASO
                         v = b["d"].get("voces") or {}
+                        cola = b["d"].get("cola") or {}
                         if s and not (v.get("on") and v.get("puente") == fid):
-                            notas = silencio_y_cola(notas, b["d"], max(0, y - s), min(y, L * COMPAS), (b["d"].get("cola") or {}).get("voz") == fid)
+                            notas = silencio_y_cola(notas, b["d"], max(0, y - s), min(y, L * COMPAS), cola.get("voz") == fid,
+                                                    b["on"] and cola.get("t") == "reversa" and cola.get("pista") == pid)
                 return notas
 
             def clip(cid, pid, notas, L, ctx, desde, estilo=""):
@@ -872,11 +903,23 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 clips[cid] = c
                 regiones.append({"id": cid, "pista": pid, "clip": cid, "desde": base + desde * 16, "pasos": L * 16, "sigue": True})
 
+            def curva(pid, cc, pts):
+                pts = [p for p in pts if p[0] < C * COMPAS]
+                if pts:
+                    pts = ([[0, pts[0][1]]] if pts[0][0] else []) + pts
+                    if pts[-1][0] < C * COMPAS - 1:
+                        pts = pts + [[C * COMPAS - 1, pts[-1][1]]]
+                    autos[pid].setdefault(cc, []).extend([ini * COMPAS + t, v] for t, v in pts)
+
+            fines.update({f"{fid}@{(ini + int(c)) * COMPAS}": z for c, z in (q.get("fines") or {}).items() if int(c) <= C})
             if f["tipo"] == "bat":
                 for d in ("c", "m"):
                     if d in h:
                         ns = con_fills(h[d], q, C, fin_tr) if d == "c" else h[d]
-                        clip(f"{pre}.{d}", f[d], encima(ns, (despues or {}).get(d), True), C, None, 0)
+                        clip(f"{pre}.{d}", f[d], encima(ns, (despues or {}).get(d), True, pid=f[d]), C, None, 0)
+                for k_, pts in (q.get("cub") or {}).items():
+                    if f[k_[0]]:
+                        curva(f[k_[0]], k_[2:], pts)
                 continue
             if isinstance(h, dict):
                 for j, (desde, L, ns, ctx) in enumerate(h["trozos"]):
@@ -895,12 +938,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     if v is not None and str(cc) not in q["cu"]:
                         autos[fid].setdefault(str(cc), []).extend([[(ini + x) * COMPAS, v], [(ini + y) * COMPAS - 1, v]])
             for cc, pts in q["cu"].items():
-                pts = [p for p in pts if p[0] < C * COMPAS]
-                if pts:
-                    pts = ([[0, pts[0][1]]] if pts[0][0] else []) + pts
-                    if pts[-1][0] < C * COMPAS - 1:
-                        pts = pts + [[C * COMPAS - 1, pts[-1][1]]]
-                    autos[fid].setdefault(cc, []).extend([ini * COMPAS + t, v] for t, v in pts)
+                curva(fid, cc, pts)
         ini += C
     trans = [x for t in trans for x in con_silencio(t, pistas)]
     for i, p in pistas.items():
@@ -908,7 +946,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         p["auto"] = autos[i]
         if i == "pads":
             p["vivo"] = False
-    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, obra=obra)
+    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, fines=fines, obra=obra)
     return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "hechas": hechas}
 
 
@@ -1058,6 +1096,55 @@ def receta_nueva(tipo, estilo="", **x):
     return r
 
 
+def tramo_auto(pista, a, b, solo=None):
+    """Las curvas de una pista entre dos pulsos del tema, contadas desde `a`: {cc: puntos}."""
+    res = {}
+    for cc, pts in (pista.get("auto") or {}).items():
+        if (solo is None or cc in solo) and pts and any(a <= x[0] < b for x in pts):
+            v = estudio.valor_en(pts, a)             # None: la curva empieza más adelante
+            res[cc] = [*([] if v is None else [[0, round(v)]]), *[[x[0] - a, x[1]] for x in pts if (a if v is None else a + 1) <= x[0] < b]]
+    return res
+
+
+def recoger_toma(a, claves, desde, hasta):
+    """Lo grabado moviendo perillas quedó en las pistas del arreglo: pasa a las secuencias de las escenas por donde
+    pasó la toma, así sigue ahí al guardar y viaja con ellas. `claves`: [(pista, cc)]."""
+    obra, ini, n = a["obra"], 0, 0
+    pistas = {p["id"]: p for p in a["pistas"]}
+    for e in obra["escenas"]:
+        x, y = ini * COMPAS, (ini + e["compases"]) * COMPAS
+        ini += e["compases"]
+        if y <= desde or x > hasta:
+            continue
+        for f in filas_de(a["pistas"]):
+            q = obra["secs"].get(secuencia_en(obra, e, f["id"])[0])
+            for pid in f["pistas"]:
+                cu = tramo_auto(pistas[pid], x, y, {str(cc) for p, cc in claves if p == pid}) if q else {}
+                if not cu:
+                    continue
+                n += len(cu)
+                if f["tipo"] == "bat":
+                    d = "m" if pid == f["m"] else "c"
+                    q.setdefault("cub", {}).update({f"{d}:{cc}": pts for cc, pts in cu.items()})
+                else:
+                    q["cu"].update(cu)
+    return n
+
+
+def para_traer(a, cfg, tonica, escala):
+    """Las secuencias de otro tema, listas para copiar aquí: {filas, escenas: [{nombre, compases, q}], secs}."""
+    a = con_kit(a, cfg)
+    o = validar(a.get("obra") or desde_arreglo(a), a["pistas"])
+    o = remapear(o, tonica, escala_base(escala))
+    for q in o["secs"].values():
+        q["hist"] = []
+    res = []
+    for e in o["escenas"]:
+        qs = {f["id"]: secuencia_en(o, e, f["id"])[0] for f in filas_de(a["pistas"])}
+        res.append({"nombre": e["nombre"], "compases": e["compases"], "q": {k: v for k, v in qs.items() if v}})
+    return {"filas": filas_de(a["pistas"]), "escenas": res, "secs": o["secs"]}
+
+
 def desde_arreglo(a):
     """El tema de antes, como escenas: cada parte, una escena; lo que suena queda tal cual (notas fijas) hasta que
     cambies su receta. Los estados del Taller, si están, dejan puesta la seed y el estilo."""
@@ -1067,7 +1154,7 @@ def desde_arreglo(a):
         C, a0, a1 = p["compases"], ini * 16, (ini + p["compases"]) * 16
         e = {"id": str(p.get("escena") or f"e{k}")[:16], "nombre": p["nombre"] or f"Escena {k + 1}", "compases": C, "tipo": p.get("tipo", ""), "energia": p.get("energia", 0.5),
              "q": {}, "on": {}, "bl": []}
-        for c in ("fx", "delay", "punto"):
+        for c in ("fx", "delay", "punto", "stomp"):
             if p.get(c):
                 e[c] = p[c]
         if any(x["id"] == e["id"] for x in escenas):
@@ -1124,11 +1211,16 @@ def desde_arreglo(a):
                 pt = [x for x in pista.get("patches") or [] if a0 <= x[0] < a1]
                 if pt:
                     r["patch"] = pt[0][1]
-                cu = {}
-                for cc, pts in (pista.get("auto") or {}).items():
-                    if pts and any(a0 * PASO <= x[0] < a1 * PASO for x in pts):
-                        cu[cc] = [[0, round(estudio.valor_en(pts, a0 * PASO))], *[[x[0] - a0 * PASO, x[1]] for x in pts if a0 * PASO < x[0] < a1 * PASO]]
-                q["cu"] = cu
+                cu = tramo_auto(pista, a0 * PASO, a1 * PASO)
+                if f["tipo"] == "bat":
+                    q["cub"] = {}
+                    for d in ("c", "m"):
+                        px = next((p for p in a["pistas"] if p["id"] == f[d]), None)
+                        q["cub"].update({f"{d}:{cc}": pts for cc, pts in tramo_auto(px or {}, a0 * PASO, a1 * PASO).items()})
+                else:
+                    q["cu"] = cu
+                q["fines"] = {str(int(t) // COMPAS - ini): z for x, _, t in (k.rpartition("@") for k in a.get("fines") or {}) if x == pid and a0 * PASO < int(t) <= a1 * PASO and int(t) % COMPAS == 0
+                              for z in [a["fines"][f"{x}@{t}"]]}
                 n += 1
                 secs[f"q{n}"], e["q"][f["id"]], e["on"][f["id"]] = q, f"q{n}", True
         pads = next((p for p in a["pistas"] if p["id"] == "pads"), None)

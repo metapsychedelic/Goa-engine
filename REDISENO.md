@@ -25,15 +25,18 @@ Reglas: un solo lugar para cada control; nada editado se pierde ni se pisa; todo
 - Voces por pista, silencio y cola (antes solo en los conectores del Taller) se calculan al compilar.
 - `/api/obra` guarda y devuelve solo lo que cambió de lo que suena (sale de los eventos ya compilados: lo que ves es lo que toca). `obra.huella` detecta si el tema se cambió en el Estudio de siempre.
 
-## Falta traer a la pantalla (sigue en el Estudio y el Taller de siempre)
-- Tocar un instrumento desde la MicroFreak y grabar perillas (y aprender perillas del nanoKONTROL2).
-- Librería de beats y navegador de clips; subir samples y elegir papeles de un kit; golpes de FX sueltos.
-- Un fin de frase distinto en un punto elegido; variaciones del motivo, armonizar y pinceles.
-- Tarjetas por tramo dentro de un clip, afinar delay por NRPN completo, pedal Stomp, sample en reversa antes del uno.
+- `pantalla-mas.js`: lo que se sumó en 0.283.0 (tocar, perillas, librería, pinceles, armonizar, tarjetas, samples, pedal, delay, traer de otro tema, ajustes).
+- El reloj: `goa/mensajero.py` (proceso aparte). Lo que toca va 12 pulsos adelante; `Estudio.pos_viva()` es lo que suena de verdad.
+- El celular es solo player (`/vivo`; `/` lleva ahí). Componer es solo en el PC.
+
+## Lo que sigue fuera de la pantalla
+- Editar perilla por perilla una cadena del pedal Zoom: se elige aquí, se edita en la app de siempre (Ajustes → última pestaña).
+- Conexiones, actualizar y respaldos se abren dentro de Ajustes, pero son todavía los de la app de siempre.
 - Si usas un tema de la pantalla en el Taller, sus partes aparecen como clips de la línea, sin el estado del Taller.
+- Ideas propuestas y no elegidas: «Mis cambios» y «Dónde se estanca».
 
 ## Siguiente paso
-Probarla con las máquinas (nada de 0.282.0 se ha escuchado en ellas) y traer lo que falta en el orden que diga el usuario. Después, decidir si reemplaza al Estudio.
+Probar con las máquinas (nada de 0.282 ni 0.283 se ha escuchado en ellas): BETA.md. Después, decidir si `/pantalla` reemplaza al Estudio y al Taller, y si se retira la app del celular.
 
 ## La causa de los problemas de antes
 La misma secuencia vive dos veces: el Taller guarda su receta (`arreglo.taller[escena]`: seed, octava, densidad) y la línea una copia de las notas (`arreglo.clips`, `arreglo.regiones`). `guardarEscena` en `goa/web/taller.js` las compara con `firmas`, `editadas` y `quitadas` para adivinar cuál manda. Cambiar solo la cara no lo arregla.

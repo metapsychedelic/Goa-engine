@@ -352,7 +352,7 @@ mostrar(["tocar", "cancion", "armonia", "ajustes"].includes(vista) ? vista : "ca
     if (vuelta) {
       escribirLocal("volver_roll", "");
       if (motores().some((m) => m[0] === vuelta)) { motorSel = vuelta; escribirLocal("motor", vuelta); mostrar("motores"); renderMotores(); }
-    } else if (!cfg.app.proyecto && leerLocal("bienvenida", null) === null) bienvenida(true); }
+    } else if (!cfg.app.proyecto && leerLocal("bienvenida", null) === null && location.hash !== "#ajustes") bienvenida(true); }
   catch (e) { aviso("No pude cargar la configuración", true); }
   estado(); setInterval(estado, 1000);
 })();

@@ -243,6 +243,9 @@ def _validar(datos, salidas_validas=None):
         fx = {k: v for k, v in ((k, _num(fx.get(k), -1, -1, m)) for k, m in fx_circuit.CLAVES.items()) if v >= 0}
         if fx:
             partes[-1]["fx"] = fx      # efectos de sinte propios de la escena (encima de los del tema)
+        pedal = validar_pedal(p.get("stomp"))
+        if pedal:
+            partes[-1]["stomp"] = pedal      # el pedal Zoom en esta escena (si no, el del tema)
         cr = p.get("cria")
         if isinstance(cr, dict):      # rellenada desde la ★ (Taller): su seed y su candado
             partes[-1]["cria"] = {"seed": _num(cr.get("seed"), 0, 0, 65535), "candado": bool(cr.get("candado"))}
@@ -1152,6 +1155,18 @@ NOTAS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 MODOS_ARMONIA = ("progresion", "viaje")
 
 
+def validar_pedal(d):
+    """Lo que pide una escena (o el tema) al pedal Zoom: un patch guardado en él, o una cadena de efectos. None = no lo toca."""
+    if not isinstance(d, dict) or d.get("modo") not in ("patch", "cadena"):
+        return None
+    if d["modo"] == "patch":
+        return {"modo": "patch", "patch": _num(d.get("patch"), 1, 1, 50)}
+    from . import stomp
+    c = d.get("cadena")
+    cadena = stomp.validar_cadena(c if isinstance(c, str) else json.dumps(c or []))
+    return {"modo": "cadena", "cadena": cadena, "nombre": str(d.get("nombre") or "")[:48]}
+
+
 def validar_tema(t):
     ton = str(t.get("tonica", "F"))
     if ton not in NOTAS:
@@ -1168,6 +1183,7 @@ def validar_tema(t):
             "delay": str(t.get("delay")) if str(t.get("delay")) in delay_circuit.PRESETS else "",
             **{k: _num(t.get(k), -1, -1, m) for k, m in delay_circuit.FINOS.items()},
             "delay_figura": delay_circuit.figura_valida(t.get("delay_figura")),
+            **({"stomp": validar_pedal(t.get("stomp"))} if validar_pedal(t.get("stomp")) else {}),
             **{k: _num(t.get(k), -1, -1, 127) for k, _ in delay_circuit.ENVIOS},
             # Efectos de cada sinte de la Circuit (goa/fx_circuit.py); lo que no está, no se toca.
             "fx": {k: int(v) for k, v in ((k, _num((t.get("fx") or {}).get(k), -1, -1, m))
@@ -3042,9 +3058,24 @@ class Estudio:
                 continue
             auto = p.setdefault("auto", {})
             auto[str(cc)] = mezclar_toma(auto.get(str(cc), []), nuevos, self.modo_toma, desde, hasta)
+        if a.get("obra"):
+            from . import obra                       # el tema vive en escenas: la toma queda en sus secuencias
+            obra.recoger_toma(a, list(self.toma), desde, hasta)
         self.toma, self.toma_rango, self.tocado = {}, None, {}
         self._cambio()
         return True
+
+    def pedal(self):
+        """Lo que el tema le pide al pedal Zoom donde va sonando: lo de la escena o, si no tiene, lo del tema."""
+        a = self.arreglo or {}
+        if not self.activo:
+            return None
+        c, ini = self.pos_viva() // TICKS_POR_COMPAS, 0
+        for p in a.get("partes", []):
+            ini += p["compases"]
+            if c < ini:
+                return p.get("stomp") or (a.get("tema") or {}).get("stomp")
+        return (a.get("tema") or {}).get("stomp")
 
     def _cambio(self):
         a = self.arreglo or {}

@@ -3,6 +3,17 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Reloj, celular y lo nuevo de la pantalla (0.283.0)
+
+- [ ] En la Raspberry: `goa-update` y después `install.sh` otra vez (le da prioridad al reloj).
+- [ ] Pantalla → Ajustes → Tiempos: con la Circuit en Play, anota el temblor y si hay pulsos tarde. Guarda y cambia seeds un rato: ¿sube?
+- [ ] Un compás en loop con dos máquinas golpeando juntas: mueve el ajuste hasta oír un solo golpe. Repite con cada máquina.
+- [ ] Celular: goa.local:8080 abre el player. Toca un proyecto, arma el setlist, pasa al siguiente.
+- [ ] Secuencia → Tocar: prende las teclas de la MicroFreak y graba 4 compases. Cambia el estilo después.
+- [ ] Curvas → Grabar perillas: mueve el filtro de cada máquina. ¿Quedó la curva? Aprende una del nanoKONTROL2.
+- [ ] Batería → Librería: ▶ para recorrer beats con la escena sonando; un fill al final.
+- [ ] Pedal Zoom: un patch distinto en dos escenas. ¿Cambia a tiempo?
+
 ## Una pantalla (0.282.0): lo primero que probar
 
 - [ ] goa.local:8080/pantalla → Empezar un tema. Elige una pista, «Crear con una seed», ▶ Tocar y Play en la Circuit.

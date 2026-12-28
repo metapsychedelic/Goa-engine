@@ -125,3 +125,5 @@ body.sin #tema,body.sin #fijo,body.sin #div,body.sin #abajo,body.sin #m-escena,b
 .pi.fr>.c{padding-right:6px;gap:3px}.fr .mini{padding:0 4px}
 .bl .cands .cand{flex:none}
 @media(max-width:860px){.pi.fr>.c{padding-left:8px}.pi.fr .c b{font-size:12px;overflow:hidden}.pi.fr .mini{min-width:20px!important;min-height:21px!important}}
+
+.cands.una{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
