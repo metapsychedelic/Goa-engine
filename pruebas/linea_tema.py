@@ -85,6 +85,7 @@ def main():
         pg.wait_for_selector("#lt-regla")
         js("(async () => { for (const k of [1, 2]) { abre(T.escenas[k].id, 'pista'); for (const f of ['bat', 'sec0', 'bajo']) { U.fila = f; if (!Q()) crea(); } } abre(T.escenas[1].id); })()")
         quieto()
+        revisa("nunca dos nombres iguales", js("new Set(Array.from({length: 1000}, () => uid())).size") == 1000)
         anchos = js("T.escenas.map((e, i) => (document.querySelectorAll('.es')[i].offsetWidth + 1) / e.compases)")
         revisa("cada escena mide lo que dura", max(anchos) - min(anchos) < 0.15, anchos)
         revisa("el tema entero cabe a lo ancho", js("$('tira').scrollWidth <= $('tira').clientWidth"))

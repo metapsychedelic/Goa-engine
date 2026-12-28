@@ -23,7 +23,8 @@ async function api(ruta, datos) {
   return j;
 }
 const di = (t, mal) => { $("aviso").textContent = t; $("aviso").className = mal ? "mal" : ""; };
-const uid = () => "q" + (Date.now() % 1e8).toString(36) + (Math.random() * 1296 | 0).toString(36);
+let uidN = Math.random() * 1296 | 0;      // un contador, no azar: dos cosas creadas en el mismo milisegundo no pueden llamarse igual
+const uid = () => "q" + (Date.now() % 1e8).toString(36).padStart(6, "0") + (uidN = (uidN + 1) % 1296).toString(36).padStart(2, "0");
 const nueva = () => [0, 0].map(() => (Math.random() * 65536 | 0).toString(16).toUpperCase().padStart(4, "0")).join("-");
 const seedCorta = (s) => String(s || "").replace(/^([0-9A-F]{4})-[0-9A-F]{4}$/, "$1");
 const NOTA = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], nota = (n) => NOTA[mod(n, 12)] + (Math.floor(n / 12) - 1);
