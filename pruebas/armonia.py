@@ -67,9 +67,7 @@ if __name__ == "__main__":
     todo &= ok(correr(cfg, compases=16)[0] == salida, "misma variante, misma salida")
 
     cfg = armar(cambia_cada=8)
-    respiro, generador.RESPIRO = generador.RESPIRO, 0   # sin el respiro del final de la frase
     notas = de_secuencia(correr(cfg, compases=8)[0], cfg)
-    generador.RESPIRO = respiro
     compases = [[(t % 96, n) for t, n in notas if t // 96 == c] for c in range(1, 7)]
     todo &= ok(all(c == compases[0] for c in compases), "con el mismo acorde, el motivo se repite igual (no varía al azar)")
 

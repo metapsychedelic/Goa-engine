@@ -124,6 +124,7 @@ class Secuencia:
         self.mutacion_ritmo = float(cfg.get("mutacion_ritmo", 0.0))
         # Variación del motivo al final de la frase (opcional): proporción de frases cuyo último
         # compás lleva un operador (corrido, abierto u octavas) y largo de la frase.
+        self.gestos = max(0.0, min(1.0, float(cfg.get("gestos", 0.0))))
         self.operadores = max(0.0, min(1.0, float(cfg.get("operadores", 0.0))))
         self.operador_frase = max(1, int(cfg.get("operador_frase", 4)))
         # Eco MIDI (3/16, 1/8…): repeticiones más suaves, en los huecos del patrón.
@@ -258,6 +259,16 @@ class Secuencia:
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
         self.extra = generador.extras(self.seed, self.largo, self.estilo)
         self.dejavu_base = None   # con Déjà vu: el patrón propio (el que muta); self.patron es su variante
+
+    def gesto(self, compas, paso):
+        """Lo que la frase de 8 compases cambia en este paso ({} si nada). Se arma sobre el patrón vivo:
+        si muta, los gestos siguen a las notas nuevas."""
+        if self.gestos <= 0:
+            return None
+        if getattr(self, "_gestos_de", None) is not self.patron:
+            self._gestos_de = self.patron
+            self._gestos = generador.gestos(self.patron, self.seed, self.estilo, self.gestos)
+        return self._gestos.get((compas % generador.COMPASES_GESTOS, paso))
 
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""

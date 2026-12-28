@@ -1086,7 +1086,7 @@ const GEN_FABRICA = {
   // del tiempo a los riffs y figuras y sonaban a notas al azar.
   // Remates y fin de frase: los mismos de fábrica que en la app (mover uno rehace las opciones con las mismas seeds).
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
-    frase: 2, remate: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
+    frase: 2, remate: 0.5, gestos: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
     remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
   pads: {progresion: "i_bII"},
@@ -1158,6 +1158,8 @@ function pintarGenerar(cont, obj) {
       rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
     // Fin de frase (automático, como en la app): cae en el último compás de cada frase de la parte.
     const pct = (v) => `${Math.round(v * 100)} %`;
+    if (["rolling", "galope", "arpegio3", "clasico", "psytrance"].includes(aj.estilo) || G.todo)
+      cont.append(rango("Vida de la frase", "gestos", 0, 1, 0.05, (v) => v === 0 ? "el compás se repite igual" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`));
     const fin = [sel("Frase de", "fusas_frase", [2, 4, 8, 16], {2: "2 compases", 4: "4 compases", 8: "8 compases", 16: "16 compases"}),
       rango("Remate en fusas", "fusas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`),
       rango("Variación al final", "operadores", 0, 1, 0.05, (v) => `${pct(v)} de las frases`)];
@@ -1289,14 +1291,14 @@ function ajustesGenerar(mid) {
   const tipo = tipoMotor(mid), aj = Object.assign({}, G.aj[tipo] || {});
   if (tipo === "secuencia" && aj.estilo === "psygoa" && !G.todo) {
     // El original trae su ritmo, sus largos y sus slides: nada de densidad, largo de nota, posición, velocidad ni remates.
-    for (const k of ["densidad", "gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    for (const k of ["densidad", "gate", "posicion", "raga", "gestos", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     aj.psygoa_guia = aj.psygoa_guia || "yantra";
     aj.psygoa_compases = aj.psygoa_compases || 4;
     if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
     return aj;
   }
   if (tipo === "secuencia" && ["goapsy", "biblioteca"].includes(aj.estilo) && !G.todo) {
-    for (const k of ["gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
+    for (const k of ["gate", "posicion", "raga", "gestos", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     return aj;
   }
   if (G.todo && E.opciones && E.opciones[tipo]) { aj.ancla = E.opciones[tipo].ancla.join(","); delete aj.estilo; delete aj.figura; }

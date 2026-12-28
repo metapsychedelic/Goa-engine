@@ -115,7 +115,7 @@ if __name__ == "__main__":
         res = []
         for x in (False, True):
             c = armar("goa", estilo=estilo, en_armonia=x, movimiento=0.6)
-            c["secuencia"][0].update(activa=True, salida="LEAD", disparo=2, estilo="arpegio3", posicion="todos", seed="AC34")
+            c["secuencia"][0].update(activa=True, salida="LEAD", disparo=2, estilo="arpegio3", posicion="todos", seed="AD11")
             s, _ = correr(c, compases=16)
             res.append((s, notas_de(s)))
         todo &= ok(not colgadas(res[1][0]) and not solapes_largos(res[1][0]) and [t for t, _ in res[0][1]] == [t for t, _ in res[1][1]] and res[0][1] != res[1][1],

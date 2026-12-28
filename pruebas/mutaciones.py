@@ -53,8 +53,6 @@ def ok(condicion, texto):
 
 if __name__ == "__main__":
     todo = True
-    from goa import generador as _g
-    respiro, _g.RESPIRO = _g.RESPIRO, 0   # sin el respiro del final de la frase: aquí se mide solo la mutación
     for estilo in ("rolling", "galope", "arpegio3", "acido"):
         fijo = correr({"estilo": estilo, "mutacion": 0.0})
         muta = correr({"estilo": estilo, "mutacion": 0.8, "mutar_cada": 2})

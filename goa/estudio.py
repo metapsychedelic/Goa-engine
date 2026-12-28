@@ -1986,7 +1986,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
 
     m = Motor(c, enviar)
     ref["m"] = m
-    m.origen_frase = previos - en   # el respiro de la seed cae en el último compás de cada cuatro de la parte
+    m.origen_frase = previos - en   # los gestos de la seed (frase de 8 compases) parten con la parte
     if motor_id == "bajo":
         m.lead_externo = _lead_de_clip(lead, previos, bloque["tono"] if bloque else 0)
     m.start()

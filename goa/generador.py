@@ -1257,14 +1257,11 @@ COLOR_SEED = {0: 1.5, 1: 2.0, 2: 3.0, 3: 2.0, 4: 2.5, -1: 3.0, 6: 1.0}   # grado
 # Desde 0.279.0 esta capa no deja agujeros fijos. Antes callaba 0-3 lugares del compás con un azar
 # que no miraba el estilo: rolling, arpegio 3 y clásico salían con los mismos silencios para la
 # misma seed, repetidos en cada compás (33 de 40 seeds). Ahora el azar es de cada estilo y:
-# - una línea llena (LLENA notas o más por compás) no calla: liga (la nota de antes se sostiene
-#   sobre el paso), cambia el largo de algunas notas y, en algunas seeds, respira al final de la
-#   frase (`respiro`: el motor lo aplica solo en el 4.º compás de cada cuatro);
+# - una línea llena (LLENA notas o más por compás) no calla ni liga: cambia el largo de algunas
+#   notas, y lo que se mueve compás a compás lo ponen los `gestos` de la frase;
 # - las figuras del clásico con silencios propios conservan los suyos, sin otros encima;
 # - los demás ritmos (galope, psy chill, psytrance, euclidiano…) siguen moviendo sus silencios.
 LLENA = 13
-RESPIRO = 0.4      # cuántas seeds respiran al final de la frase
-LIGADAS = {"rolling": (0, 0, 0, 1, 1, 2), "arpegio3": (0, 0, 1, 1, 2, 3)}
 
 
 def variar_seed(patron, seed, lento=False, estilo=""):
@@ -1280,19 +1277,13 @@ def variar_seed(patron, seed, lento=False, estilo=""):
     sostenidas = any(p.get("sostener") or p.get("retraso") for p in patron)
     llena = por_compas >= LLENA and not sostenidas
     quitar, agregar, octavas, colores = set(), set(), set(), {}
-    ligar, largos, respiro = set(), {}, set()
+    largos = {}
     if llena:
-        # Nunca el uno, ni el paso que sigue a un bombo (en contratiempo la nota de antes no suena).
-        for q in rng.sample([q for q in lugares if q and q % 4 != 1], rng.choice(LIGADAS.get(estilo, (0, 0, 1, 1, 2)))):
-            if not {q - 1, q + 1} & ligar:
-                ligar.add(q)
         if rng.random() < 0.65:     # articulación: qué notas del ciclo van llenas y cuáles cortas
             ciclo = rng.choice((3, 4, 6, 8, 16))
             llenas = set(rng.sample(range(ciclo), max(1, round(ciclo * rng.choice((0.25, 0.4, 0.6))))))
             largos = {q: 1.7 if q % ciclo in llenas else 0.8 for q in range(16)}
-        if rng.random() < RESPIRO:
-            respiro = set(rng.choice(((15,), (14, 15), (13, 14), (13, 14, 15))))
-    elif por_compas >= 3 and estilo != "clasico":
+    if por_compas >= 3 and estilo != "clasico" and (not llena or estilo == "psytrance"):
         k = min(len(lugares) - 1, rng.choice((0, 1, 1, 2, 2, 3)), max(1, int(por_compas * 0.4)))
         quitar = set(rng.sample(lugares, k))
     if not sostenidas and not llena:
@@ -1300,7 +1291,7 @@ def variar_seed(patron, seed, lento=False, estilo=""):
                          and (patron[i - 1]["suena"] or patron[(i + 1) % len(patron)]["suena"])} - quitar)
         if huecos:
             agregar = set(rng.sample(huecos, min(len(huecos), rng.choice((0, 1, 1, 2, 2) if not lento else (0, 1)))))
-    resto = [q for q in lugares if q not in quitar and q not in ligar]
+    resto = [q for q in lugares if q not in quitar]
     if resto:
         octavas = set(rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))))
         for q in rng.sample(resto, min(len(resto), rng.choice((0, 1, 1, 2)))):
@@ -1328,16 +1319,111 @@ def variar_seed(patron, seed, lento=False, estilo=""):
             q["acento"] = pos(i) in acentos
         if q["suena"] and largos and "gate_mult" not in q:
             q["gate_mult"] = largos[pos(i)]
-        if pos(i) in respiro:
-            q["respiro"] = True
         nuevo.append(q)
-    for i, q in enumerate(nuevo):
-        if q["suena"] and i and pos(i) in ligar and nuevo[i - 1]["suena"]:
-            nuevo[i - 1]["sostener"] = 2
-            q.update(suena=False, acento=False)
     if not any(q["suena"] for q in nuevo):
         return patron
     return nuevo
+
+
+# --- Los gestos de la frase (0.279.0) ---
+# Un patrón de un compás se repite igual, y todo lo que cae siempre en el mismo paso (un silencio, una
+# nota larga) termina sonando monótono. La seed compone una frase de 8 compases sobre el motivo: el 1.º
+# lo dice tal cual, después pasa algo distinto cada vez (otro gesto, en otro lugar) y los compases 4 y 8
+# cierran con algo más grande. El motivo no cambia: cada gesto toca pocos pasos y dura un compás.
+# `cantidad` (ajuste «gestos»): 0 = el compás se repite tal cual, 0.5 = el plan de la seed, 1 = más.
+# Todo en semicorcheas (nada de fusas).
+CON_GESTOS = ("rolling", "galope", "arpegio3", "clasico", "psytrance")
+COMPASES_GESTOS = 8
+# Cuántos gestos lleva cada compás de la frase, según el plan que saca la seed.
+PLANES_GESTOS = ((0, 0, 1, 1, 0, 1, 0, 2), (0, 1, 0, 1, 0, 1, 1, 2), (0, 0, 0, 2, 0, 0, 1, 2), (0, 1, 1, 1, 0, 1, 1, 2),
+                 (0, 0, 1, 2, 0, 1, 1, 1))
+CHICOS = {"octava": 3, "vecina": 3, "acentos": 2, "corte": 2, "llena": 2, "corrido": 2, "relleno": 3}
+GRANDES = {"giro": 4, "espejo": 3, "escalera": 3, "respiro": 2, "octava": 2, "corrido": 2}
+
+
+def gestos(patron, seed, estilo, cantidad=0.5):
+    """{(compás 0-7, paso 0-15): lo que cambia en ese paso} de la frase de esta seed."""
+    if cantidad <= 0 or estilo not in CON_GESTOS or not patron or len(patron) % 16:
+        return {}
+    if any(p.get(k) for p in patron for k in ("libre", "sostener", "retraso", "semi")):
+        return {}       # el lead y las figuras sostenidas o en tresillo ya traen su frase
+    rng = random.Random(f"gestos:{estilo}:{seed}")
+    n = len(patron)
+    plan = rng.choice(PLANES_GESTOS)
+    cambios, usados, lugares, respiros = {}, [], [], 0
+    for c, cuantos in enumerate(plan):
+        base = [patron[(c * 16 + i) % n] for i in range(16)]
+        suena = [i for i in range(16) if base[i]["suena"]]
+        ocupados = set()
+        tirada = random.Random(f"gestos-n:{estilo}:{seed}:{c}").random()
+        if cantidad < 0.5:
+            cuantos = sum(1 for k in range(cuantos) if (tirada + k * 0.5) % 1 < cantidad * 2)
+        elif c and tirada < (cantidad - 0.5) * 2:
+            cuantos += 1
+        for _ in range(cuantos):
+            cierre = c % 4 == 3
+            bolsa = dict(GRANDES if cierre else CHICOS)
+            for g in usados[-3:]:
+                bolsa.pop(g, None)          # no el mismo gesto dos veces seguidas
+            if respiros >= 2 or not cierre:
+                bolsa.pop("respiro", None)
+            if len(suena) == 16:
+                bolsa.pop("relleno", None)
+            gesto = _elegir(rng, bolsa)
+            largo = {"octava": rng.choice((1, 2, 3)), "vecina": 1, "acentos": 16, "corte": rng.choice((3, 4, 6)),
+                     "llena": rng.choice((3, 4)), "corrido": rng.choice((4, 6)), "relleno": 1, "giro": rng.choice((4, 6, 8)),
+                     "espejo": rng.choice((6, 8)), "escalera": rng.choice((3, 4)), "respiro": rng.choice((1, 2, 2, 3))}[gesto]
+            if gesto == "acentos":
+                inicio = 0
+            elif gesto == "respiro":
+                inicio = 16 - largo - rng.choice((0, 0, 1))
+            elif gesto == "relleno":
+                libres = [i for i in range(1, 16) if not base[i]["suena"] and base[i - 1]["suena"]]
+                if not libres:
+                    continue
+                inicio = rng.choice(libres)
+            else:
+                # En un lugar que la frase no haya usado hace poco; los de cierre, en la segunda mitad.
+                desde = 6 if cierre else 1
+                posibles = [i for i in range(desde, 17 - largo) if base[i]["suena"] and i not in lugares[-4:]
+                            and not ocupados & set(range(i, i + largo))]
+                if not posibles:
+                    continue
+                inicio = rng.choice(posibles)
+            pasos = [i for i in range(inicio, inicio + largo) if base[i]["suena"]]
+            nuevo = {}
+            if gesto == "octava":
+                nuevo = {i: {"octava": 0 if base[i].get("octava", 0) > 0 else 1} for i in pasos}
+            elif gesto == "vecina":
+                nuevo = {i: {"grado": base[i]["grado"] + rng.choice((1, 1, -1, 2))} for i in pasos}
+            elif gesto == "acentos":
+                marca = rng.choice(({0, 3, 6, 9, 12, 14}, {0, 3, 6, 8, 11, 14}, {2, 5, 8, 11, 14}, {0, 5, 10, 13}))
+                nuevo = {i: {"acento": i in marca} for i in suena}
+            elif gesto in ("corte", "llena"):
+                nuevo = {i: {"gate_mult": 0.5 if gesto == "corte" else 1.8} for i in pasos}
+            elif gesto == "corrido":        # el motivo entra una o dos semicorcheas antes
+                k = rng.choice((1, 2))
+                nuevo = {i: {x: base[(i + k) % 16].get(x, 0) for x in ("grado", "octava")} for i in pasos if base[(i + k) % 16]["suena"]}
+            elif gesto == "relleno":
+                nuevo = {inicio: {**{x: v for x, v in base[inicio - 1].items() if x not in ("fuente", "sostener")}, "acento": False, "gate_mult": 0.6}}
+            elif gesto == "giro":           # el mismo dibujo, uno a tres grados más arriba o abajo
+                k = rng.choice((1, 2, 3, -1, -2))
+                nuevo = {i: {"grado": base[i]["grado"] + k} for i in pasos}
+            elif gesto == "espejo":         # el dibujo al revés
+                for i, j in zip(pasos, reversed(pasos)):
+                    nuevo[i] = {x: base[j].get(x, 0) for x in ("grado", "octava")}
+            elif gesto == "escalera":       # sube o baja por grados y cae en la nota que sigue
+                k, meta = rng.choice((1, -1)), patron[(c * 16 + inicio + largo) % n]
+                nuevo = {i: {"grado": meta["grado"] - k * (inicio + largo - i), "octava": meta.get("octava", 0)} for i in pasos}
+            elif gesto == "respiro":
+                nuevo = {i: {"suena": False} for i in pasos}
+                respiros += 1
+            for i, x in nuevo.items():
+                cambios.setdefault((c, i), {}).update(x)
+            ocupados |= set(pasos) if gesto != "acentos" else set()
+            usados.append(gesto)
+            lugares.append(inicio)
+    return cambios
 
 
 def _sostenidas(patron):

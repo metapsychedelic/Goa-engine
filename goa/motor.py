@@ -1186,7 +1186,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     if s.canon_atras:
                         k = len(src.patron) - 1 - (k % len(src.patron))
                     j = _indice(src, k)
-                    p = generador.nota_canon(src.patron[j], s.canon_transporte, s.canon_inversion)
+                    original = dict(src.patron[j], **(src.gesto(k // 16 - self._origen_turno() - self.origen_frase, k % 16) or {}))
+                    p = generador.nota_canon(original, s.canon_transporte, s.canon_inversion)
                     de_canon, j_canon = src, j
                     x = src.extra[p.get("fuente", j) % len(src.extra)]
                     pasa = generador.pasa_posicion(src.posicion, k)   # suena donde sonaba el original
@@ -1228,8 +1229,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
             umbral = s.densidad if v is None else v.umbral_densidad(s, s.densidad)
-            if p.get("respiro") and (paso // 16 - self._origen_turno() - self.origen_frase) % 4 == 3:
-                pasa = False   # el respiro de la seed: solo al final de la frase de 4 compases
+            if s.gestos and de_canon is None and not s.poli:
+                # Los gestos de la seed: algo distinto en cada compás de la frase de 8.
+                gesto = s.gesto(paso // s.pulso // 16 - (self._origen_turno() + self.origen_frase) // s.pulso, paso // s.pulso % 16)
+                if gesto:
+                    p = dict(p, **gesto)
             if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
                     or not p["suena"] or x["densidad"] >= umbral))):
                 s.slide_previo = False
