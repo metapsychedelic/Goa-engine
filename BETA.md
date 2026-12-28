@@ -3,6 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Acordes hacia arriba (0.288.0)
+
+- [ ] «Batalla» con una Tónica encima: aprieta «Que suenen los dos» y compara.
+- [ ] Un bloque de Armonía con «Batalla»: compara Secuencias «Al más cercano» y «Saltan hacia arriba». ¿Cuál es la que recordabas?
+
 ## Tramos y tónica (0.287.0)
 
 - [ ] Repartir → «Otra seed y estilo», y en Toque → «Largo · N tramos» para igualarlos. Después mueve Largo.

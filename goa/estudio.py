@@ -1229,7 +1229,9 @@ def validar_bloque(b, tema):
             "giro_cada": 16 if b.get("giro_cada") == 16 else 8,
             # Bajo y sintes en armonía: si los sintes siguen los acordes, el bajo también; y si una nota suya
             # choca con ellos, vuelve a la raíz o a la quinta (ver bajo_en_armonia). Apagado en lo de antes.
-            "junto": bool(b.get("junto"))}
+            "junto": bool(b.get("junto")),
+            # Las secuencias siguen los acordes saltando hacia arriba, en vez de por el camino más corto.
+            **({"sube": True} if b.get("sube") else {})}
 
 
 # Giros de cierre: (compases antes del fin de la frase, semitonos que se desplaza todo).
@@ -1296,13 +1298,16 @@ def validar_contexto(c):
             **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {})}
 
 
-def _cerca(ctx, destino):
+def _cerca(ctx, destino, bloque=None):
     """El destino con el acorde por el camino más corto (♭VI baja dos grados en vez de subir cinco): lo compuesto en
-    el Taller (`cerca`) sigue los acordes sin salirse de su registro."""
+    el Taller (`cerca`) sigue los acordes sin salirse de su registro. Si el bloque pide `sube`, los sintes saltan hacia
+    arriba desde la tónica (♭VI sube cinco grados), como lo que se genera en el Estudio; el bajo no."""
     if destino is None or not ctx.get("cerca"):
         return destino
     n = len(_ton(destino[0], destino[1]).intervalos)
     g = destino[2] % n
+    if bloque and bloque.get("sube") and "tonica" in ctx:      # el contexto del bajo «junto» no trae tónica
+        return (destino[0], destino[1], g, destino[3])
     return (destino[0], destino[1], g - n if g > n // 2 else g, destino[3])
 
 
@@ -2399,7 +2404,7 @@ class Estudio:
                             if pid == "bajo" and dest in junto_en and ctx_e.get("pura"):
                                 des, ctx_n = arm_esc_c, {"cerca": True}   # con los sintes, por el camino más corto
                             nota = max(0, min(127, mapear(nota, (ctx_e["tonica"], ctx_e["escala"], ctx_e["raices"][cc_e], ctx_e["tono"]),
-                                                          _cerca(ctx_n, des[dest]) if dest < len(des) else None)))
+                                                          _cerca(ctx_n, des[dest], bloques_e[dest] if dest < len(bloques_e) else None) if dest < len(des) else None)))
                             if pid == "bajo" and not transp % 12:
                                 del_bajo.add((k + t, max(0, min(127, nota + transp))))
                         if transp:
@@ -2512,7 +2517,7 @@ class Estudio:
                         if r["pista"] == "bajo" and dest in junto_en and ctx.get("pura"):
                             destinos, ctx_n = con_centro, {"cerca": True}   # con los sintes, por el camino más corto
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      _cerca(ctx_n, destinos[dest]) if dest < len(destinos) else None)
+                                      _cerca(ctx_n, destinos[dest], bq) if dest < len(destinos) else None)
                         if r["pista"] == "bajo" and not transp % 12:
                             del_bajo.add((base + ini, max(0, min(127, nota + transp))))
                     n = max(0, min(127, nota + transp))

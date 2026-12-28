@@ -720,7 +720,7 @@ def con_fills(golpes, q, compases, tapa_final):
 # ---------------------------------------------------------------- compilar: obra → arreglo
 
 BLOQUE_ARM = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo",
-              "giro", "giro_cada", "junto")
+              "giro", "giro_cada", "junto", "sube")
 
 
 def armonias(obra, escena, tema):
