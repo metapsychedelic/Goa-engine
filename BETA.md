@@ -5,7 +5,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 
 ## Reloj, celular y lo nuevo de la pantalla (0.283.0)
 
-- [ ] En la Raspberry: `goa-update` y después `install.sh` otra vez (le da prioridad al reloj).
+- [ ] Actualiza desde la app (Ajustes → canal Beta) o con `goa-update --beta`, y después corre `install.sh` una vez en la Raspberry (le da prioridad al reloj).
 - [ ] Pantalla → Ajustes → Tiempos: con la Circuit en Play, anota el temblor y si hay pulsos tarde. Guarda y cambia seeds un rato: ¿sube?
 - [ ] Un compás en loop con dos máquinas golpeando juntas: mueve el ajuste hasta oír un solo golpe. Repite con cada máquina.
 - [ ] Celular: goa.local:8080 abre el player. Toca un proyecto, arma el setlist, pasa al siguiente.
