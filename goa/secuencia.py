@@ -279,13 +279,18 @@ class Secuencia:
         clave = (self.gestos, self.posicion)
         if getattr(self, "_corte_de", None) is not self.patron or self._corte_clave != clave:
             self._corte_de, self._corte_clave = self.patron, clave
-            n, notas = len(self.patron), []
-            for q in range(fraseo.PASOS):
+            # Los leads y los loops duran más de 8 compases: cada bloque de 8 respira con sus propias notas.
+            n, self._cortes = len(self.patron), {}
+            self._bloques = max(1, -(-n // fraseo.PASOS))
+            bloques = [[] for _ in range(self._bloques)]
+            for q in range(fraseo.PASOS * self._bloques):
                 p = self.patron[(q - self.corrimiento) % n]
                 if p["suena"] and (p.get("libre") or generador.pasa_posicion(self.posicion, q)):
-                    notas.append((q, p.get("cede", 0)))
-            self._cortes = fraseo.cortes(notas, f"{self.estilo}:{self.seed}", self.gestos)
-        return self._cortes.get(k % fraseo.PASOS, 0.9)
+                    bloques[q // fraseo.PASOS].append((q % fraseo.PASOS, p.get("cede", 0)))
+            for b, notas in enumerate(bloques):
+                semilla = f"{self.estilo}:{self.seed}" + (f":{b}" if b else "")
+                self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes(notas, semilla, self.gestos).items()})
+        return self._cortes.get(k % (fraseo.PASOS * self._bloques), 0.9)
 
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""

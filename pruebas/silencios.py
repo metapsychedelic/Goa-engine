@@ -86,6 +86,12 @@ def main():
     todo &= ok(len({fila(notas("rolling", s, densidad=0.6))[1] for s in SEEDS}) >= 20, "y cada seed respira distinto")
     piso = sum(all(0 in c for c in fila(notas("rolling", s, densidad=0.5))) for s in SEEDS)
     todo &= ok(piso >= 38, f"el uno no se pierde al 50 % ({piso} de 40 seeds)")
+    for tipo in ("auto", "noventa"):       # los leads duran más de 8 compases: todos los bloques respiran parejo
+        partes = []
+        for c in range(2):
+            lleno = [{n[0] // 6 for n in notas("psytrance", s, 16, figura="melodia", lead_tipo=tipo, densidad=d) if n[0] // 768 == c} for s in SEEDS[:8] for d in (1.0, 0.75)]
+            partes.append(sum(map(len, lleno[1::2])) / max(1, sum(map(len, lleno[::2]))))
+        todo &= ok(all(0.65 < p < 0.85 for p in partes), f"lead {tipo} al 75 %: suena la parte pedida en cada bloque de 8 ({partes[0]:.2f} y {partes[1]:.2f})")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")
