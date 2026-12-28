@@ -135,6 +135,12 @@ def _secuencia(q, largo):
     if isinstance(fj, dict):          # notas tal cual (traídas del tema de antes o tocadas): mandan hasta cambiar la receta
         c = _n(fj.get("compases"), 8, 1, 256)
         res["fijo"] = {"compases": c, "notas": _notas(fj.get("notas"), c), "contexto": estudio.validar_contexto(fj.get("contexto"))}
+        if fj.get("dens") is not None:               # densidad y largo sobre esas mismas notas, sin botarlas
+            res["fijo"]["dens"] = _n(fj["dens"], 100, 0, 100)
+        if isinstance(fj.get("suelta"), dict):       # lo que ya traían puesto (octava…), para cuando se vuelva a generar
+            res["fijo"]["suelta"] = {"oct": _n(fj["suelta"].get("oct"), 0, -4, 4), "motivo": _n(fj["suelta"].get("motivo"), 0, 0, 8), "ambito": _n(fj["suelta"].get("ambito"), 0, 0, 48)}
+        if fj.get("gate") is not None:
+            res["fijo"]["gate"] = max(0.05, min(1.0, float(fj["gate"]))) if isinstance(fj["gate"], (int, float)) else 0.55
         if isinstance(fj.get("golpes"), dict):
             res["fijo"]["golpes"] = {d: _notas(fj["golpes"].get(d), c) for d in ("c", "m")}
     return res
@@ -305,11 +311,14 @@ def _con_pasos(r):
 FIGURAS = ("clasico", "psytrance")
 
 
+PADS = ("textura", "pulso", "azar", "azar_modo", "azar_cada", "profundo", "voces", "apertura", "variacion", "ataque", "drone", "rasgueo", "ritmo", "golpe", "suspensiones", "velocidad")
+
+
 def ajustes_de(tipo, r, motor):
     """De la receta a los ajustes del motor (lo mismo que arma el Taller en `ajustesDe`)."""
     c, extra, dens = r.get("control") or {}, dict(r.get("extra") or {}), r["dens"] / 100
     if tipo == "pads":
-        return {**{k: c[k] for k in ("textura", "pulso", "azar", "profundo") if k in c}, **({"acorde": r["estilo"]} if r["estilo"] else {}), "densidad": dens}
+        return {**{k: c[k] for k in PADS if k in c}, **({"acorde": r["estilo"]} if r["estilo"] else {}), "densidad": dens}
     if tipo == "otro":
         return {"densidad": dens}
     if _con_pasos(r):
@@ -327,10 +336,12 @@ def ajustes_de(tipo, r, motor):
         a.pop("gestos", None)
     else:
         a.setdefault("gestos", 0.5)
+    if "fusas_frase" in a:                           # un solo largo de frase para el remate y la variación
+        a["operador_frase"] = a["fusas_frase"]
     if r["estilo"] not in FIGURAS:
         a.pop("figura", None)
     if r["estilo"] in ("goapsy", "biblioteca", "psygoa"):
-        for k in ("figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"):
+        for k in ("figura", "posicion", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"):
             a.pop(k, None)
     if r["estilo"] == "psygoa":
         a.setdefault("psygoa_guia", "yantra")
@@ -363,6 +374,9 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None):
         aj["densidad"] = 1.0
     if genera == "bajo" and not (lead and lead.get("notas")):
         aj["conversa"], lead = 0.0, None
+    if gate is None and tipo in ("sec", "bajo"):     # Gemini, Goa to Psy, biblioteca y pasos escritos: el largo, sobre sus notas
+        gate = (r.get("control") or {}).get("gate")
+        gate = None if gate is None or abs(gate - 0.55) < 0.01 else gate
     aj["seed"] = r["seed"] or "1"
     return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None), (dens, gate, genera != motor, r["seed"])
 
@@ -486,6 +500,28 @@ def trozo(notas, ed, r, compases, tipo, vuelta=0):
     return sorted((x for x in res if x[1] < compases * COMPAS), key=lambda x: (x[1], x[2]))
 
 
+AJUSTAN = {"dens", "oct", "patch", "filtro", "reso", "calla", "motivo", "ambito"}
+
+
+def fijas(q, r=None, a=0, L=None):
+    """Las notas fijas de una secuencia con su densidad y su largo. Con `L`: el trozo de `L` compases desde `a`, para un
+    tramo que solo ajusta (densidad, largo, octava…) y no trae idea propia."""
+    f = q["fijo"]
+    P, notas = f["compases"], f["notas"]
+    dens, gate = f.get("dens"), f.get("gate")
+    if L is not None:
+        notas = [[t + k * P * COMPAS - a * COMPAS, n, v, d] for k in range(a // P, (a + L - 1) // P + 1) for t, n, v, d in notas if 0 <= t + k * P * COMPAS - a * COMPAS < L * COMPAS]
+        P, dens, gate = L, r.get("dens", dens), (r.get("control") or {}).get("gate", gate)
+    if (dens is None or dens >= 100) and (gate is None or abs(gate - 0.55) < 0.01):
+        return notas
+    return sorted(estudio.exacto(sorted(notas), P, None if dens is None or dens >= 100 else dens / 100, None if gate is None or abs(gate - 0.55) < 0.01 else gate, "fijo"))
+
+
+def solo_ajusta(q, r):
+    """True si ese tramo va sobre notas fijas y solo las ajusta."""
+    return bool(q.get("fijo")) and not (set(r) - AJUSTAN - {"control"}) and not (set(r.get("control") or {}) - {"gate"})
+
+
 def tramos_de(q, compases):
     """[(a, b en compases, tramo o None)] que cubren la escena."""
     res, x = [], 0
@@ -531,7 +567,7 @@ def expandir(q, compases, tipo, pide, crudas=False):
             if r["calla"]:
                 continue
             if base is None:
-                notas = q["fijo"]["notas"] if q.get("fijo") else pide(r, P, a if tipo == "pads" else 0)
+                notas = fijas(q) if q.get("fijo") else pide(r, P, a if tipo == "pads" else 0)
                 if notas is None:
                     falta, base = True, []
                 else:
@@ -563,7 +599,7 @@ def expandir(q, compases, tipo, pide, crudas=False):
                 continue
             L = b - a
             PT = min(L, r["comp"]) if "comp" in tm["r"] and r["comp"] else L
-            notas = pide(r, PT, a)
+            notas = pide(r, PT, a) if not solo_ajusta(q, tm["r"]) else fijas(q, tm["r"], a, PT)
             if notas is None:
                 falta = True
                 continue
@@ -1204,6 +1240,8 @@ def desde_arreglo(a):
                 q = {**sec, "r": r}
                 if golpes:
                     q["fijo"] = {"compases": C, "notas": golpes.get("c", []) if f["id"] != "bat" else [], "contexto": {**ctx, "raices": [0]} if ctx else None}
+                    if any(t.get(c) for c in ("octava", "motivo", "ambito")):
+                        q["fijo"]["suelta"] = {"oct": t.get("octava"), "motivo": t.get("motivo"), "ambito": t.get("ambito")}
                     if f["id"] == "bat":
                         q["fijo"]["golpes"] = golpes
                 pid = f["pistas"][0]

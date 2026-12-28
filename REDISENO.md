@@ -35,11 +35,11 @@ Reglas: un solo lugar para cada control; nada editado se pierde ni se pisa; todo
 - Si usas un tema de la pantalla en el Taller, sus partes aparecen como clips de la línea, sin el estado del Taller.
 - Ideas propuestas y no elegidas: «Mis cambios» y «Dónde se estanca».
 
-## Auditoría de secuencias (pedida el 28-12, pendiente)
-- Densidad y Largo tienen que actuar sobre notas fijas (tema traído, variación, tocado) sin botarlas, y Largo también en Gemini, Goa to Psy y Mis MIDIs.
-- Gemini: sus perillas a la vista (hoy solo con «Los elijo yo»).
-- Traer los 57 ajustes que cambian las notas y no están: 34 de secuencias (`operadores`, `fusas_frase`, `tresillo`, `poli_*`, `acentos_*`, `saltos`, `repeticion`, `dejavu*`, `marbles_*`, `escala_color`…), 17 del bajo (`remate*`, `fantasmas`, `movimiento`, `sigue_lead`…) y 6 de pads (`rasgueo`, `suspensiones`, `ataque`, `azar_*`, `cambia_cada`). Revisar aparte eco y canon.
-- Prueba automática que mueva cada control en cada estilo y avise si no cambia nada.
+## Auditoría de secuencias (hecha en 0.286.0)
+- Densidad y Largo actúan en todos los estilos y sobre notas fijas, sin botarlas. Gemini con sus perillas a la vista.
+- Los ajustes que cambian notas están en la pantalla, agrupados por función y solo en los estilos donde actúan.
+- `python3 -m pruebas.secuencias` mueve cada control en cada estilo y avisa si no cambia nada. Correrla al agregar un ajuste o un estilo.
+- Fuera a propósito: canon, complementar, arco, caída, separar, `octava_mano`, «abre el filtro» de los leads.
 
 ## Siguiente paso
 Probar con las máquinas (nada de 0.282 ni 0.283 se ha escuchado en ellas): BETA.md. Después, decidir si `/pantalla` reemplaza al Estudio y al Taller, y si se retira la app del celular.

@@ -3,6 +3,13 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Secuencias ordenadas (0.286.0)
+
+- [ ] Secuencia → Ritmo y Toque: mueve Densidad y Largo en varios estilos, en Gemini y en un tema traído. ¿Se oye el cambio sin perder las notas?
+- [ ] Gemini → Idea: mueve «Aire y Respiro» y «Locura Psy» (según el especialista). «Las decide: La seed» las devuelve.
+- [ ] Bajo → Ritmo: «Conversa con el lead» con una secuencia sonando.
+- [ ] Recorre las páginas de tus estilos: ¿algún ajuste está donde no lo buscarías?
+
 ## Reloj, celular y lo nuevo de la pantalla (0.283.0)
 
 - [ ] Actualiza desde la app (Ajustes → canal Beta) o con `goa-update --beta`, y después corre `install.sh` una vez en la Raspberry (le da prioridad al reloj).
@@ -11,8 +18,8 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 - [ ] Celular: goa.local:8080 abre el player. Toca un proyecto, arma el setlist, pasa al siguiente.
 - [ ] Arriba, bajo los números: arrastra para poner un loop entre dos escenas; tira de sus bordes; córrelo.
 - [ ] Dibuja una armonía arriba, llévala a otra escena, y arrastra una transición de un cambio a otro. F para verlo en grande.
-- [ ] Secuencia → Tocar: prende las teclas de la MicroFreak y graba 4 compases. Cambia el estilo después.
-- [ ] Curvas → Grabar perillas: mueve el filtro de cada máquina. ¿Quedó la curva? Aprende una del nanoKONTROL2.
+- [ ] Secuencia → Escribir: prende las teclas de la MicroFreak y graba 4 compases. Cambia el estilo después.
+- [ ] Modulación → Grabar perillas: mueve el filtro de cada máquina. ¿Quedó la curva? Aprende una del nanoKONTROL2.
 - [ ] Batería → Librería: ▶ para recorrer beats con la escena sonando; un fill al final.
 - [ ] Pedal Zoom: un patch distinto en dos escenas. ¿Cambia a tiempo?
 

@@ -1,0 +1,206 @@
+// Una pantalla · las secuencias, el bajo y los pads, ordenados por función: Idea, Ritmo, Notas, Toque, Frase, Variar, Escribir,
+// Sonido y Modulación. Cada ajuste vive en un solo lugar y se ve solo en los estilos donde de verdad cambia algo.
+// NO_ACTUA salió de medir cada ajuste en cada estilo; pruebas/secuencias.py lo vuelve a comprobar en la pantalla.
+"use strict";
+const NO_ACTUA = {sec: {
+  techo: "acido euclidiano goapsy marbles psygoa",
+  doble: "goapsy psygoa",
+  raga: "largas",
+  ornamentos: "acido ambient euclidiano goapsy largas psy_chill psygoa psytrance/piano rolling",
+  pedal: "ambient arpegio3 goapsy largas marbles psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff clasico/ciclo clasico/acordes",
+  frase: "acido ambient arpegio3 euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/piano rolling psytrance/lead psytrance/lead90 psytrance/leadpsy",
+  remate: "acido ambient arpegio3 euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/mantra psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga rolling psytrance/descenso psytrance/arpegio psytrance/pulsos psytrance/espacio psytrance/tresillo",
+  ciclo: "acido ambient arpegio3 euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling clasico/pedal clasico/acordes",
+  registro: "acido ambient arpegio3 euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling clasico/pedal clasico/acordes",
+  variar: "acido ambient arpegio3 euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/piano rolling",
+  huecos: "acido ambient arpegio3 clasico euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/piano rolling",
+  mutacion: "goapsy psygoa",
+  mutar_cada: "goapsy psygoa",
+  respuesta_par: "goapsy largas psygoa psytrance/piano",
+  operadores: "goapsy psygoa psytrance/piano",
+  operador_frase: "goapsy psygoa",
+  eco: "acido arpegio3 clasico goapsy marbles psygoa psytrance/octavas rolling",
+  eco_repeticiones: "acido arpegio3 clasico goapsy marbles psygoa psytrance/octavas rolling",
+  eco_caida: "acido arpegio3 clasico goapsy marbles psygoa psytrance/octavas rolling",
+  eco_huecos: "goapsy largas psygoa psytrance/mantra psytrance/pulsos",
+  tresillo: "psytrance/mantra psytrance/pulsos",
+  mutacion_ritmo: "goapsy psygoa",
+  dejavu: "goapsy psygoa",
+  dejavu_valor: "goapsy psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy",
+  dejavu_largo: "goapsy psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy",
+  dejavu_cambio: "goapsy psygoa",
+  dejavu_que: "goapsy psygoa",
+  caracter: "acido ambient arpegio3 clasico goapsy largas marbles psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff",
+  inercia: "acido ambient arpegio3 clasico goapsy largas marbles psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff",
+  acido_estricto: "ambient arpegio3 clasico euclidiano galope goapsy largas marbles psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling",
+  marbles_dispersion: "acido ambient arpegio3 clasico euclidiano galope goapsy largas psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling",
+  marbles_sesgo: "acido ambient arpegio3 clasico euclidiano galope goapsy largas psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling",
+  marbles_notas: "acido ambient arpegio3 clasico euclidiano galope goapsy largas psy_chill psygoa psytrance/auto psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/octavas psytrance/piano psytrance/rafaga psytrance/riff rolling",
+  poli_ritmo: "marbles",
+  poli_notas: "goapsy psygoa psytrance/riff",
+  poli_avance: "acido arpegio3 clasico goapsy marbles psygoa psytrance/octavas rolling",
+  semitono: "goapsy psygoa psytrance/mantra psytrance/pulsos",
+  semitono_vecina: "goapsy psygoa psytrance/mantra psytrance/pulsos",
+  velocidad: "goapsy psygoa",
+  acento: "acido goapsy marbles psygoa",
+  gate_random: "goapsy psygoa psytrance/mantra psytrance/pulsos",
+  vel_random: "goapsy psygoa",
+  swing: "goapsy psygoa psytrance/mantra psytrance/pulsos",
+  slide: "goapsy psygoa",
+  acentos: "goapsy psygoa",
+  acentos_ciclo: "goapsy psygoa",
+  acentos_octava: "goapsy psygoa",
+  saltos: "goapsy psygoa",
+  repeticion: "goapsy psygoa",
+  fusas: "goapsy psygoa psytrance/piano",
+  fusas_frase: "goapsy psygoa",
+  largas: "acido ambient arpegio3 clasico goapsy largas marbles psygoa psytrance/mantra psytrance/lead psytrance/octavas rolling psytrance/pulsos",
+  posicion: "goapsy psygoa psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy",
+  gestos: "acido ambient euclidiano goapsy largas marbles psy_chill psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/espacio",
+  gate: "goapsy psygoa psytrance/mantra",
+  armonia: "psytrance/lead psytrance/lead90 psytrance/leadpsy"}, bajo: {
+  movimiento: "sub",
+  sube: "dub sub goa90_alta",
+  swing: "sub goa90_grave",
+  slide: "dub sub",
+  acentos: "goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_grave goa90_alta",
+  fantasmas: "dub sub",
+  remates: "sub",
+  remate_var: "goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
+  remate_rango: "dub goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
+  remate_largas: "dub galope goa90_303 goa90_lsd goa90_mezcla goa90_var sub zenon goa90_capas goa90_grave goa90_alta",
+  remate_largo: "dub galope goa90_303 goa90_lsd goa90_mezcla goa90_var sub zenon goa90_capas goa90_grave goa90_alta",
+  remate_marca: "dub goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
+  fusas: "dub sub goa90_grave",
+  remates_pack: "dub galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var offbeat saltado sincopado sub trote zenon goa90_capas goa90_grave goa90_alta",
+  zenon: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var offbeat rolling saltado sincopado sub trote",
+  frase: "sub",
+  en_armonia: "dub offbeat sub",
+  nota_uno: "chillgressive dub fullon galope offbeat rolling saltado sincopado sub trote zenon",
+  aires: "sub",
+  gate: "sub"}};
+
+const Ajustes = (() => {
+const {tarj, sel, des, si, txt, num, fila, rot, chip, cadena, mut, cam} = Paneles.piezas, {val, P} = Paneles;
+const OCT = [2, 3, 4, 5, 6, 8, 12, 16];
+// clave: [rótulo, valor de fábrica, tipo, ayuda, de quién depende]. Tipo: "%" (0 a 100), ["%", máx], [mín, máx], "si" o una lista.
+const COM = {
+  dejavu: ["Déjà vu", false, "si", "Recuerda lo que sonó: repite o trae material nuevo"], dejavu_valor: ["Repetir ↔ nuevo", .5, "%", "", "dejavu"], dejavu_largo: ["Largo del recuerdo", 4, [1, 16], "En compases", "dejavu"],
+  dejavu_cambio: ["Cuánto cambia lo nuevo", .4, "%", "", "dejavu"], dejavu_que: ["Recuerda", "ambos", [["ambos", "Notas y ritmo"], ["notas", "Solo notas"], ["ritmo", "Solo ritmo"]], "", "dejavu"],
+  swing: ["Swing", 0, ["%", 50]], slide: ["Ligadas (slide)", 0, "%", "Notas que se pisan con la siguiente: deslizan si el patch tiene glide"], vel_random: ["Fuerza al azar", 0, "%"], acentos: ["Acentos", 0, "%", "Cuántas notas van acentuadas"]};
+const SEC = Object.assign({}, COM, {
+  pulso: ["Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"], [8, "⅛"]]], posicion: ["Dónde cae", "offbeat", [["onbeat", "En el tiempo"], ["offbeat", "Fuera del tiempo"], ["todos", "En todos los pasos"], ["desplazado", "Desplazado"]]],
+  corrimiento: ["Corrida", 0, [0, 15], "Entra esos pasos más tarde"], tresillo: ["Tresillo", 0, "%", "De semicorcheas a tres notas por tiempo"], huecos: ["Huecos", 0, "%"], repeticion: ["Redobles", 0, "%", "Notas que se repiten rápido"],
+  turno: ["Toca en", "", [["", "Todos los compases"], ["impares", "Los impares"], ["pares", "Los pares"], ["frase", "Uno sí, uno no por frase"], ["remate", "Solo el remate"], ["dos", "Dos sí, dos no"], ["dos_b", "Dos no, dos sí"]]],
+  poli: ["Polirritmia", false, "si", "El ritmo y la melodía dan la vuelta cada uno con su largo"], poli_ritmo: ["Largo del ritmo", 16, [1, 64], "En semicorcheas", "poli"], poli_notas: ["Largo de la melodía", 5, [1, 32], "En notas", "poli"], poli_avance: ["Avanza por", "nota", [["nota", "Nota tocada"], ["paso", "Paso"]], "", "poli"],
+  eco: ["Eco", "no", [["no", "Sin eco"], ["1/8", "1/8"], ["3/16", "3/16"], ["1/4", "1/4"], ["3/8", "3/8"]], "Notas que se repiten más suaves, como un delay"], eco_repeticiones: ["Repeticiones", 2, [1, 4], "", "eco"], eco_caida: ["Cuánto baja", .4, ["%", 90], "", "eco"], eco_huecos: ["Solo en los huecos", true, "si", "", "eco"],
+  techo: ["Nota más alta", 127, [36, 127], "Lo que pase de ahí baja una octava. 127: sin techo"], saltos: ["Saltos de octava", 0, "%"], relacion: ["Parte desde", "unisono", [["unisono", "La tónica"], ["tercera", "La tercera"], ["quinta", "La quinta"], ["octava", "La octava"]]], registro: ["Registro", 2, [1, 3], "Octavas que recorre"],
+  doble: ["Segunda voz", "", [["", "Sin"], ["tercera", "A la tercera"], ["cuarta", "A la cuarta"], ["quinta", "A la quinta"], ["sexta", "A la sexta"], ["octava", "A la octava"]]], recorrido: ["Orden de las notas", "adelante", [["adelante", "Como están"], ["atras", "Al revés"], ["pendulo", "Ida y vuelta"], ["pendulo_ext", "Ida y vuelta, repite puntas"], ["caminata", "Caminata"], ["azar", "Al azar"], ["azar_paso", "Azar por paso"]]],
+  pedal: ["Vuelve a la raíz", .5, "%"], deslices: ["Deslices de notas", 0, "%", "Cambia notas por su vecina"], raga: ["Raga", "", [["", "Sin raga"], ["bhairav", "Bhairav"], ["bhairavi", "Bhairavi"], ["todi", "Todi"], ["marwa", "Marwa"], ["hijaz", "Hijaz"]]], ornamentos: ["Adornos de la raga", .5, "%", "", "raga"],
+  escala_color: ["Escala de color", "", [["", "La del tema"], ["doble_armonica", "Doble armónica"], ["persa", "Persa"], ["enigmatica", "Enigmática"], ["locrio", "Locrio"], ["octatonica", "Octatónica"]]], semitono: ["♭2 sobre la raíz", 0, "%", "El medio tono Goa"], semitono_vecina: ["♭2 solo de paso", false, "si", "", "semitono"],
+  gate_random: ["Largo al azar", 0, "%"], largas: ["Notas largas", 0, "%"], velocidad: ["Fuerza", 96, [1, 127]], acento: ["Fuerza del acento", 124, [1, 127]], acentos_ciclo: ["Acento cada", 0, [[0, "Como viene"], ...OCT.map((n) => [n, `${n} pasos`])]], acentos_octava: ["Octava en el acento", 0, "%", "Los acentos saltan a la octava", "acentos|acentos_ciclo"],
+  gestos: ["Vida de la frase", .5, "%", "Cuánto cambia cada compás"], respuesta_par: ["Responde en el compás par", 0, "%"], mutacion: ["Muta las notas", 0, "%", "La secuencia va cambiando sola"], mutacion_ritmo: ["Muta el ritmo", 0, "%"], mutar_cada: ["Muta cada", 8, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"], [16, "16 compases"]], "", "mutacion|mutacion_ritmo"],
+  operadores: ["Varía al final", 0, "%", "En cuántas frases cambia el motivo al cerrar"], fusas: ["Remata en fusas", 0, "%", "En cuántas frases"], fusas_frase: ["Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"], [16, "16 compases"]], "Cada cuánto varía o remata", "operadores|fusas"], frase: ["La figura dura", 2, [[2, "2 compases"], [4, "4 compases"]]], remate: ["Cambia la respuesta", .5, "%", "Cuánto cambia la segunda mitad de la figura"],
+  caracter: ["Carácter", "", [["", "Neutro"], ["goa", "Goa"], ["fullon", "Full-on"], ["dark", "Dark"], ["progresivo", "Progresivo"]]], inercia: ["Inercia", 0, "%", "Tiende a seguir en la misma dirección"], ciclo: ["Ciclo de", 0, [[0, "Lo elige la seed"], [3, "3"], [5, "5"], [6, "6"], [7, "7"]]], variar: ["Variedad de la figura", 0, "%"], acido_estricto: ["Ácido estricto", false, "si", "Solo raíz, octava y ♭2"],
+  marbles_dispersion: ["Dispersión", .5, "%"], marbles_sesgo: ["Grave ↔ agudo", .5, "%"], marbles_notas: ["Cuántas suenan", 1, "%"]});
+const BAJO = Object.assign({}, COM, {
+  aires: ["Silencios", .5, "%", "Tiempos completos que calla, distintos en cada seed"], fantasmas: ["Notas fantasma", 0, "%"], movimiento: ["Movimiento", .3, "%", "Cuánto se aleja de la raíz"], transponer: ["Transponer, grados", 0, [-7, 7]], sube: ["Sube de octava", 0, "%"],
+  velocidad: ["Fuerza", 100, [1, 127]], evolucion: ["Evoluciona", 0, "%"], mutar_cada: ["Cambia cada", 4, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"], [16, "16 compases"]], "", "evolucion"], sigue_lead: ["Acentos del lead", 0, "%"], en_armonia: ["Evita choques", false, "si", "Lo que choca con los sintes va a la raíz o la quinta"],
+  remates: ["Remata", true, "si", "Al final de cada frase"], frase: ["Frase de", 4, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]], remate_var: ["Variación", .3, "%", "", "remates"], remate_rango: ["Hasta", "octava", [["quinta", "La quinta"], ["octava", "La octava"]], "", "remates"], remates_pack: ["De los packs", 0, "%", "", "remates"], remate_largas: ["Nota larga", 0, "%", "", "remates"], remate_largo: ["Largo de esa nota", .75, "%", "", "remate_largas"], remate_marca: ["Marcado", 1, "%", "", "remates"], fusas: ["En fusas", 0, "%"]});
+BAJO.vel_random = ["Fuerza al azar", .1, "%"]; BAJO.acentos = ["Acentos", .2, "%"];
+const PADS = {textura: ["Textura", "acordes", [["acordes", "Acordes"], ["nota", "Una nota"], ["raiz_acorde", "Raíz y acorde"]]], voces: ["Voces", 4, [2, 6]], apertura: ["Apertura", "abierta", [["cerrada", "Cerrada"], ["abierta", "Abierta"], ["amplia", "Amplia"]]], profundo: ["Pad grave", false, "si", "Voces juntas, una octava abajo"], drone: ["Nota pedal", false, "si", "Una nota que no se mueve debajo"],
+  variacion: ["Variación de voces", .15, "%"], suspensiones: ["Suspensiones", .3, "%", "En cuántos cambios de acorde"], pulso: ["Pulso", 0, [[0, "Sostenido"], [1, "Cada paso"], [2, "Corcheas"], [4, "Negras"], [8, "Blancas"]]], ritmo: ["Forma del pulso", "euclides", [["euclides", "Repartido"], ["stabs", "Stabs"]], "", "pulso"], golpe: ["Largo del golpe", .35, "%", "", "pulso"],
+  ataque: ["Al cambiar de acorde", "ligado", [["ligado", "Liga lo común"], ["reatacar", "Ataca todo"]]], rasgueo: ["Entrada escalonada", 1, [0, 24], "Pulsos entre voz y voz"], velocidad: ["Fuerza", 80, [1, 127]]};
+const cual = (r) => { const c = r.control || {}, e = r.estilo; return e === "clasico" ? "clasico/" + (c.figura || "auto") : e !== "psytrance" ? (e === "biblioteca" ? "goapsy" : e) : c.figura === "melodia" ? "psytrance/lead" + ({noventa: "90", psy: "psy"}[c.lead_tipo] || "") : "psytrance/" + (c.figura || "auto"); };
+const MEDIDAS = ["auto", "riff", "rafaga", "octavas", "mantra", "piano", "lead", "lead90", "leadpsy", "descenso"];
+const actua = (t, k, r) => { const l = ((NO_ACTUA[t] || {})[k] || "").split(" "), c = cual(r), [e, g] = c.split("/"); return !(l.includes(c) || l.includes(e) || (e === "psytrance" && !MEDIDAS.includes(g) && l.includes("psytrance/auto"))); };
+const escrita = (r) => r.estilo === "roll" && !!(r.extra || {}).pasos;
+
+// Un control a partir de su ficha. Lo que depende de otro apagado se ve, pero en gris.
+function control(t, k, r) {
+  const [n, def, tipo, ti, de] = {sec: SEC, bajo: BAJO, pads: PADS}[t][k], c = r.control || {}, v = c[k] ?? def, pone = (x) => P("control." + k, x);
+  const h = tipo === "si" ? si(n, v, pone, ti) : tipo === "%" || tipo[0] === "%" ? des(n, Math.round(v * 100), tipo === "%" ? 100 : tipo[1], (x) => pone(x / 100), "%", 0, ti) : Array.isArray(tipo[0]) ? sel(n, v, tipo.some((x) => x[0] === v) ? tipo : [...tipo, [v, String(v)]], pone, ti) : num(n, v, tipo[0], tipo[1], pone, ti);
+  h.dataset.k = k; const F = {sec: SEC, bajo: BAJO, pads: PADS}[t];
+  if (de && !de.split("|").some((d) => { const x = c[d] ?? F[d][1]; return x && x !== "no"; })) { h.classList.add("espera"); h.title = `Actúa cuando «${F[de.split("|")[0]][0]}» está puesto`; h.querySelectorAll("input,select").forEach((x) => { x.disabled = true; }); }
+  return h;
+}
+function grupo(t, r, titulo, claves, w = 285, antes = [], o = {}) {
+  const hs = [...antes, ...claves.split(" ").filter((k) => k && actua(t, k, r)).map((k) => control(t, k, r))].filter(Boolean); if (!hs.length) return "";
+  const c = o.c || Math.ceil(hs.length / 4); return tarj(titulo, w * c, hs, c, o.r || 118);
+}
+const tipoDe = (f) => (["bajo", "pads", "otro"].includes(f.tipo) ? f.tipo : "sec");
+// Con notas fijas, lo que generaría otra cosa se guarda: solo queda lo que actúa sobre ellas.
+const fijo = (q) => !!q.fijo && !U.sel;
+const aviso = (q, r) => (fijo(q) ? el("div", {className: "avi"}, [mut("Estas notas vienen fijas (traídas, tocadas o elegidas en Variar). Densidad, Largo, Octava, Motivo y Ámbito las ajustan; para lo demás hay que volver a generar."), bt("Generar de nuevo", () => cam(() => soltarFijo(q)), {id: "suelta", title: "Las de ahora quedan en Variar → Lo que ya sonó"})]) : escrita(r) ? el("div", {className: "avi"}, [mut("Esta secuencia está escrita paso a paso. Lo que genera notas no actúa sobre ella."), bt("Abrir los pasos", () => { U.pag[FI().tipo] = "escribir"; todo(); })]) : "");
+const libre = (q, r) => !fijo(q) && !escrita(r) && FI().tipo !== "otro";
+
+// ---- Idea: qué toca ----
+function lugar() { const s = S(); return (Controles.PERFILES.find((x) => x[0] === s.tipo) || [s.energia < .3 ? "intro" : s.energia < .6 ? "groove" : s.energia < .85 ? "drop" : "climax"])[0]; }
+function idea(f, q, s, p) {
+  const r = efe(), t = tipoDe(f), sec = t === "sec", m = manos(q), figs = {clasico: "figura_clasico", psytrance: "figura_psy"}[r.estilo], per = U.perfil || lugar(), pone = (e, fig, lt) => cam(() => {
+    pon("estilo", e); pon("extra", {}); const c = Object.assign({}, U.sel ? {} : q.r.control, {figura: fig || "auto"}); if (fig === "melodia") c.lead_tipo = lt || "auto"; if (fig === "piano") c.posicion = "todos"; pon("control", c); if (!U.sel && fig === "melodia") q.r.comp = Math.max(16, q.r.comp || 0) > s.compases ? 0 : Math.max(16, q.r.comp || 0);
+  }), es = (e, fig, lt) => r.estilo === e && (!fig || (r.control || {}).figura === fig) && (fig !== "melodia" || (lt || "") === (["noventa", "psy"].includes((r.control || {}).lead_tipo) ? r.control.lead_tipo : ""));
+  return cadena(tarj(U.sel ? "Seed del tramo" : "Seed", 270, [fila(bt("Otra seed", otraSeed, {className: "p", title: "G", disabled: q.lock, id: "otra"}), bt(q.lock ? "Abrir candado" : "Candado", () => cam(() => { q.lock = !q.lock; }), {sel: q.lock, title: "Con candado, ninguna idea nueva la cambia"})), fila((q.hist || []).length ? bt("↶ La anterior", () => Paneles.vuelveIdea(q, q.hist.length - 1), {title: "La idea de antes, con lo tuyo", id: "ant"}) : mut("Cada seed que cambies queda en Variar.")),
+      txt("Seed", val("seed"), (v) => v && P("seed", v), {maxLength: 20}), rot("A mano", m ? [el("span", {className: "mano", textContent: `${m} ${m > 1 ? "notas" : "nota"}`}), bt("Soltar", () => cam(() => { recordar(q); q.ed = {}; for (const x of q.tm) x.ed = {}; }), {title: "Quita tus retoques y deja solo lo generado"})] : [mut("nada todavía")])], 1, 50),
+    sec ? tarj("Estilo", 450, [el("div", {className: "f"}, Controles.INTENCIONES.map(([n, e, fig, lt]) => chip(n, es(e, fig, lt), () => pone(e, fig, lt), {id: "in-" + n.replace(/\W/g, "")}))), el("div", {className: "fs", style: {"--c": 2, "--r": "50px", marginTop: "4px"}}, [sel("Todos", val("estilo"), val("estilo") === "roll" ? [["roll", "Step sequencer"], ...Controles.estilos(f.id)] : Controles.estilos(f.id), (v) => cam(() => { pon("estilo", v); if (!U.sel) q.r.extra = {}; })), figs ? sel("Figura", (r.control || {}).figura || "auto", [["auto", "La elige la seed"], ...((E.opciones.secuencia || {})[figs] || []).map((x) => [x, x === "melodia" ? "lead" : x])], (v) => P("control.figura", v)) : ""].filter(Boolean))], 1, 60, {libre: true})
+      : t === "bajo" ? tarj("Estilo", 330, [el("div", {className: "f"}, Controles.estilos(f.id).map(([e, n]) => chip(n, r.estilo === e, () => P("estilo", e), {id: "in-" + e})))], 1, 60, {libre: true}) : t === "pads" ? tarj("Acorde", 330, [el("div", {className: "f"}, Controles.estilos(f.id).map(([e, n]) => chip(n, (r.estilo || "") === e, () => P("estilo", e), {id: "in-" + (e || "auto")})))], 1, 60, {libre: true}) : "",
+    libre(q, r) ? propios(f, q, r, t) : "",
+    sec && !fijo(q) ? tarj("Pedir una idea", 250, [sel("Para", per, Controles.PERFILES, (v) => { U.perfil = v; todo(); }), fila(bt("Otra idea", () => Paneles.idea("seccion", per), {disabled: r.estilo === "roll", title: "Una seed que suene a esa sección"})), fila(bt("Otro ritmo", () => Paneles.idea("ritmo", per), {disabled: r.estilo === "roll", title: "Las mismas notas con otro ritmo"}), bt("🎲 Todo", () => Paneles.idea("todo", per), {title: "Estilo, figura y ritmo al azar"}))], 1, 50) : "",
+    sec ? Paneles.molde(f, q) : "", Paneles.favs(f, q));
+}
+// Lo que solo tiene ese estilo: los especialistas de Gemini, los leads, el piano, los moldes…
+function propios(f, q, r, t) {
+  const nom = Controles.NOMBRES_ESTILO[r.estilo] || r.estilo;
+  if (t === "pads") return tarj("El pad", 300, [control("pads", "textura", r), sel("Acordes al azar", (r.control || {}).azar ? (r.control || {}).azar_modo || "caminar" : "", [["", "No: los de la armonía"], ["caminar", "Caminan"], ["una_nota", "Cambia una nota"]], (v) => cam(() => { pon("control.azar", !!v); if (v) { pon("control.azar_modo", v); pon("control.azar_cada", 1); } }, "azar"), "Otros acordes en cada vuelta de la progresión"), control("pads", "profundo", r), control("pads", "drone", r)], 1, 128);
+  if (t === "sec" && r.estilo === "psygoa") return gemini(r);
+  const fl = Paneles.finos(f, r, (k, v) => P("control." + k, v), ["gate", "gestos", "figura", "posicion", "pulso", "raga", "aires", "conversa", "conversa_con", "remate", "leadpsy_filtro", "lead90_filtro"]), g = t === "sec" ? {acido: "acido_estricto pedal", marbles: "marbles_notas marbles_dispersion marbles_sesgo", clasico: "ciclo registro variar pedal", rolling: "caracter inercia pedal", galope: "caracter inercia pedal", psy_chill: "caracter inercia pedal", euclidiano: "caracter inercia pedal", psytrance: "variar"}[r.estilo] || "" : "", ex = g.split(" ").filter((k) => k && actua("sec", k, r)).map((k) => control("sec", k, r)), hs = [...fl, ...ex];
+  return hs.length ? tarj(`Propio de ${{lead: "Lead", lead90: "Lead 90s", leadpsy: "Lead Psy", piano: "Piano"}[cual(r).split("/")[1]] || nom}`, Math.ceil(hs.length / 5) * 285, hs, Math.ceil(hs.length / 5), 126, {filas: 5}) : "";
+}
+// Gemini: sus perillas siempre a la vista, con lo que eligió la seed. Mover una te deja el mando desde ahí mismo.
+const GEM = {};
+function gemini(r) {
+  const fl = Controles.filas(FI().id, r).filter(([k]) => /^psygoa_/.test(k)), info = Controles.psygoa(), c = r.control || {}; if (!info || !info.modos) return tarj("Gemini", 300, [mut((info || {}).error || "Leyendo los especialistas…")]);
+  const m = info.modos.find((x) => x.id === c.psygoa_modo) || info.modos[0], mio = c.psygoa_vincular === false, k = new URLSearchParams({seed: r.seed, modo: m.id, compases: c.psygoa_compases || 4, variacion: c.psygoa_variacion || "A"}).toString();
+  if (!mio && !GEM[k]) { GEM[k] = {}; api("/api/psygoa/seed?" + k).then((d) => { GEM[k] = d; todo(); }).catch(() => {}); }
+  const g = GEM[k] || {}, de = (d) => (mio ? c["pgm_" + d.key] ?? d.def : (g.macros || {})[d.key] ?? d.def), esc = mio ? c.psygoa_escala || m.escalas[0] : g.escala || m.escalas[0];
+  const toma = (o) => cam(() => { const n = {psygoa_vincular: false, psygoa_escala: esc}; for (const d of m.macros) n["pgm_" + d.key] = de(d); for (const [x, v] of Object.entries(Object.assign(n, o))) pon("control." + x, v); }, "gem" + Object.keys(o)[0]);
+  const ge = (x) => fl.find((y) => y[0] === x), s = (x, w = {}) => { const y = ge(x); return y ? sel(w.n || y[1], c[x] ?? y[2], y[3], (v) => P("control." + x, v)) : ""; };
+  return el("div", {className: "par"}, [tarj("Gemini", 300, [s("psygoa_modo"), s("psygoa_variacion"), s("psygoa_compases", {n: "Loop de"}), s("psygoa_guia", {n: "Sigue la escala"}), sel("Su escala", esc, m.escalas.map((x) => [x, x.replace(/_/g, " ")]), (v) => toma({psygoa_escala: v}))], 1, 100), tarj(`Perillas de ${m.nombre}`, 470, [
+    ...m.macros.map((d) => { const h = des(d.label.trim(), Math.round(de(d) * 100), Math.round((d.max || 1) * 100), (v) => toma({["pgm_" + d.key]: v / 100})); h.dataset.k = "pgm_" + d.key; return h; }), rot("Las decide", [chip("La seed", !mio, () => P("control.psygoa_vincular", true), {id: "gem-s", title: "Cada seed trae sus perillas"}), chip("Yo", mio, () => toma({}), {id: "gem-y"})])], 1, 226)]);
+}
+
+// ---- Ritmo: cuánto y cuándo ----
+const dens = () => efe().estilo === "sub" ? mut("Una nota larga por compás: no hay densidad que mover.") : des("Densidad", val("dens"), 100, (v) => P("dens", v), "%", 0, "Cuántas de sus notas suenan");
+function ritmo(f, q, s) {
+  const r = efe(), t = tipoDe(f), l = libre(q, r);
+  return cadena(tarj("Cuánto toca", 280, [dens(), ...(l && t === "sec" ? ["huecos", "repeticion", "turno"] : l && t === "bajo" ? ["aires", "fantasmas"] : []).filter((k) => actua(t, k, r)).map((k) => control(t, k, r))], 1, 118),
+    ...(l && t === "sec" ? [grupo(t, r, "Cuándo cae", "pulso posicion corrimiento swing tresillo"), grupo(t, r, "Polirritmia", "poli poli_ritmo poli_notas poli_avance"), grupo(t, r, "Eco de notas", "eco eco_repeticiones eco_caida eco_huecos")] : []),
+    ...(l && t === "bajo" ? [grupo(t, r, "Cuándo cae", "swing", 260, Paneles.finos(f, r, (k, v) => P("control." + k, v), null, ["nota_uno", "nota_uno_vel"])), grupo(t, r, "Con el lead", "sigue_lead en_armonia", 260, Paneles.finos(f, r, (k, v) => P("control." + k, v), null, ["conversa", "conversa_con"]))] : []),
+    ...(l && t === "pads" ? [grupo(t, r, "Cómo entra", "pulso ritmo golpe ataque rasgueo", 280)] : []), Paneles.enEscena(q, "densidad", "Densidad a lo largo de la escena"));
+}
+// ---- Notas: altura y escala ----
+function notas(f, q, s) {
+  const r = efe(), t = tipoDe(f), l = libre(q, r), oct = val("oct") || 0, x = (k) => actua(t, k, r);
+  const o = rot("Octava", [bt("−", () => P("oct", Math.max(-4, oct - 1)), {ariaLabel: "Bajar una octava", id: "o-"}), el("b", {textContent: (oct > 0 ? "+" : "") + oct}), bt("+", () => P("oct", Math.min(4, oct + 1)), {ariaLabel: "Subir una octava", id: "o+"})]);
+  return cadena(tarj("Altura", 270, [o, t === "pads" ? "" : sel("Ámbito", val("ambito"), [[0, "Libre"], [24, "Dos octavas"], [12, "Una octava"]], (v) => P("ambito", v), "Pliega por octavas lo que se salga"), ...(l && t === "sec" ? ["techo", "saltos", "relacion"] : l && t === "bajo" ? ["movimiento", "sube", "transponer"] : l ? ["apertura", "voces"] : []).filter(x).map((k) => control(t, k, r))], 1, 118),
+    ...(l && t === "sec" ? [grupo(t, r, "Escala", "raga ornamentos escala_color semitono semitono_vecina"), grupo(t, r, "Dibujo", "recorrido doble deslices")] : []), l && t === "pads" ? grupo(t, r, "Color", "variacion suspensiones") : "", Paneles.transponer(q));
+}
+// ---- Toque: largo, fuerza y acentos ----
+function toque(f, q, s, p) {
+  const r = efe(), t = tipoDe(f), l = libre(q, r);
+  return cadena(t === "pads" ? "" : tarj("Largo de nota", 280, [des("Largo", Math.round((val("control.gate") ?? .55) * 100), 100, (v) => P("control.gate", v / 100), "%", 5, "55: como el estilo. Desde 95: ligadas"), ...(l ? ["gate_random", "largas", "slide"] : []).filter((k) => (t === "sec" ? SEC : BAJO)[k] && actua(t, k, r)).map((k) => control(t, k, r))], 1, 104), Paneles.largoEscena(q),
+    l ? grupo(t, r, "Fuerza", t === "sec" ? "velocidad vel_random" : t === "bajo" ? "velocidad vel_random" : "velocidad") : "", l && t !== "pads" ? grupo(t, r, "Acentos", t === "sec" ? "acentos acento acentos_ciclo acentos_octava" : "acentos") : "", Paneles.enEscena(q, "velocidad", "Fuerza a lo largo de la escena"), Paneles.mezcla(f, p));
+}
+// ---- Frase: cómo cambia con los compases y cómo termina ----
+function frase(f, q, s, p) {
+  const r = efe(), t = tipoDe(f), l = libre(q, r), pat = Paneles.patron(s);
+  return cadena(t === "pads" ? tarj("Patrón", 250, [sel("Se repite", U.sel ? val("comp") : q.r.comp, pat, (v) => P("comp", v))]) : tarj("Patrón", 270, [fijo(q) ? "" : sel("Se repite", U.sel ? val("comp") : q.r.comp, pat, (v) => P("comp", v)), sel("Motivo", val("motivo"), [[0, "Todo el patrón"], [1, "Repite el 1er compás"], [2, "Repite 2 compases"], [4, "Repite 4 compases"]], (v) => P("motivo", v)), ...(l && t === "sec" ? ["gestos", "respuesta_par"] : []).filter((k) => actua(t, k, r)).map((k) => control(t, k, r))], 1, 118),
+    ...(l && t !== "pads" ? [grupo(t, r, "Cambia sola", t === "sec" ? "mutacion mutacion_ritmo mutar_cada" : "evolucion mutar_cada"), grupo(t, r, "Memoria", "dejavu dejavu_valor dejavu_cambio dejavu_largo dejavu_que"), t === "sec" ? grupo(t, r, "Remates al generar", "operadores fusas fusas_frase frase remate") : grupo(t, r, "Remates al generar", "remates frase remate_var remate_rango remates_pack remate_largas remate_largo remate_marca fusas")] : []), ...(t === "pads" ? [] : Paneles.fin(f, q, s, p)));
+}
+// ---- Variar, Escribir y Sonido juntan lo que ya había ----
+const variar = (f, q, s) => cadena(...Paneles.seeds(f, q, s), ...(f.tipo === "pads" ? [] : Paneles.mutar(f, q, s)));
+const escribir = (f, q, s) => cadena(...Paneles.pasos(f, q), ...Mas.tocar(f, q, s));
+const sonido = (f, q, s, p) => cadena(...Paneles.sonidoDe(f, q, p), ...Mas.perillas(f, q), Paneles.dibujar(), ...Paneles.efectos(f, q, s));
+const PAG = [["idea", "Idea", "Qué toca"], ["ritmo", "Ritmo", "Cuánto y cuándo"], ["notas", "Notas", "Altura, escala y dibujo"], ["toque", "Toque", "Largo, fuerza y acentos"], ["frase", "Frase", "Cómo se repite, cambia y termina"], ["variar", "Variar", "Otras seeds, mutaciones, pinceles y voces"], ["escribir", "Escribir", "Paso a paso o tocando"], ["sonido", "Sonido", "Patch, filtro, perillas y efectos"], ["mod", "Modulación", "LFO y matriz"]];
+return {PAG, pg: {idea, ritmo, notas, toque, frase, variar, escribir, sonido}, aviso, SEC, BAJO, PADS, actua, cual, tipoDe, escrita, fijo};
+})();

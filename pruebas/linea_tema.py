@@ -116,7 +116,8 @@ def main():
         fin = time.time() + 16
         while time.time() < fin:
             e = js("api('/api/estudio/estado')")
-            vistos.add(int(e["compas"]))
+            if e["compas"] != n0 + 4:                # justo en la vuelta se puede leer el borde
+                vistos.add(int(e["compas"]))
             time.sleep(0.1)
         vistos -= {0}                              # antes de que el reproductor salte al loop
         revisa("y las máquinas lo repiten, pasando de una escena a otra", vistos == set(range(n0 - 4, n0 + 4)), sorted(vistos))

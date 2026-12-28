@@ -263,5 +263,5 @@ function otraVoz(b, compases, d, n) {
   return cuanto > 0;
 }
 return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT, CONTROL_ENGRANAJE,
-  SONIDOS, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ritmoDe, caracterDe, ideaBeat, componer, otraVoz, listaDe, MODOS, ACENTOS, CAPA_ALTA};
+  SONIDOS, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ritmoDe, caracterDe, ideaBeat, componer, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
 })();

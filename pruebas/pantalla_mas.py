@@ -131,7 +131,7 @@ def main():
         revisa("la batería también tiene curvas, por máquina", bool(pistas()[mc].get("auto", {}).get("74")))
 
         # Pinceles, variaciones, armonizar
-        pagina("sec0", "mutar")
+        pagina("sec0", "variar")
         antes = notas("sec0")
         pg.click("#abajo button:has-text('Menos notas')")
         quieto()
@@ -174,7 +174,7 @@ def main():
         foto("tarjetas")
 
         # Fin de frase distinto en un punto
-        pagina("bajo", "fin")
+        pagina("bajo", "frase")
         js("cambia(() => { pistaDe().fin = {activo: true, seed: 'F1', frase: 4, donde: 'frase', remate: true, var: .8, resolver: 'tonica', llegada: 'octava', zona: 8, usada: true}; })")
         quieto()
         a0 = js("V[U.esc+'|bajo'].n")
@@ -191,7 +191,7 @@ def main():
         revisa("y sigue a su escena si cambia lo de antes", f"bajo@{ini * 96}" in ctx.estudio.arreglo["fines"], ctx.estudio.arreglo["fines"])
 
         # Tocar desde el teclado
-        pagina("sec1", "tocar")
+        pagina("sec1", "escribir")
         js("(U.grabaN = 1, U.br[U.esc] = [0, 1], todo())")
         pg.click("#te-rec")
         pg.wait_for_function("Mas.estado().TE && Mas.estado().TE.estado === 'grabando'", timeout=15000)
@@ -215,7 +215,7 @@ def main():
         pg.click("#te-on")
 
         # Grabar perillas y aprender
-        pagina("sec0", "curvas")
+        pagina("sec0", "sonido")
         sal, canal = pistas()["sec0"]["salida"], pistas()["sec0"]["canal"]
         js("(U.br[U.esc] = [0, 1], ponLoop(true))")
         pg.click("#k-rec2")
@@ -287,7 +287,7 @@ def main():
         pg.wait_for_timeout(600)
         js("cargar()")
         pg.wait_for_timeout(600)
-        pagina("sec0", "prin")
+        pagina("sec0", "idea")
         a0 = notas("sec0")
         pg.click("text=Traer de otro tema")
         pg.click("dialog >> text=Ver >> nth=0")

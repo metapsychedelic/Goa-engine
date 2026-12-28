@@ -148,6 +148,7 @@ def main():
         pg.mouse.up()
         quieto()
         revisa("arrastrar en Tramos crea uno con su seed", js("Q().tm.length === 1 && Q().tm[0].r.seed !== Q().r.seed && Q().tm[0].b === 32"), js("Q().tm"))
+        pg.click("#pg-ritmo")
         js("(() => { const s = $('c-pista-Densidad'); s.value = 40; s.onchange({target: s}); })()")
         quieto()
         revisa("lo que muevo cambia solo el tramo", js("Q().tm[0].r.dens === 40 && Q().r.dens === 100"))
@@ -173,11 +174,11 @@ def main():
                 quieto()
                 if not pg.locator("#abajo .bl").count():
                     revisa(f"página {k} de {f}", False)
-            pg.click("#pg-prin")
+            pg.click("#pg-prin" if f == "bat" else "#pg-idea")
         revisa("todas las páginas de cada pista se dibujan", not errores, errores[:3])
         # Todos los controles de cada página responden
         n = 0
-        for f, ks in (("sec0", ("prin", "estilo", "curvas", "fin", "mutar")), ("bat", ("prin", "groove", "fills", "sonido", "kit")), ("bajo", ("prin", "estilo", "fin")), ("pads", ("prin", "estilo", "curvas"))):
+        for f, ks in (("sec0", ("idea", "ritmo", "notas", "toque", "frase", "variar", "sonido")), ("bat", ("prin", "groove", "fills", "voces", "kit")), ("bajo", ("idea", "ritmo", "frase")), ("pads", ("idea", "ritmo", "notas", "toque"))):
             pg.click(f"#p-{f}")
             for k in ks:
                 pg.click(f"#pg-{k}")
@@ -211,13 +212,13 @@ def main():
         revisa("cada estilo genera notas", [m[0] for m in mudos] in ([], ["biblioteca"]), mudos)
         js("cambia(() => { pon('estilo', 'arpegio3'); })")
         quieto()
-        pg.click("#pg-seeds")
+        pg.click("#pg-variar")
         pg.click("text=Ocho nuevas")
         pg.wait_for_selector("#cand7")
         pg.click("#cand3")
         quieto()
         revisa("seeds en fila: la elegida queda", js("$('cand3').ariaPressed") == "true")
-        pg.click("#pg-mutar")
+        pg.click("#pg-variar")
         pg.click("text=Ocho variantes")
         pg.wait_for_selector("#mu5")
         pg.click("#mu5")
@@ -336,7 +337,7 @@ def main():
         # Pasos, pista nueva, temas y el Estudio de siempre
         js("(() => { const e = T.escenas.find((x) => sid(x, 'sec0') && !x.madre); U.fila = 'sec0'; U.que = 'pista'; U.sel = null; abre(e.id); })()")
         quieto()
-        pg.click("#pg-pasos")
+        pg.click("#pg-escribir")
         pg.click("text=Escribir sobre lo que suena")
         marco = pg.frame_locator("#hoja iframe")
         marco.locator("body").wait_for()

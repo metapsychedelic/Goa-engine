@@ -94,11 +94,12 @@ function conLib(r, compases) {
 function pon(k, v, q = Q()) {
   const b = barras(), en = b ? (tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16)).r : q.r;
   const [g, c] = k.split(".");
+  if (q.fijo && !b && (k === "dens" || k === "control.gate")) { q.fijo[k === "dens" ? "dens" : "gate"] = v; return; }      // sobre esas mismas notas
   if (c) en[g] = Object.assign({}, en[g], {[c]: v}); else en[k] = v;
-  if (!["patch", "filtro", "reso", "oct"].includes(k)) soltarFijo(q);
+  if (!b && !["patch", "filtro", "reso", "oct", "motivo", "ambito"].includes(k)) soltarFijo(q);
 }
 // Lo que vino tal cual del tema de antes manda hasta que cambias la receta.
-const soltarFijo = (q) => { if (q.fijo) { recordar(q); delete q.fijo; } };
+const soltarFijo = (q) => { if (!q.fijo) return; recordar(q); const x = q.fijo.suelta; if (x) { q.r.oct = lim((q.r.oct || 0) + (x.oct || 0), -4, 4); q.r.motivo = q.r.motivo || x.motivo || 0; q.r.ambito = q.r.ambito || x.ambito || 0; } delete q.fijo; };
 const recordar = (q) => { q.hist = [...(q.hist || []), cl({r: q.r, tm: q.tm, ed: q.ed, fijo: q.fijo, cuando: Date.now()})].filter((x) => JSON.stringify(x).length < 55000).slice(-12); };
 function otraSeed() {
   const f = FI(), q = Q();
@@ -241,7 +242,8 @@ function carriles(f = FI()) {
   const q = Q(S(), f.id), b = (q && q.r.bat) || {off: {c: [], m: []}}, hay = new Set([...((V[`${U.esc}|${f.id}`] || {}).n || []).map((n) => n[1]), ...NE.map((n) => n.s)]);
   return [...(f.c ? Controles.CIRCUIT.map(([n, k]) => [n.replace(/^Drum \d · /, ""), k, "c", k]) : []), ...(f.m ? Controles.SONIDOS.map(([n, k]) => [n, k + 128, "m", k]) : [])].filter(([, s, d, k]) => !(b.off[d] || []).includes(k) || hay.has(s));
 }
-const ALTO = (f) => { const m = movil() ? 74 : 32; if (!abierta(f)) return m; if (golpes()) return Math.max(3, carriles(f).length) * 24 + 48; return movil() ? 290 : lim($("centro").clientHeight - $("fijo").offsetHeight - (D.filas.length - 1) * 37 - 31, 230, 460); };
+const ALTO = (f) => { const m = movil() ? 74 : 32; if (!abierta(f)) return m; if (golpes()) return Math.max(3, carriles(f).length) * 24 + 48; return movil() ? 290 : lim(cabe() - (D.filas.length - 1) * 37, lim(cabe(), 130, 230), 460); };
+const cabe = () => $("centro").clientHeight - $("fijo").offsetHeight - 31;   // lo que le queda a la pista abierta con su fila de Tramos
 let rang = null;
 function rango() {
   if (G && rang) return rang;
@@ -422,6 +424,13 @@ function filas(s) {
   }
   out.push(el("div", {className: "f", style: {padding: "6px 14px"}}, [bt("+ Pista", () => Paneles.pistaNueva(), {id: "maspista"})]));
   $("pistas").replaceChildren(...out);
+  aLaVista();
+}
+// La pista abierta se ve entera al elegirla o al cambiar el alto del panel, carril de fuerza o curva incluido.
+function aLaVista() {
+  const C = $("centro"), c = $("cv-" + U.fila), k = [U.esc, U.fila, C.clientHeight].join(); if (movil() || !c || U.vk === k) return;
+  U.vk = k; const R = C.getBoundingClientRect(), a = R.top + $("fijo").offsetHeight, r = c.getBoundingClientRect(), y = r.top - 29;
+  if (r.bottom > R.top + C.clientHeight) C.scrollTop += Math.min(r.bottom - R.top - C.clientHeight, y - a); else if (y < a) C.scrollTop += y - a;
 }
 function filaTramos(s, q) {
   const cada = [1, 2, 4, 8, 16].filter((x) => x < s.compases);

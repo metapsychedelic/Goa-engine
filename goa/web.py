@@ -410,6 +410,15 @@ def crear_servidor(ctx, puerto):
             elif self.path.split("?")[0] == "/api/conjuntos":
                 self._json({"presets": conjunto.PRESETS, "papeles": list(conjunto.PAPELES), "sigue": list(conjunto.SIGUE),
                             "pads": list(conjunto.PADS)})
+            elif self.path.split("?")[0] == "/api/psygoa/seed":
+                # La escala y las perillas que eligió la seed en un especialista: {escala, macros}.
+                try:
+                    from . import psygoa
+                    d = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                    c = psygoa.clip(d.get("seed", ""), psygoa.opciones({f"psygoa_{k}": d[k] for k in ("modo", "compases", "variacion") if d.get(k)}))
+                    self._json({"escala": c.get("escala"), "macros": c.get("macros") or {}})
+                except Exception as e:   # sin Node, o un valor raro
+                    self._json({"error": f"PsyGoaEngine no está disponible: {e}"})
             elif self.path.split("?")[0] == "/api/psygoa":
                 # PsyGoaEngine (goa/psygoa/): los especialistas del original con sus macros y escalas.
                 try:
@@ -2121,7 +2130,7 @@ def crear_servidor(ctx, puerto):
                 cfg, a = copy.deepcopy(ctx.config), ctx.estudio.arreglo
             casa = (a.get("obra") or {}).get("casa") or {"tonica": a["tema"]["tonica"], "escala": obra.escala_base(a["tema"]["escala"])}
             t = obra.Taller(cfg, casa)
-            arm = datos.get("arm") if isinstance(datos.get("arm"), dict) and fila == "pads" else None
+            arm = {**datos["arm"], **obra._pad_de(r)} if isinstance(datos.get("arm"), dict) and fila == "pads" else None
             for _ in range(2):
                 salen = [t.notas(fila, {**r, "seed": s}, c, arm) for s in seeds]
                 if not t.resolver():
