@@ -83,6 +83,9 @@ def main():
             unos += sum(n[0] % 96 < 6 for n in ns) - sum(n[0] % 96 < 6 for n in por[0.75])
         todo &= ok(quedan and sube, f"{estilo}, clip: quedan justo las notas pedidas y subir la densidad solo agrega")
         todo &= ok(sum(dibujos) / 40 >= 6 and unos == 0, f"{estilo}, clip al 75 %: {sum(dibujos) / 40:.1f} compases distintos de 8, sin perder el uno")
+    fijo = [estudio.exacto(notas("rolling", s, gestos=0.0), 8, 0.75, None, s, 1, vida=0.0) for s in SEEDS]
+    todo &= ok(all(len({tuple(n[0] % 96 for n in x if n[0] // 96 == c) for c in range(8)}) == 1 for x in fijo), "clip con «gestos» en 0: los silencios quedan fijos")
+    todo &= ok(len({tuple(n[0] for n in x if n[0] < 96) for x in fijo}) >= 30, "y cada seed los pone en otro lugar")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")

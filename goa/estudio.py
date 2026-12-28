@@ -1790,11 +1790,11 @@ def _espacios(notas, quitar, seed, vida, frase):
     return {i for _, i in sorted(cola)[:quitar]}
 
 
-def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0, vida=0.0):
+def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0, vida=None):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
     luego contratiempos, acentos) y, entre iguales, la seed decide. Con `vida` (0-1, «Vida de la frase»)
-    los silencios cambian de lugar en cada compás (`_espacios`). largo 0-1: 0,55 deja los largos del estilo
+    los silencios cambian de lugar en cada compás, y en 0 quedan fijos (`_espacios`). largo 0-1: 0,55 deja los largos del estilo
     como los hace la app; menos o más los acorta o estira en proporción; desde 95 %, ligadas."""
     import random
     res = [list(n) for n in notas]
@@ -1812,7 +1812,7 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0, vida=0.
             if frase > 1 and compas % frase == frase - 1 and paso >= 8:   # (con frase de 1, dejaba x.x.x.x. fijo en la 1.ª mitad)
                 f += 1.5
             return f
-        if vida and vida > 0:
+        if vida is not None:
             fuera = _espacios(res, len(res) - quedan, seed, vida, frase)
             elegidas = [n for i, n in enumerate(res) if i not in fuera]
         else:

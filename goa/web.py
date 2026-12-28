@@ -2084,7 +2084,7 @@ def crear_servidor(ctx, puerto):
                         clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
-                                               clip.get("frase", 0), vida=float(ajustes.get("gestos") or 0))
+                                               clip.get("frase", 0), vida=ajustes.get("gestos"))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
                     salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
@@ -2449,7 +2449,7 @@ def crear_servidor(ctx, puerto):
             for m, r in res.items():
                 dens, gate, seed = extra[m]
                 notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0),
-                                       vida=float(next(p["ajustes"] for p in pedidos if p["motor"] == m).get("gestos") or 0))
+                                       vida=next(p["ajustes"] for p in pedidos if p["motor"] == m).get("gestos"))
                 out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
                 aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
                 if aj.get("estilo") == "goapsy" and m.startswith("sec"):
