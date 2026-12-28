@@ -6,7 +6,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 ## Secuencias ordenadas (0.286.0)
 
 - [ ] Secuencia → Ritmo y Toque: mueve Densidad y Largo en varios estilos, en Gemini y en un tema traído. ¿Se oye el cambio sin perder las notas?
-- [ ] Gemini → Idea: mueve «Aire y Respiro» y «Locura Psy» (según el especialista). «Las decide: La seed» las devuelve.
+- [ ] Gemini → Idea: mueve sus perillas (Aire y Respiro, etc.). «Las decide: La seed» las devuelve. «Locura psy» está en Lead 90s y Lead Psy → Idea → Ritmo.
 - [ ] Bajo → Ritmo: «Conversa con el lead» con una secuencia sonando.
 - [ ] Recorre las páginas de tus estilos: ¿algún ajuste está donde no lo buscarías?
 
