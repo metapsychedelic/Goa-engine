@@ -1761,10 +1761,40 @@ def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
     return sorted(res)
 
 
-def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
+def _espacios(notas, quitar, seed, vida, frase):
+    """Qué notas (índices) callan para bajar la densidad sin que el hueco caiga siempre en el mismo paso.
+    Cada compás ordena sus notas de la que sobra a la que hace falta: pesa el lugar (el uno, los tiempos y
+    las corcheas aguantan más), una parte fija de la seed (el ritmo se reconoce) y otra propia de cada
+    compás, tanto mayor cuanta más `vida`; a veces calla un grupito seguido, que se oye como espacio.
+    Cada compás cede en proporción. Subir la densidad agrega notas sin cambiar las que hay."""
+    from .azar import azar
+    m = min(1.0, 1.5 * vida)
+    por_compas = {}
+    for i, n in enumerate(notas):
+        por_compas.setdefault(n[0] // TICKS_POR_COMPAS, []).append(i)
+    cola = []
+    for c, suyas in por_compas.items():
+        grupo = range(0)
+        if azar(f"{seed}:espacio-si:{c}") < 0.6 * m:
+            grupo = range(p := 1 + int(azar(f"{seed}:espacio-en:{c}") * 13), p + 2 + int(azar(f"{seed}:espacio-largo:{c}") * 2))
+
+        def aguanta(i):
+            paso = notas[i][0] // TICKS_PASO % 16
+            f = 6 if paso == 0 else 2.2 if paso % 4 == 0 else 1.6 if paso % 2 == 0 else 1.0
+            f += 2.5 * ((1 - m) * azar(f"{seed}:espacio:{paso}") + m * azar(f"{seed}:espacio:{c}:{paso}")) + notas[i][2] / 254
+            return f - (2.0 if paso in grupo else 0)
+        orden = sorted(suyas, key=aguanta)
+        remata = frase > 1 and c % frase == frase - 1     # el final de la frase cede menos
+        for k, i in enumerate(orden):
+            cola.append(((k + 0.2 + 0.8 * azar(f"{seed}:espacio-turno:{c}")) / len(orden) + (0.15 if remata else 0), i))
+    return {i for _, i in sorted(cola)[:quitar]}
+
+
+def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0, vida=0.0):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
-    luego contratiempos, acentos) y, entre iguales, la seed decide. largo 0-1: 0,55 deja los largos del estilo
+    luego contratiempos, acentos) y, entre iguales, la seed decide. Con `vida` (0-1, «Vida de la frase»)
+    los silencios cambian de lugar en cada compás (`_espacios`). largo 0-1: 0,55 deja los largos del estilo
     como los hace la app; menos o más los acorta o estira en proporción; desde 95 %, ligadas."""
     import random
     res = [list(n) for n in notas]
@@ -1779,10 +1809,14 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
             # El remate (2.ª mitad del último compás de cada frase) queda antes que el relleno: con menos
             # densidad la frase se adelgaza, pero sigue rematando.
             compas = n[0] // TICKS_POR_COMPAS
-            if frase and compas % frase == frase - 1 and paso >= 8:
+            if frase > 1 and compas % frase == frase - 1 and paso >= 8:   # (con frase de 1, dejaba x.x.x.x. fijo en la 1.ª mitad)
                 f += 1.5
             return f
-        elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
+        if vida and vida > 0:
+            fuera = _espacios(res, len(res) - quedan, seed, vida, frase)
+            elegidas = [n for i, n in enumerate(res) if i not in fuera]
+        else:
+            elegidas = sorted(res, key=fuerza, reverse=True)[:quedan]
         res = sorted(elegidas, key=lambda n: n[0])
     if largo is not None and res:
         # Como el «gate» de la app: la parte de una semicorchea; al máximo, ligadas hasta la siguiente.

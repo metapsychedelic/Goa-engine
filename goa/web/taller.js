@@ -190,7 +190,7 @@ function ajustesDe(t) {
     nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
-  if (CON_GESTOS.includes(t.estilo)) a.gestos = a.gestos ?? 0.5; else delete a.gestos;
+  if (SIN_VIDA.includes(t.estilo)) delete a.gestos; else a.gestos = a.gestos ?? 0.5;
   if (!FIGURAS[t.estilo]) delete a.figura;
   if (t.estilo === "goapsy" || t.estilo === "biblioteca")   // la línea trae su ritmo y sus largos
     for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
@@ -600,8 +600,9 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
 const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ agudos (A)"], [3, "+ percusión media (B)"], [4, "+ micro-clics (C)"]]],
   ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
-// Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos). 0 = el compás se repite igual.
-const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], CON_GESTOS = ["rolling", "galope", "arpegio3", "clasico", "psytrance"];
+// Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos) y los silencios de la densidad
+// en otro lugar. 0 = el compás se repite igual.
+const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll", "goapsy", "biblioteca", "psygoa"];   // los que ya traen su frase
 // PsyGoaEngine (Gemini): sus 14 especialistas, con escala y macros de cada uno (GET /api/psygoa).
 let PSYGOA = null;
 function controlPsygoa(t) {
@@ -692,7 +693,7 @@ function controlSinte(t) {
   if (t.estilo === "psygoa") return controlPsygoa(t);   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
     (t.control || {}).figura !== "melodia" && ["posicion", "Posición", o.posicion[0], nombres(o.posicion)], ["pulso", "Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"]]],
-    ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA, CON_GESTOS.includes(t.estilo) ? VIDA_FRASE : null, ...extraFigura(t, o)].filter(Boolean);
+    ["raga", "Raga", "", [["", "Sin raga"], ...nombres(o.raga.filter(Boolean))]], LARGO_NOTA, SIN_VIDA.includes(t.estilo) ? null : VIDA_FRASE, ...extraFigura(t, o)].filter(Boolean);
 }
 // El lead (figura melodía) y el piano traen sus propios controles.
 const REMATE_TXT = {corrida: "Corrida a la raíz", intercalada: "Intercalada con la raíz", redoble: "Redoble en semicorcheas",

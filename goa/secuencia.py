@@ -270,6 +270,30 @@ class Secuencia:
             self._gestos = generador.gestos(self.patron, self.seed, self.estilo, self.gestos)
         return self._gestos.get((compas % generador.COMPASES_GESTOS, paso))
 
+    def corte(self, k, i):
+        """El número contra el que se mide la densidad en el paso `i` del patrón (`k`: pasos desde que
+        parte la frase): si es menor que la densidad, la nota suena. Con «gestos» en 0 es siempre el
+        mismo y los silencios quedan fijos. Al subirlo, en cada vuelta de la frase de 8 los números se
+        reparten de nuevo entre las notas que suenan: mismos silencios en cantidad, en otro lugar. Unos
+        pocos pasos no se mueven (el ritmo se reconoce) y el uno se cuida más."""
+        propio = lambda j: self.extra[self.patron[j].get("fuente", j) % len(self.extra)]["densidad"]  # noqa: E731
+        if self.gestos <= 0 or self.tal_cual or self.estilo == "roll":
+            return propio(i)
+        if getattr(self, "_corte_de", None) is not self.patron:
+            self._corte_de, self._cortes = self.patron, {}
+        vuelta = k // self.largo % generador.COMPASES_GESTOS
+        if vuelta not in self._cortes:
+            valores = [propio(j) for j in range(len(self.patron))]
+            mueven = [j for j, p in enumerate(self.patron) if p["suena"]
+                      and azar_fijo(f"{self.seed}:espacio:{self.estilo}:{j}") < 1.5 * self.gestos]
+            if vuelta:
+                otros = [valores[j] for j in mueven]
+                random.Random(f"espacios:{self.estilo}:{self.seed}:{vuelta}").shuffle(otros)
+                for j, v in zip(mueven, otros):
+                    valores[j] = v
+            self._cortes[vuelta] = valores
+        return self._cortes[vuelta][i] * (0.35 if k % 16 == 0 else 1.0)
+
     def firma(self):
         """Lo que define el patrón de base: si cambia, el patrón se vuelve a generar."""
         extra = tuple(sorted((k, tuple(sorted(v.items())) if isinstance(v, dict) else v)

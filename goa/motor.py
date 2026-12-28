@@ -1067,8 +1067,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             return None
         i = _indice(s, p)
         n = s.patron[i]
-        x = s.extra[n.get("fuente", i) % len(s.extra)]
-        if ("psygoa" in n or "grado" not in n or not n["suena"] or x["densidad"] >= s.densidad
+        if ("psygoa" in n or "grado" not in n or not n["suena"] or s.corte(self._en_frase(s, p), i) >= s.densidad
                 or not (n.get("libre") or generador.pasa_posicion(s.posicion, p // s.pulso))
                 or celda_molde(s.molde_vivo, s.molde_prob, s.seed, p // s.pulso, s.filtro) == "-"):
             return None
@@ -1229,13 +1228,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             # Filtro (molde, opcional): la seed arma las notas y el filtro decide cuáles pasan.
             celda = celda_molde(s.molde_vivo, s.molde_prob, s.seed, paso // s.pulso, s.filtro)
             umbral = s.densidad if v is None else v.umbral_densidad(s, s.densidad)
+            corte = x["densidad"]
+            if de_canon is not None:
+                corte = de_canon.corte(k - 16 * (self._origen_turno() + self.origen_frase), j_canon)
+            elif s.gestos > 0 and umbral < 1:
+                corte = s.corte(self._en_frase(s, paso), i)
             if s.gestos and de_canon is None and not s.poli:
                 # Los gestos de la seed: algo distinto en cada compás de la frase de 8.
                 gesto = s.gesto(paso // s.pulso // 16 - (self._origen_turno() + self.origen_frase) // s.pulso, paso // s.pulso % 16)
                 if gesto:
                     p = dict(p, **gesto)
             if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
-                    or not p["suena"] or x["densidad"] >= umbral))):
+                    or not p["suena"] or corte >= umbral))):
                 s.slide_previo = False
                 continue
             if "roll" in p:
@@ -1710,15 +1714,18 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         c = getattr(self.conductor, "cancion", None)
         return int(c.get("origen") or 0) if isinstance(c, dict) else 0
 
-    @staticmethod
-    def _ultima_antes_del_cambio(s, paso, falta):
+    def _en_frase(self, s, paso):
+        """Pasos (del patrón) desde que parte la frase de 8 compases."""
+        return (paso - 16 * (self._origen_turno() + self.origen_frase)) // s.pulso
+
+    def _ultima_antes_del_cambio(self, s, paso, falta):
         """True si ninguna otra nota de la secuencia suena antes del cambio de acorde."""
         for k in range(1, falta):
             q = paso + k
             j = _indice(s, q)
             pq = s.patron[j]
             if (pq["suena"] and generador.pasa_posicion(s.posicion, q)
-                    and s.extra[pq.get("fuente", j)]["densidad"] < s.densidad):
+                    and s.corte(self._en_frase(s, q), j) < s.densidad):
                 return False
         return True
 

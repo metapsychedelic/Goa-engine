@@ -1158,8 +1158,8 @@ function pintarGenerar(cont, obj) {
       rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`), rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
     // Fin de frase (automático, como en la app): cae en el último compás de cada frase de la parte.
     const pct = (v) => `${Math.round(v * 100)} %`;
-    if (["rolling", "galope", "arpegio3", "clasico", "psytrance"].includes(aj.estilo) || G.todo)
-      cont.append(rango("Vida de la frase", "gestos", 0, 1, 0.05, (v) => v === 0 ? "el compás se repite igual" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`));
+    if (aj.estilo !== "roll" || G.todo)
+      cont.append(rango("Vida de la frase", "gestos", 0, 1, 0.05, (v) => v === 0 ? "el compás se repite igual" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás, y los silencios de la densidad cambian de lugar" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`));
     const fin = [sel("Frase de", "fusas_frase", [2, 4, 8, 16], {2: "2 compases", 4: "4 compases", 8: "8 compases", 16: "16 compases"}),
       rango("Remate en fusas", "fusas", 0, 1, 0.05, (v) => `${pct(v)} de las frases`),
       rango("Variación al final", "operadores", 0, 1, 0.05, (v) => `${pct(v)} de las frases`)];

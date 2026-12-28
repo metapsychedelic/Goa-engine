@@ -56,6 +56,33 @@ def main():
     quitados = [[tuple(t for t, *_ in notas(e, s, densidad=0.7) if t < 96) for s in SEEDS] for e in ("rolling", "arpegio3")]
     iguales = sum(a == b for a, b in zip(*quitados))
     todo &= ok(iguales <= 2, f"con densidad 70 % tampoco ({iguales} de 40)")
+    for estilo in ("rolling", "acido", "euclidiano"):
+        def ataques(s, **x):
+            llenos = {t // 6 for t, *_ in notas(estilo, s, gestos=x.get("gestos", 0.5))}
+            suenan = {t // 6 for t, *_ in notas(estilo, s, **x)}
+            return [frozenset(p % 16 for p in llenos - suenan if p // 16 == c) for c in range(8)]
+        quietos = [ataques(s, densidad=0.75, gestos=0.0) for s in SEEDS]
+        vivos = [ataques(s, densidad=0.75) for s in SEEDS]
+        lugares = [sum(len(set(c)) for c in m) / 40 for m in (quietos, vivos)]
+        todo &= ok(lugares[0] == 1 and lugares[1] >= 4, f"{estilo}: densidad 75 %: los silencios caen en {lugares[1]:.1f} dibujos distintos cada 8 compases (con «gestos» en 0, siempre igual)")
+        cuantos = [sum(len(x) for c in m for x in c) / 320 for m in (quietos, vivos)]
+        todo &= ok(abs(cuantos[0] - cuantos[1]) < 0.8, f"{estilo}: y son más o menos los mismos ({cuantos[0]:.1f} y {cuantos[1]:.1f} por compás)")
+        uno = [sum(0 in x for c in m for x in c) / 320 for m in (quietos, vivos)]
+        todo &= ok(uno[1] <= 0.1, f"{estilo}: el uno casi no se pierde ({uno[1]:.0%} de los compases)")
+    niveles = [{t // 6 for t, *_ in notas("acido", "ABCD-1234", densidad=d)} for d in (0.3, 0.6, 0.9, 1.0)]
+    todo &= ok(all(a <= b for a, b in zip(niveles, niveles[1:])), "subir la densidad agrega notas sin cambiar las que hay")
+    # En el Taller y el Estudio la densidad es exacta y se aplica sobre el clip (`estudio.exacto`).
+    for estilo in ("rolling", "arpegio3", "acido"):
+        dibujos, quedan, unos, sube = [], True, 0, True
+        for s in SEEDS:
+            ns = notas(estilo, s)
+            por = {d: estudio.exacto(ns, 8, d, None, s, 1, vida=0.5) for d in (0.5, 0.75, 0.9)}
+            quedan &= all(len(x) == round(len(ns) * d) for d, x in por.items())
+            sube &= all(n in por[0.75] for n in por[0.5]) and all(n in por[0.9] for n in por[0.75])
+            dibujos.append(len({tuple(n[0] % 96 for n in por[0.75] if n[0] // 96 == c) for c in range(8)}))
+            unos += sum(n[0] % 96 < 6 for n in ns) - sum(n[0] % 96 < 6 for n in por[0.75])
+        todo &= ok(quedan and sube, f"{estilo}, clip: quedan justo las notas pedidas y subir la densidad solo agrega")
+        todo &= ok(sum(dibujos) / 40 >= 6 and unos == 0, f"{estilo}, clip al 75 %: {sum(dibujos) / 40:.1f} compases distintos de 8, sin perder el uno")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")
