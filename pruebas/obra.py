@@ -126,6 +126,14 @@ def main():
     _, _, sf, _ = hacer(f)
     z = lambda s, f: [n for n in s["a"].get(f, []) if n[0] >= 252 * 6]   # noqa: E731
     revisa("silencio antes del uno, con el eco de un sinte", not z(sf, "bat") and not z(sf, "bajo") and len(z(sf, "sec0")) == 2, z(sf, "sec0"))
+    for receta in ("redoble_crash", "rise_largo"):
+        f["escenas"][0]["bl"] = [{"id": "x", "k": "tr", "a": 224, "b": 256, "d": {"receta": receta, "hueco": ["bateria"], "bateria": {"on": True, "pista": "bateria", "fill": "redoble", "crash": -1, "bombo": True},
+                                  "sinte": {"on": True, "pista": "sec0", "modo": "nota_larga"}, "sil": 4}}]
+        _, _, sf, _ = hacer(f)
+        calla = [q for q in ("bat", "sec0", "bajo") if z(sf, q)]
+        larga = [q for q in ("sec0", "bajo") if any(n[0] < 252 * 6 < n[0] + n[3] for n in sf["a"][q])]
+        fill = [n for n in sf["a"]["bat"] if 236 * 6 <= n[0] < 252 * 6 and n[1] == 62]
+        revisa(f"silencio con fill ({receta}): el fill termina antes y el bombo cae en el uno", not calla and not larga and len(fill) > 3 and any(n[0] == 0 and n[1] == 60 for n in sf["b"]["bat"]), (calla, larga, len(fill)))
     for modo in obra.VOCES[1:]:
         f["escenas"][0]["bl"] = [{"id": "v", "k": "vo", "a": 192, "b": 256, "d": {"m": {"sec0": modo, "bat": modo}}}]
         _, _, sf, _ = hacer(f)

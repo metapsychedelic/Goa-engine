@@ -622,6 +622,21 @@ def silencio_y_cola(notas, d, f, b, soy_cola):
     return sorted(res)
 
 
+def con_silencio(t, pistas):
+    """Una transición con silencio son dos: la que prepara, que termina donde empieza el silencio, y la que lo deja
+    limpio y pone el crash, el bombo y lo que entra en el uno."""
+    sil = min(t.pop("_sil", 0), t["hasta"] - t["desde"] - 1)
+    if sil <= 0:
+        return [t]
+    corte, bat, voces, fx = t["hasta"] - sil, t.get("bateria") or {}, t.get("voces") or {}, t.get("fx") or {}
+    en_uno, cola = fx.get("cuando") == "uno", t.get("cola") or {}
+    libres = {voces.get("puente") if voces.get("on") else None, cola.get("voz") if cola.get("t") else None}
+    antes = {**t, "hasta": corte, "bateria": {**bat, "crash": -1, "bombo": False}, "voces": {**voces, "entra": []}, "fx": {**fx, "on": bool(fx.get("on")) and not en_uno}}
+    uno = {"id": f"{t['id'][:14]}_u", "on": t["on"], "receta": "corte_seco", "seed": t.get("seed", 0), "desde": corte, "hasta": t["hasta"], "hueco": [i for i in pistas if i not in libres],
+           "bateria": bat, "voces": {**voces, "sale": []}, "fx": {**fx, "on": bool(fx.get("on")) and en_uno}}
+    return [antes, uno]
+
+
 def con_fills(golpes, q, compases, tapa_final):
     fl = q.get("fills")
     if not fl:
@@ -887,8 +902,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         pts = pts + [[C * COMPAS - 1, pts[-1][1]]]
                     autos[fid].setdefault(cc, []).extend([ini * COMPAS + t, v] for t, v in pts)
         ini += C
-    for t in trans:                                  # con silencio, el fill termina antes; el crash y el bombo caen igual en el uno
-        t.pop("_sil", None)
+    trans = [x for t in trans for x in con_silencio(t, pistas)]
     for i, p in pistas.items():
         p["patches"] = _sin_repetir(patches[i])
         p["auto"] = autos[i]
