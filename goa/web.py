@@ -1970,6 +1970,12 @@ def crear_servidor(ctx, puerto):
                 a["tema"] = estudio.validar_tema({**base["tema"], **datos["tema"]})
             cambios = datos.get("pistas") if isinstance(datos.get("pistas"), dict) else {}
             a["pistas"] = [{**p, **{k: v for k, v in (cambios.get(p["id"]) or {}).items() if k not in ("id", "tipo", "patches", "auto")}} for p in base["pistas"]]
+            for x in (datos.get("sumar") or [])[:8]:         # una pista nueva: un motor, o los samples de la Raspberry
+                if len(a["pistas"]) < 32 and not any(p["id"] == x for p in a["pistas"]):
+                    m = next((m for m in estudio.motores_de(ctx.config, con_looper=True) if m[0] == x), ("samples", "Samples", "DAC", 1, "samples") if x == "samples" else None)
+                    if m:
+                        a["pistas"].append({"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4], "color": estudio.COLORES[len(a["pistas"]) % len(estudio.COLORES)], "nivel": 100})
+            a["pistas"] = [p for p in a["pistas"] if p["id"] not in (datos.get("quitar") or [])]
             for k in ("fines", "energia_suena", "loop"):
                 if k in datos:
                     a[k] = datos[k]
@@ -1987,7 +1993,7 @@ def crear_servidor(ctx, puerto):
             return listo, hecho, foco
 
         def _obra_mirar(self, listo, hecho, foco, vistos):
-            res = {"suena": obra.para_la_pantalla(ctx.estudio, listo, hecho, vistos), "casa": listo["obra"]["casa"]}
+            res = {"suena": obra.para_la_pantalla(ctx.estudio, listo, hecho, vistos), "casa": listo["obra"]["casa"], "pistas": listo["pistas"], "filas": obra.filas_de(listo["pistas"])}
             if foco:
                 with ctx.candado:
                     cfg = ctx.config

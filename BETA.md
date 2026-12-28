@@ -3,6 +3,17 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Una pantalla (0.282.0): lo primero que probar
+
+- [ ] goa.local:8080/pantalla → Empezar un tema. Elige una pista, «Crear con una seed», ▶ Tocar y Play en la Circuit.
+- [ ] Con la escena sonando: «Otra seed» (G), densidad y largo. ¿Entra sin cortes? ¿Cuánto se demora en la Raspberry?
+- [ ] Dibuja una nota (queda ámbar) y cambia la seed: tiene que seguir ahí.
+- [ ] Tramos: arrastra en la fila verde, o Repartir → «Otra seed y estilo cada 1 compás».
+- [ ] Escena → Dividir y seedear; Versiones A/B; Crear hija.
+- [ ] Un patch y un filtro distintos en un tramo: ¿cambia justo en el uno de la máquina?
+- [ ] Entre dos escenas: Rise largo, silencio de 1 tiempo con eco, «Escuchar la vuelta» y «Recorrer los cambios».
+- [ ] Trae un tema tuyo (Abrir y guardar → Volver a traer): ¿suena igual que antes?
+
 ## 0. Antes
 
 - [ ] En la Pi: `goa-update` y después `install.sh` otra vez (instala numpy, aplay y, si se puede, circuit-tracks-tools).

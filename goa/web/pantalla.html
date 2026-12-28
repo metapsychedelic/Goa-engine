@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Yantra · Una pantalla</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/app/pantalla.css">
+</head>
+<body>
+<header>
+  <h1>Yantra</h1>
+  <button class="p" id="play" title="Espacio">▶ Tocar</button>
+  <span class="f" role="group" aria-label="Qué suena"><button id="m-escena">Esta escena</button><button id="m-tema">Todo el tema</button></span>
+  <button id="loop" title="Repetir lo que suena (L)">↻ Loop</button>
+  <select id="salida" style="width:auto" aria-label="Por dónde suena" title="Por dónde suena"><option value="maq">En las máquinas</option><option value="web">En este navegador (prueba)</option></select>
+  <span class="mut" id="reloj"></span>
+  <span class="f d"><i id="enviando" title="Generando"></i><button id="undo" title="Deshacer (Ctrl+Z)">↶ Deshacer</button><button id="redo" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer">↷</button><button id="b-tema">Tema</button><button id="b-temas">Abrir y guardar</button><a class="mut" href="/estudio">Estudio de siempre</a></span>
+</header>
+<section id="tema" aria-label="El tema"><div id="tira"></div></section>
+<main id="centro">
+  <div id="fijo"><div id="barra"></div>
+  <div class="pi"><div class="c mut" id="ambito"></div><canvas id="regla" height="58" style="height:58px" aria-label="Compases: arrastra la barra del loop, o los números para elegir un tramo"></canvas></div><div id="franja"></div></div>
+  <div id="pistas"></div>
+</main>
+<div id="div" role="separator" aria-orientation="horizontal" title="Arrastra para repartir la pantalla; doble clic vuelve al alto automático"></div>
+<section id="abajo" aria-label="Lo elegido"></section>
+<footer id="pie" class="mut"><span id="aviso" role="status"></span><span class="teclas">Espacio tocar · L loop · G otra seed · T transición · Ctrl+Z deshacer · Supr borrar · Esc soltar</span></footer>
+<dialog id="hoja"></dialog>
+<script src="/app/ritmo.js"></script>
+<script src="/app/baterista.js"></script>
+<script src="/app/combinaciones.js"></script>
+<script src="/app/modula.js"></script>
+<script src="/app/fxsinte.js"></script>
+<script src="/app/controles.js"></script>
+<script src="/app/pantalla.js"></script>
+<script src="/app/pantalla-paneles.js"></script>
+<script src="/app/pantalla-suena.js"></script>
+</body>
+</html>

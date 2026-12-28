@@ -93,6 +93,8 @@ def _ediciones(ed):
         for c, a, b, d in (("pr", 0, 100, 100), ("rp", 1, 8, 1), ("co", 0, 9, 0)):
             if c in x and _n(x[c], d, a, b) != d:
                 res[k][c] = _n(x[c], d, a, b)
+        if x.get("g"):
+            res[k]["g"] = 1                          # retoca una generada (al borrarla queda en silencio, no vuelve)
     return res
 
 
@@ -195,7 +197,7 @@ def validar(o, pistas):
         rel = e.get("rel")
         if isinstance(rel, dict) and rel.get("activa"):
             x["rel"] = {"activa": True, "estilo": str(rel.get("estilo") or "")[:24], "seed": str(rel.get("seed") or "vinculo")[:24],
-                        "registro": _n(rel.get("registro"), 0.6, 0, 1, float), "densidad": _n(rel.get("densidad"), 0, 0, 1, float),
+                        "registro": _n(rel.get("registro"), 0.6, 0, 1, float), "densidad": _n(rel.get("densidad"), 0, -1, 1, float),
                         "roles": {f: str(v)[:16] for f, v in (rel.get("roles") or {}).items() if f in ids and v and v != "libre"},
                         "ajustes": _limpio(rel.get("ajustes") if isinstance(rel.get("ajustes"), dict) else {}, 4000)}
         for k in ("fx", "delay", "punto"):
@@ -754,7 +756,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         ff = ff or fb
                         raices = estudio.raices_de(estudio.validar_bloque({**arm, "compases": 256}, tema), b["compases"])
                         trozos.append((b["desde"], b["compases"], ns, {"tonica": b["tonica"], "escala": escala_base(b["escala"]), "tono": b["tono"], "raices": raices}))
-                        ids += [[*x[:2], x[2] + b["desde"] * COMPAS, *x[3:]] for x in idb or []]
+                        ids += [_sin_correr(x, b["desde"], q["tm"]) for x in idb or []]
                     if ff:
                         falta = True
                         continue
@@ -762,6 +764,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     crudas.extend(ids)
                     continue
                 def dame(r, L, en):   # noqa: E306
+                    if tipo == "golpes":              # samples y otros kits: solo lo que pones a mano
+                        return []
                     if r is q["r"] and fid in rel:
                         return [x for x in rel[fid] if x[0] < L * COMPAS]
                     ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
@@ -929,20 +933,29 @@ def _drum(q, d):
     return {**q, "ed": quita(q["ed"]), "tm": [{**t, "ed": quita(t["ed"])} for t in q["tm"]]}
 
 
+def _corre(ed, pasos, hasta=65536):
+    """Lo hecho a mano, corrido `pasos` hacia la izquierda (solo lo que queda dentro de [0, hasta))."""
+    res = {}
+    for k, x in ed.items():
+        cab = k.partition("_")[0].partition(".")[0]
+        if cab.isdigit() and 0 <= int(cab) - pasos < hasta:
+            res[f"{int(cab) - pasos}{k[len(cab):]}"] = None if x is None else {**x, "t": max(0, x["t"] - pasos * PASO)}
+    return res
+
+
 def recorta(q, desde, largo):
     """La parte de una secuencia de acordes que cae en un bloque de armonía."""
     a, b = desde * 16, (desde + largo) * 16
-    tm = [{**t, "a": max(t["a"], a) - a, "b": min(t["b"], b) - a} for t in q["tm"] if t["b"] > a and t["a"] < b]
-    corre = lambda k: str(int(k.partition("_")[0].partition(".")[0]) - a) + k[len(k.partition("_")[0].partition(".")[0]):]   # noqa: E731
-    ed = {}
-    for k, x in q["ed"].items():
-        try:
-            p = int(k.partition("_")[0].partition(".")[0])
-        except ValueError:
-            continue
-        if a <= p < b:
-            ed[corre(k)] = None if x is None else {**x, "t": x["t"] - desde * COMPAS}
-    return {**q, "r": {**q["r"], "comp": 0}, "tm": tm, "ed": ed}
+    tm = [{**t, "a": max(t["a"], a) - a, "b": min(t["b"], b) - a, "ed": _corre(t["ed"], max(0, a - t["a"]))} for t in q["tm"] if t["b"] > a and t["a"] < b]
+    return {**q, "r": {**q["r"], "comp": 0}, "tm": tm, "ed": _corre(q["ed"], a, b - a)}
+
+
+def _sin_correr(x, desde, tramos):
+    """El nombre de una nota de los pads, contado desde donde empieza su tramo o la escena."""
+    tm, i, t, *resto = x
+    d = desde * 16 if not tm else max(0, desde * 16 - next((y["a"] for y in tramos if y["id"] == tm), 0))
+    cab = i.partition("_")[0].partition(".")[0]
+    return [tm, f"{int(cab) + d}{i[len(cab):]}", t + desde * COMPAS, *resto]
 
 
 # ---------------------------------------------------------------- lo que ve la pantalla

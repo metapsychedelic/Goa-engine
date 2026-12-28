@@ -10,25 +10,35 @@ Punto de partida para seguir el trabajo en un chat nuevo. Conversado con el usua
 - La beta parte igual a `main` 0.280.0. Los arreglos de `main` se pasan con `git merge main`.
 - Los proyectos que tiene son de prueba: no hace falta convertir formatos viejos.
 
-## Propuesto (el usuario todavía no lo aprueba: primero va el mockup)
-Una pantalla, tres zonas:
-1. **Arriba, el tema:** todas las escenas en fila; ordenar, duplicar, alargar; la transición va entre escena y escena.
-2. **Al centro, la escena abierta:** sus pistas con las notas a la vista (Taller y línea en el mismo lugar).
-3. **Abajo, la pista elegida:** seed, estilo, densidad, octava, patch, efectos y pasos, siempre en el mismo orden.
+## Aprobado: una pantalla
+El mockup (`docs/mockup/una_pantalla.html`, se abre en el navegador) quedó aprobado el 28-12-2026 y se implementó en 0.282.0 en `/pantalla`.
+1. **Arriba, el tema:** todas las escenas en fila; ordenar, duplicar, alargar; el cambio va entre escena y escena.
+2. **Al centro, la escena abierta:** franja (armonía, tónica, cambios), pistas con sus notas; la elegida se abre con sus tramos y su editor.
+3. **Abajo, lo elegido:** pista, tramo, notas, bloque, cambio, escena o tema.
 
-Flujo: armar la escena fuerte probando seeds mientras suena → criar las demás con más o menos energía → ordenarlas y poner transiciones → afinar a mano sin salir de la pantalla.
+Reglas: un solo lugar para cada control; nada editado se pierde ni se pisa; todo lo que ocurre en el tiempo es un bloque (se arrastra, se estira y tiene su tarjeta «Largo»); ninguna función pierde rango.
 
-Reglas: un solo lugar para cada control; se ve siempre máquina, canal y escena; nada editado se pierde ni se pisa; lo más usado a mano y lo demás plegado, sin quitar funciones ni rangos.
+## Cómo está hecho
+- `goa/obra.py`: el modelo (`arreglo.obra`), su validación y `compilar(obra, arreglo, cfg)` → clips, regiones, partes, armonía, transiciones y mezcla. Las notas las hace `estudio.capturar`, en `calculo.mapear`, con memoria por receta (cambiar algo solo genera eso).
+- Todo se genera en la tónica y escala de `obra.casa`; la armonía se aplica al sonar (contexto del clip). Por eso lo hecho a mano sobrevive a otra seed, octava o progresión. Lo hecho a mano se cuelga del paso (`ed["12"]`; `ed["12.c60"]` en la batería) y vive dentro de su tramo.
+- La batería la compone la página (`controles.js` con `baterista.js`) y viaja en la receta (`r.golpes`).
+- Voces por pista, silencio y cola (antes solo en los conectores del Taller) se calculan al compilar.
+- `/api/obra` guarda y devuelve solo lo que cambió de lo que suena (sale de los eventos ya compilados: lo que ves es lo que toca). `obra.huella` detecta si el tema se cambió en el Estudio de siempre.
 
-## La causa de los problemas de hoy
-La misma secuencia vive dos veces: el Taller guarda su receta (`arreglo.taller[escena]`: seed, octava, densidad) y la línea una copia de las notas (`arreglo.clips`, `arreglo.regiones`). `guardarEscena` en `goa/web/taller.js` las compara con `firmas`, `editadas` y `quitadas` para adivinar cuál manda. Cambiar solo la cara no lo arregla.
-
-Dirección propuesta: una sola secuencia, con lo editado a mano como capa encima de la receta (cambiar octava o densidad conserva los retoques), y al copiar elegir si es independiente o enlazada, visible en pantalla.
+## Falta traer a la pantalla (sigue en el Estudio y el Taller de siempre)
+- Tocar un instrumento desde la MicroFreak y grabar perillas (y aprender perillas del nanoKONTROL2).
+- Librería de beats y navegador de clips; subir samples y elegir papeles de un kit; golpes de FX sueltos.
+- Un fin de frase distinto en un punto elegido; variaciones del motivo, armonizar y pinceles.
+- Tarjetas por tramo dentro de un clip, afinar delay por NRPN completo, pedal Stomp, sample en reversa antes del uno.
+- Si usas un tema de la pantalla en el Taller, sus partes aparecen como clips de la línea, sin el estado del Taller.
 
 ## Siguiente paso
-1. Preguntar qué dos o tres cosas entre Taller y línea le han molestado más.
-2. Mockup que se pueda tocar, sin programar en Yantra.
-3. Con el mockup aprobado, construir por etapas en esta rama.
+Probarla con las máquinas (nada de 0.282.0 se ha escuchado en ellas) y traer lo que falta en el orden que diga el usuario. Después, decidir si reemplaza al Estudio.
+
+## La causa de los problemas de antes
+La misma secuencia vive dos veces: el Taller guarda su receta (`arreglo.taller[escena]`: seed, octava, densidad) y la línea una copia de las notas (`arreglo.clips`, `arreglo.regiones`). `guardarEscena` en `goa/web/taller.js` las compara con `firmas`, `editadas` y `quitadas` para adivinar cuál manda. Cambiar solo la cara no lo arregla.
+
+En la pantalla nueva: una sola secuencia, con lo editado a mano como capa encima de la receta (cambiar octava o densidad conserva los retoques), y al copiar elegir si es independiente o enlazada, visible en pantalla.
 
 ## Forma de trabajo
 - Componer es solo en el Estudio (PC): toda función nueva tiene que estar ahí.

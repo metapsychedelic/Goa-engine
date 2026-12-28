@@ -103,6 +103,16 @@ def main():
     c["escenas"][0]["bl"] = [{"id": "t", "k": "ton", "a": 0, "b": 256, "d": {"notas": [0, -2], "cada": 4, "modo": "transportar", "acordes": True}}]
     revisa("tónica: transporta su tramo", hacer(c)[2]["a"]["sec0"] != s["a"]["sec0"])
 
+    # Pads a mano, con la armonía partida en bloques: el nombre de cada nota vale desde el 1 de la escena
+    c = copy.deepcopy(o)
+    c["escenas"][0]["bl"] = [{"id": "h", "k": "arm", "a": 128, "b": 256, "d": {"progresion": "i_bVI_bVII", "cada": 2}}]
+    c["secs"]["pads"]["tm"] = [{"id": "t", "a": 64, "b": 192, "r": {"seed": "ZP"}}]
+    _, _, sp, xp = hacer(c, ("a", "pads"))
+    quien = next(n for n in xp["crudas"] if n[0] == "t" and n[2] >= 8 * 96)
+    c["secs"]["pads"]["tm"][0]["ed"] = {quien[1]: None}
+    _, _, sq, xq = hacer(c, ("a", "pads"))
+    revisa("pads: borrar una nota del tramo borra esa y solo esa", len(xq["crudas"]) == len(xp["crudas"]) - 1 and quien[2:4] not in [n[2:4] for n in xq["crudas"]], quien)
+
     # Franja: transición, mezcla, voces, silencio
     bat = {"r": {**R("bat"), "golpes": {"c": [[t, 60, 110, 3] for t in range(0, 768, 24)] + [[t, 62, 100, 3] for t in range(24, 768, 48)], "m": [[t, 42, 80, 3] for t in range(12, 768, 24)]}}}
     d = tema(sec0=sec(), bajo={"r": R("bajo", "rolling", seed="B1")}, bat=bat)
