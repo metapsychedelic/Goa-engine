@@ -204,11 +204,11 @@ const sonido = (f, q, s, p) => cadena(...Paneles.sonidoDe(f, q, p), ...Mas.peril
 const PAG = [["idea", "Idea", "Qué toca"], ["ritmo", "Ritmo", "Cuánto y cuándo"], ["notas", "Notas", "Altura, escala y dibujo"], ["toque", "Toque", "Largo, fuerza y acentos"], ["frase", "Frase", "Cómo se repite, cambia y termina"], ["variar", "Variar", "Otras seeds, mutaciones, pinceles y voces"], ["escribir", "Escribir", "Paso a paso o tocando"], ["sonido", "Sonido", "Patch, filtro, perillas y efectos"], ["mod", "Modulación", "LFO y matriz"]];
 // Lo que algún tramo tiene puesto por su cuenta no sigue a lo que muevas para toda la pista: se dice, y se puede igualar.
 const RAIZ = {estilo: "Estilo", dens: "Densidad", oct: "Octava", comp: "Se repite", motivo: "Motivo", ambito: "Ámbito", patch: "Patch", filtro: "Filtro", reso: "Resonancia"};
-function propios(f, q) {
+function deTramos(f, q) {
   if (U.sel || !q.tm.length || f.tipo === "bat") return ""; const C = {sec: SEC, bajo: BAJO, pads: PADS}[tipoDe(f)] || {}, m = new Map();
   for (const x of q.tm) for (const k of [...Object.keys(RAIZ).filter((k) => k in x.r), ...Object.keys(x.r.control || {}).map((c) => "control." + c)]) m.set(k, (m.get(k) || 0) + 1);
   if (!m.size) return ""; const nom = (k) => RAIZ[k] || (k === "control.gate" ? "Largo" : (C[k.slice(8)] || [])[0] || k.slice(8).replace(/_/g, " ")), quita = (ks) => cam(() => q.tm.forEach((x) => ks.forEach((k) => { const [g, c] = k.split("."); if (c) { if (x.r[g]) delete x.r[g][c]; } else delete x.r[k]; })), "", true);
   return el("div", {className: "avi", id: "propios"}, [mut("Hay tramos con ajustes propios, que no siguen a los de aquí. Igualar:"), ...[...m].map(([k, n]) => bt(`${nom(k)} · ${n} tramo${n > 1 ? "s" : ""}`, () => { quita([k]); di(`${nom(k)}: todos los tramos siguen a la pista. Cada uno conserva su seed.`); }, {className: "mini", data: {k}, title: "Todos los tramos toman el valor de la pista; cada uno conserva su seed"})), m.size > 1 ? bt("Todo", () => { quita([...m.keys()]); di("Todos los tramos siguen a la pista. Cada uno conserva su seed."); }, {className: "mini", id: "igualar"}) : ""]);
 }
-return {propios, PAG, pg: {idea, ritmo, notas, toque, frase, variar, escribir, sonido}, aviso, SEC, BAJO, PADS, actua, cual, tipoDe, escrita, fijo};
+return {deTramos, PAG, pg: {idea, ritmo, notas, toque, frase, variar, escribir, sonido}, aviso, SEC, BAJO, PADS, actua, cual, tipoDe, escrita, fijo};
 })();
