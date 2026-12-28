@@ -43,3 +43,34 @@ def cortes(notas, seed, vida):
         peso[k] = min(x, 0.12 + 0.02 * x) if paso == 0 else x      # el uno es el piso: se va al final
     orden = sorted(peso, key=lambda k: (peso[k], k))
     return {k: (n + 0.5) / len(orden) for n, k in enumerate(orden)}
+
+
+# --- Aires por grupos enteros: los bajos y las figuras de célula fija ---
+# Un Goa 90 es su grupo de tres; un rolling de bajo, sus tres notas entre bombos. Quitarles una nota rompe
+# la célula, así que aquí calla el tiempo completo. Dónde calla lo pone la seed: una vuelta de 4 compases que
+# se repite (el ritmo de esa seed) y cambia un poco en la segunda. Sin esto todas las seeds tenían el mismo ritmo.
+
+def cortes_grupos(notas, seed):
+    """Como `cortes`, pero todas las notas de un mismo tiempo (4 pasos) comparten número: se van juntas."""
+    favorito = 1 + int(azar(f"{seed}:grupo:favorito") * 3)       # el tiempo donde esta seed suele respirar
+    juntos = azar(f"{seed}:grupo:juntos") < 0.5                  # medio compás de aire, o tiempos sueltos
+    impar = azar(f"{seed}:grupo:impar") < 0.5                    # respira en la pregunta o en la respuesta
+    peso, cuantas = {}, {}
+    for k, cede in notas:
+        c, t = k // 16, k % 16 // 4
+        cuantas[(c, t)] = cuantas.get((c, t), 0) + 1
+        vuelta = c % 4 if c < 4 or azar(f"{seed}:grupo:cambia:{c}") < 0.65 else c
+        x = azar(f"{seed}:grupo:{vuelta}:{t}")
+        if (vuelta % 2 == 1) == impar:
+            x += 0.35 if t == favorito else 0.25 if juntos and t == favorito + 1 else 0
+        peso[(c, t)] = x - (2 if t == 0 else 0)                  # el tiempo 1 es el piso: se va al final
+    total, llevo, valor = sum(cuantas.values()), 0, {}
+    for g in sorted(peso, key=lambda g: (peso[g], g)):
+        valor[g] = (llevo + cuantas[g] / 2) / total
+        llevo += cuantas[g]
+    return {k: valor[(k // 16, k % 16 // 4)] for k, _ in notas}
+
+
+def suena_parte(seed, aires):
+    """Qué parte de las notas deja la seed con la densidad al 100 %: cada una respira más o menos."""
+    return 1 - max(0.0, min(1.0, aires)) * (0.2 + 0.3 * azar(f"{seed}:grupo:cuanto"))

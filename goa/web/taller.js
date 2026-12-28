@@ -186,11 +186,12 @@ function ajustesDe(t) {
   }
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
-  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, conversa: (t.control || {}).conversa || 0,
+  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, aires: (t.control || {}).aires ?? 0.5, conversa: (t.control || {}).conversa || 0,
     nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
-  if (SIN_VIDA.includes(t.estilo)) delete a.gestos; else a.gestos = a.gestos ?? 0.5;
+  if (tipo === "bajo") { a.aires = a.aires ?? 0.5; delete a.gestos; }
+  else if (SIN_VIDA.includes(t.estilo)) delete a.gestos; else a.gestos = a.gestos ?? 0.5;
   if (!FIGURAS[t.estilo]) delete a.figura;
   if (t.estilo === "goapsy" || t.estilo === "biblioteca")   // la línea trae su ritmo y sus largos
     for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
@@ -600,6 +601,8 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
 const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ agudos (A)"], [3, "+ percusión media (B)"], [4, "+ micro-clics (C)"]]],
   ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
+// Bajos: cada seed calla otros tiempos completos, sin romper la célula del estilo (goa/fraseo.py).
+const AIRES_BAJO = ["aires", "Silencios de la seed", 0.5];
 // Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos) y los silencios de la densidad
 // en otro lugar. 0 = el compás se repite igual.
 const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll"];   // el step sequencer: suena lo escrito
@@ -686,7 +689,7 @@ async function rehacerConversa(cambiados) {
   for (const b of S.inst) if (conversa(b) && b.seed && !b.fijo && !b.tocado && cambiados.includes(leadDe(b))) await generarPista(b, false, true);
 }
 function controlSinte(t) {
-  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)];
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "goapsy") return [...controlGoapsy(t), VIDA_FRASE];
   if (t.estilo === "biblioteca") return [...controlBiblioteca(t), VIDA_FRASE];
@@ -1035,7 +1038,7 @@ function tarjetaInst(t) {
     r.step = 1;
     return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
   };
-  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...controlUno(t), ...controlConversa(t)] : [];
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),

@@ -23,6 +23,7 @@ import math
 import random
 
 from .azar import azar
+from . import fraseo
 from .dejavu import de_config as dejavu_de
 from dataclasses import dataclass, replace
 
@@ -321,6 +322,9 @@ class Bajo:
         self.evolucion = _fraccion(cfg.get("evolucion", 0.0))
         self.mutar_cada = max(1, int(cfg.get("mutar_cada", 4)))
         self.densidad = _fraccion(cfg.get("densidad", 1.0))
+        self.aires = _fraccion(cfg.get("aires", 0.0))       # silencios propios de la seed, por tiempos completos
+        self.origen_frase = 0                               # al generar un clip: los compases de arranque
+        self._aires_de = (None, {})
         self.swing = max(0.0, min(0.5, float(cfg.get("swing", 0.0))))
         self.slide = _fraccion(cfg.get("slide", 0.0))
         self.acentos = _fraccion(cfg.get("acentos", 0.2))
@@ -525,8 +529,7 @@ class Bajo:
 
     def golpes(self, compas):
         """Golpes de un compás: el patrón (con lo mutado), la densidad, las notas fantasma y el remate."""
-        golpes = {l: g for i, (l, g) in enumerate(sorted(self._en_forma(self.patron_de(compas), compas).items()))
-                  if i == 0 or self._azar("densidad", l) < self.densidad}
+        golpes = self._con_aires(self._en_forma(self.patron_de(compas), compas), compas)
         if self.ciclo and self.estilo not in SIN_SUBE:
             golpes = self._ciclar(golpes, compas)
         if self.sube and self.estilo not in SIN_SUBE:
@@ -547,6 +550,23 @@ class Bajo:
                 molde = (BASES[self.estilo] or self.base).get(lugar, Golpe(12 if self.estilo == "dub" else 6))
                 golpes[lugar] = replace(molde, grado=grado)
         return self._con_uno(self._fusas(golpes, compas))
+
+    def _con_aires(self, golpes, compas):
+        """Densidad y aires (goa/fraseo.py): callan tiempos completos, nunca notas sueltas, para no romper la
+        célula del estilo; qué tiempos, lo decide la seed. El primer grupo del compás no se va
+        nunca: es el piso."""
+        if (self.densidad >= 1 and not self.aires) or self.estilo == "sub":
+            return dict(golpes)     # copia: quien llama agrega notas (fantasmas) y no deben quedar en el patrón
+        # Cada estilo calla en lo suyo; las dos capas del Goa 90 respiran juntas.
+        capas = self.estilo in ("goa90_capas", "goa90_grave", "goa90_alta")
+        semilla = f"bajo:{'goa90_capas' if capas else self.estilo}:{self.seed}"
+        clave = tuple(sorted(golpes))
+        if self._aires_de[0] != clave:
+            notas = [(c * PASOS_POR_COMPAS + l, 0) for c in range(8) for l in clave]
+            self._aires_de = (clave, fraseo.cortes_grupos(notas, semilla))
+        parte = self.densidad * fraseo.suena_parte(semilla, self.aires)
+        c = (compas - self.origen_frase) % 8
+        return {l: g for l, g in golpes.items() if self._aires_de[1][c * PASOS_POR_COMPAS + l] < parte or l // 4 == clave[0] // 4}
 
     def _con_uno(self, golpes):
         """La nota en el 1 de cada tiempo. Si una nota larga lo cruza, se parte ahí y sigue en la misma altura

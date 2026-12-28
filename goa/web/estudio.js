@@ -1091,7 +1091,7 @@ const GEN_FABRICA = {
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
     frase: 2, remate: 0.5, gestos: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
-    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, aires: 0.5, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
@@ -1179,6 +1179,7 @@ function pintarGenerar(cont, obj) {
       cont.append(grupo("Nota en el 1", el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!aj.nota_uno, onchange: (ev) => set("nota_uno", ev.target.checked)}), "una nota en cada bombo"])));
       if (aj.nota_uno) cont.append(rango("Velocidad de la nota en el 1", "nota_uno_vel", 1, 127, 1, (v) => String(v)));
     }
+    if (aj.estilo !== "sub" || G.todo) cont.append(rango("Silencios de la seed", "aires", 0, 1, 0.05, (v) => v === 0 ? "ninguno: el estilo tal cual" : `${Math.round(v * 100)} % · tiempos completos, distintos en cada seed`));
     // Conversación: contesta donde calla el lead de ese tramo y adelanta su próxima nota.
     const voces = pistasLead();
     cont.append(rango("Conversa con el lead", "conversa", 0, 1, 0.05, (v) => v ? `${Math.round(v * 100)} %` : "apagado"));

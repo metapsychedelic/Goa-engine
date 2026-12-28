@@ -2062,8 +2062,8 @@ def crear_servidor(ctx, puerto):
             # justo las pedidas (en el motor son al azar por frase y no se notaban).
             dens = ajustes.pop("densidad", None)
             largo_nota = ajustes.pop("gate", None)
-            if dens is not None and genera.startswith("sec") and ajustes.get("estilo") != "roll":
-                ajustes["densidad"], dens = float(dens), None      # en las secuencias la densidad es fraseo: la aplica el motor
+            if dens is not None and (genera == "bajo" or genera.startswith("sec")) and ajustes.get("estilo") != "roll":
+                ajustes["densidad"], dens = float(dens), None      # en secuencias y bajos la densidad es fraseo: la aplica el motor
             elif dens is not None:
                 ajustes["densidad"] = 1.0
             if genera == "bajo" and not (isinstance(datos.get("lead"), dict) and datos["lead"].get("notas")):

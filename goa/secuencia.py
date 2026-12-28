@@ -270,6 +270,11 @@ class Secuencia:
             self._gestos = generador.gestos(self.patron, self.seed, self.estilo, self.gestos)
         return self._gestos.get((compas % generador.COMPASES_GESTOS, paso))
 
+    @property
+    def por_grupos(self):
+        return (self.estilo == "psytrance" and generador.figura_de(
+            self.seed, self.clasico.get("figura", "auto"), "psytrance") in ("pulsos", "mantra", "tresillo"))
+
     def corte(self, k, i):
         """El número contra el que se mide la densidad en el paso `i` del patrón (`k`: pasos desde que
         parte la frase de 8 compases): si es menor que la densidad, la nota suena (goa/fraseo.py). El
@@ -287,6 +292,13 @@ class Secuencia:
                 p = self.patron[(q - self.corrimiento) % n]
                 if p["suena"] and (p.get("libre") or generador.pasa_posicion(self.posicion, q)):
                     bloques[q // fraseo.PASOS].append((q % fraseo.PASOS, p.get("cede", 0)))
+            if self.por_grupos:
+                figura = generador.figura_de(self.seed, self.clasico.get("figura", "auto"), "psytrance")
+                # Figuras de célula fija: todas las seeds tenían el mismo ritmo; ahora cada una calla otros tiempos.
+                parte = fraseo.suena_parte(f"psy:{self.seed}", self.gestos)
+                for b, notas in enumerate(bloques):
+                    self._cortes.update({b * fraseo.PASOS + q: v / parte for q, v in fraseo.cortes_grupos(notas, f"psy:{figura}:{self.seed}").items()})
+                bloques = []
             for b, notas in enumerate(bloques):
                 semilla = f"{self.estilo}:{self.seed}" + (f":{b}" if b else "")
                 self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes(notas, semilla, self.gestos).items()})

@@ -398,6 +398,7 @@ function panelBajo() {
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
       !b.estilo.startsWith("goa90") ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
       b.estilo.startsWith("goa90") && b.nota_uno ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
+      b.estilo === "sub" ? null : deslizador(b, "aires", "Silencios de la seed", 0, 1, 0.05, (x) => x === 0 ? "ninguno: el estilo tal cual" : `${porcentaje(x)} · tiempos completos`),
       casilla(b, "en_armonia", "En armonía con los sintes", "Si una nota del bajo choca con lo que tocan, va a la raíz o a la quinta del acorde"),
       ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : deslizador(b, "conversa", "Conversa con el lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),
       ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : ayuda("El bajo contesta donde calla el lead (la primera secuencia activa) y, al final del compás, adelanta la nota con que parte el siguiente. En 0 suena como siempre."),

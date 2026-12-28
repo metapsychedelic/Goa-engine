@@ -1231,7 +1231,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
             corte = x["densidad"]
             if de_canon is not None:
                 corte = de_canon.corte(k - 16 * (self._origen_turno() + self.origen_frase), j_canon)
-            elif umbral < 1:
+            elif umbral < 1 or (s.gestos > 0 and s.por_grupos):
                 corte = s.corte(self._en_frase(s, paso), i)
             if s.gestos and de_canon is None and not s.poli:
                 # Los gestos de la seed: algo distinto en cada compás de la frase de 8.

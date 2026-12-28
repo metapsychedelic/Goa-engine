@@ -92,6 +92,28 @@ def main():
             lleno = [{n[0] // 6 for n in notas("psytrance", s, 16, figura="melodia", lead_tipo=tipo, densidad=d) if n[0] // 768 == c} for s in SEEDS[:8] for d in (1.0, 0.75)]
             partes.append(sum(map(len, lleno[1::2])) / max(1, sum(map(len, lleno[::2]))))
         todo &= ok(all(0.65 < p < 0.85 for p in partes), f"lead {tipo} al 75 %: suena la parte pedida en cada bloque de 8 ({partes[0]:.2f} y {partes[1]:.2f})")
+    # Bajos y figuras de célula fija: cada seed calla otros tiempos, y la célula del estilo no se rompe.
+    fabrica_bajo = estudio.de_fabrica(normalizar(tomllib.loads((raiz / "config.ejemplo.toml").read_text("utf-8"))), "bajo")
+
+    def bajo(estilo, seed, **x):
+        ns = estudio.capturar(fabrica_bajo, "bajo", 8, None, dict({"estilo": estilo, "seed": seed, "aires": 0.5}, **x),
+                              {"tonica": "F", "escala": "frigio"}, 0, pura=True)["notas"]
+        return frozenset(n[0] // 6 for n in ns)
+    ritmos = {}
+    for estilo in ("goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303", "goa90_capas", "goa90_grave", "goa90_alta", "rolling", "offbeat", "trote"):
+        llenas = bajo(estilo, SEEDS[0], aires=0.0)
+        ritmos[estilo] = [bajo(estilo, s) for s in SEEDS[:20]]
+        todo &= ok(len(set(ritmos[estilo])) >= 18, f"bajo {estilo}: {len(set(ritmos[estilo]))} ritmos en 20 seeds")
+        if estilo in ("goa90", "rolling", "offbeat", "trote"):
+            enteros = all({p for p in r if p // 4 == g} in (set(), {p for p in llenas if p // 4 == g}) for d in (1.0, 0.6)
+                          for r in (bajo(estilo, s, densidad=d) for s in SEEDS[:8]) for g in range(32))
+            todo &= ok(enteros, f"bajo {estilo}: el grupo suena entero o calla entero")
+    todo &= ok(all(min(r) // 4 == 0 and all(any(p // 16 == c for p in r) for c in range(8)) for r in ritmos["goa90"]), "bajo goa90: ningún compás queda vacío")
+    todo &= ok(sum({p // 4 for p in a} == {p // 4 for p in b} for a, b in zip(ritmos["goa90"], ritmos["rolling"])) <= 1, "la misma seed no calla igual en Goa 90 y en rolling")
+    todo &= ok(bajo("goa90", SEEDS[1], densidad=0.5) <= bajo("goa90", SEEDS[1], densidad=0.8) <= bajo("goa90", SEEDS[1]), "bajo: subir la densidad solo agrega")
+    for figura in ("pulsos", "mantra", "tresillo"):
+        rs = {frozenset(n[0] // 6 for n in notas("psytrance", s, figura=figura)) for s in SEEDS[:20]}
+        todo &= ok(len(rs) >= 16, f"psytrance {figura}: {len(rs)} ritmos en 20 seeds")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")

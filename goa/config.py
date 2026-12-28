@@ -204,6 +204,7 @@ ESQUEMA_SECCIONES["bajo"] = {
     "en_armonia": (bool, False, None, None),   # si choca con los sintes, va a la raíz o a la quinta del acorde
     "nota_uno": (bool, False, None, None),   # Goa 90: una nota en cada bombo (apagado = como lo escribe el estilo)
     "nota_uno_vel": (int, 90, 1, 127),       # su velocidad
+    "aires": (float, 0.0, 0.0, 1.0),      # silencios propios de cada seed, por tiempos completos (0 = el estilo tal cual)
     "conversa": (float, 0.0, 0.0, 1.0),   # contesta donde el lead calla y adelanta su próxima nota (0 = no)
     "capa_canal": (int, 0, 0, 16),        # estilo «dos capas»: canal de la capa alta (0 = las dos por el del bajo)
     "seed": (str, "B-0001", None, None),
