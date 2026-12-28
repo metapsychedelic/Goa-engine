@@ -44,6 +44,9 @@ RestartSec=2
 Nice=-10
 CPUSchedulingPolicy=rr
 CPUSchedulingPriority=50
+LimitRTPRIO=80
+LimitMEMLOCK=infinity
+ExecStartPre=-+/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > \$\$g; done'
 
 [Install]
 WantedBy=multi-user.target

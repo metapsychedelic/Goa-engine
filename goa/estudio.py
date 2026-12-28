@@ -18,6 +18,7 @@ el bajo o los pads de una parte del tema, nota por nota, con su seed.
 """
 
 import bisect
+import collections
 import copy
 import functools
 import json
@@ -2216,6 +2217,7 @@ class Estudio:
     """Toca el arreglo con el reloj del motor. Todo se llama con el candado del motor."""
 
     def __init__(self, arreglo=None):
+        self.historia = collections.deque(maxlen=256)
         self.arreglo = arreglo
         self.activo = bool(arreglo and arreglo.get("activo"))
         self.pos = 0              # pulso del arreglo que suena ahora
@@ -2246,6 +2248,16 @@ class Estudio:
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
     # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
     _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves", "reposos")
+
+    # Con el mensajero (goa/mensajero.py) los pulsos se preparan antes de que suenen: `pos` va `adelanto` más allá.
+    adelanto, t_externo = 0, None
+
+    def pos_viva(self, mas=0):
+        """El pulso que de verdad está sonando (en `pos` va lo que se está preparando)."""
+        h = self.historia
+        if not self.adelanto or not h:
+            return self.pos + mas
+        return h[max(0, len(h) - 1 - self.adelanto)] + 1 + mas
 
     def compilar_aparte(self, arreglo, escucha):
         """Compila `arreglo` en una copia, sin tocar lo que suena. Se puede (y se debe) llamar sin el
@@ -2707,6 +2719,7 @@ class Estudio:
         return None
 
     def start(self):
+        self.historia.clear()
         self.dac_ult = -1
         self._t_ultimo = None
         self.preparar = True      # en el primer pulso: los samples del kit de cada pista de batería
@@ -2787,7 +2800,9 @@ class Estudio:
         if not self.corriendo:
             return
         ahora = time.monotonic()
-        if self._t_ultimo is not None and 0 < ahora - self._t_ultimo < 0.1:
+        if self.t_externo:
+            self.t_pulso = self.t_externo
+        elif self._t_ultimo is not None and 0 < ahora - self._t_ultimo < 0.1:
             self.t_pulso += (ahora - self._t_ultimo - self.t_pulso) * 0.05   # el tempo real, suavizado
         self._t_ultimo = ahora
         lp = self._loop()
@@ -2854,13 +2869,15 @@ class Estudio:
                 self.sonando.remove(s)
             enviar(salida, "note_on", canal, nota, vel)
             self.sonando.append((self.pos + dur, salida, canal, nota))
+        self.historia.append(self.pos)
         self.pos += 1
 
     def _disparar_dac(self, lp):
         """Los samples van por adelantado (lo que tarda el audio de la Raspberry): se piden unos
         pulsos antes, con el retraso justo para que suenen en su lugar."""
         comp = self.sampler.ajustes.get("compensa_ms", 45) / 1000
-        k = max(1, int(comp / max(0.004, self.t_pulso)) + 1)
+        antes = self.adelanto * self.t_pulso       # lo que falta para que suene este pulso
+        k = max(1, int(comp / max(0.004, self.t_pulso)) + 1 - self.adelanto)
         hasta = self.pos + k
         v = max(self.dac_ult + 1, self.pos)
         while v <= hasta:
@@ -2870,7 +2887,7 @@ class Estudio:
             elif not lp and self.largo and v >= self.largo:
                 real = v - self.largo
             for muestra, vel, lado in self.dac.get(real, ()):
-                self.sampler.disparar(muestra, vel, lado, max(0.0, (v - self.pos) * self.t_pulso - comp))
+                self.sampler.disparar(muestra, vel, lado, max(0.0, (v - self.pos) * self.t_pulso + antes - comp))
             v += 1
         self.dac_ult = hasta
 
@@ -2996,8 +3013,8 @@ class Estudio:
         for p, c in destinos:
             if armadas and not p.get("rec"):
                 continue
-            self.toma.setdefault((p["id"], c), {})[self.pos] = valor
-            self.tocado[(p["id"], c)] = self.pos
+            self.toma.setdefault((p["id"], c), {})[self.pos_viva()] = valor
+            self.tocado[(p["id"], c)] = self.pos_viva()
 
     def grabar(self, si, modo=None):
         """Prende o apaga la grabación de perillas. Al apagar (o al parar) la toma queda en el arreglo."""
@@ -3033,8 +3050,9 @@ class Estudio:
             self.al_cambiar(a)
 
     def estado(self):
-        return {"activo": self.activo, "corriendo": self.corriendo, "pos": self.pos,
-                "compas": self.pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS,
+        pos = self.pos_viva()
+        return {"activo": self.activo, "corriendo": self.corriendo, "pos": pos,
+                "compas": pos / TICKS_POR_COMPAS, "largo": self.largo // TICKS_POR_COMPAS,
                 "grabando": self.grabando, "modo_toma": self.modo_toma, "aprendiendo": self.aprendiendo,
                 "monitor": self.monitor, "rev": (self.arreglo or {}).get("rev", 0),
                 "toma": sum(len(v) for v in self.toma.values()),

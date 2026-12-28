@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import obra, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
@@ -347,8 +347,21 @@ def _nombres_cortos(nombres):
     return sorted(set(salida))
 
 
+def _bajar_prioridad():
+    """Los hilos de la web, por debajo de los que preparan los pulsos (el servicio los crea a todos iguales)."""
+    try:
+        if os.sched_getscheduler(0) in (os.SCHED_RR, os.SCHED_FIFO):
+            os.sched_setscheduler(0, os.SCHED_RR, os.sched_param(10))
+    except (AttributeError, OSError):
+        pass
+
+
 def crear_servidor(ctx, puerto):
     class Manejador(BaseHTTPRequestHandler):
+        def setup(self):
+            _bajar_prioridad()
+            super().setup()
+
         def log_message(self, formato, *args):
             pass
 
@@ -464,6 +477,8 @@ def crear_servidor(ctx, puerto):
                 html = (PAGINA.parent / "pantalla.html").read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/tiempos":
+                self._json(self._tiempos_estado())
             elif self.path.split("?")[0] == "/api/obra":
                 self._obra_leer()
             elif self.path.split("?")[0] == "/api/estudio":
@@ -770,6 +785,7 @@ def crear_servidor(ctx, puerto):
                 "/api/cancion/plantilla": self._cancion_plantilla,
                 "/api/estructura": self._estructura,
                 "/api/estudio": self._estudio_guardar,
+                "/api/tiempos": self._tiempos,
                 "/api/obra": self._obra_guardar,
                 "/api/obra/crear": self._obra_crear,
                 "/api/obra/ver": self._obra_ver,
@@ -1383,7 +1399,7 @@ def crear_servidor(ctx, puerto):
                 c = dict(ctx.config["control"])
             clave = c["puerto"]
             abierto = ctx.puertos.abiertos.get(clave)
-            if abierto is not None:
+            if abierto is not None and not isinstance(abierto, str):
                 with ctx.puertos.envio(clave):
                     nano.led_externo(abierto, c["canal"])
                 nombre = abierto.name
@@ -1952,6 +1968,21 @@ def crear_servidor(ctx, puerto):
             with ctx.preparando:        # un cambio a la vez; el reloj sigue mientras se compila
                 self._guardar_preparado(nuevo)
 
+        # --- Tiempos: qué tan parejo sale todo, y el ajuste por máquina (goa/mensajero.py) ---
+
+        def _tiempos_estado(self):
+            en = getattr(ctx, "enlace", None)
+            st = dict(en.stats) if en is not None else {}
+            return {"aparte": en is not None, "ajuste": tiempos.leer(), "salidas": sorted(getattr(ctx.puertos, "salidas", [])),
+                    "temblor_ms": st.get("temblor"), "tarde": getattr(ctx, "tarde", 0), "bpm": round(60 / (st["T"] * 24), 2) if st.get("T") else None}
+
+        def _tiempos(self, datos):
+            """{ajuste: {salida: ms}}: se oye al tiro."""
+            d = tiempos.guardar(datos.get("ajuste"))
+            if getattr(ctx, "enlace", None) is not None:
+                ctx.enlace.pon("ajuste", d)
+            self._json({"ok": True, **self._tiempos_estado()})
+
         # --- Una pantalla (goa/obra.py) ---
 
         def _obra_leer(self):
@@ -2131,6 +2162,9 @@ def crear_servidor(ctx, puerto):
                             if b >= 0 and a != b:
                                 ctx.motor._enviar_crudo(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[k + 1], b)
             estudio.escribir(nuevo)
+            abiertas = getattr(ctx.puertos, "abiertos", {})
+            if getattr(ctx, "enlace", None) is not None and any(p.get("salida") not in abiertas for p in nuevo["pistas"]):
+                ctx.enlace.salidas(ctx.puertos._quiero(), esperar=False)
             self._json({"ok": True, "rev": nuevo["rev"], **(mas() if mas else {})})
 
         def _estudio_capturar(self, datos):

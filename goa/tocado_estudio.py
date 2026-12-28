@@ -49,6 +49,11 @@ def armonia_en(arreglo, compas, cache=None):
     return t, momento(t, g)
 
 
+def _viva(estudio):
+    """El pulso que suena ahora (el reproductor puede ir preparando más adelante)."""
+    return estudio.pos_viva() if hasattr(estudio, "pos_viva") else estudio.pos
+
+
 class TocadoEstudio:
     """Vive en el motor (sobrevive a que el Estudio se rearme en cada escucha)."""
 
@@ -77,7 +82,7 @@ class TocadoEstudio:
         if self._arm_de is not arreglo:
             from .estudio import armonia_por_compas
             self._arm, self._arm_de = armonia_por_compas(arreglo), arreglo
-        return armonia_en(arreglo, estudio.pos // PULSOS_POR_COMPAS, self._arm)
+        return armonia_en(arreglo, _viva(estudio) // PULSOS_POR_COMPAS, self._arm)
 
     def tecla_on(self, estudio, tecla, velocidad, enviar):
         if not self.vivo:
@@ -85,7 +90,7 @@ class TocadoEstudio:
         t, m = self._armonia(estudio)
         if self.tocado.tonalidad is not t:
             self.tocado.configurar(dict(self.cfg, activo=True), t, enviar, guiada=True)
-        self.tocado.tecla_on(tecla, velocidad, estudio.pos, m, enviar, True)
+        self.tocado.tecla_on(tecla, velocidad, _viva(estudio), m, enviar, True)
         toma = self.toma
         if toma and toma["estado"] == "grabando":
             toma["abiertas"][tecla] = (toma["transcurrido"], velocidad)
@@ -96,7 +101,7 @@ class TocadoEstudio:
     def tecla_off(self, estudio, tecla, enviar):
         if not self.vivo:
             return False
-        self.tocado.tecla_off(tecla, estudio.pos, enviar)
+        self.tocado.tecla_off(tecla, _viva(estudio), enviar)
         toma = self.toma
         if toma and toma["estado"] == "grabando" and tecla in toma["abiertas"]:
             inicio, vel = toma["abiertas"].pop(tecla)
@@ -110,10 +115,10 @@ class TocadoEstudio:
     def cancelar(self):
         self.toma = None
 
-    def pulso(self, estudio):
+    def pulso(self, estudio, pos=None):
         """Un pulso del Estudio (antes de que avance): arranca la grabación en el inicio del loop
         (o en el próximo compás si no hay loop) y la cierra al cumplir su largo."""
-        toma = self.toma
+        toma, pos = self.toma, estudio.pos if pos is None else pos
         if not toma or toma["estado"] == "lista" or not estudio.corriendo:
             return
         if toma["estado"] == "armado":
@@ -121,11 +126,11 @@ class TocadoEstudio:
             inicio = lp[0] if lp else None
             if inicio is not None:
                 largo_lp = lp[1] - lp[0]
-                toma["falta"] = (inicio - estudio.pos) % largo_lp if largo_lp else 99
-                empieza = estudio.pos == inicio
+                toma["falta"] = (inicio - pos) % largo_lp if largo_lp else 99
+                empieza = pos == inicio
             else:
-                toma["falta"] = (-estudio.pos) % PULSOS_POR_COMPAS
-                empieza = estudio.pos % PULSOS_POR_COMPAS == 0
+                toma["falta"] = (-pos) % PULSOS_POR_COMPAS
+                empieza = pos % PULSOS_POR_COMPAS == 0
             if not empieza:
                 return
             toma["estado"], toma["transcurrido"] = "grabando", 0

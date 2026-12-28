@@ -59,6 +59,9 @@ def _pads_del_viaje(pads, viaje):
 
 
 class Motor(FormaMotor, BateriaMotor, FiltroMotor):
+    relojes_n = -1           # el último pulso que llegó de la Circuit
+    reloj_aparte = False     # True: los pulsos los cuenta y los manda goa/mensajero.py
+
     def __init__(self, config, enviar):
         self._enviar_crudo = enviar
         self.enviar = self._enviar
@@ -779,7 +782,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         return self.estudio is not None and self.estudio.activo
 
     def reloj(self):
-        self.relojes.append(time.monotonic())
+        if not self.reloj_aparte:
+            self.relojes.append(time.monotonic())
         if not self.corriendo:
             return
         self.tick += 1
@@ -790,7 +794,8 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 if self.tick % 96:
                     return   # prendido con el tema sonando: entra en el próximo compás
                 self.estudio.start()
-            self.tocado_est.pulso(self.estudio)   # la grabación de lo que tocas, alineada con el loop
+            if not self.reloj_aparte:             # con el mensajero, al pulso que suena (mensajero.avanzar)
+                self.tocado_est.pulso(self.estudio)   # la grabación de lo que tocas, alineada con el loop
             self.estudio.tick(self._enviar_crudo)
             return
         if self.cc_pendientes:

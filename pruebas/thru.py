@@ -3,12 +3,14 @@
   python3 -m pruebas.thru     desde la carpeta goa-engine
 """
 
+import os
 import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
 
+os.environ["GOA_MENSAJERO"] = "0"      # el camino de un solo proceso (el otro: pruebas/tiempos.py)
 sys.path.insert(0, str(Path(__file__).parent / "falso_mido"))
 import mido  # noqa: E402  (el falso)
 

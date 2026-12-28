@@ -2,23 +2,25 @@
 
 import argparse
 import faulthandler
+import gc
 import os
 import re
 import logging
 import signal
 import sys
 import threading
+import time
 
 import mido
 
 from .config import ConfigError, cargar, entrada_puerto, salidas
-from .ruteo import Ruteo
+from .ruteo import Ruteo, salidas_ruteadas
 from .control import Control
 from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo, datos_beta
+from . import calculo, datos_beta, mensajero, tiempos
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -177,6 +179,88 @@ class Puertos:
             p.close()
 
 
+class _Entrada:
+    """La Circuit, abierta por el mensajero."""
+
+    def __init__(self, enlace, nombre):
+        self.enlace, self.name = enlace, nombre
+        if not enlace.abrir_entrada(nombre):
+            raise OSError("no abrió")
+
+    def close(self):
+        self.enlace.abrir_entrada(None)
+
+
+class PuertosAparte(Puertos):
+    """Las salidas las abre y las usa el mensajero (goa/mensajero.py), en su propio proceso."""
+
+    def __init__(self, salidas, ruteo, enlace):
+        self.enlace, self.thru = enlace, None
+        self.del_tema = lambda: []        # las salidas de las pistas del tema abierto (aunque en vivo no se usen)
+        super().__init__(salidas, ruteo)
+
+    @property
+    def abiertos(self):
+        return self.enlace.abiertos if self.enlace is not None else {}
+
+    @abiertos.setter
+    def abiertos(self, _):
+        pass
+
+    def cambiar_salidas(self, salidas):
+        nuevas = sorted(set(salidas))
+        if nuevas != self.salidas:
+            self.salidas = nuevas
+            self.enlace.salidas(self._quiero(), esperar=False)
+        self.poner_thru()
+
+    def _quiero(self):
+        return {clave: buscar_puerto(self.disponibles, clave) for clave in sorted({*self.salidas, *self.del_tema()})}
+
+    def revisar(self, disponibles=None):
+        self.disponibles = sin_propios(mido.get_output_names()) if disponibles is None else disponibles
+        quiero, antes = self._quiero(), dict(self.abiertos)
+        if {c: n for c, n in quiero.items() if n} != antes:
+            self.enlace.salidas(quiero)
+            for c, n in self.abiertos.items():
+                if antes.get(c) != n:
+                    self.avisados.discard(c)
+                    log.info("Salida %r conectada: %s", c, n)
+        for c in quiero:
+            if c not in self.abiertos and c not in self.avisados:
+                self.avisados.add(c)
+                log.warning("No encuentro la salida %r. Revisa el cable o corre goa-ports.", c)
+        self.poner_thru()
+        self.enlace.pon("ajuste", tiempos.leer())
+
+    def poner_thru(self):
+        """Lo de la Circuit que sigue a la cadena (reloj, notas, CC): lo reenvía el mensajero, sin pasar por aquí."""
+        if self.thru is None:
+            return
+        th, disparo = self.thru()
+        r = self.ruteo
+        self.enlace.pon("thru", {"activo": bool(th["activo"]), "reloj": bool(th["reloj"]), "sin_canal": r.destino_sin_canal(th["salida"]),
+                                 "canales": [r.destino(th["salida"], c) for c in range(16)], "disparo": sorted(disparo)})
+
+    def _mandar(self, clave, tipo, canal, nota, velocidad):
+        clave = self.ruteo.destino(clave, canal)
+        if clave in self.abiertos:
+            self.enlace.manda(clave, mensajero.a_bytes(tipo, canal, int(nota), int(velocidad or 0)))
+
+    def reenviar(self, clave, msg):
+        canal = getattr(msg, "channel", None)
+        clave = self.ruteo.destino_sin_canal(clave) if canal is None else self.ruteo.destino(clave, canal)
+        self.enlace.manda(clave, tuple(msg.bytes()))
+
+    def panico(self):
+        for clave in list(self.abiertos):
+            for canal in range(16):
+                self.enlace.manda(clave, (0xB0 | canal, 123, 0))
+
+    def cerrar(self):
+        self.enlace.cerrar()
+
+
 def cargar_seguro(ruta):
     """La configuración del usuario; si está dañada (un corte de luz, una tarjeta con
     problemas), la última buena (`.respaldo`), y si tampoco, la de ejemplo. Así el
@@ -221,7 +305,11 @@ def main():
     # MIDI entra casi de inmediato (la MC-101 seguía el tempo con ese tironeo).
     sys.setswitchinterval(0.0005)
 
-    puertos = Puertos(salidas(config), Ruteo(config))
+    tiempos.ubicar(os.path.dirname(os.path.abspath(args.config)))
+    aparte = os.environ.get("GOA_MENSAJERO") != "0"      # 0: todo en un proceso, como antes de 0.283
+    falso = tuple(x for x in os.environ.get("GOA_MENSAJERO_FALSO", "").split("|") if x)
+    enlace = mensajero.Enlace(lambda b, n: al_recibir(mido.Message.from_bytes(b), n), falso) if aparte else None
+    puertos = PuertosAparte(salidas(config), Ruteo(config), enlace) if aparte else Puertos(salidas(config), Ruteo(config))
     candado = threading.RLock()
 
     def enviar(salida, tipo, canal, nota, velocidad):
@@ -233,6 +321,23 @@ def main():
     log.info("Secuencias: %s", ", ".join(f"{s.nombre} -> {s.salida} canal {s.canal + 1}" for s in motor.secuencias))
 
     ctx = Contexto(motor, puertos, candado, args.config, config)
+    ctx.enlace = enlace
+    if falso:
+        import importlib
+        listar = importlib.import_module(falso[0]).NOMBRES
+        mido.get_output_names, mido.get_input_names = (lambda: list(listar[1])), (lambda: list(listar[0]))
+    if aparte:
+        motor.reloj_aparte = True
+        puertos.thru = lambda: (ctx.config["thru"], motor.canales_disparo)
+        puertos.del_tema = lambda: salidas_ruteadas(ctx.config, sorted({p["salida"] for e in (ctx.estudio, ctx.vivo) if e is not None
+                                                                        for p in (e.arreglo or {}).get("pistas", []) if p.get("salida") not in (None, "", "DAC")}))
+
+        def donde():
+            """El último pulso que se oyó de la Circuit: (cuál, cuándo, cuánto dura uno)."""
+            if motor.corriendo and motor.relojes and enlace.T:
+                return motor.relojes_n, motor.relojes[-1], enlace.T
+            return None
+        enlace.donde = donde
     servidor = None
     try:
         servidor = crear_servidor(ctx, config["app"]["puerto"])
@@ -288,9 +393,9 @@ def main():
             extras[nombre] = abierta
             log.info("Estudio escucha las perillas de %s", nombre)
 
-    def al_recibir(msg):
+    def al_recibir(msg, n=None):
         try:
-            procesar(msg)
+            procesar(msg, n)
         except Exception as e:  # noqa: BLE001
             # Un error en un paso no debe dejar el motor sordo: se anota (una vez por
             # tipo de error) y el siguiente pulso sigue normal.
@@ -299,10 +404,10 @@ def main():
                 errores.add(clave)
                 log.exception("Error procesando %s (el motor sigue)", msg.type)
 
-    def procesar(msg):
+    def procesar(msg, n=None):
         t = msg.type
         thru = ctx.config["thru"]
-        if thru["activo"] and t != "sysex" and getattr(msg, "channel", None) not in motor.canales_disparo \
+        if n is None and thru["activo"] and t != "sysex" and getattr(msg, "channel", None) not in motor.canales_disparo \
                 and (thru["reloj"] or t not in TRANSPORTE):
             # Pasa todo lo de la Circuit (reloj, notas, CC) a la cadena MIDI, menos los
             # canales de las notas largas: esas notas son solo para la Pi. Va antes y sin
@@ -314,7 +419,11 @@ def main():
         if t in RELOJ_STOMP and stomp.salida is not None and ctx.config["stomp"]["reloj"]:
             stomp.reloj(msg)   # los delays y LFOs del pedal a tempo (sin el candado, como el thru)
         with candado:
-            if t == "clock":
+            if t == "clock" and n is not None:
+                motor.relojes.append(time.monotonic())
+                motor.relojes_n = n
+                mensajero.avanzar(motor, n, enlace)
+            elif t == "clock":
                 motor.reloj()
             elif t == "note_on" and msg.velocity > 0:
                 motor.nota_on(msg.channel, msg.note, msg.velocity)
@@ -322,6 +431,8 @@ def main():
                 motor.nota_off(msg.channel, msg.note)
             elif t == "start":
                 motor.start()
+                if n is not None:
+                    mensajero.avanzar(motor, -1, enlace)     # los primeros pulsos quedan listos antes del uno
             elif t == "stop":
                 motor.stop()
             elif t == "continue":
@@ -383,11 +494,16 @@ def main():
     signal.signal(signal.SIGTERM, al_terminar)
     signal.signal(signal.SIGINT, al_terminar)
 
+    gc.collect()
+    gc.freeze()        # lo que ya está cargado no se vuelve a recorrer: el recolector frenaba los pulsos
     try:
         while not terminar.is_set():
             salidas_vistas = sin_propios(mido.get_output_names())   # tarda: fuera del candado
+            if aparte:
+                puertos.revisar(salidas_vistas)       # sin el candado: abrir un puerto no frena los pulsos
             with candado:
-                puertos.revisar(salidas_vistas)
+                if not aparte:
+                    puertos.revisar(salidas_vistas)
                 nombre_entrada = entrada_puerto(ctx.config)
                 ctx.sincronizar_tocado()   # lo grabado en el Tocado queda guardado aunque la app esté cerrada
             disponibles = sin_propios(mido.get_input_names())
@@ -406,7 +522,7 @@ def main():
                 nombre = buscar_puerto(disponibles, nombre_entrada)
                 if nombre:
                     try:
-                        entrada = mido.open_input(nombre, callback=al_recibir)
+                        entrada = _Entrada(enlace, nombre) if aparte else mido.open_input(nombre, callback=al_recibir)
                     except OSError as e:
                         log.warning("No pude abrir %s: %s", nombre, e)
                     else:
@@ -415,6 +531,12 @@ def main():
                         log.info("Entrada conectada: %s", nombre)
             entrada_control = revisar_entrada(entrada_control, disponibles, nombre_entrada, "control", control, "Controlador")
             entrada_teclado = revisar_entrada(entrada_teclado, disponibles, nombre_entrada, "teclado", teclado, "Teclado")
+            if aparte:
+                enlace.pide_stats()
+                if enlace.stats.get("tarde"):
+                    log.warning("%d pulsos salieron tarde (el peor, %.1f ms)", enlace.stats["tarde"], enlace.stats["peor"] * 1000)
+                    ctx.tarde = getattr(ctx, "tarde", 0) + enlace.stats["tarde"]
+                    enlace.stats["tarde"] = 0
             stomp.revisar(ctx.config["stomp"]["puerto"], disponibles, salidas_vistas)
             revisar_extras(disponibles, entrada.name if entrada is not None else None)
             terminar.wait(2.0)

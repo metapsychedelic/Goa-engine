@@ -105,10 +105,10 @@ class Vivo(estudio.Estudio):
             res.append(x)
         return res
 
-    def parte_actual(self):
-        ini = 0
+    def parte_actual(self, pos=None):
+        ini, pos = 0, self.pos if pos is None else pos
         for k, fin in enumerate(self.finales()):
-            if self.pos < fin:
+            if pos < fin:
                 return k, ini
             ini = fin
         return max(0, len(self.finales()) - 1), ini
@@ -238,11 +238,11 @@ class Vivo(estudio.Estudio):
 
     def estado(self):
         e = super().estado()
-        k, ini = self.parte_actual()
+        k, ini = self.parte_actual(self.pos_viva())
         partes = (self.tema or {}).get("partes", [])
         e.update({"vivo": True, "idx": self.idx, "estado": self.estado_vivo, "siguiente": self.siguiente,
                   "parte": k, "parte_nombre": partes[k]["nombre"] if partes else "",
-                  "compas_parte": (self.pos - ini) // TICKS_POR_COMPAS + 1, "compases_parte": partes[k]["compases"] if partes else 0,
+                  "compas_parte": (self.pos_viva() - ini) // TICKS_POR_COMPAS + 1, "compases_parte": partes[k]["compases"] if partes else 0,
                   "salto": self.salto, "puente": {"faltan": self.puente["hasta"], "destino": self.puente["destino"]} if self.puente else None,
                   "mutes": sorted(self.mutes), "al_fin": self.al_fin})
         return e
