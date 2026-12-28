@@ -162,6 +162,10 @@ def _archivo_tema(nombre):
     return _carpeta_temas() / f"{limpio}.json"
 
 
+def archivos_de_temas():
+    return sorted(_carpeta_temas().glob("*.json"))
+
+
 def temas():
     res = []
     for f in sorted(_carpeta_temas().glob("*.json")):

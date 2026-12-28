@@ -82,6 +82,56 @@ def temas_vivo():
     return res
 
 
+def al_dia():
+    """Los temas guardados en el Estudio pasan solos a Yantra Vivo (la copia se rehace si guardaste después). Las copias
+    de respaldo «(antes)» no cuentan."""
+    for f in estudio.archivos_de_temas():
+        try:
+            a = json.loads(f.read_text(encoding="utf-8")) if not (c := _archivo(f.stem)).exists() or c.stat().st_mtime < f.stat().st_mtime else None
+            if a and a.get("regiones") and not str((a.get("tema") or {}).get("nombre", "")).endswith("(antes)"):
+                exportar_vivo(dict(a, tema=dict(a.get("tema") or {}, nombre=(a.get("tema") or {}).get("nombre") or f.stem)))
+        except (OSError, ValueError):
+            continue
+
+
+_lineas = {}
+
+
+def linea(archivo):
+    """La línea de tiempo para mirar: partes y, por pista, sus notas como suenan [paso, nota, pasos]. Con memoria."""
+    f = _archivo(archivo)
+    if not f.exists():
+        raise ValueError("Ese tema no está en el player")
+    clave = (f.stem, f.stat().st_mtime_ns)
+    if clave not in _lineas:
+        from . import obra
+        a = abrir_vivo(archivo)
+        e = estudio.Estudio(None)
+        e.arreglo = a
+        e.compilar()
+        filas = obra.filas_de(a["pistas"])
+        por = {p["id"]: p for p in a["pistas"]}
+        notas = {x["id"]: [] for x in filas}
+        dueno = {}
+        for x in filas:
+            for pid in x["pistas"]:
+                dueno.setdefault((por[pid]["salida"], por[pid]["canal"] - 1), (x["id"], 128 if pid == x.get("m") else 0))
+        for t in sorted(e.eventos):
+            for s, c, n, _v, d in e.eventos[t]:
+                q = dueno.get((s, c))
+                if q:
+                    notas[q[0]] += [t // 6, n + q[1], max(1, round(d / 6))]
+        for r in a["regiones"]:
+            if (por.get(r["pista"]) or {}).get("tipo") == "looper" and not r.get("inactiva"):
+                notas[r["pista"]] += [r["desde"], r["slot"], r["pasos"]]
+        while len(_lineas) > 24:
+            _lineas.pop(next(iter(_lineas)))
+        _lineas[clave] = {"nombre": a["tema"]["nombre"], "bpm": a["tema"]["bpm"],
+                          "partes": [{"nombre": p["nombre"], "compases": p["compases"], "energia": p["energia"]} for p in a["partes"]],
+                          "filas": [{"nombre": x["nombre"], "tipo": x["tipo"], "color": "#d9d3ea" if x["id"] == "bat" else por[x["pistas"][0]]["color"], "n": notas[x["id"]]} for x in filas if notas[x["id"]]]}
+    return _lineas[clave]
+
+
 def abrir_vivo(archivo):
     f = _archivo(archivo)
     if not f.exists():

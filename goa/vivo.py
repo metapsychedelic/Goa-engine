@@ -62,6 +62,7 @@ class Vivo(estudio.Estudio):
         super().__init__(None)
         self.cfg = cfg or {}
         self.setlist = leer_setlist()
+        self.archivo = ""           # el tema cargado (con o sin setlist)
         self.idx = -1               # tema del setlist que suena
         self.tema = None            # arreglo del tema (sin los mutes del vivo)
         self.estado_vivo = "parado"  # tema | puente
@@ -77,12 +78,23 @@ class Vivo(estudio.Estudio):
         """Carga el tema `idx` del setlist para que suene desde el compás 1 (en el próximo Play o ya)."""
         if not 0 <= idx < len(self.setlist):
             raise ValueError("Ese tema no está en el setlist")
-        a = exportar.abrir_vivo(self.setlist[idx]["archivo"])
+        return self._cargar(idx, self.setlist[idx]["archivo"])
+
+    def cargar_suelto(self, archivo):
+        """Un proyecto solo: si está en el setlist, desde su lugar; si no, suelto (al terminar vuelve a empezar)."""
+        i = next((k for k, x in enumerate(self.setlist) if x["archivo"] == archivo), None)
+        return self.cargar(i) if i is not None else self._cargar(-1, archivo)
+
+    def _cargar(self, idx, archivo):
+        a = exportar.abrir_vivo(archivo)
+        self.archivo = archivo
         a["loop"] = dict(a.get("loop") or {}, activo=False)
         a["desde"] = 0
         self.idx, self.tema = idx, a
         self.estado_vivo, self.salto, self.siguiente, self.puente = "tema", None, False, None
+        prendido = self.activo
         self._poner_tema()
+        self.activo = prendido      # cargar no lo prende: eso es /api/vivo/modo (si no, quedaba «prendido» sin sonar)
         self.pos = 0
         self.dac_ult = -1
         self.preparar = True
@@ -227,7 +239,7 @@ class Vivo(estudio.Estudio):
                 self.preparar = True
                 self.dac_ult = self.pos - 1
             elif limite and self.pos >= limite:
-                if self.al_fin == "siguiente" and self.idx + 1 < len(self.setlist):
+                if self.al_fin == "siguiente" and 0 <= self.idx and self.idx + 1 < len(self.setlist):
                     self._empezar_puente(enviar)
                 else:
                     self.soltar(enviar)
@@ -240,7 +252,7 @@ class Vivo(estudio.Estudio):
         e = super().estado()
         k, ini = self.parte_actual(self.pos_viva())
         partes = (self.tema or {}).get("partes", [])
-        e.update({"vivo": True, "idx": self.idx, "estado": self.estado_vivo, "siguiente": self.siguiente,
+        e.update({"vivo": True, "idx": self.idx, "archivo": self.archivo, "estado": self.estado_vivo, "siguiente": self.siguiente,
                   "parte": k, "parte_nombre": partes[k]["nombre"] if partes else "",
                   "compas_parte": (self.pos_viva() - ini) // TICKS_POR_COMPAS + 1, "compases_parte": partes[k]["compases"] if partes else 0,
                   "salto": self.salto, "puente": {"faltan": self.puente["hasta"], "destino": self.puente["destino"]} if self.puente else None,

@@ -4,48 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0a14">
-<title>Yantra Vivo</title>
+<title>Yantra · player</title>
 <link rel="stylesheet" href="/app/vivo.css">
 </head>
 <body>
 <header class="v-top">
   <div class="v-logo">yantra</div>
-  <b>Vivo</b>
-  <label class="v-modo"><input type="checkbox" id="v-modo"> <span>Prendido</span></label>
+  <span class="v-reloj" id="v-reloj">—</span>
   <button type="button" id="v-panico" class="v-panico" title="Callar todo ya">Pánico</button>
 </header>
 <main class="v-main">
-  <section class="v-ahora" aria-live="polite">
-    <div class="v-reloj" id="v-reloj">—</div>
-    <h1 id="v-tema">Sin tema</h1>
+  <section class="v-ahora" aria-live="off">
+    <h1 id="v-tema">Elige un proyecto</h1>
     <div class="v-sub" id="v-sub"></div>
+    <div class="v-linea" id="v-linea" hidden><canvas id="v-lienzo" role="img" aria-label="Línea de tiempo del tema"></canvas></div>
+    <div class="v-linea v-cerca" id="v-cerca" hidden><canvas id="v-lienzo2" role="img" aria-label="La parte que suena"></canvas></div>
     <div class="v-sig" id="v-sig"></div>
-  </section>
-  <section>
-    <h2>Partes <span class="v-ayuda">toca una: salta al terminar la que suena</span></h2>
-    <div class="v-cuando" role="group" aria-label="Cuándo salta">
-      <button type="button" data-cuando="parte" aria-pressed="true">Al final de la parte</button>
-      <button type="button" data-cuando="compas" aria-pressed="false">En el próximo compás</button>
+    <div class="v-mandos">
+      <button type="button" id="v-modo" class="p">▶ Tocar</button>
+      <button type="button" id="v-siguiente">Siguiente ▶▶</button>
     </div>
-    <div class="v-partes" id="v-partes"></div>
   </section>
-  <section>
-    <button type="button" class="v-siguiente" id="v-siguiente">Siguiente tema ▶</button>
-    <label class="v-fin"><input type="checkbox" id="v-fin" checked> Al terminar el tema, puente al siguiente</label>
-  </section>
-  <section>
-    <h2>Pistas <span class="v-ayuda">toca para mute</span></h2>
-    <div class="v-pistas" id="v-pistas"></div>
-    <div class="v-samples" id="v-samples"></div>
-  </section>
-  <section>
+  <section id="v-s-setlist">
     <h2>Setlist</h2>
     <ol class="v-setlist" id="v-setlist"></ol>
-    <div class="v-agregar"><select id="v-disponibles" aria-label="Tema exportado"></select><button type="button" id="v-agregar">Agregar</button></div>
-    <p class="v-ayuda">Los temas llegan desde el Estudio (Temas → Exportar a Yantra Vivo). En cada tema eliges el puente al siguiente: las dos voces que lo sostienen, cuántos compases del final se repiten y cuánto dura.</p>
+    <p class="v-ayuda" id="v-vacio">Agrega proyectos con +. Suenan en este orden, con un puente entre uno y otro.</p>
+    <label class="v-fin"><input type="checkbox" id="v-fin" checked> Al terminar un tema, pasar al siguiente</label>
   </section>
+  <section>
+    <h2>Proyectos</h2>
+    <div class="v-proyectos" id="v-proyectos"></div>
+    <p class="v-ayuda" id="v-sin">Los temas que guardas en el Estudio aparecen aquí solos.</p>
+  </section>
+  <details id="v-d-pistas">
+    <summary>Pistas y samples</summary>
+    <div class="v-pistas" id="v-pistas"></div>
+    <div class="v-samples" id="v-samples"></div>
+  </details>
+  <details>
+    <summary>Al tocar una parte</summary>
+    <div class="v-cuando" role="group" aria-label="Cuándo salta">
+      <button type="button" data-cuando="parte">Salta cuando termine la que suena</button>
+      <button type="button" data-cuando="compas">Salta en el próximo compás</button>
+      <button type="button" data-cuando="no">No salta: solo mirar</button>
+    </div>
+  </details>
+  <p class="v-pie"><a href="/?app">App de siempre y ajustes</a></p>
 </main>
-<div class="v-aviso" id="v-aviso" hidden></div>
+<div class="v-aviso" id="v-aviso" hidden role="status"></div>
 <script src="/app/vivo.js"></script>
 </body>
 </html>

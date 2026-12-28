@@ -347,21 +347,8 @@ def _nombres_cortos(nombres):
     return sorted(set(salida))
 
 
-def _bajar_prioridad():
-    """Los hilos de la web, por debajo de los que preparan los pulsos (el servicio los crea a todos iguales)."""
-    try:
-        if os.sched_getscheduler(0) in (os.SCHED_RR, os.SCHED_FIFO):
-            os.sched_setscheduler(0, os.SCHED_RR, os.sched_param(10))
-    except (AttributeError, OSError):
-        pass
-
-
 def crear_servidor(ctx, puerto):
     class Manejador(BaseHTTPRequestHandler):
-        def setup(self):
-            _bajar_prioridad()
-            super().setup()
-
         def log_message(self, formato, *args):
             pass
 
@@ -399,7 +386,14 @@ def crear_servidor(ctx, puerto):
 
         def do_GET(self):
             hilo_secundario()
-            if self.path in ("/", "/index.html"):
+            if self.path == "/" and "Mobi" in (self.headers.get("User-Agent") or ""):
+                # El celular es para tocar: abre en el player. La app de siempre queda en /?app
+                self.send_response(302)
+                self.send_header("Location", "/vivo")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif self.path in ("/", "/index.html", "/?app"):
                 # Cada archivo de la app va con ?v=<su fecha>: el teléfono lo guarda hasta que cambie.
                 html = PAGINA.read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
@@ -521,10 +515,17 @@ def crear_servidor(ctx, puerto):
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
             elif self.path.split("?")[0] == "/api/vivo":
+                exportar.al_dia()             # lo guardado en el Estudio ya está aquí (sin el candado: lee la tarjeta)
+                disponibles = exportar.temas_vivo()
                 with ctx.candado:
                     ctx.vivo.cfg = ctx.config
-                    self._json({"setlist": ctx.vivo.setlist, "disponibles": exportar.temas_vivo(), "tema": ctx.vivo.lo_basico(),
-                                "estado": self._estado_estudio(ctx.vivo)})
+                    r = {"setlist": ctx.vivo.setlist, "disponibles": disponibles, "tema": ctx.vivo.lo_basico(), "estado": self._estado_estudio(ctx.vivo)}
+                self._json(r)
+            elif self.path.split("?")[0] == "/api/vivo/linea":
+                try:
+                    self._json(exportar.linea(parse_qs(urlparse(self.path).query).get("archivo", [""])[0]))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 404)
             elif self.path.split("?")[0] == "/api/vivo/estado":
                 with ctx.candado:
                     self._json(dict(self._estado_estudio(ctx.vivo), tema=ctx.vivo.lo_basico()))
@@ -2314,6 +2315,17 @@ def crear_servidor(ctx, puerto):
         def _vivo_accion(self, datos):
             """{que: cargar|siguiente|parte|mute|sample|panico|al_fin, …}."""
             que = datos.get("que")
+            if que == "tocar":               # un proyecto: lo carga y deja el player prendido
+                with ctx.candado:
+                    v = ctx.vivo
+                    if v.activo:
+                        v.soltar(ctx.motor._enviar_crudo)
+                    v.cargar_suelto(str(datos.get("archivo", "")))
+                return self._vivo_modo({"activo": True})
+            if que == "cargar" and not ctx.vivo.activo:
+                with ctx.candado:
+                    ctx.vivo.cargar(int(datos.get("idx", 0)))
+                return self._vivo_modo({"activo": True})
             with ctx.candado:
                 v, m = ctx.vivo, ctx.motor
                 v.cfg = ctx.config
