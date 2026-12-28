@@ -392,7 +392,19 @@ def _validar(datos, salidas_validas=None):
                              if not (viejos and t["id"].startswith("rec"))],
             "fines": fin_frase.validar_zonas(datos.get("fines"), {p["id"] for p in pistas}),
             **({"armonia_tema": del_tema} if del_tema else {}),
+            **_validar_obra(datos.get("obra"), pistas),
             **({"taller": _validar_taller(datos.get("taller"), partes)} if isinstance(datos.get("taller"), dict) else {})}
+
+
+def _validar_obra(o, pistas):
+    """La idea del tema en «Una pantalla» (goa/obra.py): viaja dentro del arreglo, así se guarda, se abre y se respalda con él."""
+    if not isinstance(o, dict):
+        return {}
+    from . import obra
+    limpia = obra.validar(o, pistas)
+    if o.get("huella"):
+        limpia["huella"] = str(o["huella"])[:32]
+    return {"obra": limpia}
 
 
 def _validar_taller(taller, partes):

@@ -1,0 +1,1188 @@
+"""Una pantalla (beta 2.0): el tema como una sola cosa, sin copias que sincronizar.
+
+`arreglo["obra"]` guarda la idea: escenas, y por cada pista de cada escena una secuencia = receta (seed, estilo,
+densidad, octava, largo…) + tramos (compases con su propia seed y sus propios ajustes; lo que no cambian lo heredan)
++ lo hecho a mano (encima, por paso: sobrevive a otra seed) + curvas. Todo lo demás del arreglo (clips, regiones,
+partes, armonía, transiciones, mezcla) se *compila* desde ahí con `compilar`, y lo toca el reproductor de siempre
+(goa/estudio.py). Aquí no hay motores nuevos: las notas las sigue haciendo `estudio.capturar`.
+
+  obra = {version, casa: {tonica, escala}, arm: armonía base, filas: [...], escenas: [...], secs: {id: secuencia}}
+  escena = {id, nombre, compases, tipo, energia, q: {fila: id de secuencia}, on: {fila: bool}, bl: [bloques], rel,
+            madre, propias: [fila], ver: {act, l: {letra: {q, on, bl, compases}}}, fx, delay}
+  secuencia = {r: receta, tm: [{id, a, b (pasos), r, ed}], ed: {paso: None | nota}, cu: {cc: [[pulso, valor]]}, …}
+
+Las notas se generan siempre en la tónica y la escala de `casa` y al sonar siguen la armonía (contexto del clip):
+cambiar la armonía no toca la secuencia ni lo hecho a mano."""
+
+import copy
+import hashlib
+import json
+import random
+import threading
+from collections import OrderedDict
+
+from . import beats, calculo, estudio, goapsy, modulacion
+
+COMPAS, PASO = 96, 6
+MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
+VOCES = ("igual", "calla", "medio", "stutter", "gate", "sube", "insiste", "arpegio", "entra_b", "agudos", "redoble", "redoble_bombo", "bombo")
+COLAS = ("", "remate", "eco", "sostiene")
+BOMBOS, CAJAS = (36, 60), (38, 62)
+
+
+def _n(v, d, a, b, t=int):
+    try:
+        return max(a, min(b, t(v)))
+    except (TypeError, ValueError):
+        return d
+
+
+def _limpio(x, tope=200_000):
+    """Una copia que cabe en JSON y no pesa más de `tope`; si no, vacía."""
+    try:
+        s = json.dumps(x)
+        return json.loads(s) if len(s) <= tope else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+# ---------------------------------------------------------------- validar
+
+def _receta(r, tramo=False):
+    r = r if isinstance(r, dict) else {}
+    res = {}
+    pon = lambda k, v: res.__setitem__(k, v) if (not tramo or k in r) else None   # noqa: E731
+    pon("seed", str(r.get("seed") or "")[:24])
+    pon("estilo", str(r.get("estilo") or "")[:32])
+    pon("dens", _n(r.get("dens"), 100, 0, 100))
+    pon("oct", _n(r.get("oct"), 0, -4, 4))
+    pon("comp", _n(r.get("comp"), 8, 0, 64))         # compases del patrón; 0 = todo el largo
+    pon("motivo", _n(r.get("motivo"), 0, 0, 8))
+    pon("ambito", _n(r.get("ambito"), 0, 0, 48))
+    pon("patch", _n(r.get("patch"), 0, 0, 128))
+    pon("calla", bool(r.get("calla")))
+    for k in ("filtro", "reso"):
+        pon(k, None if r.get(k) is None else _n(r.get(k), 64, 0, 127))
+    for k in ("control", "extra"):
+        pon(k, _limpio(r.get(k) if isinstance(r.get(k), dict) else {}, 60_000))
+    pon("slot", _n(r.get("slot"), 1, 1, 16))
+    for k in ("bat", "golpes"):                      # el beat: cómo lo compuso la página, y sus notas
+        if isinstance(r.get(k), dict):
+            res[k] = _limpio(r[k], 400_000)
+    if "golpes" in res:
+        res["golpes"] = {d: _notas(res["golpes"].get(d), 64) for d in ("c", "m")}
+    return res
+
+
+def _notas(lista, compases):
+    res = []
+    for x in (lista if isinstance(lista, list) else [])[:compases * 96]:
+        if isinstance(x, (list, tuple)) and len(x) >= 4:
+            res.append([_n(x[0], 0, 0, compases * COMPAS - 1), _n(x[1], 60, 0, 127), _n(x[2], 100, 1, 127), _n(x[3], 6, 1, compases * COMPAS)])
+    return sorted(res)
+
+
+def _ediciones(ed):
+    res = {}
+    for k, x in list((ed if isinstance(ed, dict) else {}).items())[:MAX_ED]:
+        k = str(k)[:24]
+        if not isinstance(x, dict):
+            res[k] = None
+            continue
+        res[k] = {"t": _n(x.get("t"), 0, 0, 256 * COMPAS), "n": _n(x.get("n"), 60, -48, 175), "v": _n(x.get("v"), 100, 1, 127), "d": _n(x.get("d"), 6, 1, 64 * COMPAS)}
+        for c, a, b, d in (("pr", 0, 100, 100), ("rp", 1, 8, 1), ("co", 0, 9, 0)):
+            if c in x and _n(x[c], d, a, b) != d:
+                res[k][c] = _n(x[c], d, a, b)
+    return res
+
+
+def _secuencia(q, largo):
+    q = q if isinstance(q, dict) else {}
+    tm, fin = [], 0
+    for x in sorted((x for x in (q.get("tm") or [])[:MAX_TRAMOS] if isinstance(x, dict)), key=lambda x: _n(x.get("a"), 0, 0, 65536)):
+        a = max(fin, _n(x.get("a"), 0, 0, 65536) // 16 * 16)
+        b = _n(x.get("b"), a + 16, 0, 65536) // 16 * 16
+        if b > a:
+            tm.append({"id": str(x.get("id") or f"tm{len(tm)}")[:16], "a": a, "b": b, "r": _receta(x.get("r"), True), "ed": _ediciones(x.get("ed"))})
+            fin = b
+    res = {"r": _receta(q.get("r")), "tm": tm, "ed": _ediciones(q.get("ed")), "lock": bool(q.get("lock")),
+           "cu": {str(_n(k, 74, 0, 127)): v for k, v in estudio.validar_auto(q.get("cu")).items()},
+           "mods": estudio.validar_mods(q.get("mods")), "tarjetas": estudio.validar_tarjetas(q.get("tarjetas"), 256 * COMPAS),
+           "hist": [_limpio(h, 60_000) for h in (q.get("hist") or [])[-12:] if isinstance(h, dict)]}
+    if isinstance(q.get("modula"), dict) and q["modula"].get("filas"):
+        res["modula"] = modulacion.validar(q["modula"])
+    fl = q.get("fills")
+    if isinstance(fl, dict) and _n(fl.get("cada"), 0, 0, 64):
+        res["fills"] = {"cada": _n(fl.get("cada"), 8, 1, 64), "tipo": fl.get("tipo") if fl.get("tipo") in beats.FILLS else "",
+                        "largo": _n(fl.get("largo"), 8, 2, 32), "seed": str(fl.get("seed") or "F")[:16]}
+    fj = q.get("fijo")
+    if isinstance(fj, dict):          # notas tal cual (traídas del tema de antes o tocadas): mandan hasta cambiar la receta
+        c = _n(fj.get("compases"), 8, 1, 256)
+        res["fijo"] = {"compases": c, "notas": _notas(fj.get("notas"), c), "contexto": estudio.validar_contexto(fj.get("contexto"))}
+        if isinstance(fj.get("golpes"), dict):
+            res["fijo"]["golpes"] = {d: _notas(fj["golpes"].get(d), c) for d in ("c", "m")}
+    return res
+
+
+def _bloque(x, pasos):
+    k = x.get("k")
+    if k not in ("arm", "ton", "tr", "mz", "vo"):
+        return None
+    a = _n(x.get("a"), 0, 0, pasos - 1)
+    b = _n(x.get("b"), pasos, a + 1, pasos)
+    if k in ("arm", "ton"):
+        a = a // 16 * 16
+        b = max(a + 16, b // 16 * 16)
+    return {"id": str(x.get("id") or f"{k}{a}")[:14], "k": k, "a": a, "b": b, "on": x.get("on", True) is not False, "d": _limpio(x.get("d") if isinstance(x.get("d"), dict) else {}, 20_000)}
+
+
+def _bloques(lista, pasos):
+    res, fin = [], {}
+    for x in sorted((x for x in (lista or [])[:64] if isinstance(x, dict)), key=lambda x: _n(x.get("a"), 0, 0, 65536)):
+        if _n(x.get("a"), 0, 0, 65536) >= pasos:
+            continue
+        b = _bloque(x, pasos)
+        if b is None:
+            continue
+        carril = b["k"] if b["k"] in ("arm", "ton") else None
+        if carril:                                   # armonía y tónica: sin encimas
+            if b["a"] < fin.get(carril, 0):
+                b["a"] = fin[carril]
+            if b["b"] <= b["a"]:
+                continue
+            fin[carril] = b["b"]
+        res.append(b)
+    return res
+
+
+def validar(o, pistas):
+    """`o` limpio. `pistas`: las del arreglo (de ahí salen los ids que existen)."""
+    if not isinstance(o, dict) or not isinstance(o.get("escenas"), list) or not o["escenas"]:
+        raise ValueError("El tema no trae escenas")
+    casa = o.get("casa") if isinstance(o.get("casa"), dict) else {}
+    casa = estudio.validar_tema({"tonica": casa.get("tonica"), "escala": casa.get("escala")})
+    casa = {"tonica": casa["tonica"], "escala": escala_base(casa["escala"])}
+    filas = filas_de(pistas)
+    ids = {f["id"] for f in filas}
+    crudas = o.get("secs") if isinstance(o.get("secs"), dict) else {}
+    escenas, vistos, usadas = [], set(), {}
+
+    def contenido(x, compases):
+        q = {f: str(i)[:16] for f, i in (x.get("q") or {}).items() if f in ids and str(i)[:16] in crudas}
+        for i in q.values():
+            usadas[i] = max(usadas.get(i, 1), compases)
+        return {"q": q, "on": {f: bool(v) for f, v in (x.get("on") or {}).items() if f in ids}, "bl": _bloques(x.get("bl"), compases * 16)}
+
+    for e in [e for e in o["escenas"] if isinstance(e, dict)][:MAX_ESCENAS]:
+        eid = str(e.get("id") or "")[:16] or f"e{len(escenas)}"
+        if eid in vistos:
+            continue
+        vistos.add(eid)
+        c = _n(e.get("compases"), 16, 1, 256)
+        x = {"id": eid, "nombre": str(e.get("nombre") or f"Escena {len(escenas) + 1}")[:32], "compases": c, "tipo": str(e.get("tipo") or "")[:16],
+             "energia": _n(e.get("energia"), 0.5, 0, 1, float), **contenido(e, c)}
+        if e.get("madre"):
+            x["madre"] = str(e["madre"])[:16]
+            x["propias"] = [f for f in (e.get("propias") or []) if f in ids]
+        ver = e.get("ver")
+        if isinstance(ver, dict) and isinstance(ver.get("l"), dict):
+            letras = {k: {"compases": _n(v.get("compases"), c, 1, 256), **contenido(v, _n(v.get("compases"), c, 1, 256))}
+                      for k, v in ver["l"].items() if k in "ABCDEF" and len(k) == 1 and isinstance(v, dict)}
+            act = ver.get("act") if ver.get("act") in tuple("ABCDEF") else "A"
+            letras.pop(act, None)
+            if letras:
+                x["ver"] = {"act": act, "l": letras}
+        rel = e.get("rel")
+        if isinstance(rel, dict) and rel.get("activa"):
+            x["rel"] = {"activa": True, "estilo": str(rel.get("estilo") or "")[:24], "seed": str(rel.get("seed") or "vinculo")[:24],
+                        "registro": _n(rel.get("registro"), 0.6, 0, 1, float), "densidad": _n(rel.get("densidad"), 0, 0, 1, float),
+                        "roles": {f: str(v)[:16] for f, v in (rel.get("roles") or {}).items() if f in ids and v and v != "libre"},
+                        "ajustes": _limpio(rel.get("ajustes") if isinstance(rel.get("ajustes"), dict) else {}, 4000)}
+        for k in ("fx", "delay", "punto"):
+            if e.get(k):
+                x[k] = _limpio(e[k], 4000) if k == "fx" else e[k]
+        escenas.append(x)
+    for x in escenas:                                # una madre que no existe, o en círculo, no cuenta
+        m, camino = x.get("madre"), {x["id"]}
+        while m:
+            if m in camino or m not in vistos:
+                x.pop("madre", None), x.pop("propias", None)
+                break
+            camino.add(m)
+            m = next(y for y in escenas if y["id"] == m).get("madre")
+    arm = o.get("arm") if isinstance(o.get("arm"), dict) else {}
+    return {"version": 1, "casa": casa, "arm": _limpio(arm, 4000), "escenas": escenas,
+            "secs": {i: _secuencia(crudas[i], c * 16) for i, c in usadas.items()}, "favs": (_limpio(o.get("favs"), 400_000) or [])[:200] if isinstance(o.get("favs"), list) else []}
+
+
+# ---------------------------------------------------------------- filas y tipos
+
+def tipo_de(pid):
+    return ("sec" if pid.startswith("sec") or pid in ("llamada", "respuesta") else pid if pid in ("bajo", "pads") else "otro")
+
+
+def filas_de(pistas):
+    """Las filas de la pantalla: la Circuit (canal 10) y el kit de la MC-101 son una sola, la batería."""
+    c = next((p for p in pistas if p.get("tipo") == "bateria"), None)
+    m = next((p for p in pistas if p.get("tipo") == "kit"), None)
+    res = []
+    if c or m:
+        res.append({"id": "bat", "tipo": "bat", "nombre": "Batería", "c": c and c["id"], "m": m and m["id"], "pistas": [p["id"] for p in (c, m) if p]})
+    for p in pistas:
+        if p in (c, m):
+            continue
+        t = p.get("tipo", "notas")
+        res.append({"id": p["id"], "tipo": tipo_de(p["id"]) if t == "notas" else "golpes" if t in ("kit", "samples", "bateria") else t, "nombre": p["nombre"], "pistas": [p["id"]]})
+    return res
+
+
+def secuencia_en(obra, escena, fila):
+    """(id de secuencia, prendida) de una fila en una escena; una escena hija usa la de su madre si no tiene la suya."""
+    on = escena["on"].get(fila)
+    e, vistas = escena, set()
+    while e.get("madre") and fila not in (e.get("propias") or []) and e["id"] not in vistas:
+        vistas.add(e["id"])
+        e = next((x for x in obra["escenas"] if x["id"] == e["madre"]), e)
+        if on is None:
+            on = e["on"].get(fila)
+    return e["q"].get(fila), on is not False
+
+
+# ---------------------------------------------------------------- generar (con memoria)
+
+_memo, _llave = OrderedDict(), threading.Lock()
+MAX_MEMO = 1500
+
+
+def _huella(*x):
+    return hashlib.blake2b(json.dumps(x, sort_keys=True, default=str).encode(), digest_size=12).hexdigest()
+
+
+def _recuerda(k, v):
+    with _llave:
+        _memo[k] = v
+        _memo.move_to_end(k)
+        while len(_memo) > MAX_MEMO:
+            _memo.popitem(last=False)
+
+
+def mezclada(r, encima):
+    """La receta de un tramo: la de la pista con lo que el tramo cambia encima."""
+    x = {**r, **encima}
+    for k in ("control", "extra"):
+        x[k] = {**(r.get(k) or {}), **(encima.get(k) or {})}
+    if "estilo" in encima and encima["estilo"] != r.get("estilo") and "extra" not in encima:
+        x["extra"] = {}                              # los ajustes ocultos de otro estilo no aplican
+    return x
+
+
+def _con_pasos(r):
+    return r["estilo"] == "roll" and bool((r.get("extra") or {}).get("pasos"))
+
+
+FIGURAS = ("clasico", "psytrance")
+
+
+def ajustes_de(tipo, r, motor):
+    """De la receta a los ajustes del motor (lo mismo que arma el Taller en `ajustesDe`)."""
+    c, extra, dens = r.get("control") or {}, dict(r.get("extra") or {}), r["dens"] / 100
+    if tipo == "pads":
+        return {**{k: c[k] for k in ("textura", "pulso", "azar", "profundo") if k in c}, **({"acorde": r["estilo"]} if r["estilo"] else {}), "densidad": dens}
+    if tipo == "otro":
+        return {"densidad": dens}
+    if _con_pasos(r):
+        extra.pop("pasos")
+        return {"estilo": "roll", "posicion": "todos", **extra, **({"densidad": dens} if dens < 1 else {})}
+    if tipo == "sec" and motor == "bajo":
+        return {"estilo": r["estilo"], "densidad": dens, "gate": c.get("gate", 0.55), "aires": c.get("aires", 0.5), "conversa": c.get("conversa", 0),
+                "nota_uno": bool(c.get("nota_uno")), "nota_uno_vel": c.get("nota_uno_vel") or 90}
+    a = {**extra, **c, "estilo": r["estilo"], "densidad": dens}
+    a.pop("seed", None)
+    if tipo == "bajo":
+        a.setdefault("aires", 0.5)
+        a.pop("gestos", None)
+    elif r["estilo"] == "roll":
+        a.pop("gestos", None)
+    else:
+        a.setdefault("gestos", 0.5)
+    if r["estilo"] not in FIGURAS:
+        a.pop("figura", None)
+    if r["estilo"] in ("goapsy", "biblioteca", "psygoa"):
+        for k in ("figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"):
+            a.pop(k, None)
+    if r["estilo"] == "psygoa":
+        a.setdefault("psygoa_guia", "yantra")
+        a.setdefault("psygoa_compases", 4)
+        macros = {k[4:]: a.pop(k) for k in list(a) if k.startswith("pgm_")}
+        if a.get("psygoa_vincular") in (False, "false"):
+            a["psygoa_vincular"], a["psygoa_macros"] = False, json.dumps(macros)
+        else:
+            a["psygoa_vincular"] = True
+            a.pop("psygoa_escala", None), a.pop("psygoa_macros", None)
+    return a
+
+
+def _motor(pid, r):
+    return "bajo" if tipo_de(pid) == "sec" and r["estilo"] == "goa90_alta" else pid
+
+
+def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None):
+    """Los argumentos de `estudio.capturar` y lo que va después (densidad, largo de nota, octava)."""
+    tipo, motor = tipo_de(pid), _motor(pid, r)
+    aj = ajustes_de(tipo, r, motor)
+    genera = "sec0" if motor == "bajo" and aj.get("estilo") == "roll" else motor
+    if genera != motor:
+        for k in ("conversa", "nota_uno", "nota_uno_vel"):
+            aj.pop(k, None)
+    dens, gate = aj.pop("densidad", None), aj.pop("gate", None)
+    if dens is not None and (genera == "bajo" or genera.startswith("sec")) and aj.get("estilo") != "roll":
+        aj["densidad"], dens = float(dens), None
+    elif dens is not None:
+        aj["densidad"] = 1.0
+    if genera == "bajo" and not (lead and lead.get("notas")):
+        aj["conversa"], lead = 0.0, None
+    aj["seed"] = r["seed"] or "1"
+    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None), (dens, gate, genera != motor, r["seed"])
+
+
+def terminar(clip, compases, luego):
+    dens, gate, baja, seed = luego
+    notas = [[t, max(0, n - 12), v, d] for t, n, v, d in clip["notas"]] if baja else clip["notas"]
+    return estudio.exacto(notas, compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, clip.get("frase", 0))
+
+
+class Taller:
+    """Junta todo lo que falta generar, lo calcula de una vez en los procesos aparte y lo recuerda."""
+
+    def __init__(self, cfg, casa):
+        self.cfg, self.casa = cfg, casa
+        self.hcfg = _huella({k: cfg.get(k) for k in ("secuencia", "bajo", "pads", "dialogo", "fx", "texturas", "obertura", "musica", "entrada")})
+        self.faltan = {}
+
+    def base(self):
+        return {"desde": 0, "compases": 256, **self.casa, "guia": "solo", "modo": "progresion"}
+
+    def clave(self, pid, r, compases, arm, en, lead):
+        util = {k: r.get(k) for k in ("seed", "estilo", "dens", "control", "extra")}
+        return _huella("g", self.hcfg, pid, util, compases, arm, en, lead)
+
+    def notas(self, pid, r, compases, arm=None, en=0, lead=None):
+        """[[t, nota, vel, dur]], o None si todavía no está (queda pedido)."""
+        arm = arm or self.base()
+        if not ((r.get("control") or {}).get("conversa")):
+            lead = None
+        k = self.clave(pid, r, compases, arm, en, lead)
+        with _llave:
+            if k in _memo:
+                _memo.move_to_end(k)
+                return _memo[k]
+        self.faltan[k] = (pid, r, compases, arm, en, lead)
+        return None
+
+    def resolver(self):
+        """Calcula lo pedido. True si había algo."""
+        if not self.faltan:
+            return False
+        items, self.faltan = list(self.faltan.items()), {}
+        pedidos = [pedido(self.cfg, *x) for _, x in items]
+        try:
+            clips = calculo.mapear(estudio.capturar, [p[0] for p in pedidos])
+        except ValueError:                           # uno solo con un ajuste raro no deja sin notas a los demás
+            clips = []
+            for p in pedidos:
+                try:
+                    clips.append(estudio.capturar(*p[0]))
+                except ValueError:
+                    clips.append({"notas": []})
+        for (k, x), (_, luego), clip in zip(items, pedidos, clips):
+            _recuerda(k, terminar(clip, x[2], luego))
+        return True
+
+
+# ---------------------------------------------------------------- de la secuencia a las notas
+
+def _condicion(co, k):
+    return (True, k % 2 == 0, k % 2 == 1, k % 4 == 0, k % 4 == 3, k == 0, k > 0, k % 8 == 7, k % 3 == 0, k % 3 == 2)[co]
+
+
+def _repite(x, vuelta, seed):
+    """Una nota hecha a mano, como suena en esa vuelta: probabilidad, condición y repeticiones."""
+    if x.get("co") and not _condicion(x["co"], vuelta):
+        return []
+    if x.get("pr", 100) < 100 and random.Random(f"{seed}:{x['t']}:{x['n']}:{vuelta}").random() * 100 >= x["pr"]:
+        return []
+    rp = x.get("rp", 1)
+    if rp <= 1:
+        return [(x["t"], x["d"], x["v"])]
+    paso = max(1, max(PASO, x["d"]) / rp)
+    return [(round(x["t"] + i * paso), max(1, int(paso) - 1), max(1, round(x["v"] * (1 - 0.35 * i / rp)))) for i in range(rp)]
+
+
+def con_ids(notas, tipo):
+    """Cada nota con su nombre por posición: lo hecho a mano se cuelga de ahí y vale con cualquier seed."""
+    vistos, res = {}, []
+    for t, n, v, d in notas:
+        k = f"{t // PASO}" if tipo != "bat" else f"{t // PASO}.{n}"
+        i = vistos.get(k, 0)
+        vistos[k] = i + 1
+        res.append((k if not i else f"{k}_{i}", t, n, v, d))
+    return res
+
+
+def dar_forma(notas, r, compases, tipo):
+    """Motivo (repetir los primeros compases) y ámbito (plegar por octavas), como en el Taller."""
+    notas = [list(x) for x in notas]
+    if tipo in ("sec", "bajo", "otro"):
+        m = r.get("motivo") or 0
+        if m and m < compases:
+            base = [x for x in notas if x[0] < m * COMPAS]
+            notas = [[t + b * COMPAS, *y] for b in range(0, compases, m) for t, *y in base if t + b * COMPAS < compases * COMPAS]
+        a = r.get("ambito") or 0
+        if a and notas:
+            alt = sorted(x[1] for x in notas)
+            c = alt[len(alt) // 2]
+            for x in notas:
+                while x[1] > c + a / 2:
+                    x[1] -= 12
+                while x[1] < c - a / 2:
+                    x[1] += 12
+    return notas
+
+
+def trozo(notas, ed, r, compases, tipo, vuelta=0):
+    """Las notas de un trozo con lo hecho a mano encima: [(id, t, nota sin octava, vel, dur, marca)], sin repetir."""
+    res, puestas = [], set()
+    for i, t, n, v, d in con_ids(dar_forma(notas, r, compases, tipo), tipo):
+        if i in ed:
+            x = ed[i]
+            if x is not None:
+                res.append((i, x["t"], x["n"], x["v"], x["d"], 1))
+            puestas.add(i)
+        else:
+            res.append((i, t, n, v, d, 0))
+    res += [(i, x["t"], x["n"], x["v"], x["d"], 1) for i, x in ed.items() if x is not None and i not in puestas]
+    return sorted((x for x in res if x[1] < compases * COMPAS), key=lambda x: (x[1], x[2]))
+
+
+def tramos_de(q, compases):
+    """[(a, b en compases, tramo o None)] que cubren la escena."""
+    res, x = [], 0
+    for t in q["tm"]:
+        a, b = t["a"] // 16, min(compases, t["b"] // 16)
+        if a >= compases or b <= a:
+            continue
+        if a > x:
+            res.append((x, a, None))
+        res.append((a, b, t))
+        x = b
+    if x < compases:
+        res.append((x, compases, None))
+    return res
+
+
+def expandir(q, compases, tipo, pide, crudas=False):
+    """Una secuencia a lo largo de su escena. `pide(receta, compases, donde)` da las notas de un trozo o None.
+    Devuelve ([[t, nota, vel, dur]], notas del editor o None, ¿faltan?)."""
+    sal, ids, falta = [], [], False
+    P = q["r"]["comp"] or compases
+    if q.get("fijo"):
+        P = q["fijo"]["compases"]
+    base = None
+
+    def poner(xs, r, en, L, vuelta, tm):
+        o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
+        for i, t, n, v, d, h in xs:
+            if t >= L * COMPAS:
+                continue
+            suenan = _repite({**(ed_[i] if h else {}), "t": t, "n": n, "v": v, "d": d}, vuelta, r["seed"]) if h else ((t, d, v),)
+            for t2, d2, v2 in suenan:
+                if t2 < L * COMPAS:
+                    sal.append([en * COMPAS + t2, max(0, min(127, n + o)), v2, min(d2, (compases - en) * COMPAS - t2)])
+            if crudas:
+                ids.append([tm or "", i, en * COMPAS + t, n + o, v, d, h, 1 if vuelta else 0])
+
+    for a, b, tm in tramos_de(q, compases):
+        if tm is None:
+            r = q["r"]
+            if r["calla"]:
+                continue
+            if base is None:
+                notas = q["fijo"]["notas"] if q.get("fijo") else pide(r, P, a if tipo == "pads" else 0)
+                if notas is None:
+                    falta, base = True, []
+                else:
+                    base = trozo(notas, q["ed"], r, P, tipo)
+            ed_ = q["ed"]
+            c = a
+            while c < b:                             # el patrón sigue su cuenta desde el 1 de la escena, también después de un tramo
+                en = c // P * P
+                hasta = min(b, en + P)
+                xs = [(i, t - (c - en) * COMPAS, n, v, d, h) for i, t, n, v, d, h in base if (c - en) * COMPAS <= t < (hasta - en) * COMPAS]
+                for i, t, n, v, d, h in xs:
+                    o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
+                    k = en // P
+                    if h:
+                        e = {**ed_[i], "t": t}
+                        suenan = _repite(e, k, r["seed"])
+                    else:
+                        suenan = ((t, d, v),)
+                    for t2, d2, v2 in suenan:
+                        sal.append([c * COMPAS + t2, max(0, min(127, n + o)), v2, min(d2, (b - c) * COMPAS - t2) if tipo != "pads" else d2])
+                    if crudas:
+                        ids.append(["", i, c * COMPAS + t, n + o, v, d, h, 1 if k else 0])
+                c = hasta
+        else:
+            r = mezclada(q["r"], tm["r"])
+            if r["calla"]:
+                continue
+            L = b - a
+            PT = min(L, r["comp"]) if "comp" in tm["r"] and r["comp"] else L
+            notas = pide(r, PT, a)
+            if notas is None:
+                falta = True
+                continue
+            xs, ed_ = trozo(notas, tm["ed"], r, PT, tipo), tm["ed"]
+            for k in range(0, L, PT):
+                poner(xs, r, a + k, min(PT, L - k), k // PT, tm["id"])
+    return sorted(x for x in sal if x[3] > 0), ids if crudas else None, falta
+
+
+# ---------------------------------------------------------------- lo que hace la escena encima: voces, silencio y cola
+
+def _rampa(a, b):
+    """Golpes que se aceleran entre a y b (pulsos): [(t, avance 0-1)]."""
+    t = a
+    while t < b:
+        u = (t - a) / max(1, b - a)
+        yield t, u
+        t += 24 if u < 0.4 else 12 if u < 0.75 else 6
+
+
+def voz_en_zona(notas, modo, a, b, sig, bat, raiz_b=None):
+    """Una voz dentro de un cambio de escena (goa/web/conector.js hacía esto como escena aparte)."""
+    dentro = [n for n in notas if a <= n[0] < b]
+    fuera = [[t, n, v, min(d, a - t) if t < a else d] for t, n, v, d in notas if not a <= t < b]
+    W = max(1, b - a)
+    if modo in ("igual", "") or modo not in VOCES:
+        return notas
+    if modo == "calla":
+        nuevas = []
+    elif modo == "medio":
+        nuevas = [[a + (t - a) * 2, n, v, d if bat else d * 2] for t, n, v, d in dentro if a + (t - a) * 2 < b]
+    elif modo == "stutter":
+        nuevas, p, c, k = [], a, min(48, W // 2), 0
+        while p < b and c:
+            nuevas += [[p + t - a, n, min(127, round(v * (0.75 + 0.3 * (p - a) / W))), min(d, c)] for t, n, v, d in dentro if t - a < c and p + t - a < b]
+            p, k = p + c, k + 1
+            if k % 2 == 0:
+                c = max(6, c // 2)
+    elif modo == "gate":
+        nuevas = [[t, n, v, max(1, min(d, round(6 * (1.1 - (t - a) / W))))] for t, n, v, d in dentro]
+    elif modo == "sube" and not bat:
+        nuevas = [[t, min(127, n + 12 * int((t - a) / W * 1.99 + 0.01)), v, d] for t, n, v, d in dentro]
+    elif modo == "insiste" and dentro and not bat:
+        alt = [n[1] for n in dentro]
+        c = max(set(alt), key=alt.count)
+        nuevas = [[t, c, round(60 + 60 * u), 5] for t, u in _rampa(a, b)]
+    elif modo == "arpegio" and dentro and not bat:
+        c = sorted(n[1] for n in dentro)[len(dentro) // 2]
+        r = c if raiz_b is None else c + ((raiz_b - c + 6) % 12 - 6)
+        nuevas = [[t, min(127, r + (0, 7, 12, 7)[(t - a) // 6 % 4]), round(60 + 55 * (t - a) / W), 5] for t in range(a, b, 6) if (t - a) / W > 0.5 or (t - a) // 6 % 2 == 0]
+    elif modo == "entra_b":
+        nuevas = [[a + t, n, v, d] for t, n, v, d in sig if t < W]
+    elif bat and modo == "agudos":
+        nuevas = [x for x in dentro if x[1] not in BOMBOS + CAJAS]
+    elif bat and modo in ("redoble", "redoble_bombo", "bombo"):
+        cuales = {"redoble": CAJAS, "bombo": BOMBOS, "redoble_bombo": BOMBOS + CAJAS}[modo]
+        hay = {x[1] for x in notas} & set(cuales)
+        nuevas = [[t, n, round(55 + 65 * u), 3] for t, u in _rampa(a, b) for n in hay]
+    else:
+        nuevas = dentro
+    return sorted(fuera + nuevas)
+
+
+def silencio_y_cola(notas, d, f, b, soy_cola):
+    """El silencio antes del uno (de `f` a `b`) y lo que queda sonando en él."""
+    ult = [n for n in notas if n[0] < f][-1:]
+    res = [[t, n, v, min(x, f - t)] for t, n, v, x in notas if t < f] + [n for n in notas if n[0] >= b]
+    c = d.get("cola") or {}
+    if soy_cola and ult and b > f:
+        _, n, v, _x = ult[0]
+        if c.get("t") == "eco":
+            paso, k, t = {1: 6, 2: 12, 3: 18, 4: 24}.get(_n(c.get("eco"), 3, 1, 4), 18), 1, f
+            while t < b:
+                res.append([t, n, max(1, round(v * 0.7 ** k)), 5])
+                t, k = t + paso, k + 1
+        elif c.get("t") == "sostiene":
+            res.append([f, n, max(1, round(v * 0.7)), b - f])
+        elif c.get("t") == "remate":
+            res += [[t, max(0, n - (0, 1, 3, 5)[(t - f) // 6 % 4]), min(127, 75 + (t - f) // 3), 5] for t in range(f, b, 6)]
+    return sorted(res)
+
+
+def con_fills(golpes, q, compases, tapa_final):
+    fl = q.get("fills")
+    if not fl:
+        return golpes
+    res, largo = golpes, fl["largo"] * PASO
+    for k, c in enumerate(range(fl["cada"], compases + 1, fl["cada"])):
+        if c == compases and tapa_final:
+            continue                                 # ahí hay una transición: gana ella
+        fin = c * COMPAS
+        rng = random.Random(f"{fl['seed']}:{k % 4}")
+        tipo = fl["tipo"] or rng.choice([t for t in beats.FILLS if t != "corte"])
+        notas = beats.fill(tipo, fl["largo"], f"{fl['seed']}:{k % 4}")
+        res = [x for x in res if not (fin - largo <= x[0] < fin and x[1] in (60, 62))] + [[fin - largo + t, n, v, d] for t, n, v, d in notas]
+    return sorted(res)
+
+
+# ---------------------------------------------------------------- compilar: obra → arreglo
+
+BLOQUE_ARM = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo",
+              "giro", "giro_cada", "junto")
+
+
+def armonias(obra, escena, tema):
+    """Los bloques de armonía de una escena (en compases), sin huecos: donde no hay uno propio, la del tema."""
+    base = {"tonica": tema["tonica"], "escala": tema["escala"], "junto": True, **{k: v for k, v in obra["arm"].items() if k in BLOQUE_ARM and v not in (None, "")}}
+    res, x, C = [], 0, escena["compases"]
+    for b in (b for b in escena["bl"] if b["k"] == "arm" and b["on"]):
+        a, z = b["a"] // 16, b["b"] // 16
+        if a > x:
+            res.append(estudio.validar_bloque({**base, "desde": x, "compases": a - x}, tema))
+        res.append(estudio.validar_bloque({**base, **{k: v for k, v in b["d"].items() if k in BLOQUE_ARM and v is not None and v != "" or k in ("giro", "acordes")}, "desde": a, "compases": z - a}, tema))
+        x = z
+    if x < C:
+        res.append(estudio.validar_bloque({**base, "desde": x, "compases": C - x}, tema))
+    return res
+
+
+def cc_filtro(pista):
+    """(cutoff, resonancia) según la máquina de la pista."""
+    s = pista["salida"].lower()
+    k = "shrub" if "fm-1" in s or "fm1" in s or "shrub" in s else next((m for x, m in (("microfreak", "microfreak"), ("mc-101", "mc101"), ("mc101", "mc101"), ("circuit", "circuit")) if x in s), "")
+    dest = [(d[0].lower(), d[1]) for d in (modulacion.MAQUINAS.get(k) or {}).get("destinos", [])]
+    f = next((c for n, c in dest if "cutoff" in n or "frecuencia" in n), 74)
+    return f, next((c for n, c in dest if "resonancia" in n), 71)
+
+
+def compilar(obra, arreglo, cfg, foco=None, solo=None):
+    """El arreglo que toca el reproductor. `arreglo`: de ahí quedan el tema, las pistas (salida, canal, mute, sidechain,
+    fin de frase…) y el loop. `foco`: (escena, fila) cuyas notas van con nombre para el editor.
+    Devuelve (arreglo sin validar, {"crudas": [...], "falta": bool})."""
+    a = {k: v for k, v in arreglo.items() if k not in ("clips", "regiones", "partes", "armonia", "armonia_tema", "tonica", "transiciones", "mezcla", "taller", "obra")}
+    pistas = {p["id"]: copy.deepcopy(p) for p in arreglo["pistas"]}
+    a["pistas"] = list(pistas.values())
+    tema, filas = arreglo["tema"], filas_de(arreglo["pistas"])
+    casa, taller = obra["casa"], Taller(cfg, obra["casa"])
+    ctx_sec = {"tonica": casa["tonica"], "escala": casa["escala"], "tono": 0, "raices": [0], "cerca": True}
+    ctx_bajo = {"tonica": casa["tonica"], "escala": casa["escala"], "tono": 0, "raices": [0], "pura": True}
+    arms = {e["id"]: armonias(obra, e, tema) for e in obra["escenas"]}
+    escenas = obra["escenas"]
+
+    def juntas(e):
+        """Con la Relación prendida, las secuencias de la escena se generan escuchándose."""
+        rel = e.get("rel")
+        if not rel:
+            return {}
+        ped, L = [], 1
+        for f in filas:
+            i, on = secuencia_en(obra, e, f["id"])
+            q = obra["secs"].get(i)
+            if f["tipo"] == "sec" and q and on and not q.get("fijo") and not _con_pasos(q["r"]) and _motor(f["id"], q["r"]) != "bajo":
+                aj = ajustes_de("sec", q["r"], f["id"])
+                gate = aj.pop("gate", None)
+                L = max(L, q["r"]["comp"] or e["compases"])
+                ped.append(({"motor": f["id"], "ajustes": dict(aj, seed=q["r"]["seed"])}, gate))
+        if len(ped) < 2:
+            return {}
+        vin = {"roles": rel["roles"], "estilo": rel["estilo"], "seed": rel["seed"], "registro": rel["registro"], "densidad": rel["densidad"], **rel["ajustes"]}
+        k = _huella("j", taller.hcfg, [p for p, _ in ped], L, vin, casa)
+        if k not in _memo:
+            r = calculo.ejecutar(estudio.capturar_juntas, cfg, [p for p, _ in ped], L, vin, taller.base())
+            _recuerda(k, {p["motor"]: estudio.exacto(r[p["motor"]]["notas"], L, None, None if g is None else float(g), p["ajustes"]["seed"], r[p["motor"]].get("frase", 0)) for p, g in ped if p["motor"] in r})
+        return _memo[k]
+
+    hechas, crudas = {}, []
+    orden = sorted(filas, key=lambda f: f["tipo"] == "bajo")          # el bajo al final: puede conversar con el lead
+
+    def pasada():
+        """Expande todo lo que ya tiene notas; lo que falta queda pedido."""
+        falta = False
+        for e in escenas:
+            C, rel = e["compases"], juntas(e)
+            for f in orden:
+                fid, tipo = f["id"], f["tipo"]
+                if (e["id"], fid) in hechas:
+                    continue
+                i, on = secuencia_en(obra, e, fid)
+                q = obra["secs"].get(i)
+                if q is None or not on or tipo == "looper":
+                    continue
+                es_foco = foco == (e["id"], fid)
+                if tipo == "bat":
+                    res = {}
+                    for d in ("c", "m"):
+                        if not f[d]:
+                            continue
+                        qd = q if not q.get("fijo") else {**q, "fijo": {**q["fijo"], "notas": (q["fijo"].get("golpes") or {}).get(d, [])}}
+                        qd = {**qd, "ed": {k: x for k, x in q["ed"].items() if k.partition(".")[2].startswith(d)}}
+                        # los nombres de los golpes llevan su máquina: «paso.c60»
+                        dame = lambda r, L, _en, d=d: (r.get("golpes") or {}).get(d) or []   # noqa: E731
+                        notas, ids, _ = expandir(_drum(qd, d), C, "bat", dame, es_foco)
+                        res[d] = notas
+                        if es_foco:
+                            crudas.extend([x[0], _nombre(x[1], d), *x[2:]] for x in ids)
+                    hechas[(e["id"], fid)] = res
+                    continue
+                lead, en_arm = None, arms[e["id"]]
+                if tipo == "bajo" and _conversa(q):
+                    con = (q["r"]["control"] or {}).get("conversa_con")
+                    vs = [g["id"] for g in filas if g["tipo"] == "sec" and hechas.get((e["id"], g["id"]))]
+                    v = con if con in vs else vs[0] if vs else None
+                    if v:
+                        lead = {"notas": hechas[(e["id"], v)], "compases": C}
+                    elif any(g["tipo"] == "sec" and secuencia_en(obra, e, g["id"])[0] and secuencia_en(obra, e, g["id"])[1] for g in filas) and taller.faltan:
+                        falta = True
+                        continue                     # primero el lead
+                if tipo == "pads" and not q.get("fijo"):
+                    trozos, todo, ids, ff = [], [], [], False
+                    for b in en_arm:                  # un clip por bloque de armonía: cada uno con sus acordes
+                        qb = recorta(q, b["desde"], b["compases"])
+                        arm = {**b, "desde": 0}
+                        ns, idb, fb = expandir(qb, b["compases"], "pads", lambda r, L, en, arm=arm: taller.notas("pads", r, L, {**arm, "compases": 256, **_pad_de(r)}, en), es_foco)
+                        ff = ff or fb
+                        raices = estudio.raices_de(estudio.validar_bloque({**arm, "compases": 256}, tema), b["compases"])
+                        trozos.append((b["desde"], b["compases"], ns, {"tonica": b["tonica"], "escala": escala_base(b["escala"]), "tono": b["tono"], "raices": raices}))
+                        ids += [[*x[:2], x[2] + b["desde"] * COMPAS, *x[3:]] for x in idb or []]
+                    if ff:
+                        falta = True
+                        continue
+                    hechas[(e["id"], fid)] = {"trozos": trozos}
+                    crudas.extend(ids)
+                    continue
+                def dame(r, L, en):   # noqa: E306
+                    if r is q["r"] and fid in rel:
+                        return [x for x in rel[fid] if x[0] < L * COMPAS]
+                    ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
+                    return taller.notas(fid, r, L, lead=ld)
+                notas, ids, ff = expandir(q, C, tipo, dame, es_foco)
+                if ff:
+                    falta = True
+                    continue
+                hechas[(e["id"], fid)] = notas
+                crudas.extend(ids or [])
+        return falta
+
+    for _ in range(4):                               # lead → bajo que conversa: a lo más unas pocas vueltas
+        if not pasada():
+            break
+        if not taller.resolver():
+            break
+
+    clips, regiones, partes, armonia, tonica, trans, mezcla = {}, [], [], [], [], [], []
+    patches = {i: [] for i in pistas}
+    autos = {i: {} for i in pistas}
+    ini = 0
+    for k, e in enumerate(escenas):
+        C, base = e["compases"], ini * 16
+        sig = escenas[k + 1] if k + 1 < len(escenas) else None
+        parte = {"nombre": e["nombre"], "compases": C, "tipo": e["tipo"], "energia": e["energia"], "escena": e["id"]}
+        for c in ("fx", "delay", "punto"):
+            if e.get(c):
+                parte[c] = e[c]
+        partes.append(parte)
+        armonia += [{**b, "desde": b["desde"] + ini, "propia": True} for b in arms[e["id"]]]
+        fin_tr = any(b["k"] == "tr" and b["on"] and b["b"] >= C * 16 for b in e["bl"])
+        for b in e["bl"]:
+            d = b["d"]
+            if b["k"] == "ton" and b["on"]:
+                tonica.append({**d, "id": b["id"], "desde": ini + b["a"] // 16, "compases": (b["b"] - b["a"]) // 16})
+            elif b["k"] == "tr":
+                sil = _n(d.get("sil"), 0, 0, 16)
+                trans.append({**d, "id": b["id"], "on": b["on"], "desde": base + b["a"], "hasta": base + b["b"], "_sil": sil})
+            elif b["k"] == "mz" and b["on"]:
+                mezcla.append({**d, "id": b["id"], "desde": base + b["a"], "hasta": base + b["b"]})
+        raiz_b = None
+        if sig:
+            b0 = arms[sig["id"]][0]
+            raiz_b = (estudio.NOTAS.index(b0["tonica"]) + b0["tono"]) % 12
+        for f in filas:
+            fid = f["id"]
+            i, on = secuencia_en(obra, e, fid)
+            q = obra["secs"].get(i)
+            if q is None or not on:
+                continue
+            pre = f"o{k}.{fid}"[:20]
+            if f["tipo"] == "looper":
+                regiones.append({"id": pre, "pista": fid, "slot": q["r"]["slot"], "desde": base, "pasos": C * 16})
+                continue
+            h = hechas.get((e["id"], fid))
+            if h is None:
+                continue
+            despues = hechas.get((sig["id"], fid)) if sig else None
+
+            def encima(notas, prox, bat, desfase=0, L=C):
+                """Las voces del cambio, el silencio y la cola, sobre las notas de la escena."""
+                for b in e["bl"]:
+                    if not b["on"] or b["k"] not in ("vo", "tr"):
+                        continue
+                    x, y = b["a"] * PASO - desfase * COMPAS, b["b"] * PASO - desfase * COMPAS
+                    if y <= 0 or x >= L * COMPAS:
+                        continue
+                    if b["k"] == "vo":
+                        notas = voz_en_zona(notas, (b["d"].get("m") or {}).get(fid, "igual"), max(0, x), min(y, L * COMPAS), prox or [], bat, raiz_b)
+                    else:
+                        s = _n(b["d"].get("sil"), 0, 0, 16) * PASO
+                        v = b["d"].get("voces") or {}
+                        if s and not (v.get("on") and v.get("puente") == fid):
+                            notas = silencio_y_cola(notas, b["d"], max(0, y - s), min(y, L * COMPAS), (b["d"].get("cola") or {}).get("voz") == fid)
+                return notas
+
+            def clip(cid, pid, notas, L, ctx, desde, estilo=""):
+                c = {"nombre": f"{pistas[pid]['nombre']} · {e['nombre']}", "motor": pid, "compases": L, "notas": notas, "contexto": ctx, "estilo": estilo, "seed": q["r"]["seed"]}
+                if ctx is not None or f["tipo"] != "bat":
+                    c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo}}
+                for x in ("mods", "tarjetas", "modula"):
+                    if q.get(x):
+                        c[x] = q[x]
+                if q["r"]["estilo"] == "goapsy" and fid.startswith("sec"):      # su curva de filtro viaja con el clip
+                    m = goapsy.modula(q["r"]["seed"], ajustes_de("sec", q["r"], fid), pistas[pid]["salida"])
+                    if m and not any(x.get("semilla") == goapsy.MARCA for x in (q.get("modula") or {}).get("filas", [])):
+                        c["modula"] = {"maquina": m["maquina"], "filas": m["filas"] + (q.get("modula") or {}).get("filas", [])}
+                clips[cid] = c
+                regiones.append({"id": cid, "pista": pid, "clip": cid, "desde": base + desde * 16, "pasos": L * 16, "sigue": True})
+
+            if f["tipo"] == "bat":
+                for d in ("c", "m"):
+                    if d in h:
+                        ns = con_fills(h[d], q, C, fin_tr) if d == "c" else h[d]
+                        clip(f"{pre}.{d}", f[d], encima(ns, (despues or {}).get(d), True), C, None, 0)
+                continue
+            if isinstance(h, dict):
+                for j, (desde, L, ns, ctx) in enumerate(h["trozos"]):
+                    prox = despues["trozos"][0][2] if isinstance(despues, dict) and despues.get("trozos") else []
+                    clip(f"{pre}.{j}", fid, encima(ns, prox, False, desde, L), L, ctx, desde, q["r"]["estilo"])
+            else:
+                ctx = None if f["tipo"] in ("golpes",) else (q.get("fijo") or {}).get("contexto") or (ctx_bajo if f["tipo"] == "bajo" else ctx_sec)
+                clip(pre, fid, encima(h, despues if isinstance(despues, list) else [], False), C, ctx, 0, q["r"]["estilo"])
+            # El sonido: patch y filtro de la escena, y los de cada tramo.
+            cf, cr = cc_filtro(pistas[fid])
+            for x, y, tm in tramos_de(q, C):
+                r = mezclada(q["r"], tm["r"]) if tm else q["r"]
+                if r["patch"]:
+                    patches[fid].append([base + x * 16, r["patch"], ""])
+                for cc, v in ((cf, r["filtro"]), (cr, r["reso"])):
+                    if v is not None and str(cc) not in q["cu"]:
+                        autos[fid].setdefault(str(cc), []).extend([[(ini + x) * COMPAS, v], [(ini + y) * COMPAS - 1, v]])
+            for cc, pts in q["cu"].items():
+                pts = [p for p in pts if p[0] < C * COMPAS]
+                if pts:
+                    pts = ([[0, pts[0][1]]] if pts[0][0] else []) + pts
+                    if pts[-1][0] < C * COMPAS - 1:
+                        pts = pts + [[C * COMPAS - 1, pts[-1][1]]]
+                    autos[fid].setdefault(cc, []).extend([ini * COMPAS + t, v] for t, v in pts)
+        ini += C
+    for t in trans:                                  # con silencio, el fill termina antes; el crash y el bombo caen igual en el uno
+        t.pop("_sil", None)
+    for i, p in pistas.items():
+        p["patches"] = _sin_repetir(patches[i])
+        p["auto"] = autos[i]
+        if i == "pads":
+            p["vivo"] = False
+    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, obra=obra)
+    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "hechas": hechas}
+
+
+def escala_base(esc):
+    """La escala en que los motores generan de verdad: las de color y las ragas pasan por la más parecida (como `con_armonia`)."""
+    from . import escalas
+    return esc if esc in escalas.ESCALAS else "frigio_dominante" if 4 in estudio._escalas()[esc] else "frigio"
+
+
+def _pad_de(r):
+    """El pad de la receta manda sobre el del bloque de armonía."""
+    c = r.get("control") or {}
+    return {**({"acorde": r["estilo"]} if r["estilo"] else {}), **{k: c[k] for k in ("textura", "pulso", "azar", "profundo") if k in c}}
+
+
+def _conversa(q):
+    return any((x.get("control") or {}).get("conversa") for x in [q["r"], *(t["r"] for t in q["tm"])])
+
+
+def _sin_repetir(xs):
+    res = []
+    for x in sorted(xs):
+        if not res or res[-1][1] != x[1]:
+            res.append(x)
+    return res
+
+
+def _nombre(i, d):
+    p, _, n = i.partition(".")
+    return f"{p}.{d}{n}"
+
+
+def _drum(q, d):
+    """Los nombres «paso.c60» como «paso.60» para esta máquina."""
+    quita = lambda ed: {f"{k.partition('.')[0]}.{k.partition('.')[2][1:]}": x for k, x in ed.items() if k.partition(".")[2][:1] == d}   # noqa: E731
+    return {**q, "ed": quita(q["ed"]), "tm": [{**t, "ed": quita(t["ed"])} for t in q["tm"]]}
+
+
+def recorta(q, desde, largo):
+    """La parte de una secuencia de acordes que cae en un bloque de armonía."""
+    a, b = desde * 16, (desde + largo) * 16
+    tm = [{**t, "a": max(t["a"], a) - a, "b": min(t["b"], b) - a} for t in q["tm"] if t["b"] > a and t["a"] < b]
+    corre = lambda k: str(int(k.partition("_")[0].partition(".")[0]) - a) + k[len(k.partition("_")[0].partition(".")[0]):]   # noqa: E731
+    ed = {}
+    for k, x in q["ed"].items():
+        try:
+            p = int(k.partition("_")[0].partition(".")[0])
+        except ValueError:
+            continue
+        if a <= p < b:
+            ed[corre(k)] = None if x is None else {**x, "t": x["t"] - desde * COMPAS}
+    return {**q, "r": {**q["r"], "comp": 0}, "tm": tm, "ed": ed}
+
+
+# ---------------------------------------------------------------- lo que ve la pantalla
+
+def huella(arreglo):
+    """Para saber si el tema se cambió en el Estudio de siempre después de guardarlo aquí."""
+    return _huella([arreglo.get(k) for k in ("partes", "clips", "regiones", "transiciones", "mezcla", "tonica", "armonia")])
+
+
+def lo_que_suena(tocador, obra, filas, pistas):
+    """{escena: {fila: [[t, nota, vel, dur]]}} desde los eventos ya compilados (con transiciones, mezcla y armonía)."""
+    dueno = {}
+    por_id = {p["id"]: p for p in pistas}
+    for f in filas:
+        for pid in f["pistas"]:
+            p = por_id[pid]
+            if not p.get("mute"):
+                dueno.setdefault((p["salida"], p["canal"] - 1), []).append((f["id"], "m" if pid == f.get("m") else ""))
+    bordes, x = [], 0
+    for e in obra["escenas"]:
+        bordes.append((x, x + e["compases"] * COMPAS, e))
+        x += e["compases"] * COMPAS
+    res = {e["id"]: {} for e in obra["escenas"]}
+    tiene = {(e["id"], f["id"]): (lambda s: bool(s[0] and s[1]))(secuencia_en(obra, e, f["id"])) for e in obra["escenas"] for f in filas}
+    k = 0
+    for t in sorted(tocador.eventos):
+        while k < len(bordes) and t >= bordes[k][1]:
+            k += 1
+        if k >= len(bordes):
+            break
+        a, _, e = bordes[k]
+        for s, c, n, v, d in tocador.eventos[t]:
+            ds = dueno.get((s, c)) or ()
+            q = next((y for y in ds if tiene.get((e["id"], y[0]))), ds[0] if ds else None)   # dos pistas en el mismo canal
+            if q:
+                res[e["id"]].setdefault(q[0], []).append([t - a, n + (128 if q[1] else 0), v, d])
+    return res
+
+
+def mapa(obra, arreglo, escena, fila, cfg):
+    """Por compás de una escena: a qué nota lleva la armonía cada nota escrita ([24..119] → nota). Sale de compilar
+    un clip con todas las notas, así que es exactamente lo que hace el reproductor."""
+    p = next((p for p in arreglo["pistas"] if p["id"] == fila), None)
+    if p is None or p.get("tipo", "notas") != "notas":
+        return None
+    ini = 0
+    for e in arreglo["partes"]:
+        if e.get("escena") == escena:
+            C = e["compases"]
+            break
+        ini += e["compases"]
+    else:
+        return None
+    r = next((r for r in arreglo["regiones"] if r["pista"] == fila and ini * 16 <= r["desde"] < (ini + C) * 16), None)
+    if r is None:
+        return None
+    a = {k: arreglo[k] for k in ("tema", "armonia", "tonica", "partes")}
+    a["pistas"] = [{**p, "mute": False, "solo": False, "fin": None, "sidechain": None, "mod": None, "patches": [], "auto": {}, "vivo": False}]
+    a["clips"], a["regiones"] = {}, []
+    for r in (r for r in arreglo["regiones"] if r["pista"] == fila and ini * 16 <= r["desde"] < (ini + C) * 16):
+        L = r["pasos"] // 16
+        a["clips"][r["id"]] = {"motor": fila, "compases": L, "contexto": arreglo["clips"][r["clip"]].get("contexto"),
+                               "notas": [[b * COMPAS + i, 24 + i, 100, 1] for b in range(L) for i in range(COMPAS)]}
+        a["regiones"].append({**r, "clip": r["id"]})
+    e = estudio.Estudio(None)
+    e.cfg, e.arreglo, e.escucha = cfg, a, {"pista": "", "limpio": True}
+    e.compilar()
+    todos, indice, visto = [], [], {}
+    for b in range(C):
+        fila_ = tuple((e.eventos.get((ini + b) * COMPAS + i) or [(0, 0, 24 + i)])[0][2] for i in range(COMPAS))
+        indice.append(visto.setdefault(fila_, len(visto)))
+    todos = [list(x) for x in visto]
+    return {"m": todos, "i": indice}
+
+
+# ---------------------------------------------------------------- empezar
+
+def _azar():
+    return "%04X-%04X" % (random.randrange(65536), random.randrange(65536))
+
+
+def receta_nueva(tipo, estilo="", **x):
+    r = {"seed": _azar(), "estilo": estilo, "dens": 100, "oct": 0, "comp": 0 if tipo == "pads" else 8, "motivo": 0, "ambito": 0, "patch": 0, "calla": False,
+         "filtro": None, "reso": None, "control": {}, "extra": {}, "slot": 1}
+    r.update(x)
+    return r
+
+
+def desde_arreglo(a):
+    """El tema de antes, como escenas: cada parte, una escena; lo que suena queda tal cual (notas fijas) hasta que
+    cambies su receta. Los estados del Taller, si están, dejan puesta la seed y el estilo."""
+    filas, tema = filas_de(a["pistas"]), a["tema"]
+    secs, escenas, ini, n = {}, [], 0, 0
+    for k, p in enumerate(a["partes"]):
+        C, a0, a1 = p["compases"], ini * 16, (ini + p["compases"]) * 16
+        e = {"id": str(p.get("escena") or f"e{k}")[:16], "nombre": p["nombre"] or f"Escena {k + 1}", "compases": C, "tipo": p.get("tipo", ""), "energia": p.get("energia", 0.5),
+             "q": {}, "on": {}, "bl": []}
+        for c in ("fx", "delay", "punto"):
+            if p.get(c):
+                e[c] = p[c]
+        if any(x["id"] == e["id"] for x in escenas):
+            e["id"] = f"e{k}"
+        inst = {t.get("pista"): t for t in ((a.get("taller") or {}).get(p.get("escena")) or {}).get("inst", []) if isinstance(t, dict)}
+        for f in filas:
+            golpes, ctx, sec = {}, None, {}
+            for pid in f["pistas"]:
+                rs = [r for r in a["regiones"] if r["pista"] == pid and r["desde"] < a1 and r["desde"] + r["pasos"] > a0 and not r.get("inactiva")]
+                if not rs:
+                    continue
+                if f["tipo"] == "looper":
+                    sec = {"r": receta_nueva("looper", slot=rs[0].get("slot", 1))}
+                    continue
+                ns = []
+                for r in sorted(rs, key=lambda r: r["desde"]):
+                    cl = a["clips"].get(r["clip"])
+                    if not cl:
+                        continue
+                    c2 = cl.get("contexto") if r.get("sigue", True) else None
+                    ctx = ctx or c2
+                    src = estudio.aplicar_mods(cl["notas"], cl["compases"], cl.get("mods"), cl.get("contexto")) if cl.get("mods") else cl["notas"]
+                    if cl.get("tarjetas"):
+                        src = estudio.aplicar_tarjetas(src, cl["compases"], cl["tarjetas"], cl.get("contexto"))
+                    if cl.get("modula") and "modula" not in sec:
+                        sec["modula"] = cl["modula"]
+                    V, x0 = cl["compases"] * COMPAS, r["desde"] * PASO
+                    calla = [(x * PASO, y * PASO) for x, y in r.get("silencios") or []] + ([((r["pasos"] - r["calla_fin"]) * PASO, r["pasos"] * PASO)] if r.get("calla_fin") else [])
+                    for v0 in range(-r.get("recorte", 0) * PASO, r["pasos"] * PASO, V):
+                        for t, m, v, d in src:
+                            q = v0 + t
+                            if not 0 <= q < r["pasos"] * PASO or not a0 * PASO <= x0 + q < a1 * PASO or any(x <= q < y for x, y in calla):
+                                continue
+                            if c2 and ctx and c2 != ctx:      # todo el trozo queda escrito en un solo contexto
+                                o = (c2["tonica"], c2["escala"], c2["raices"][t // COMPAS % len(c2["raices"])], c2["tono"])
+                                m = estudio.mapear(m, o, (ctx["tonica"], ctx["escala"], 0, ctx["tono"]))
+                            elif ctx and len(set(ctx["raices"])) > 1:
+                                o = (ctx["tonica"], ctx["escala"], ctx["raices"][t // COMPAS % len(ctx["raices"])], ctx["tono"])
+                                m = estudio.mapear(m, o, (ctx["tonica"], ctx["escala"], 0, ctx["tono"]))
+                            ns.append([x0 + q - a0 * PASO, max(0, min(127, m + r.get("transponer", 0))), v, min(d, a1 * PASO - x0 - q)])
+                golpes["m" if pid == f.get("m") and f["id"] == "bat" else "c"] = sorted(ns)
+            if f["tipo"] == "looper" and sec or any(golpes.values()):
+                t = inst.get(f["id"]) or {}
+                r = sec.get("r") or receta_nueva(f["tipo"], str(t.get("estilo") or ""), dens=t.get("densidad", 100), control=t.get("control") or {}, extra=t.get("extra") or {}, comp=t.get("compases") or 8)
+                if t.get("seed"):
+                    r["seed"] = t["seed"]
+                q = {**sec, "r": r}
+                if golpes:
+                    q["fijo"] = {"compases": C, "notas": golpes.get("c", []) if f["id"] != "bat" else [], "contexto": {**ctx, "raices": [0]} if ctx else None}
+                    if f["id"] == "bat":
+                        q["fijo"]["golpes"] = golpes
+                pid = f["pistas"][0]
+                pista = next(p for p in a["pistas"] if p["id"] == pid)
+                pt = [x for x in pista.get("patches") or [] if a0 <= x[0] < a1]
+                if pt:
+                    r["patch"] = pt[0][1]
+                cu = {}
+                for cc, pts in (pista.get("auto") or {}).items():
+                    if pts and any(a0 * PASO <= x[0] < a1 * PASO for x in pts):
+                        cu[cc] = [[0, round(estudio.valor_en(pts, a0 * PASO))], *[[x[0] - a0 * PASO, x[1]] for x in pts if a0 * PASO < x[0] < a1 * PASO]]
+                q["cu"] = cu
+                n += 1
+                secs[f"q{n}"], e["q"][f["id"]], e["on"][f["id"]] = q, f"q{n}", True
+        pads = next((p for p in a["pistas"] if p["id"] == "pads"), None)
+        if pads and pads.get("vivo") and "pads" not in e["q"]:       # el pad en vivo sigue sonando: ahora es una secuencia más
+            n += 1
+            secs[f"q{n}"], e["q"]["pads"], e["on"]["pads"] = {"r": receta_nueva("pads")}, f"q{n}", True
+        for i, b in enumerate(a["armonia"]):
+            x, y = max(b["desde"], ini), min(b["desde"] + b["compases"], ini + C)
+            if y > x:
+                e["bl"].append({"id": f"a{k}_{i}", "k": "arm", "a": (x - ini) * 16, "b": (y - ini) * 16, "d": {c: b[c] for c in BLOQUE_ARM if c in b}})
+        for i, b in enumerate(a.get("tonica") or []):
+            x, y = max(b["desde"], ini), min(b["desde"] + b["compases"], ini + C)
+            if y > x:
+                e["bl"].append({"id": f"t{k}_{i}", "k": "ton", "a": (x - ini) * 16, "b": (y - ini) * 16, "d": {**{c: v for c, v in b.items() if c not in ("id", "desde", "compases")}, "fase": b.get("fase", 0) + x - b["desde"]}})
+        for c, lista in (("tr", a.get("transiciones") or []), ("mz", a.get("mezcla") or [])):
+            for t in lista:
+                if a0 < t["hasta"] <= a1:            # vive en la escena donde termina
+                    e["bl"].append({"id": t["id"], "k": c, "a": max(0, t["desde"] - a0), "b": t["hasta"] - a0, "on": t.get("on", True), "d": {x: v for x, v in t.items() if x not in ("id", "desde", "hasta", "on")}})
+        escenas.append(e)
+        ini += C
+    b0 = (a["armonia"] or [{}])[0]
+    return {"casa": {"tonica": tema["tonica"], "escala": tema["escala"]}, "arm": {c: b0[c] for c in BLOQUE_ARM if c in b0 and c not in ("tonica", "escala")},
+            "escenas": escenas or [{"id": "e0", "nombre": "Escena 1", "compases": 16}], "secs": secs}
+
+
+FORMA = (("Intro", 16, "intro", 0.2), ("Groove", 32, "groove", 0.55), ("Descanso", 16, "break", 0.3), ("Clímax", 32, "climax", 0.95), ("Bajada", 16, "break", 0.4),
+         ("Groove 2", 32, "drop", 0.75), ("Outro", 16, "outro", 0.15))
+
+
+def nueva(tema, pistas, forma=FORMA):
+    """Un tema vacío con su forma: las escenas listas, sin pistas dentro."""
+    return {"casa": {"tonica": tema["tonica"], "escala": tema["escala"]}, "arm": {"modo": "progresion", "progresion": "i_bII", "cada": 4, "junto": True},
+            "escenas": [{"id": f"n{k}", "nombre": n, "compases": c, "tipo": t, "energia": x, "q": {}, "on": {}, "bl": []} for k, (n, c, t, x) in enumerate(forma)], "secs": {}}
+
+
+def con_kit(arreglo, cfg):
+    """La batería de la MC-101 (canal 8) como el Taller: si falta el kit, se agrega."""
+    if any(p.get("tipo") == "kit" for p in arreglo["pistas"]):
+        return arreglo
+    sal = next((p["salida"] for p in arreglo["pistas"] if p.get("tipo") == "looper"), None) or next((m[2] for m in estudio.motores_de(cfg) if "mc-101" in m[2].lower() or "ch345" in m[2].lower()), "MC-101")
+    filas = [{"nombre": n, "nota": m, "papel": p} for n, m, p in (("Bombo", 36, "bombo"), ("Rim", 37, "perc"), ("Caja", 38, "caja"), ("Clap", 39, "perc2"), ("Hat cerrado", 42, "hat"),
+             ("Hat pedal", 44, "shaker"), ("Hat abierto", 46, "capa"), ("Tom bajo", 41, "tom"), ("Tom medio", 45, "tom"), ("Tom alto", 48, "tom"), ("Crash", 49, ""), ("Ride", 51, "ride"), ("FX 1", 60, ""), ("FX 2", 62, ""))]
+    return {**arreglo, "pistas": arreglo["pistas"] + [{"id": "kit-taller", "nombre": "Batería MC-101", "salida": sal, "canal": 8, "tipo": "kit", "color": "#f0a46b", "nivel": 100, "filas": filas}]}
+
+
+def remapear(obra, tonica, escala):
+    """Cambió la escala del tema: lo escrito a mano pasa a la nueva por grados."""
+    de, a = (obra["casa"]["tonica"], obra["casa"]["escala"], 0, 0), (tonica, escala, 0, 0)
+    for q in obra["secs"].values():
+        if (q["r"].get("golpes") or (q.get("fijo") or {}).get("golpes")):
+            continue
+        for ed in [q["ed"], *(t["ed"] for t in q["tm"])]:
+            for x in ed.values():
+                if x and 0 <= x["n"] <= 127:
+                    x["n"] = estudio.mapear(x["n"], de, a)
+    obra["casa"] = {"tonica": tonica, "escala": escala}
+    return obra
+
+
+def para_la_pantalla(tocador, arreglo, hecho, vistos=None, solo=None):
+    """{"escena|fila": {h, n: [[t, nota, vel, dur]]}} de lo que cambió desde `vistos` ({clave: h}). Los golpes de la
+    MC-101 van con 128 encima de su nota. Una pista callada se ve igual, con lo escrito."""
+    o, filas = arreglo["obra"], filas_de(arreglo["pistas"])
+    suena = lo_que_suena(tocador, o, filas, arreglo["pistas"])
+    por_id = {p["id"]: p for p in arreglo["pistas"]}
+    hay_solo = any(p.get("solo") for p in arreglo["pistas"])
+    res, vistos = {}, vistos or {}
+    for e in o["escenas"]:
+        for f in filas:
+            i, on = secuencia_en(o, e, f["id"])
+            k = f"{e['id']}|{f['id']}"
+            ns = suena[e["id"]].get(f["id"], [])
+            if i and all(por_id[x].get("mute") or (hay_solo and not por_id[x].get("solo")) for x in f["pistas"]):
+                h = hecho["hechas"].get((e["id"], f["id"])) or []
+                if isinstance(h, dict):
+                    ns = sorted([[t + d * COMPAS, *y] for d, _, xs, _ in h["trozos"] for t, *y in xs] if "trozos" in h else [[t, n + (128 if d == "m" else 0), v, x] for d, xs in h.items() for t, n, v, x in xs])
+                else:
+                    ns = h
+            if not i or not on:
+                ns = []
+            h = _huella(ns)[:10]
+            if vistos.get(k) != h:
+                res[k] = {"h": h, "n": ns}
+    return res

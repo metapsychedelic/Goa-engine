@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import obra, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
@@ -459,6 +459,13 @@ def crear_servidor(ctx, puerto):
                 html = (PAGINA.parent / "taller.html").read_text(encoding="utf-8")
                 html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
                 self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] in ("/pantalla", "/pantalla.html"):
+                # Una pantalla (beta 2.0): el tema entero en un solo lugar (goa/web/pantalla.html, goa/obra.py).
+                html = (PAGINA.parent / "pantalla.html").read_text(encoding="utf-8")
+                html = re.sub(r'(href|src)="/app/([^"?]+)"', lambda m: f'{m[1]}="/app/{m[2]}?v={_marca(PAGINA.parent / m[2])}"', html)
+                self._estatico(html.encode(), "text/html; charset=utf-8", False)
+            elif self.path.split("?")[0] == "/api/obra":
+                self._obra_leer()
             elif self.path.split("?")[0] == "/api/estudio":
                 with ctx.candado:
                     cfg = ctx.config
@@ -681,7 +688,7 @@ def crear_servidor(ctx, puerto):
                     return
                 self._json(dict(datos, ok=True, texto=f"{leidos[0]}: {len(leidos[1])} patches"))
                 return
-            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/estudio/beats/subir") else MAX_CUERPO):
+            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/obra", "/api/estudio/beats/subir") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
             try:
@@ -763,6 +770,12 @@ def crear_servidor(ctx, puerto):
                 "/api/cancion/plantilla": self._cancion_plantilla,
                 "/api/estructura": self._estructura,
                 "/api/estudio": self._estudio_guardar,
+                "/api/obra": self._obra_guardar,
+                "/api/obra/crear": self._obra_crear,
+                "/api/obra/ver": self._obra_ver,
+                "/api/obra/ir": self._obra_ir,
+                "/api/obra/probar": self._obra_probar,
+                "/api/obra/idea": self._obra_idea,
                 "/api/estudio/capturar": self._estudio_capturar,
                 "/api/estudio/puente": self._estudio_puente,
                 "/api/estudio/modo": self._estudio_modo,
@@ -1939,7 +1952,141 @@ def crear_servidor(ctx, puerto):
             with ctx.preparando:        # un cambio a la vez; el reloj sigue mientras se compila
                 self._guardar_preparado(nuevo)
 
-        def _guardar_preparado(self, nuevo):
+        # --- Una pantalla (goa/obra.py) ---
+
+        def _obra_leer(self):
+            """El tema abierto, con su idea si ya la tiene. `ajena`: se cambió en el Estudio de siempre después."""
+            with ctx.candado:
+                a, estado = ctx.estudio.arreglo, self._estado_estudio()
+            o = (a or {}).get("obra")
+            self._json({"obra": o, "ajena": bool(o) and o.get("huella") != obra.huella(a), "tema": a["tema"], "pistas": a["pistas"], "filas": obra.filas_de(a["pistas"]),
+                        "rev": a.get("rev", 0), "loop": a.get("loop"), "fines": a.get("fines") or {}, "energia_suena": bool(a.get("energia_suena")), "estado": estado,
+                        "vacio": not a.get("regiones"), "escenas": [{"nombre": p["nombre"], "compases": p["compases"]} for p in a["partes"]]})
+
+        def _obra_armar(self, o, datos, base):
+            """(arreglo listo para guardar, lo que hizo el compilador)"""
+            a = dict(base)
+            if isinstance(datos.get("tema"), dict):
+                a["tema"] = estudio.validar_tema({**base["tema"], **datos["tema"]})
+            cambios = datos.get("pistas") if isinstance(datos.get("pistas"), dict) else {}
+            a["pistas"] = [{**p, **{k: v for k, v in (cambios.get(p["id"]) or {}).items() if k not in ("id", "tipo", "patches", "auto")}} for p in base["pistas"]]
+            for k in ("fines", "energia_suena", "loop"):
+                if k in datos:
+                    a[k] = datos[k]
+            with ctx.candado:
+                cfg = copy.deepcopy(ctx.config)
+            limpia = obra.validar(o, a["pistas"])
+            casa = (a["tema"]["tonica"], obra.escala_base(a["tema"]["escala"]))
+            if (limpia["casa"]["tonica"], limpia["casa"]["escala"]) != casa:
+                limpia = obra.remapear(limpia, *casa)
+            foco = datos.get("foco")
+            foco = tuple(str(x) for x in foco) if isinstance(foco, list) and len(foco) == 2 else None
+            listo, hecho = obra.compilar(limpia, a, cfg, foco)
+            listo = estudio.validar(listo)
+            listo["obra"]["huella"] = obra.huella(listo)
+            return listo, hecho, foco
+
+        def _obra_mirar(self, listo, hecho, foco, vistos):
+            res = {"suena": obra.para_la_pantalla(ctx.estudio, listo, hecho, vistos), "casa": listo["obra"]["casa"]}
+            if foco:
+                with ctx.candado:
+                    cfg = ctx.config
+                res["foco"] = {"escena": foco[0], "fila": foco[1], "notas": hecho["crudas"], "mapa": obra.mapa(listo["obra"], listo, foco[0], foco[1], cfg)}
+            return res
+
+        def _obra_guardar(self, datos):
+            """{obra, rev, tema?, pistas? ({id: cambios}), foco? [escena, fila], vistos?}: genera lo que falte, lo pone a sonar
+            sin cortar el reloj, lo guarda y devuelve lo que cambió en pantalla."""
+            with ctx.preparando:
+                with ctx.candado:
+                    base = ctx.estudio.arreglo
+                if int(datos.get("rev", -1)) != base.get("rev", 0) and not datos.get("forzar"):
+                    return self._json({"ok": False, "recargar": True, "error": "El tema cambió en otra pantalla"})
+                listo, hecho, foco = self._obra_armar(datos.get("obra"), datos, base)
+                listo["rev"] = base.get("rev", 0)
+                self._guardar_preparado(listo, lambda: self._obra_mirar(listo, hecho, foco, datos.get("vistos") if isinstance(datos.get("vistos"), dict) else {}))
+
+        def _obra_ver(self, datos):
+            """Lo que hay en pantalla sin cambiar nada (al abrir la página, o al elegir otra pista)."""
+            with ctx.candado:
+                base = ctx.estudio.arreglo
+            if not base.get("obra"):
+                raise ValueError("Este tema todavía no está en la pantalla nueva")
+            listo, hecho, foco = self._obra_armar(base["obra"], {"foco": datos.get("foco")}, base)
+            self._json({"ok": True, "rev": base.get("rev", 0), **self._obra_mirar(listo, hecho, foco, datos.get("vistos") if isinstance(datos.get("vistos"), dict) else {})})
+
+        def _obra_crear(self, datos):
+            """{de: «este» | «nuevo», tema?, forma?}: pasa el tema abierto a escenas, o empieza uno. El de antes queda en Temas."""
+            with ctx.preparando:
+                with ctx.candado:
+                    a, cfg = copy.deepcopy(ctx.estudio.arreglo), copy.deepcopy(ctx.config)
+                copia = ""
+                if a.get("regiones") or a.get("clips") or a.get("taller"):
+                    copia = f"{a['tema']['nombre'][:30]} (antes)"
+                    estudio.guardar_tema(copy.deepcopy(a), copia)
+                if datos.get("de") == "este":
+                    a = obra.con_kit(a, cfg)
+                    idea, base = obra.desde_arreglo(a), a
+                else:
+                    base = obra.con_kit(estudio.validar(estudio.nuevo(cfg)), cfg)
+                    base["tema"] = estudio.validar_tema({**base["tema"], "nombre": "Tema nuevo", **(datos.get("tema") if isinstance(datos.get("tema"), dict) else {})})
+                    forma = [(str(x.get("nombre", ""))[:32], x.get("compases", 16), str(x.get("tipo", ""))[:16], x.get("energia", 0.5)) for x in datos.get("forma") or [] if isinstance(x, dict)]
+                    idea = obra.nueva(base["tema"], base["pistas"], forma or obra.FORMA)
+                listo, _, _ = self._obra_armar(idea, {}, base)
+                with ctx.candado:
+                    listo["rev"] = (ctx.estudio.arreglo or {}).get("rev", 0)
+                self._guardar_preparado(listo, lambda: {"copia": copia})
+
+        def _obra_ir(self, datos):
+            """El loop y dónde sigue: {loop: [desde, hasta] en compases o null, saltar?: compás, sonar?: bool}."""
+            with ctx.candado:
+                e = ctx.estudio
+                lp = datos.get("loop")
+                if isinstance(lp, list) and len(lp) == 2:
+                    d = max(0, int(lp[0]))
+                    e.arreglo["loop"] = {"activo": True, "desde": d, "hasta": max(d + 1, int(lp[1]))}
+                elif "loop" in datos:
+                    e.arreglo["loop"] = dict(e.arreglo.get("loop") or {"desde": 0, "hasta": 8}, activo=False)
+                if datos.get("saltar") is not None:
+                    c = max(0, int(datos["saltar"]))
+                    e.arreglo["desde"] = c
+                    if e.activo and e.corriendo:
+                        e.soltar(ctx.motor._enviar_crudo)
+                        e.pos = c * estudio.TICKS_POR_COMPAS + e.pos % estudio.TICKS_POR_COMPAS      # sigue en el mismo punto del compás
+                        e.dac_ult = e.pos - 1
+                        e.preparar = True
+                if e.escucha:
+                    e.escucha = None
+                    e.compilar()
+            if datos.get("sonar") is not None:
+                return self._estudio_modo({"activo": bool(datos["sonar"])})
+            with ctx.candado:
+                self._json(dict(self._estado_estudio(), ok=True))
+
+        def _obra_probar(self, datos):
+            """Varias seeds de una receta para elegir mirando y escuchando: {fila, r, compases, seeds, arm?}."""
+            fila, c = str(datos.get("fila", "")), max(1, min(32, int(datos.get("compases", 4))))
+            r = obra._receta(datos.get("r"))
+            seeds = [str(x)[:24] for x in (datos.get("seeds") or [])][:16]
+            with ctx.candado:
+                cfg, a = copy.deepcopy(ctx.config), ctx.estudio.arreglo
+            casa = (a.get("obra") or {}).get("casa") or {"tonica": a["tema"]["tonica"], "escala": obra.escala_base(a["tema"]["escala"])}
+            t = obra.Taller(cfg, casa)
+            arm = datos.get("arm") if isinstance(datos.get("arm"), dict) and fila == "pads" else None
+            for _ in range(2):
+                salen = [t.notas(fila, {**r, "seed": s}, c, arm) for s in seeds]
+                if not t.resolver():
+                    break
+            tipo = obra.tipo_de(fila)
+            self._json({"ok": True, "seeds": [{"seed": s, "notas": [[x, n + 12 * r["oct"], v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, c, tipo)]} for s, ns in zip(seeds, salen)]})
+
+        def _obra_idea(self, datos):
+            """Las ideas de siempre (sección, otro ritmo, todo nuevo) sobre una receta."""
+            fila, r = str(datos.get("fila", "")), obra._receta(datos.get("r"))
+            self._estudio_idea({"motor": fila, "ajustes": obra.ajustes_de(obra.tipo_de(fila), r, fila), "modo": datos.get("modo"), "perfil": datos.get("perfil") or "groove",
+                                "variante": datos.get("variante") or 1, "evitar": datos.get("evitar") or []})
+
+        def _guardar_preparado(self, nuevo, mas=None):
             def viejo():
                 return nuevo["rev"] < (ctx.estudio.arreglo or {}).get("rev", 0)
 
@@ -1978,7 +2125,7 @@ def crear_servidor(ctx, puerto):
                             if b >= 0 and a != b:
                                 ctx.motor._enviar_crudo(p["salida"], "control_change", p["canal"] - 1, bateria.CC_SAMPLE[k + 1], b)
             estudio.escribir(nuevo)
-            self._json({"ok": True, "rev": nuevo["rev"]})
+            self._json({"ok": True, "rev": nuevo["rev"], **(mas() if mas else {})})
 
         def _estudio_capturar(self, datos):
             """Lo que toca un motor (sec0…, bajo, pads) en una parte del tema, como clip."""
