@@ -91,6 +91,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         self.conductor = forma.Conductor()
         self.director = Director()
         self.origen_frase = 0       # al generar un clip: los compases de arranque que se descartan
+        self.avance = 0             # y los que el patrón ya lleva repitiéndose en su escena (goa/obra.py, `avance_de`)
         self.origen_progresion = 0  # compás donde parte la progresión de los pads
         self.puente = None          # (tonalidad nueva, base de los pads, paso del cambio) durante un acorde puente
         self.version_base = 0       # sube cuando la canción cambia de parte (la app se recarga)
@@ -1208,10 +1209,11 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     if previos.get(numero) != valor:
                         previos[numero] = valor
                         self.enviar(s.salida, "control_change", s.canal, numero, valor)
-            if s.respuesta_par and (paso // 16) % 2 == 1 and paso % 16 >= 12 and p["suena"]:
+            en_escena = paso // 16 - self.origen_frase + self.avance     # el compás de la escena, también con un patrón corto
+            if s.respuesta_par and en_escena % 2 == 1 and paso % 16 >= 12 and p["suena"]:
                 # Respuesta en el compás par: el último tiempo del 2.º compás de cada par toma
                 # otras notas (♭7, 5.ª, ♭3, octava, ♭2), distintas cada par y repetibles.
-                vuelta = (paso // 32) % 4
+                vuelta = (en_escena // 2) % 4
                 if azar_fijo(f"{s.seed}:par:{vuelta}:{paso % 16}") < s.respuesta_par:
                     grados = GRADOS_PAR
                     p = dict(p, grado=grados[int(azar_fijo(f"{s.seed}:par-g:{vuelta}:{paso % 16}") * len(grados))])
@@ -1240,7 +1242,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                 corte = s.corte(self._en_frase(s, paso), i)
             if s.gestos and de_canon is None and not s.poli:
                 # Los gestos de la seed: algo distinto en cada compás de la frase de 8.
-                gesto = s.gesto(paso // s.pulso // 16 - (self._origen_turno() + self.origen_frase) // s.pulso, paso // s.pulso % 16)
+                gesto = s.gesto(paso // s.pulso // 16 - (self._origen_turno() + self.origen_frase - s.avance) // s.pulso, paso // s.pulso % 16)
                 if gesto:
                     p = dict(p, **gesto)
             if (raiz is None or not s.activa or (not forzado and (celda == "-" or not pasa
@@ -1258,7 +1260,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
                     p = dict(p, grado=p["al"][int(azar_fijo(clave) * len(p["al"])) % len(p["al"])])
             if self._respira(s, paso, i):
                 continue  # deslices: la nota anterior se sostiene sobre esta raíz
-            if s.turno and not self._en_su_turno(s.turno, paso // 16 - self._origen_turno()):
+            if s.turno and not self._en_su_turno(s.turno, en_escena - self._origen_turno()):
                 s.slide_previo = False
                 continue   # Yantra 2 · turno: la pregunta y la respuesta se reparten los compases
             atacan = [r.toco for r in refs if r is not None and r.toco is not None]
@@ -1721,7 +1723,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
 
     def _en_frase(self, s, paso):
         """Pasos (del patrón) desde que parte la frase de 8 compases."""
-        return (paso - 16 * (self._origen_turno() + self.origen_frase)) // s.pulso
+        return (paso - 16 * (self._origen_turno() + self.origen_frase - (s.avance if s.gestos else 0))) // s.pulso
 
     def _ultima_antes_del_cambio(self, s, paso, falta):
         """True si ninguna otra nota de la secuencia suena antes del cambio de acorde."""

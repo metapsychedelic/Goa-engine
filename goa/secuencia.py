@@ -354,9 +354,19 @@ class Secuencia:
             self.roll_vuelta = k
             self.patron = generador.roll_patron(self.roll)[0] if k == 0 else [dict(p) for p in todas[k]]
 
+    avance = 0      # al generar un clip: compases que el patrón ya lleva repitiéndose en su escena
+
     def evolucionar(self, compas):
-        """Al empezar cada compás. Con Déjà vu, la evolución de siempre trabaja sobre el
-        patrón propio y lo que suena es su variante para esta vuelta."""
+        """Al empezar cada compás. Un patrón corto que se repite en una escena se genera vuelta por vuelta: con `avance`,
+        cada una parte con todo lo que la secuencia ya cambió antes (mutación, respuestas, Déjà vu)."""
+        if self.avance and compas == 0:
+            for c in range(self.avance):
+                self._al_compas(c)
+        self._al_compas(compas + self.avance)
+
+    def _al_compas(self, compas):
+        """Con Déjà vu, la evolución de siempre trabaja sobre el patrón propio y lo que suena es su variante
+        para esta vuelta."""
         dv = self.dejavu if self.estilo != "roll" and not self.bloqueada else None
         if dv is None or getattr(self, "_director_patron", None) is not None:
             if dv is None and self.dejavu_base is not None:

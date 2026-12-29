@@ -2136,7 +2136,8 @@ def crear_servidor(ctx, puerto):
                 if not t.resolver():
                     break
             tipo = obra.tipo_de(fila)
-            self._json({"ok": True, "seeds": [{"seed": s, "notas": [[x, n + 12 * r["oct"], v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, c, tipo)]} for s, ns in zip(seeds, salen)]})
+            self._json({"ok": True, "seeds": [{"seed": s, "notas": [[x, n + 12 * r["oct"], v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, c, tipo)],
+                                               **({"filtro": ns.filtro} if getattr(ns, "filtro", ()) else {})} for s, ns in zip(seeds, salen)]})
 
         def _obra_idea(self, datos):
             """Las ideas de siempre (sección, otro ritmo, todo nuevo) sobre una receta."""

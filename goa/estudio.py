@@ -1992,12 +1992,14 @@ def _largo_escrito(c, motor_id):
         return 0
 
 
-def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None, lead=None):
+def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, desde_bloque=0, pura=False, en_parte=None, lead=None, avance=0):
     """Las notas que toca `motor_id` (sec0…, bajo, pads) durante `compases` compases.
 
     Devuelve un clip {nombre, origen, compases, notas}. Simula el motor con la nota larga
     sostenida (como la Circuit), descarta el primer compás (arranque) y toma los siguientes.
-    `lead`: {notas, compases} del clip con que conversa el bajo (si su «conversa» está sobre 0)."""
+    `lead`: {notas, compases} del clip con que conversa el bajo (si su «conversa» está sobre 0).
+    `avance`: compases que ese patrón ya lleva repitiéndose en la escena: lo que cambia con el tiempo sigue desde ahí.
+    Si el motor mueve su filtro, el clip trae la curva en `filtro`: [[pulso, valor]]."""
     from .motor import Motor
     compases = _num(compases, 4, 1, MAX_COMPASES_CLIP)
     c = config_de_parte(cfg, parte)
@@ -2071,7 +2073,10 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     def enviar(sal, tipo, ch, n, v):
         if "m" in ref and sal == salida and ch == canal0 and tipo in ("note_on", "note_off"):
             eventos.append((ref["m"].tick, tipo if (tipo == "note_on" and v > 0) else "note_off", n, v))
+        elif "m" in ref and sal == salida and ch == canal0 and tipo == "control_change" and n == cc_suyo:
+            filtro.append((ref["m"].tick, int(v)))
 
+    filtro, cc_suyo = [], _cc_del_filtro(c, motor_id)
     m = Motor(c, enviar)
     ref["m"] = m
     if bloque is not None and not pura and bloque["modo"] == "progresion" and bloque.get("acordes"):
@@ -2086,6 +2091,7 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     if motor_id == "bajo":
         m.lead_externo = _lead_de_clip(lead, previos, bloque["tono"] if bloque else 0)
     m.start()
+    _avanzar(m, max(0, int(avance or 0)), previos - en)
     total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):
         m.reloj()
@@ -2136,10 +2142,38 @@ def capturar(cfg, motor_id, compases=4, parte=None, ajustes=None, armonia=None, 
     return {"contexto": contexto, "nombre": " · ".join(x for x in (estilo or nombre, nombre_parte, f"{compases}c") if x),
             "origen": f"{motor_id}" + (f"@{parte}" if parte is not None else ""),
             "motor": motor_id, "parte": nombre_parte, "estilo": estilo, "seed": str(sec.get("seed", "")),
-            "fav": False, "compases": compases, "frase": frase, "notas": res}
+            "fav": False, "compases": compases, "frase": frase, "notas": res, **_curva_del_filtro(filtro, inicio, fin)}
 
 
-def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
+def _cc_del_filtro(c, motor_id):
+    """El CC con que ese motor mueve su filtro mientras toca (los leads, Gemini, un piano roll con curva y el bajo)."""
+    if motor_id == "bajo":
+        return int(c["bajo"].get("filtro_cc", 74))
+    return int(c["secuencia"][int(motor_id[3:])].get("cc_filtro", 74)) if motor_id.startswith("sec") else None
+
+
+def _curva_del_filtro(eventos, inicio, fin):
+    """{"filtro": [[pulso, valor]]} con lo que el motor movió su filtro en el clip, o nada si lo dejó quieto."""
+    antes = [v for t, v in eventos if t <= inicio]
+    puntos = {t - inicio: v for t, v in eventos if inicio < t < fin}
+    if antes:
+        puntos[0] = antes[-1]
+    elif puntos:
+        puntos.setdefault(0, puntos[min(puntos)])
+    return {"filtro": [[t, puntos[t]] for t in sorted(puntos)]} if len(set(puntos.values())) > 1 else {}
+
+
+def _avanzar(m, avance, arranque):
+    """Pone los motores en el compás de la escena donde va esta vuelta del patrón."""
+    m.avance = m.bajo.avance = avance
+    m.bajo.reiniciar_filtro(arranque - avance)      # el filtro automático del bajo parte cerrado con la escena
+    if m.bajo.alta:
+        m.bajo.alta.avance = avance
+    for s in m.secuencias:
+        s.avance = avance
+
+
+def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None, avance=0):
     """Las notas de varios motores tocando juntos en una sola simulación (como suenan en vivo), para que
     la Relación entre secuencias (goa/vinculo.py) los haga escucharse. `pedidos`: [{motor, ajustes}];
     `vinculo_cfg`: {roles: {motor: papel}, estilo, seed, densidad, registro, encuentro…}. Pura: con la
@@ -2205,11 +2239,17 @@ def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
         if "m" in ref and tipo in ("note_on", "note_off"):
             for m in por_canal.get((sal, ch), ()):
                 eventos[m].append((ref["m"].tick, tipo if (tipo == "note_on" and vel > 0) else "note_off", n, vel))
+        elif "m" in ref and tipo == "control_change":
+            for m in por_canal.get((sal, ch), ()):
+                if n == ccs[m]:
+                    filtros[m].append((ref["m"].tick, int(vel)))
 
+    filtros, ccs = {m: [] for m in mids}, {m: _cc_del_filtro(c, m) for m in mids}
     mo = Motor(c, enviar)
     ref["m"] = mo
     mo.origen_frase = previos
     mo.start()
+    _avanzar(mo, max(0, int(avance or 0)), previos)
     total = (compases + previos) * TICKS_POR_COMPAS
     for tick in range(total):
         mo.reloj()
@@ -2241,7 +2281,7 @@ def capturar_juntas(cfg, pedidos, compases=4, vinculo_cfg=None, armonia=None):
                 lista.append([0, n, v0, min(t0 + dur, fin) - inicio])
         if bloque is not None and bloque["tono"]:
             lista = [[t, max(0, min(127, n + bloque["tono"])), v, d] for t, n, v, d in lista]
-        res[m] = {"notas": sorted(lista), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1,
+        res[m] = {"notas": sorted(lista), **_curva_del_filtro(filtros[m], inicio, fin), "frase": frase_de(c, m), "compartido": len(por_canal[(motores[m][2], motores[m][3] - 1)]) > 1,
                   "contexto": ({"tonica": bloque["tonica"], "escala": c["musica"]["escala"], "tono": bloque["tono"],
                                 "raices": [0] * compases, "pura": True} if bloque is not None else None)}
     return res

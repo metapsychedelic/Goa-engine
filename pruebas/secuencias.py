@@ -98,14 +98,14 @@ def main():
               if (rs.length) casos.push([pa, n, k, rs]);
             }
           }
-          const arm = fila === 'pads' ? Object.assign({tonica: D.tema.tonica, escala: D.tema.escala}, T.arm) : undefined, notas = async (r) => JSON.stringify((await api('/api/obra/probar', {fila, r, compases: 16, seeds: [r.seed, '77F0-1E2D', '9C3A-0B11'], arm})).seeds.map((x) => x.notas));
+          const arm = fila === 'pads' ? Object.assign({tonica: D.tema.tonica, escala: D.tema.escala}, T.arm) : undefined, notas = async (r) => JSON.stringify((await api('/api/obra/probar', {fila, r, compases: 16, seeds: [r.seed, '77F0-1E2D', '9C3A-0B11'], arm})).seeds.map((x) => [x.notas, x.filtro]));
           const ref = await notas(base), muertos = []; let j = 0;
           await Promise.all(Array.from({length: 4}, async () => { while (j < casos.length) { const [pa, n, k, rs] = casos[j++]; if (k === undefined && ['Estilo', 'Para', 'Todos', 'Tipo', 'Clip', 'Traer'].includes(n)) continue; let ok = false; for (const r of rs) if (await notas(r) !== ref) { ok = true; break; } if (!ok) muertos.push(`${pa}: ${n}`); } }));
           return {n: casos.length, muertos, fuera, gris, notas: JSON.parse(ref)[0].length};
         }; }""")
-        PADRES = {"sec0": {"dejavu": True, "acentos_ciclo": 3, "operadores": 1, "poli": True, "eco": "3/16", "raga": "hijaz", "semitono": 1, "mutacion": 0.8, "cierre": "corrida"}, "bajo": {"dejavu": True, "evolucion": 0.8, "remate_largas": 1}, "pads": {"pulso": 2}}
+        PADRES = {"sec0": {"dejavu": True, "acentos_ciclo": 3, "operadores": 1, "poli": True, "eco": "3/16", "raga": "hijaz", "semitono": 1, "mutacion": 0.8, "cierre": "corrida"}, "bajo": {"dejavu": True, "evolucion": 0.8, "remate_largas": 1, "filtro": True}, "pads": {"pulso": 2}}
         HIJOS = {"sec0": ["dejavu_valor", "dejavu_largo", "dejavu_cambio", "dejavu_que", "poli_ritmo", "poli_notas", "poli_avance", "eco_repeticiones", "eco_caida", "eco_huecos", "ornamentos", "semitono_vecina", "mutar_cada", "acentos_octava", "fusas_frase", "cierre_a", "cierre_frase", "cierre_largo", "cierre_cuanto"],
-                 "bajo": ["dejavu_valor", "dejavu_largo", "dejavu_cambio", "dejavu_que", "mutar_cada", "remate_largo"], "pads": ["ritmo", "golpe"]}
+                 "bajo": ["dejavu_valor", "dejavu_largo", "dejavu_cambio", "dejavu_que", "mutar_cada", "remate_largo", "filtro_forma", "filtro_ciclo", "filtro_min", "filtro_max", "filtro_nota"], "pads": ["ritmo", "golpe"]}
         INT = js("Controles.INTENCIONES.filter((x) => x[1] !== 'biblioteca')")
         lista = [("sec0", x[0], x[1], {"figura": (x + [None])[2] or "auto", **({"lead_tipo": x[3]} if len(x) > 3 and x[3] else {})}) for x in INT] + [("sec0", x, "psytrance", {"figura": x}) for x in ("arpegio", "pulsos", "espacio", "tresillo", "puntillo", "auto")] + [("sec0", "Acordes", "clasico", {"figura": "acordes"}), ("sec0", "Marbles", "marbles", {}), ("sec0", "Psy chill", "psy_chill", {})]
         lista += [("bajo", e, e, {}) for e, _ in js("Controles.estilos('bajo')")] + [("pads", "Pads", "", {})]

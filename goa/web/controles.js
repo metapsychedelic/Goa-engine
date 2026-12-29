@@ -112,7 +112,7 @@ function extraFigura(t, o) {
     ["leadpsy_largas", "Largas (nunca pegadas)", 0.5], ["leadpsy_variacion", "Hipnosis ↔ creatividad", 0.5],
     ["leadpsy_caidas", "Caídas de tono", 0.5],
     ["leadpsy_respiros", "Respiros", "auto", [["auto", "Auto (pocos en la locura)"], ["sin", "Sin"], ["pocos", "Pocos"], ["varios", "Varios"], ["muchos", "Muchos"]]],
-    ["leadpsy_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];
+    ["leadpsy_filtro", "Abre el filtro solo", true, [[true, "Sí"], [false, "No"]]]];
   if (t.estilo === "psytrance" && fig === "melodia" && (t.control || {}).lead_tipo === "noventa") return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
     ["lead90_ritmo", "Ritmo", "sincopado", [["sincopado", "Sincopado (esquiva el bombo)"], ["straight", "Straight (en el tiempo)"], ["loco", "Locura psy (mezcla todo)"]]],
@@ -124,7 +124,7 @@ function extraFigura(t, o) {
     ["lead90_ciclo", "La célula gira", 1, [[1, "Cada compás (A A' A B estricto)"], [2, "2 compases (espiral)"], [4, "4 compases (espiral larga)"]]],
     ["lead90_pedal", "Pedal en la raíz", 0.4, null, 60], ["lead90_saltos", "Saltos +12 / +24", 0.6], ["lead90_tonica", "Largas y fuertes a la tónica", 0.75, NIVELES_TONICA],
     ["lead90_silencio", "Silencios (delay 3/16)", 0.25, null, 45], ["lead90_slides", "Slides (glide)", 0.25, null, 50],
-    ["lead90_fusas", "Doble golpe en fusas", 0.12, null, 40], ["lead90_filtro", "Abre el filtro (CC)", true, [[true, "Sí, en vivo"], [false, "No"]]]];
+    ["lead90_fusas", "Doble golpe en fusas", 0.12, null, 40], ["lead90_filtro", "Abre el filtro solo", true, [[true, "Sí"], [false, "No"]]]];
   if (t.estilo === "psytrance" && fig === "melodia" && o.lead_tipo) return [
     ["lead_tipo", "Tipo de lead", "auto", [["auto", "La elige la seed"], ...o.lead_tipo]],
     ["lead_tension", "Tensión", 0.3],

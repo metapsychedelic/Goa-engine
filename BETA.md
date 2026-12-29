@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Lo que cambia con el tiempo y los filtros (0.300.0)
+
+- [ ] Secuencia → Frase → Muta las notas al 30 %, con patrón de 4 u 8: ¿se siente que avanza sin perder la idea?
+- [ ] Un patrón de 2 o 4 con «Vida de la frase» al 50 %: ¿gusta que ya no se repita igual, o prefieres 0 % de fábrica?
+- [ ] Lead 90s y Lead Psy: ¿se oye abrir el filtro en tu sinte? ¿El rango (46 a 127) le queda bien a tu patch?
+- [ ] Bajo → Idea → Filtro automático: Se abre / Ola, 16 y 32 compases. ¿Ayuda «Golpe en cada nota» o ensucia?
+- [ ] Al salir de una escena con filtro, ¿el sinte queda bien en la siguiente?
+
 ## Recorridos de tónica probados (0.297.0)
 
 - [ ] Bloque de Tónica → Recorridos que calzan: pásalos con ‹ › mientras suena. ¿Cuáles sirven y cuáles sobran?

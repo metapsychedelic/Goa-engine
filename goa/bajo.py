@@ -343,6 +343,7 @@ class Bajo:
         self.densidad = _fraccion(cfg.get("densidad", 1.0))
         self.aires = _fraccion(cfg.get("aires", 0.0))       # silencios propios de la seed, por tiempos completos
         self.origen_frase = 0                               # al generar un clip: los compases de arranque
+        self.avance = 0                                     # y los que el patrón ya lleva repitiéndose en su escena
         self._aires_de = (None, {})
         self.swing = max(0.0, min(0.5, float(cfg.get("swing", 0.0))))
         self.slide = _fraccion(cfg.get("slide", 0.0))
@@ -479,6 +480,12 @@ class Bajo:
         """Llamado al inicio de cada compás: cada `mutar_cada` compases puede cambiar un golpe."""
         if self.alta is not None:
             self.alta.evolucionar(compas)
+        if self.avance and compas == 0:
+            for c in range(self.avance):
+                self._al_compas(c)
+        self._al_compas(compas + self.avance)
+
+    def _al_compas(self, compas):
         if compas <= self.mutado_hasta:
             return
         self.mutado_hasta = compas
@@ -534,7 +541,7 @@ class Bajo:
         variante para el compás (repetida de uno que ya sonó o nueva)."""
         if self.dejavu is None or self.dejavu_cambio <= 0:
             return self.patron
-        k = self.dejavu.variante(max(0, compas))
+        k = self.dejavu.variante(max(0, compas + self.avance))
         if k == 0:
             return self.patron
         clave = (k, tuple(sorted(self.patron.items())))
@@ -614,6 +621,7 @@ class Bajo:
         if not self.zenon or self.estilo not in ESTILOS_NOTA_LARGA:
             return False
         largo = self.frase if self.frase > 1 else 4
+        compas += self.avance
         if compas % largo != largo - 2:
             return False
         return random.Random(f"bajo:{self.seed}:zenon:{compas // largo}").random() < self.zenon

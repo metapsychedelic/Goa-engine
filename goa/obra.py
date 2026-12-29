@@ -135,6 +135,9 @@ def _secuencia(q, largo):
     if isinstance(fj, dict):          # notas tal cual (traídas del tema de antes o tocadas): mandan hasta cambiar la receta
         c = _n(fj.get("compases"), 8, 1, 256)
         res["fijo"] = {"compases": c, "notas": _notas(fj.get("notas"), c), "contexto": estudio.validar_contexto(fj.get("contexto"))}
+        curva = estudio.validar_auto({"0": fj.get("filtro")}).get("0")
+        if curva:                                    # el filtro que movía el motor al congelar
+            res["fijo"]["filtro"] = curva
         if fj.get("dens") is not None:               # densidad y largo sobre esas mismas notas, sin botarlas
             res["fijo"]["dens"] = _n(fj["dens"], 100, 0, 100)
         if isinstance(fj.get("suelta"), dict):       # lo que ya traían puesto (octava…), para cuando se vuelva a generar
@@ -387,7 +390,34 @@ def _motor(pid, r):
     return "bajo" if tipo_de(pid) == "sec" and r["estilo"] == "goa90_alta" else pid
 
 
-def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None):
+SIN_VIDA = ("goapsy", "psygoa", "biblioteca")      # traen su propia frase: no mutan ni tienen gestos
+
+
+def avance_de(tipo, r, en):
+    """Desde qué compás sigue una vuelta del patrón que empieza en el compás `en` de la escena: 0 si se repite igual.
+    Lo que cambia con el tiempo (mutación, Déjà vu, la vida de la frase, los turnos, el filtro automático…) seguía la
+    cuenta en la app; aquí el patrón se genera una vez y se repetía desde cero en cada vuelta."""
+    a = {**(r.get("extra") or {}), **(r.get("control") or {})}
+    if not en or tipo not in ("sec", "bajo"):
+        return 0
+    if tipo == "bajo":
+        sigue = r["estilo"] != "roll" and (a.get("evolucion") or a.get("dejavu") or a.get("filtro") or (a.get("zenon") and r["estilo"] == "zenon"))
+        return en if sigue else 0
+    if r["estilo"] in SIN_VIDA or r["estilo"] == "goa90_alta":
+        return 0
+    escrita = _con_pasos(r) or r["estilo"] == "roll"
+    if not escrita and (a.get("mutacion") or a.get("mutacion_ritmo") or a.get("dejavu")):
+        return en
+    vida = not escrita and float(a.get("gestos", 0.5) or 0) > 0
+    return en % (8 * max(1, int(a.get("pulso") or 1))) if vida or a.get("respuesta_par") or a.get("turno") else 0
+
+
+class Notas(list):
+    """Las notas de un trozo, con la curva de filtro que tocó el motor (si movió la suya)."""
+    filtro = ()
+
+
+def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None, avance=0):
     """Los argumentos de `estudio.capturar` y lo que va después (densidad, largo de nota, octava)."""
     tipo, motor = tipo_de(pid), _motor(pid, r)
     aj = ajustes_de(tipo, r, motor)
@@ -410,13 +440,15 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None):
         gate = (r.get("control") or {}).get("gate")
         gate = None if gate is None or abs(gate - 0.55) < 0.01 else gate
     aj["seed"] = r["seed"] or "1"
-    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None), (dens, gate, genera != motor, r["seed"])
+    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None, avance), (dens, gate, genera != motor, r["seed"])
 
 
 def terminar(clip, compases, luego):
     dens, gate, baja, seed = luego
     notas = [[t, max(0, n - 12), v, d] for t, n, v, d in clip["notas"]] if baja else clip["notas"]
-    return estudio.exacto(notas, compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, clip.get("frase", 0))
+    res = Notas(estudio.exacto(notas, compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, clip.get("frase", 0)))
+    res.filtro = clip.get("filtro") or ()
+    return res
 
 
 class Taller:
@@ -430,22 +462,22 @@ class Taller:
     def base(self):
         return {"desde": 0, "compases": 256, **self.casa, "guia": "solo", "modo": "progresion"}
 
-    def clave(self, pid, r, compases, arm, en, lead):
+    def clave(self, pid, r, compases, arm, en, lead, avance=0):
         util = {k: r.get(k) for k in ("seed", "estilo", "dens", "extra")}
         util["control"] = {k: v for k, v in (r.get("control") or {}).items() if k not in CIERRE}
-        return _huella("g", self.hcfg, pid, util, compases, arm, en, lead)
+        return _huella("g", self.hcfg, pid, util, compases, arm, en, lead, avance)
 
-    def notas(self, pid, r, compases, arm=None, en=0, lead=None):
+    def notas(self, pid, r, compases, arm=None, en=0, lead=None, avance=0):
         """[[t, nota, vel, dur]], o None si todavía no está (queda pedido)."""
         arm = arm or self.base()
         if not ((r.get("control") or {}).get("conversa")):
             lead = None
-        k = self.clave(pid, r, compases, arm, en, lead)
+        k = self.clave(pid, r, compases, arm, en, lead, avance)
         with _llave:
             if k in _memo:
                 _memo.move_to_end(k)
                 return _memo[k]
-        self.faltan[k] = (pid, r, compases, arm, en, lead)
+        self.faltan[k] = (pid, r, compases, arm, en, lead, avance)
         return None
 
     def resolver(self):
@@ -611,6 +643,18 @@ AJUSTAN = {"dens", "oct", "patch", "filtro", "reso", "calla", "motivo", "ambito"
 
 
 def fijas(q, r=None, a=0, L=None):
+    """Las notas fijas (`_fijas`) con la curva de filtro que tenían al congelarlas."""
+    res, P = Notas(_fijas(q, r, a, L)), q["fijo"]["compases"]
+    pts = q["fijo"].get("filtro") or []
+    if L is not None and pts:                        # el trozo de un tramo: entra con el valor que llevaba
+        pts = [[t + k * P * COMPAS - a * COMPAS, v] for k in range(a // P, (a + L - 1) // P + 1) for t, v in pts]
+        antes = [v for t, v in pts if t <= 0]
+        pts = ([[0, antes[-1]]] if antes else []) + [x for x in pts if 0 < x[0] < L * COMPAS]
+    res.filtro = pts
+    return res
+
+
+def _fijas(q, r=None, a=0, L=None):
     """Las notas fijas de una secuencia con su densidad y su largo. Con `L`: el trozo de `L` compases desde `a`, para un
     tramo que solo ajusta (densidad, largo, octava…) y no trae idea propia."""
     f = q["fijo"]
@@ -645,8 +689,10 @@ def tramos_de(q, compases):
     return res
 
 
-def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None):
-    """Una secuencia a lo largo de su escena. `pide(receta, compases, donde)` da las notas de un trozo o None.
+def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None, filtros=None, grupo=None):
+    """Una secuencia a lo largo de su escena. `pide(receta, compases, donde, avance)` da las notas de un trozo o None
+    (`avance` solo en las vueltas que siguen cambiando, `avance_de`). `filtros`: ahí deja las curvas de filtro de los
+    motores, [(compás, hasta, curva)]. `grupo(compás)`: con Relación, el avance lo deciden entre todas.
     Devuelve ([[t, nota, vel, dur]], notas del editor o None, ¿faltan?)."""
     sal, ids, falta, calla = [], [], False, []
     P = q["r"]["comp"] or compases
@@ -675,6 +721,16 @@ def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None):
             return notas, r
         return con_cierres(notas, r, P, en, compases, pide), {**r, "motivo": 0}
 
+    def de_vuelta(primera, r, en, P, donde):
+        """Las notas de la vuelta que empieza en `en`: las de la primera, o las suyas si la secuencia ya cambió."""
+        av = 0 if q.get("fijo") else grupo(en) if grupo and r is q["r"] else avance_de(tipo, r, en)
+        return pide(r, P, donde, av) if av else primera
+
+    def filtra(ns, a, b, en):
+        """La curva del motor entre los compases `a` y `b`; `en`: dónde empieza esta vuelta."""
+        if filtros is not None and getattr(ns, "filtro", ()):
+            filtros.append((a, b, [[t + en * COMPAS, v] for t, v in ns.filtro]))
+
     def poner(xs, r, en, L, vuelta, tm):
         o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
         for i, t, n, v, d, h in xs:
@@ -699,20 +755,24 @@ def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None):
             if base is None:
                 notas = fijas(q) if q.get("fijo") else pide(r, P, a if tipo == "pads" else 0)
                 if notas is None:
-                    falta, base = True, []
-                else:
-                    base = notas if cierra else trozo(notas, q["ed"], r, P, tipo)
+                    falta, notas = True, []
+                base, listo = notas, trozo(notas, q["ed"], r, P, tipo)
             ed_ = q["ed"]
             c = a
             while c < b:                             # el patrón sigue su cuenta desde el 1 de la escena, también después de un tramo
                 en = c // P * P
                 hasta = min(b, en + P)
-                vuelta = base
+                suyas = de_vuelta(base, r, en, P, 0)
+                if suyas is None:
+                    falta, suyas = True, []
+                filtra(suyas, c, hasta, en)
                 if cierra:
-                    ns, rr = cerrado(base, r, en, P)
+                    ns, rr = cerrado(suyas, r, en, P)
                     if ns is None:
                         falta, ns = True, []
                     vuelta = trozo(ns, ed_, rr, P, tipo)
+                else:
+                    vuelta = listo if suyas is base else trozo(suyas, ed_, r, P, tipo)
                 xs = [(i, t - (c - en) * COMPAS, n, v, d, h) for i, t, n, v, d, h in vuelta if (c - en) * COMPAS <= t < (hasta - en) * COMPAS]
                 for i, t, n, v, d, h in xs:
                     o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
@@ -742,10 +802,15 @@ def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None):
                 falta = True
                 continue
             ed_ = tm["ed"]
-            xs = None if cierra else trozo(notas, ed_, r, PT, tipo)
+            primera = None if cierra else trozo(notas, ed_, r, PT, tipo)
             for k in range(0, L, PT):
+                suyas = de_vuelta(notas, r, k, PT, a)
+                if suyas is None:
+                    falta, suyas = True, []
+                filtra(suyas, a + k, min(b, a + k + PT), a + k)
+                xs = primera if suyas is notas else None if cierra else trozo(suyas, ed_, r, PT, tipo)
                 if cierra:
-                    ns, rr = cerrado(notas, r, a + k, PT)
+                    ns, rr = cerrado(suyas, r, a + k, PT)
                     if ns is None:
                         falta, ns = True, []
                     xs = trozo(ns, ed_, rr, PT, tipo)
@@ -906,8 +971,9 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     arms = {e["id"]: armonias(obra, e, tema) for e in obra["escenas"]}
     escenas = obra["escenas"]
 
-    def juntas(e):
-        """Con la Relación prendida, las secuencias de la escena se generan escuchándose."""
+    def juntas(e, avance=0):
+        """Con la Relación prendida, las secuencias de la escena se generan escuchándose. `avance`: la vuelta que
+        empieza en ese compás, si alguna de ellas sigue cambiando."""
         rel = e.get("rel")
         if not rel:
             return {}
@@ -923,13 +989,13 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if len(ped) < 2:
             return {}
         vin = {"roles": rel["roles"], "estilo": rel["estilo"], "seed": rel["seed"], "registro": rel["registro"], "densidad": rel["densidad"], **rel["ajustes"]}
-        k = _huella("j", taller.hcfg, [p for p, _ in ped], L, vin, casa)
+        k = _huella("j", taller.hcfg, [p for p, _ in ped], L, vin, casa, avance)
         if k not in _memo:
-            r = calculo.ejecutar(estudio.capturar_juntas, cfg, [p for p, _ in ped], L, vin, taller.base())
-            _recuerda(k, {p["motor"]: estudio.exacto(r[p["motor"]]["notas"], L, None, None if g is None else float(g), p["ajustes"]["seed"], r[p["motor"]].get("frase", 0)) for p, g in ped if p["motor"] in r})
+            r = calculo.ejecutar(estudio.capturar_juntas, cfg, [p for p, _ in ped], L, vin, taller.base(), avance)
+            _recuerda(k, {p["motor"]: terminar({**r[p["motor"]], "compases": L}, L, (None, g, False, p["ajustes"]["seed"])) for p, g in ped if p["motor"] in r})
         return _memo[k]
 
-    hechas, crudas, a_mano = {}, [], {}
+    hechas, crudas, a_mano, filtros = {}, [], {}, {}
     orden = sorted(filas, key=lambda f: f["tipo"] == "bajo")          # el bajo al final: puede conversar con el lead
 
     def pasada():
@@ -937,6 +1003,9 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         falta = False
         for e in escenas:
             C, rel = e["compases"], juntas(e)
+            if rel:                                  # se escuchan entre todas: si una sigue cambiando, todas van a su vuelta
+                suyas = [obra["secs"][secuencia_en(obra, e, x)[0]]["r"] for x in rel]
+                a_su_vuelta = lambda en, suyas=suyas: max(avance_de("sec", r, en) for r in suyas)   # noqa: E731
             for f in orden:
                 fid, tipo = f["id"], f["tipo"]
                 if (e["id"], fid) in hechas:
@@ -954,7 +1023,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         qd = q if not q.get("fijo") else {**q, "fijo": {**q["fijo"], "notas": (q["fijo"].get("golpes") or {}).get(d, [])}}
                         qd = {**qd, "ed": {k: x for k, x in q["ed"].items() if k.partition(".")[2].startswith(d)}}
                         # los nombres de los golpes llevan su máquina: «paso.c60»
-                        dame = lambda r, L, _en, d=d: (r.get("golpes") or {}).get(d) or []   # noqa: E731
+                        dame = lambda r, L, _en, _av=0, d=d: (r.get("golpes") or {}).get(d) or []   # noqa: E731
                         notas, ids, _ = expandir(_drum(qd, d), C, "bat", dame, es_foco)
                         res[d] = notas
                         if es_foco:
@@ -976,7 +1045,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     for b in en_arm:                  # un clip por bloque de armonía: cada uno con sus acordes
                         qb = recorta(q, b["desde"], b["compases"])
                         arm = {**b, "desde": 0}
-                        ns, idb, fb = expandir(qb, b["compases"], "pads", lambda r, L, en, arm=arm: taller.notas("pads", r, L, {**arm, "compases": 256, "fase": 0, **_pad_de(r)}, en + arm.get("fase", 0)), es_foco)
+                        ns, idb, fb = expandir(qb, b["compases"], "pads", lambda r, L, en, _av=0, arm=arm: taller.notas("pads", r, L, {**arm, "compases": 256, "fase": 0, **_pad_de(r)}, en + arm.get("fase", 0)), es_foco)
                         ff = ff or fb
                         raices = estudio.raices_de(estudio.validar_bloque({**arm, "compases": 256}, tema), b["compases"])
                         trozos.append((b["desde"], b["compases"], ns, {"tonica": b["tonica"], "escala": escala_base(b["escala"]), "tono": b["tono"], "raices": raices}))
@@ -987,15 +1056,18 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     hechas[(e["id"], fid)] = {"trozos": trozos}
                     crudas.extend(ids)
                     continue
-                def dame(r, L, en):   # noqa: E306
+                def dame(r, L, en, avance=0):   # noqa: E306
                     if tipo == "golpes":              # samples y otros kits: solo lo que pones a mano
                         return []
                     if r is q["r"] and fid in rel:
-                        return [x for x in rel[fid] if x[0] < L * COMPAS]
+                        todas = juntas(e, avance)[fid] if avance else rel[fid]
+                        res = Notas(x for x in todas if x[0] < L * COMPAS)
+                        res.filtro = [x for x in todas.filtro if x[0] < L * COMPAS]
+                        return res
                     ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
-                    return taller.notas(fid, r, L, lead=ld)
-                a_mano[(e["id"], fid)] = []
-                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa, a_mano[(e["id"], fid)])
+                    return taller.notas(fid, r, L, lead=ld, avance=avance)
+                a_mano[(e["id"], fid)], filtros[(e["id"], fid)] = [], []
+                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa, a_mano[(e["id"], fid)], filtros[(e["id"], fid)], a_su_vuelta if fid in rel else None)
                 if ff:
                     falta = True
                     continue
@@ -1012,7 +1084,28 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     clips, regiones, partes, armonia, tonica, trans, mezcla = {}, [], [], [], [], [], []
     patches = {i: [] for i in pistas}
     autos = {i: {} for i in pistas}
-    fines = {}
+    fines, movidos, curvas_motor = {}, {}, {}
+
+    def filtro_del_motor(e, f, q, cf, C, ini):
+        """La curva con que el motor abre su filtro (leads, Gemini, un piano roll con curva, el filtro automático del
+        bajo), al corte de su máquina. Manda lo que pusiste tú: el filtro de la escena, una curva dibujada o una fila
+        de modulación en ese control. En un tramo con filtro propio, el de ese tramo."""
+        cc = str(cf)
+        ocupado = cc in q["cu"] or any(x.get("on") and x.get("cc") == cf for m in (q.get("modula"), pistas[f["id"]].get("mod")) for x in (m or {}).get("filas", []))
+        if ocupado:
+            return
+        fijos = [(x, y) for x, y, tm in tramos_de(q, C) if (mezclada(q["r"], tm["r"]) if tm else q["r"])["filtro"] is not None]
+        for a_, b_, pts in filtros.get((e["id"], f["id"])) or []:
+            if any(x < b_ and a_ < y for x, y in fijos):
+                continue
+            x, y = (ini + a_) * COMPAS, (ini + b_) * COMPAS
+            pts = [[ini * COMPAS + t, v] for t, v in pts]
+            antes = [v for t, v in pts if t <= x]
+            pts = [[x, antes[-1] if antes else pts[0][1]]] + [p for p in pts if x < p[0] < y]
+            curvas_motor.setdefault((e["id"], f["id"]), []).extend([t - ini * COMPAS, v] for t, v in pts)
+            autos[f["id"]].setdefault(cc, []).extend(_escalones(pts, y - 1))
+            movidos.setdefault(f["id"], []).append((cc, y))
+
     ini = 0
     for k, e in enumerate(escenas):
         C, base = e["compases"], ini * 16
@@ -1126,7 +1219,10 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         autos[fid].setdefault(str(cc), []).extend([[(ini + x) * COMPAS, v], [(ini + y) * COMPAS - 1, v]])
             for cc, pts in q["cu"].items():
                 curva(fid, cc, pts)
+            filtro_del_motor(e, f, q, cf, C, ini)
         ini += C
+    for fid, suyos in movidos.items():
+        soltar_filtro(autos[fid], suyos, ini * COMPAS)
     trans = [x for t in trans for x in con_silencio(t, pistas)]
     for i, p in pistas.items():
         p["patches"] = _sin_repetir(patches[i])
@@ -1134,7 +1230,33 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if i == "pads":
             p["vivo"] = False
     a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, fines=fines, obra=obra)
-    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "hechas": hechas}
+    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "hechas": hechas, "filtros": curvas_motor}
+
+
+REPOSO = 110        # donde la app deja el filtro de una secuencia cuando nadie lo mueve (`filtro_reposo`)
+
+
+def _escalones(pts, fin):
+    """Los puntos de una curva que el motor manda por escalones: un salto grande llega en su momento, no de a poco."""
+    res = []
+    for t, v in pts:
+        if res and abs(v - res[-1][1]) > 8 and t - 1 > res[-1][0]:
+            res.append([t - 1, res[-1][1]])
+        res.append([t, v])
+    return res + ([[fin, res[-1][1]]] if res and res[-1][0] < fin else [])
+
+
+def soltar_filtro(auto, suyos, total):
+    """Donde termina la curva de un motor y nada la sigue, el filtro vuelve a su reposo (como al apagarla en la app)."""
+    for cc, y in suyos:
+        pts = auto[cc]
+        if any(y <= t <= y + 1 for t, _ in pts):
+            continue
+        sigue = min((t for t, _ in pts if t > y), default=None)
+        t = min(y, total - 1)
+        antes = [p for p in pts if p[0] < t - 1]
+        pts[:] = antes + [p for p in pts if p[0] > t] + [[t - 1, antes[-1][1]], [t, REPOSO]] + ([[sigue - 1, REPOSO]] if sigue and sigue - 1 > t else [])
+        pts.sort()
 
 
 def escala_base(esc):
@@ -1502,7 +1624,8 @@ def para_la_pantalla(tocador, arreglo, hecho, vistos=None, solo=None):
                     ns = h
             if not i or not on:
                 ns = []
-            h = _huella(ns)[:10]
+            c = hecho.get("filtros", {}).get((e["id"], f["id"])) or []      # el filtro que mueve su motor (para congelarlo con las notas)
+            h = _huella(ns, c)[:10] if c else _huella(ns)[:10]
             if vistos.get(k) != h:
-                res[k] = {"h": h, "n": ns}
+                res[k] = {"h": h, "n": ns, **({"f": c} if c else {})}
     return res
