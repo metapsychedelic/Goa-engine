@@ -115,6 +115,19 @@ def main():
     a = compila({"sec0": lead}, C=16, escenas=2)
     ok("al terminar su escena vuelve al reposo", valor_en(auto(a, "sec0"), 17 * COMPAS) == obra.REPOSO)
 
+    b = estudio.validar(copy.deepcopy(base))
+    tr = {"receta": "rise_largo", "seed": 3, "filtro": {"on": True, "pista": "sec0", "cc": cc, "forma": "sube", "final": 127}}
+    esc = [{"id": i, "nombre": i, "compases": 16, "q": {"sec0": "sec0"}, "bl": [{"id": "x", "k": "tr", "on": True, "a": 192, "b": 256, "d": tr}] if i == "a" else []} for i in "ab"]
+    o = obra.validar({"casa": {"tonica": "F", "escala": "frigio"}, "arm": {"modo": "progresion", "acordes": "0", "cada": 4}, "escenas": esc,
+                      "secs": {"sec0": {"r": R("sec", "psytrance", seed="S1", comp=16, control={"figura": "melodia", "lead_tipo": "psy"}), "tm": []}}}, b["pistas"])
+    a = estudio.validar(obra.compilar(o, b, cfg, None)[0])
+    e = estudio.Estudio(None)
+    e.cfg, e.arreglo = cfg, a
+    e.compilar()
+    ok("en el barrido de una transición la curva espera", not [t for t, xs in e.autos.items() if 12 * COMPAS <= t < 16 * COMPAS for x in xs if (x[0], x[1]) == ("sec0", cc)])
+    en_el_uno = [m[4] for m in e.mensajes.get(16 * COMPAS, []) if (m[0], m[1], m[2], m[3]) == (p["salida"], "control_change", p["canal"] - 1, cc)]
+    ok("y en el uno sigue donde va", en_el_uno == [valor_en(auto(a, "sec0"), 16 * COMPAS)], en_el_uno)
+
     print("Con Relación prendida")
     e = {"mutacion": .8, "mutar_cada": 4, "figura": "pedal"}
     rec = {"sec0": R("sec", "clasico", seed="S1", comp=4, control=e), "sec1": R("sec", "rolling", seed="S2", comp=4)}

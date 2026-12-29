@@ -2824,6 +2824,8 @@ class Estudio:
                     for t, v in curva_a_mensajes(pts):
                         autos.setdefault(t, []).append((p["id"], int(cc), p["salida"], p["canal"] - 1, v))
         self._modula_clips(pistas, hay_solo, eventos, autos)
+        if not limpio:
+            self._cede_a_transiciones(transiciones, pistas, autos, mensajes)
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2865,6 +2867,23 @@ class Estudio:
                 for t, v in pts:
                     autos.setdefault(t, []).append((pid, cc, p["salida"], p["canal"] - 1, v))
         return curvas
+
+    def _cede_a_transiciones(self, transiciones, pistas, autos, mensajes):
+        """Mientras barre el filtro de una transición, ese control es solo de ella: la curva de la pista (la que mueve su
+        motor, la de la escena o la dibujada) espera, y en el uno sigue donde va, no donde terminó el barrido."""
+        for tr in transiciones:
+            cl = tr.get("filtro") or {}
+            p = pistas.get(cl.get("pista"))
+            if not tr.get("on", True) or not cl.get("on") or not p or not p.get("salida"):
+                continue
+            A, B, cc, destino = tr["desde"] * TICKS_PASO, tr["hasta"] * TICKS_PASO, cl["cc"], (p["salida"], p["canal"] - 1)
+            for t in [t for t in autos if A <= t < B]:
+                autos[t] = [x for x in autos[t] if (x[0], x[1]) != (p["id"], cc)]
+            pts = self.curvas_mod.get((p["id"], cc)) or (p.get("auto") or {}).get(str(cc)) or []
+            if pts and pts[0][0] <= B <= pts[-1][0]:
+                sigue = next((v for t, v in pts if t == B), None)
+                sigue = valor_en(pts, B) if sigue is None else sigue
+                mensajes[B] = [(*m[:4], int(sigue)) if (m[0], m[1], m[2], m[3]) == (destino[0], "control_change", destino[1], cc) else m for m in mensajes.get(B, [])]
 
     def _modula_clips(self, pistas, hay_solo, eventos, autos):
         """La modulación que cada escena del Taller lleva en sus clips: vale solo mientras suena su región, parte de cero
