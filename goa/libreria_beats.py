@@ -121,8 +121,8 @@ def limpiar(x, origen=None):
 # ---- La biblioteca.json de las familias (la hecha con GPT: 96 pulsos por negra y notas de batería estándar) ----
 SONIDO = {36: ("K", "bombo"), 38: ("S", "caja"), 42: ("H", "hat"), 70: ("H", "shaker"), 46: ("P", "abierto"),
           51: ("P", "ride"), 54: ("P", "pandereta"), 81: ("P", "triángulo")}
-# El kit 909 de la MC-101 no tiene shaker ni pandereta: van al hat pedal y al rim.
-A_LA_MC = {49: 49, 51: 51, 70: 44, 54: 37, 81: 37}
+# El 909 de la MC-101 trae pandereta (54) pero no shaker: va al pad del cencerro (56), que se cambia por un shaker.
+A_LA_MC = {49: 49, 51: 51, 70: 56, 54: 54, 81: 54}
 _PARTE_TIPO = {"intro": "intro", "descanso": "break", "fill": "fill"}
 _DESDE = {"corto": 28, "corte": 24, "largo": 24}
 _NOMBRE_PARTE = {"principal": "Principal", "sin_caja": "Sin caja", "climax": "Clímax", "entrada": "Entrada",

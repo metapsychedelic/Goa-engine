@@ -7,7 +7,8 @@ const tipoMotor = (f) => (/^sec/.test(f) || f === "llamada" || f === "respuesta"
 const SONIDOS = [["Bombo", 36, "bombo"], ["Rim", 37, "perc"], ["Caja", 38, "caja"], ["Clap", 39, "perc2"],
   ["Hat cerrado", 42, "hat"], ["Hat pedal", 44, "shaker"], ["Hat abierto", 46, "capa"], ["Tom bajo", 41, "tom"],
   ["Tom medio", 45, "tom"], ["Tom alto", 48, "tom"], ["Crash", 49, ""], ["Ride", 51, "ride"],
-  ["FX 1", 60, ""], ["FX 2", 62, ""]];
+  ["FX 1", 60, ""], ["FX 2", 62, ""], ["Pandereta", 54, ""], ["Shaker", 56, ""]];
+const SOLO_LIB = [54, 56];     // los tocan los beats de la librería, no el baterista (el shaker: cambia el cencerro del 909 por un shaker)
 // Las 4 Drums de la Circuit (canal 10): el beat principal.
 const CIRCUIT = [["Drum 1 · Bombo", 60, "bombo"], ["Drum 2 · Caja", 62, "caja"], ["Drum 3 · Hat", 64, "hat"], ["Drum 4 · Capa", 65, "capa"]];
 const PAPEL_SUELTO = {49: "crash", 60: "fx", 62: "fx"};     // en la MC-101, lo que no tiene papel de ritmo
@@ -229,7 +230,7 @@ const ritmoDe = (b) => (RITMOS.some(([id]) => id === b.estilo) ? b.estilo : "4x4
 const caracterDe = (b, voz) => (b.caracter || {})[voz] || (voz === "bombo" ? "varia" : "ghosts");
 function opcionesBeat(b, compases) {
   const c = b.control || {}, a = Object.assign({}, ...["bombo", "caja"].map((v) => (CARACTER[v][1].find((o) => o[0] === caracterDe(b, v)) || CARACTER[v][1][0])[2])), sonidos = [];
-  for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) if (!b.off[d].includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
+  for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) if (!b.off[d].includes(n) && !SOLO_LIB.includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
   return {sonidos, estilo: b.partida, ritmo: ritmoDe(b), quiebre: b.quiebre || "", seeds: b.seeds, propias: b.propias || [], compases, densidad: b.densidad / 100, sincopa: b.sincopa / 100, frase: b.frase / 100,
     variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar};
 }

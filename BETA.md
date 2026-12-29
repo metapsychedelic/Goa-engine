@@ -7,6 +7,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 
 - [ ] Batería → Librería: recorre una familia con ◀ ▶ y la escena sonando. ¿Cuáles descartarías?
 - [ ] Mira «Pide en la Circuit»: pon shaker en Drum 3 para B y G; ride en Drum 4 para F y pandereta para H.
+- [ ] MC-101: en el kit 909 cambia el cencerro por «Shaker 1» y prueba un clímax de E o H.
 - [ ] Un clímax con «Prender ride»: ¿la MC-101 suma o molesta?
 - [ ] Con un beat puesto, prueba fills cortos, de corte y largos. ¿El redoble suena claro en la Circuit?
 - [ ] Una entrada después de un fill: ¿el crash cae en el uno? (Prende el crash; vuelve cada vez que se repite el patrón.)

@@ -80,7 +80,7 @@ function hazTm(q, a, b, r = {}) {
 function beatTm(q, x) { if (!x.r.bat) { x.r.bat = cl(q.r.bat); } x.r.golpes = conLib(x.r, (x.b - x.a) / 16); return x.r.bat; }
 // El beat compuesto, con el de la librería encima en la máquina que elegiste. Un fill entra desde su paso, pegado al final.
 const LIBRE = {c: {K: 60, S: 62, H: 64, P: 65}, m: {K: 36, S: 38, H: 42, P: 37}};
-const LIBRE_M = {shaker: 44, ride: 51, abierto: 46, pandereta: 37, "triángulo": 37};   // un beat con golpes exactos, entero en la MC-101
+const LIBRE_M = {shaker: 56, ride: 51, abierto: 46, pandereta: 54, "triángulo": 54};   // un beat con golpes exactos, entero en la MC-101
 function conLib(r, compases) {
   const b = r.lib, tot = compases * 16, g = b && b.sobre ? conLib({bat: r.bat, lib: b.sobre}, compases) : Controles.componer(r.bat, compases); if (!b) return g;
   const de = b.desde != null ? Math.max(0, tot - 32 + b.desde) : 0, firme = b.negras && ["beat", "top", "intro"].includes(b.tipo), G = b.golpes, fase = b.fase || 0;

@@ -481,7 +481,7 @@ if __name__ == "__main__":
             "descripcion": "Prueba · tresillo · fill", "golpes": [[29, 0, 36, 70], [29, 16, 36, 90], [30, 8, 36, 118], [1, 0, 51, 80], [2, 0, 54, 80]]}]
     lb.sumar(gpt)
     k1 = next(b for b in lb.cargar() if b["id"] == "y-fill-K01")
-    todo &= ok(k1["golpes"] == {"c": [[0, "P", 80], [168, "K", 70], [172, "K", 90], [176, "K", 118]], "m": [[6, 37, 80]]} and k1["desde"] == 24,
+    todo &= ok(k1["golpes"] == {"c": [[0, "P", 80], [168, "K", 70], [172, "K", 90], [176, "K", 118]], "m": [[6, 54, 80]]} and k1["desde"] == 24,
                "una biblioteca.json nueva se suma tal cual, con sus tresillos y su capa de la MC-101")
     todo &= ok(bc.nombres()[0] == "Mecha CHH 8" and bc.nombres()[1] == "Kick 2", "los nombres son los de tu pack (el 0 es un hat, no un bombo)")
     bc.sumar({"Otro.circuittrackspack": ["A", "B"]})
