@@ -141,6 +141,7 @@ class Secuencia:
         # Inercia melódica (Narmour, opcional): después de un salto vuelve en contra; después de
         # un paso sigue para el mismo lado.
         self.inercia = max(0.0, min(1.0, float(cfg.get("inercia", 0.0))))
+        self.arpegio = str(cfg.get("arpegio") or "tres")              # el ciclo del Arpegio: de tres notas, o variado
         self.acido_estricto = bool(cfg.get("acido_estricto", False))   # Ácido 303 con las reglas del género
         self.marbles = generador.marbles_opciones(cfg)   # estilo Marbles: dispersión, sesgo, pasos, notas
         # Canon (opcional): en vez de su propio patrón, lee el de otra secuencia (índice
@@ -254,7 +255,7 @@ class Secuencia:
             self.bib_exactas = self.bib_exactas and self.escala_clip is not None
         else:
             self.patron = generador.generar(self.seed, self.estilo, self.largo, self.pedal, self.clasico,
-                                             self.caracter, self.inercia, self.acido_estricto, self.marbles)
+                                             self.caracter, self.inercia, self.acido_estricto, self.marbles, self.arpegio)
         if self.estilo in generador.FRASEADOS:
             self.largo = len(self.patron)
         self.ritmo_base = [bool(p["suena"]) for p in self.patron]
@@ -320,7 +321,7 @@ class Secuencia:
         if self.estilo == "marbles":
             extra = tuple(sorted(self.marbles.items()))
         return (self.seed, self.estilo, self.largo, self.pedal, self.caracter, self.inercia,
-                self.acido_estricto) + extra
+                self.acido_estricto, self.arpegio) + extra
 
     def vueltas_respuesta(self):
         return 1 + round(self.variar * 3) if self.estilo in generador.FRASEADOS and self.variar > 0 else 1

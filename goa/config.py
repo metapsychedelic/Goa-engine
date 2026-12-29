@@ -904,6 +904,7 @@ ESQUEMA_SECUENCIA = {
     "marbles_sesgo": (float, 0.5, 0.0, 1.0),
     "marbles_pasos": (float, 0.6, 0.0, 1.0),
     "marbles_notas": (float, 1.0, 0.0, 1.0),
+    "arpegio": (str, "tres", None, ("tres", "variado")),   # Arpegio: ciclo de 3 notas, o ciclos de 3, 4 y 6
     # Canon: la secuencia lee a otra (idea de Fugue Machine).
     "canon": (bool, False, None, None),
     "canon_de": (int, 0, 0, 7),               # índice de la secuencia que lee (0 = A)
@@ -999,7 +1000,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "saltos", "raga", "raga_escala", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",
-                 "marbles_dispersion", "marbles_sesgo", "marbles_pasos", "marbles_notas")
+                 "marbles_dispersion", "marbles_sesgo", "marbles_pasos", "marbles_notas", "arpegio")
 # Ajustes de una secuencia que el Tocado usa sin tocar el ritmo que grabaste: cómo toma
 # la armonía, techo, voz doble, slide, mutación de notas, recorrido, fuerza al azar,
 # filtro en la subida, FX y los dos LFO de filtro. Más los adaptados al loop (gate,

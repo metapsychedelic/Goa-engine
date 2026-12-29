@@ -3,6 +3,12 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## El arpegio de tres (0.301.0)
+
+- [ ] Secuencia → Arp: pasa varias seeds. ¿Todas suenan a arpegio? ¿Alguna nota de color sobra?
+- [ ] «El arpegio» en Variado: ¿lo sigues usando o se puede sacar?
+- [ ] Con «Muta las notas»: ¿gusta que cambie una nota en todo el ciclo?
+
 ## Lo que cambia con el tiempo y los filtros (0.300.0)
 
 - [ ] Secuencia → Frase → Muta las notas al 30 %, con patrón de 4 u 8: ¿se siente que avanza sin perder la idea?

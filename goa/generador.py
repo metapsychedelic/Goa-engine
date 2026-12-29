@@ -1394,6 +1394,10 @@ def gestos(patron, seed, estilo, cantidad=0.5):
             bolsa = dict(GRANDES if cierre else CHICOS)
             for g in usados[-3:]:
                 bolsa.pop(g, None)          # no el mismo gesto dos veces seguidas
+            if patron[0].get("de_tres"):    # estos rompen el ciclo de tres notas
+                for g in ("vecina", "corrido", "espejo"):
+                    bolsa.pop(g, None)
+                bolsa = bolsa or {"acentos": 1}
             if respiros >= 2 or not cierre:
                 bolsa.pop("respiro", None)
             if len(suena) == 16 or estilo == "galope":
@@ -1467,7 +1471,7 @@ def _sostenidas(patron):
 
 
 def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, caracter="", inercia=0.0,
-            estricto=False, marbles=None):
+            estricto=False, marbles=None, arpegio="tres"):
     """Devuelve una lista de pasos: dict(suena, grado, acento).
 
     La posición rítmica (onbeat, offbeat...) no se aplica aquí sino al tocar,
@@ -1493,6 +1497,8 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
             return patron   # el lead ya trae su fraseo de 16 compases: callar por lugar del compás le rompería la frase
         figura = figura_de(seed, opciones.get("figura", "auto"), estilo)
         return completar(variar_seed(patron, seed, estilo=estilo, figura=figura), estilo, figura)
+    if estilo == "arpegio3" and arpegio != "variado":
+        return _arpegio_de_tres(random.Random(f"patron:{seed}"), largo)
     if estilo in ("rolling", "galope", "psy_chill", "arpegio3", "largas", "ambient", "euclidiano"):
         lento = estilo in ("largas", "ambient")
         patron = variar_seed(_generar(seed, estilo, largo, pedal, caracter, inercia), seed, lento=lento, estilo=estilo)
@@ -1640,6 +1646,29 @@ def _arpegio(rng, largo):
         octava = 1 if octava_arriba and k == ciclo - 1 and grado not in (7,) else 0
         patron.append({"suena": True, "grado": grado, "acento": i % acento_cada == 0, "slide": False, "octava": octava})
     return patron
+
+
+# El arpegio de tres (0.301.0): lo que define al estilo es un ciclo de TRES notas corriendo contra el 4/4. Hasta la
+# 0.124 era eso; desde la 0.125 la seed sacaba también ciclos de 4 y 6 y le cambiaba notas sueltas, y a los tres pasos
+# la nota volvía 41 % de las veces en vez de 82 %. El usuario prefirió el de antes. La primera tirada es la misma de la
+# 0.124: la mitad de las seeds da exactamente aquel arpegio; las demás varían sin salir de tres notas.
+COLOR_DE_TRES = {(0, 2, 4): ((0, 2, 7), (0, 2, 6)), (0, 4, 7): ((0, 4, 6), (0, 3, 7))}
+
+
+def _arpegio_de_tres(rng, largo):
+    forma = (0, 2, 4) if rng.random() < 0.5 else (0, 4, 7)
+    if rng.random() >= 0.5:                    # la otra mitad: baja, entra por otra nota o lleva una nota de color
+        baja, entra, color = rng.choice(((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1)))
+        if color:
+            forma = rng.choice(COLOR_DE_TRES[forma])
+        if baja:
+            forma = forma[::-1]
+        if entra:
+            k = rng.choice((1, 2))
+            forma = forma[k:] + forma[:k]
+    larga = rng.randrange(3) if rng.random() < 0.5 else None     # cuál de las tres canta
+    return [{"suena": True, "grado": forma[i % 3], "acento": i % 3 == 0, "slide": False, "octava": 0, "de_tres": True,
+             **({} if larga is None else {"gate_mult": 1.7 if i % 3 == larga else 0.8})} for i in range(largo)]
 
 
 def _ritmo_largas(rng, largo):
@@ -1936,6 +1965,16 @@ def mutar(patron, seed, compas, probabilidad, pedal=0.5, audibles=None, caracter
         return patron
     rng = random.Random(f"mutacion:{seed}:{compas}")
     nuevo = [dict(p) for p in patron]
+    if patron and patron[0].get("de_tres"):
+        # El arpegio de tres cambia una de sus notas en todo el ciclo (dos, si muta mucho): sigue siendo de tres.
+        ciclo = [p["grado"] for p in patron[:3]]
+        for _ in range(2 if probabilidad >= 0.6 else 1):
+            movibles = [j for j, g in enumerate(ciclo) if g % 7 or sum(x % 7 == 0 for x in ciclo) > 1]   # una raíz queda siempre
+            j = rng.choice(movibles or [len(ciclo) - 1])
+            ciclo[j] = rng.choice([g for g in (0, 1, 2, 3, 4, 6, 7) if g not in ciclo and g not in [p["grado"] for p in patron[:3]]])
+        for i, paso in enumerate(nuevo):
+            paso["grado"] = ciclo[i % 3]
+        return nuevo
     for i, paso in enumerate(nuevo):
         if paso["suena"] and rng.random() < probabilidad:
             anterior = nuevo[i - 1]["grado"] if i > 0 else 0
