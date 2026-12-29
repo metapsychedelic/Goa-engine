@@ -155,10 +155,13 @@ def aplicar(relevos, eventos, mensajes, pistas, hay_solo, ajustar):
 def _eco(r, voces, material, eventos, zona, X, L):
     """El último compás del lead de A (la voz que más toca ahí) sigue sonando sobre B, apagándose."""
     ultimos = {d: [(t, e) for t, e in material[d][0] if t >= X - COMPAS] for d in voces}
-    lead = max((d for d in voces if ultimos[d]), key=lambda d: len(ultimos[d]), default=None)
-    if lead is None:
+    if not any(ultimos.values()):
         return
     vueltas = max(2, min(4, r["compases"] // 2))
+    # La voz que más toca ahí; si lo que entra en su sinte no le deja huecos, la que sigue.
+    cabe = lambda d: {t // PASO for t, _e in zona(d, X, X + vueltas * COMPAS)}   # noqa: E731
+    orden = sorted((d for d in voces if ultimos[d]), key=lambda d: -len(ultimos[d]))
+    lead = next((d for d in orden if any((t + (k + 1) * COMPAS) // PASO not in cabe(d) for k in range(vueltas) for t, _e in ultimos[d])), orden[0])
     de_b = zona(lead, X, X + vueltas * COMPAS)
     ocupado = {t // PASO for t, _e in de_b}       # si B usa el mismo sinte, el eco solo llena sus huecos
     nuevos = []

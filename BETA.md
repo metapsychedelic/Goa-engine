@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Todo lo demás (0.290.0)
+
+- [ ] MicroFreak y MC-101 por el dongle: en Sonido → «Qué es» elige la máquina y mueve el filtro.
+- [ ] Una transición de cada tipo: ¿suena el crash de la MC-101 en el uno? Si es otro sonido, corrige la nota en Batería → Máquinas.
+- [ ] Rise largo y Respiro: ¿qué suena en «FX 1»? Elige otro o apágalo.
+- [ ] Mueve Nivel y Sidechain varias veces seguidas.
+- [ ] Escena → Relación: préndela y mueve «Busca los huecos».
+
 ## Armonía entera (0.289.0)
 
 - [ ] Abre un tema tuyo con pads: ¿el pad suena bien con el acorde que dice su bloque? Antes no lo tomaba.

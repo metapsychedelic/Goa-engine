@@ -746,6 +746,7 @@ def cc_filtro(pista):
     """(cutoff, resonancia) según la máquina de la pista."""
     s = pista["salida"].lower()
     k = "shrub" if "fm-1" in s or "fm1" in s or "shrub" in s else next((m for x, m in (("microfreak", "microfreak"), ("mc-101", "mc101"), ("mc101", "mc101"), ("circuit", "circuit")) if x in s), "")
+    k = k or (pista.get("mod") or {}).get("maquina") or ""      # detrás de un dongle el nombre no dice cuál es: lo dices tú
     dest = [(d[0].lower(), d[1]) for d in (modulacion.MAQUINAS.get(k) or {}).get("destinos", [])]
     f = next((c for n, c in dest if "cutoff" in n or "frecuencia" in n), 74)
     return f, next((c for n, c in dest if "resonancia" in n), 71)
@@ -888,6 +889,9 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 tonica.append({**d, "id": b["id"], "desde": ini + b["a"] // 16, "compases": (b["b"] - b["a"]) // 16})
             elif b["k"] == "tr":
                 sil = _n(d.get("sil"), 0, 0, 16)
+                bt = d.get("bateria") or {}
+                if (pistas.get(bt.get("pista")) or {}).get("tipo") == "bateria":
+                    d = {**d, "bateria": {**bt, "crash_en": next((i for i, p in pistas.items() if p.get("tipo") == "kit"), "")}}
                 trans.append({**d, "id": b["id"], "on": b["on"], "desde": base + b["a"], "hasta": base + b["b"], "_sil": sil})
             elif b["k"] == "mz" and b["on"]:
                 mezcla.append({**d, "id": b["id"], "desde": base + b["a"], "hasta": base + b["b"]})
@@ -1281,6 +1285,9 @@ def desde_arreglo(a):
             for t in lista:
                 if a0 < t["hasta"] <= a1:            # vive en la escena donde termina
                     e["bl"].append({"id": t["id"], "k": c, "a": max(0, t["desde"] - a0), "b": t["hasta"] - a0, "on": t.get("on", True), "d": {x: v for x, v in t.items() if x not in ("id", "desde", "hasta", "on")}})
+                    d, bt = e["bl"][-1]["d"], t.get("bateria") or {}
+                    if c == "tr" and next((p.get("tipo") for p in a["pistas"] if p["id"] == bt.get("pista")), "") == "bateria":
+                        d["bateria"] = {**bt, "crash": -1}   # en la Circuit no sonaba: traído, sigue igual (se puede elegir en el bloque)
         escenas.append(e)
         ini += C
     b0 = (a["armonia"] or [{}])[0]

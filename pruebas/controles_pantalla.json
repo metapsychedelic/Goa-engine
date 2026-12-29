@@ -1,0 +1,493 @@
+[
+{
+"n": "tr_redoble_crash",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 192, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('redoble_crash', x.a, x.b, s); ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": []
+},
+{
+"n": "tr_corte_seco",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 192, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('corte_seco', x.a, x.b, s); ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Densidad ›",
+"Largo",
+"Sinte ›"
+]
+},
+{
+"n": "tr_rise_largo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 64, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('rise_largo', x.a, x.b, s); ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Largo"
+]
+},
+{
+"n": "tr_drop",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 192, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('drop', x.a, x.b, s); ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Densidad ›",
+"Largo"
+]
+},
+{
+"n": "tr_respiro",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 192, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('respiro', x.a, x.b, s); ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Largo"
+]
+},
+{
+"n": "tr_todo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('tr', 128, 256, s); x.id = 'xx'; x.d = Paneles.trNueva('redoble_crash', x.a, x.b, s); for (const k of ['fx','sinte','filtro','voces','densidad','pivote']) x.d[k].on = true; x.d.hueco = []; x.d.voces.sale = ['sec1']; x.d.voces.entra = ['sec0']; x.d.sil = 4; x.d.cola = {t: 'eco', voz: 'sec0', eco: 3}; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Largo",
+"Receta"
+]
+},
+{
+"n": "mz_evolucion",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'evolucion'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Largo"
+]
+},
+{
+"n": "mz_suave",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'suave'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_meta",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'meta'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_llamada",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'llamada'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_teaser",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'teaser'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_eco",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'eco'; ; cambia(() => { s.bl = [x]; for (const f of ['sec0', 'sec1']) Q(T.escenas[1], f).r.dens = 25; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_roll",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'roll'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_echo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'echo'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_sinbombo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'sinbombo'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_medio",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'medio'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_mutacion",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'mutacion'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_entrada",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'entrada'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_hueco",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'hueco'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_rafaga",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'rafaga'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_crece",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'crece'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_aparece",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'aparece'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_platillo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'platillo'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_anticipa",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'anticipa'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_filtro",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'filtro'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "mz_scatter",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'scatter'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Cuál",
+"Largo"
+]
+},
+{
+"n": "vo",
+"js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('vo', 192, 256, s); x.id = 'xx'; ; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
+"exc": [
+"Largo"
+]
+},
+{
+"n": "bat_prin",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'prin'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bat_groove",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'groove'; ; todo(); })()",
+"exc": [
+"Frase de",
+"Redobles"
+]
+},
+{
+"n": "bat_lib",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'lib'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bat_fills",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'fills'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bat_curvas",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'curvas'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bat_voces",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'voces'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bat_kit",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'kit'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_idea",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'idea'; ; todo(); })()",
+"exc": [
+"Ciclo de",
+"Otra idea",
+"Pedir una idea › Para",
+"Registro",
+"› Pedal"
+]
+},
+{
+"n": "sec0_ritmo",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'ritmo'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_notas",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'notas'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_toque",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'toque'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_frase",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'frase'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_variar",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'variar'; ; todo(); })()",
+"exc": [
+"Armonizar"
+]
+},
+{
+"n": "sec0_escribir",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'escribir'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_sonido",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'sonido'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "sec0_mod",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'mod'; ; todo(); })()",
+"exc": [
+"Modulación de esta secuenc › Máquina"
+],
+"soloboton": true
+},
+{
+"n": "bajo_idea",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'idea'; ; todo(); })()",
+"exc": [
+"Estilo › Rolling"
+]
+},
+{
+"n": "bajo_ritmo",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'ritmo'; ; todo(); })()",
+"exc": [
+"Conversa"
+]
+},
+{
+"n": "bajo_notas",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'notas'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bajo_toque",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'toque'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bajo_frase",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'frase'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bajo_variar",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'variar'; ; todo(); })()",
+"exc": [
+"Armonizar"
+]
+},
+{
+"n": "bajo_escribir",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'escribir'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "bajo_sonido",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'sonido'; ; todo(); })()",
+"exc": [
+"Qué es"
+]
+},
+{
+"n": "bajo_mod",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'mod'; ; todo(); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "pads_idea",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'idea'; ; todo(); })()",
+"exc": [
+"› El de la armonía",
+"› Menor add9"
+]
+},
+{
+"n": "pads_ritmo",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'ritmo'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "pads_notas",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'notas'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "pads_toque",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'toque'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "pads_variar",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'variar'; ; todo(); })()",
+"exc": []
+},
+{
+"n": "pads_sonido",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'sonido'; ; todo(); })()",
+"exc": [
+"Qué es"
+]
+},
+{
+"n": "pads_mod",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'mod'; ; todo(); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "escena",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'escena'; U.sel = null; todo(); })()",
+"exc": [
+"› Energía"
+]
+},
+{
+"n": "cambio",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'cambio'; U.sel = null; todo(); })()",
+"exc": [
+"› Eco"
+]
+},
+{
+"n": "tema",
+"js": "(() => { U.que = 'tema'; U.pag.tema = 'tema'; todo(); })()",
+"exc": []
+},
+{
+"n": "fin_sec0",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'frase'; pistaDe(FI()).fin = {activo: true, usada: true, seed: 'F1', frase: 4, donde: 'frase', remate: true, estilo: '', var: .5, pack: .5, larga: .5, marca: 1, fusas: .5, resolver: 'tonica', llegada: 'arriba', zona: 8, cierre: true, raga: 'hijaz', adornos: .5, trino: .5, ligado: true, bend: true, bend_rango: 12}; cambia(() => {}); })()",
+"tarjetas": [
+"Fin de frase",
+"Remate al",
+"Resoluc",
+"Adornos"
+],
+"exc": [
+"Pitch bend",
+"Rango"
+]
+},
+{
+"n": "fin_bajo",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'frase'; pistaDe(FI()).fin = {activo: true, usada: true, seed: 'F1', frase: 4, donde: 'frase', remate: true, estilo: '', var: .5, pack: .5, larga: .5, marca: 1, fusas: .5, resolver: 'tonica', llegada: 'arriba', zona: 8, cierre: true, raga: 'hijaz', adornos: .5, trino: .5, ligado: true, bend: true, bend_rango: 12}; cambia(() => {}); })()",
+"tarjetas": [
+"Fin de frase",
+"Remate al",
+"Resoluc",
+"Adornos"
+],
+"exc": [
+"Pitch bend",
+"Rango"
+]
+},
+{
+"n": "modf_sec0",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'mod'; const q = Q(); q.modula = {maquina: maquina(pistaDe()).clave, filas: []}; cambia(() => {}); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "modf_sec1",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec1'; U.pag[FI().tipo] = 'mod'; const q = Q(); q.modula = {maquina: maquina(pistaDe()).clave, filas: []}; cambia(() => {}); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "modf_bajo",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'mod'; const q = Q(); q.modula = {maquina: maquina(pistaDe()).clave, filas: []}; cambia(() => {}); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "modf_pads",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'pads'; U.pag[FI().tipo] = 'mod'; const q = Q(); q.modula = {maquina: maquina(pistaDe()).clave, filas: []}; cambia(() => {}); })()",
+"exc": [],
+"soloboton": true
+},
+{
+"n": "relacion",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'escena'; U.sel = null; cambia(() => { S().rel = {activa: true, estilo: '', seed: 'vinculo', registro: .6, densidad: 0, roles: {sec0: 'protagonista', sec1: 'contrapunto'}, ajustes: {entrelazado: .6}}; }); })()",
+"tarjetas": [
+"Relación"
+],
+"exc": []
+},
+{
+"n": "fin_largas",
+"js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag.sec = 'frase'; cambia(() => { Q().r.estilo = 'largas'; pistaDe().fin = {activo: true, usada: true, seed: 'F1', frase: 2, donde: 'frase', remate: false, estilo: '', var: .5, pack: 0, larga: 0, marca: 1, fusas: 0, resolver: 'tonica', llegada: 'arriba', zona: 8, cierre: false, raga: 'hijaz', adornos: 1, trino: 0, ligado: true, bend: true, bend_rango: 12}; }); })()",
+"tarjetas": [
+"Resoluc",
+"Adornos"
+],
+"exc": [
+"Cuánto toca",
+"En fusas",
+"Trino ligado"
+]
+}
+]

@@ -2006,7 +2006,7 @@ def crear_servidor(ctx, puerto):
                 a, estado = ctx.estudio.arreglo, self._estado_estudio()
             o = (a or {}).get("obra")
             self._json({"obra": o, "ajena": bool(o) and o.get("huella") != obra.huella(a), "tema": a["tema"], "pistas": a["pistas"], "filas": obra.filas_de(a["pistas"]),
-                        "rev": a.get("rev", 0), "loop": a.get("loop"), "fines": a.get("fines") or {}, "energia_suena": bool(a.get("energia_suena")), "aprender": a.get("aprender") or [], "estado": estado,
+                        "rev": a.get("rev", 0), "loop": a.get("loop"), "fines": a.get("fines") or {}, "energia_suena": bool(a.get("energia_suena")), "fb": {"en": a.get("filtro_bajo"), "cc": a.get("filtro_bajo_cc", 80), "reposo": a.get("filtro_bajo_reposo", 64)}, "aprender": a.get("aprender") or [], "estado": estado,
                         "vacio": not a.get("regiones"), "escenas": [{"nombre": p["nombre"], "compases": p["compases"]} for p in a["partes"]]})
 
         def _obra_armar(self, o, datos, base):
@@ -2022,7 +2022,7 @@ def crear_servidor(ctx, puerto):
                     if m:
                         a["pistas"].append({"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4], "color": estudio.COLORES[len(a["pistas"]) % len(estudio.COLORES)], "nivel": 100})
             a["pistas"] = [p for p in a["pistas"] if p["id"] not in (datos.get("quitar") or [])]
-            for k in ("energia_suena", "loop", "aprender"):
+            for k in ("energia_suena", "loop", "aprender", "filtro_bajo", "filtro_bajo_cc", "filtro_bajo_reposo"):
                 if k in datos:
                     a[k] = datos[k]
             with ctx.candado:

@@ -517,7 +517,8 @@ def validar_transiciones(datos, ids):
             "receta": t.get("receta") if t.get("receta") in RECETAS else "redoble_crash",
             "seed": _num(t.get("seed"), 0, 0, 65535), "on": t.get("on", True) is not False,
             "hueco": [x for x in (t.get("hueco") if isinstance(t.get("hueco"), list) else []) if x in ids][:16],
-            "bateria": _capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
+            "bateria": {**_capa(t.get("bateria"), ids, on=True, fill="", crash=49, bombo=True),
+                        **({"crash_en": t["bateria"]["crash_en"]} if isinstance(t.get("bateria"), dict) and t["bateria"].get("crash_en") in ids else {})},
             "fx": _capa(t.get("fx"), ids, nota=60, cuando=CUANDO_FX),
             "sinte": _capa(t.get("sinte"), ids, modo=MODOS_SINTE),
             "filtro": _capa(t.get("filtro"), ids, cc=74, forma=FORMAS_FILTRO, final=127),
@@ -894,6 +895,9 @@ def aplicar_transiciones(a, eventos, mensajes, pistas, hay_solo):
             else:
                 pap = p.get("papeles") or list(beats.PAPELES)
                 bombo = NOTAS_DRUM[pap.index("bombo") + 1] if "bombo" in pap else None
+                otro = pistas.get(cb.get("crash_en"))      # el fill en la Circuit, que no tiene crash: lo pone el kit de la MC-101
+                if cb["crash"] >= 0 and otro is not None and otro.get("tipo") == "kit" and suena(otro):
+                    eventos.setdefault(B, []).append((otro["salida"], otro["canal"] - 1, cb["crash"], 124, TICKS_PASO * 4))
             if cb["bombo"] and bombo is not None:
                 eventos.setdefault(B, []).append((p["salida"], p["canal"] - 1, bombo, 120, 3))
         # 3. FX: una nota (un riser, un swell…) al empezar, en el último compás o en el uno.

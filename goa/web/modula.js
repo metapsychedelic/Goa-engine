@@ -119,7 +119,7 @@ function panel(m, ctx) {
       if (!filas) return aviso("Esta máquina no tiene el destino que pide ese atajo (o falta un bombo): elige otra máquina o arma la fila a mano", true);
       if (m.filas.length + filas.length > MAX) return aviso(`No caben: máximo ${MAX} modulaciones por ${ctx.escena ? "instrumento" : "pista"}`, true);
       cambio(() => { m.filas.push(...filas); });
-    }}, [el("option", {value: "", textContent: "Atajos…"}), ...Object.entries(ATAJOS).map(([k, v]) => el("option", {value: k, textContent: v[0]}))])]);
+    }}, [el("option", {value: "", textContent: "Atajos…"}), ...Object.entries(ATAJOS).filter(([, v]) => !escena || v[1]()).map(([k, v]) => el("option", {value: k, textContent: v[0]}))])]);
   const matriz = VISTA_MOD[ctx.clave] === "matriz" ? matrizMod(m, maq, nueva, ctx, nombres) : null;
   if (matriz && !escena) return el("div", {className: "es-mod"}, [cab, matriz]);
   if (!m.filas.length) return escena ? el("div", {className: "es-mod"}, [cab, matriz]) : cab;

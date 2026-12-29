@@ -129,7 +129,7 @@ function separar(e = S(), f = U.fila) {
 // ---- Cambios, deshacer y guardado ----
 const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec"];
 let atras = [], adelante = [], ultK = "", ultT = 0, servidor = null;
-const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena});
+const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena, fb: D.fb});
 function cambia(fn, k = "", callado) {
   const a = performance.now();
   if (!k || k !== ultK || a - ultT > 900) { atras.push(foto()); if (atras.length > 60) atras.shift(); adelante = []; }
@@ -146,7 +146,7 @@ function vuelve(de, a) {
   if (!de.length) return;
   a.push(foto());
   const x = JSON.parse(de.pop());
-  T = x.T; D.tema = x.tema; D.pistas = x.pistas; D.energia_suena = x.energia_suena; ultK = "";
+  T = x.T; D.tema = x.tema; D.pistas = x.pistas; D.energia_suena = x.energia_suena; D.fb = x.fb; ultK = "";
   asegura(); todo(); guardar();
 }
 function asegura() {
@@ -164,6 +164,7 @@ async function enviar() {
   if (JSON.stringify(D.tema) !== servidor.tema) datos.tema = D.tema;
   const apr = JSON.stringify(D.aprender); if (apr !== servidor.aprender) datos.aprender = D.aprender;
   if (D.energia_suena !== servidor.energia_suena) datos.energia_suena = D.energia_suena;
+  const fb = JSON.stringify(D.fb); if (D.fb && fb !== servidor.fb) { datos.filtro_bajo = D.fb.en; datos.filtro_bajo_cc = D.fb.cc; datos.filtro_bajo_reposo = D.fb.reposo; }
   const difs = {};
   for (const p of D.pistas) for (const k of CAMPOS) if (JSON.stringify(p[k]) !== (servidor.pistas[p.id] || {})[k]) (difs[p.id] = difs[p.id] || {})[k] = p[k];
   if (Object.keys(difs).length) datos.pistas = difs;
@@ -173,16 +174,19 @@ async function enviar() {
   try {
     const r = await api("/api/obra", datos);
     if (r.recargar) { di("El tema cambió en otra pantalla: lo volví a cargar.", true); pendiente = false; atras = []; adelante = []; return await cargar(); }
-    D.rev = r.rev; servidor.tema = conTema; servidor.aprender = apr; servidor.energia_suena = D.energia_suena;
+    D.rev = r.rev; servidor.tema = conTema; servidor.aprender = apr; servidor.fb = fb; servidor.energia_suena = D.energia_suena;
     recuerdaPistas(r.pistas);
-    if (!pendiente && !relojG) { D.pistas = r.pistas; D.filas = r.filas; if (nuevas.length || datos.quitar) { asegura(); todo(); } }
-    if (JSON.stringify(r.casa) !== casa && !pendiente && !relojG) T = (await api("/api/obra")).obra;       // cambió la escala: lo compuesto pasó a la nueva
+    if (!pendiente && !relojG) { ponPistas(r.pistas); D.filas = r.filas; if (nuevas.length || datos.quitar) { asegura(); todo(); } }
+    if (JSON.stringify(r.casa) !== casa && !pendiente && !relojG) { T = (await api("/api/obra")).obra; asegura(); todo(); }       // cambió la escala: lo compuesto pasó a la nueva
     recibe(r);
   } catch (e) { di(e.message, true); } finally {
     enVuelo = false;
     if (pendiente) { pendiente = false; enviar(); } else if (!relojG) $("enviando").classList.remove("si");
   }
 }
+// Las pistas que vuelven del servidor se copian sobre las que ya están: los controles a la vista siguen apuntando a ellas.
+// (Cambiarlas por otras dejaba a esos controles moviendo una copia vieja, y lo que tocabas después de guardar se perdía.)
+function ponPistas(ps) { D.pistas = ps.map((n) => { const v = D.pistas.find((p) => p.id === n.id); if (!v) return n; for (const k of Object.keys(v)) if (!(k in n)) delete v[k]; return Object.assign(v, n); }); }
 const recuerdaPistas = (ps) => { servidor.pistas = Object.fromEntries(ps.map((p) => [p.id, Object.fromEntries(CAMPOS.map((k) => [k, JSON.stringify(p[k])]))])); };
 function recibe(r) {
   Object.assign(V, r.suena || {});
@@ -333,7 +337,7 @@ function pintaRoll(c, s, f) {
 }
 const cn = (n) => n.tm + "|" + n.id, datosEd = (n) => { const z = trozoEn(n.t); return Object.assign({pr: 100, rp: 1, co: 0}, z.ed[n.id] || {}); };
 // La máquina de una pista dice qué controles tiene (los mismos destinos de la modulación).
-function maquina(p = pistaDe()) { const s = (p.salida || "").toLowerCase(), M = ((E.opciones || {}).modulacion || {}).maquinas || {}; const k = /fm-?1|shrub/.test(s) ? "shrub" : /microfreak/.test(s) ? "microfreak" : /mc-?101/.test(s) ? "mc101" : /circuit/.test(s) ? "circuit" : ""; return Object.assign({clave: k || "libre"}, M[k] || {destinos: []}); }
+function maquina(p = pistaDe()) { const s = (p.salida || "").toLowerCase(), M = ((E.opciones || {}).modulacion || {}).maquinas || {}; const k = /fm-?1|shrub/.test(s) ? "shrub" : /microfreak/.test(s) ? "microfreak" : /mc-?101/.test(s) ? "mc101" : /circuit/.test(s) ? "circuit" : (p.mod || {}).maquina || ""; return Object.assign({clave: k || "libre"}, M[k] || {destinos: []}); }
 const ccDe = (re, def) => { const d = (maquina().destinos || []).find((x) => re.test(x[0])); return d ? d[1] : def; }, ccActual = () => (FI().tipo !== "bat" ? (U.cc != null && !/:/.test(U.cc) ? U.cc : ccDe(/cutoff|frecuencia/i, 74)) : /:/.test(U.cc) ? U.cc : (([x]) => (x ? x[0] : "m:74"))(ccBat()));
 // En la batería cada control dice de qué máquina es: «m:74» es el 74 de la MC-101.
 const ccBat = (f = FI()) => ["m", "c"].flatMap((d) => { const p = D.pistas.find((x) => x.id === f[d]); return p ? (maquina(p).destinos || []).map((x) => [`${d}:${x[1]}`, `${d === "c" ? "Circuit" : "MC-101"} · ${x[0]}`]) : []; });
@@ -547,11 +551,11 @@ function pintaElegidas() { if (U.notas.length) { const hay = new Set(NE.map(cn))
 async function refresca() {
   if (relojG || enVuelo) return false; const d = await api("/api/obra"); if (relojG || enVuelo || !d.obra) return false;
   atras.push(foto()); adelante = []; ultK = ""; Object.assign(D, d); T = d.obra; V = {}; F = null; NE = [];
-  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena}; recuerdaPistas(D.pistas); asegura(); todo(); return true;
+  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena, fb: JSON.stringify(D.fb)}; recuerdaPistas(D.pistas); asegura(); todo(); return true;
 }
 async function cargar() {
   D = await api("/api/obra"); E = E || await api("/api/estudio"); T = D.obra; V = {}; F = null; NE = [];
-  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena}; recuerdaPistas(D.pistas);
+  servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena, fb: JSON.stringify(D.fb)}; recuerdaPistas(D.pistas);
   if (!T) return Paneles.inicio();
   for (const e of T.escenas) { e.q = e.q || {}; e.on = e.on || {}; e.bl = e.bl || []; }
   $("inicio")?.remove(); document.body.classList.remove("sin");
