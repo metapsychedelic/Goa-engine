@@ -7,6 +7,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 
 - [ ] Bloque de Tónica → Recorridos que calzan: pásalos con ‹ › mientras suena. ¿Cuáles sirven y cuáles sobran?
 - [ ] Los de «otra escala» (Velo, Mismo cielo, Travesía): ¿se nota el cambio de color sin que salte?
+- [ ] Los «Oscuro y misterioso»: ¿los que pasan por locrio (Niebla, Catacumba, Penumbra) suenan oscuros o desafinados?
 - [ ] «Tónica por tónica»: arma uno tuyo con nota y escala.
 - [ ] ¿El acorde puente de los de 8 compases ayuda o estorba?
 - [ ] Los «Con filo»: ¿sirven para tensión o chocan demasiado?
