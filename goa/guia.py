@@ -37,6 +37,8 @@ def cuentas(bloques, casas):
         lleva = 0 if b is None else c - ini if ini is not None else k + b.get("fase", 0)
         cambia = c + 1 < len(bloques) and b is not None and bloques[c + 1] is not None and estado(c + 1) != estado(c)
         quien = [x[0] for x in (casas[c] if c < len(casas) else None, casas[c + 1] if c + 1 < len(casas) else None) if x and x[0]["modo"] == "cambia"]
+        if cambia and estado(c + 1)[1] == estado(c)[1] and (estado(c + 1)[0] - estado(c)[0]) % 12 == 0:
+            cambia = False                                   # la misma tonalidad en otra octava: no hay de dónde a dónde pasar
         firme = c > 1 and estado(c - 2) == estado(c - 1) == estado(c)   # una tónica de 1 o 2 compases no alcanza: primero se afirma
         res.append((lleva, bool(cambia and firme and any(x.get("puente", True) for x in quien))))
         k += 1

@@ -90,14 +90,23 @@
     ["pozo", "Pozo", "Con filo (más tensión)", "frigio", "", [0, -1], 8, "medio tono abajo: se hunde"],
     ["navaja", "Navaja", "Con filo (más tensión)", "frigio", "", [0, 1, 0, -2], 4, "medio tono arriba y un tono abajo"],
     ["prisma", "Prisma", "Con filo (más tensión)", "doble_armonica", "", [0, -4, 4], 8, "doble armónica por terceras mayores"],
+    // Oscuro y misterioso, como lo pide el usuario: cada tónica más grave que la anterior hasta llegar a la original, una octava
+    // abajo (−12). El cambio es directo: un acorde puente subiría justo antes de bajar.
+    ["fosa", "Fosa", "Oscuro y misterioso", "frigio", "", [0, -2, -7, -12], 8, "frigio que se hunde por pasos hasta su propia raíz, una octava abajo"],
+    ["grieta", "Grieta", "Oscuro y misterioso", "frigio", "", [0, -5, -7, -12], 8, "cae a un locrio sin suelo, sigue bajando en frigio y llega a casa", ["frigio", "locrio", "frigio", "frigio"], "octava"],
+    ["remolino", "Remolino", "Oscuro y misterioso", "frigio_dominante", "", [0, -3, -6, -9, -12, -12, -12, -12], 4, "Hijaz que gira hacia abajo por terceras menores y se queda en el fondo"],
+    ["hundido", "Templo hundido", "Oscuro y misterioso", "frigio_dominante", "", [0, -7, -7, -12], 8, "Hijaz, húngara menor, menor armónica y de vuelta a Hijaz en lo grave", ["frigio_dominante", "hungara_menor", "menor_armonica", "frigio_dominante"]],
+    ["tres_pisos", "Tres pisos", "Oscuro y misterioso", "doble_armonica", "", [0, -4, -8, -12], 8, "doble armónica que baja por terceras mayores: la más extraña"],
+    ["sumergida", "Sumergida", "Oscuro y misterioso", "frigio", "", [0, -2, -7, -12], 8, "baja sin salir de las mismas 7 notas: la más suave", ["frigio", "dorico", "menor", "frigio"]],
+    ["marea_baja", "Marea baja", "Oscuro y misterioso", "frigio", "", [0, -5, -7, -2], 8, "toca fondo a la mitad y sube de vuelta a la altura original"],
     // Oscuros por color: cambian de a una nota entre las escalas más cerradas. Donde hay locrio (sin quinta justa) el pad va en octavas.
-    ["niebla", "Niebla", "Oscuro y misterioso", "frigio", "", [0, 0], 8, "de frigio a locrio en la misma casa: solo se hunde la quinta", ["frigio", "locrio"], "octava"],
-    ["catacumba", "Catacumba", "Oscuro y misterioso", "locrio", "", [0, 5], 8, "parte sin quinta, en locrio, y se afirma en el frigio de una cuarta arriba: las mismas 7 notas", ["locrio", "frigio"], "octava"],
-    ["penumbra", "Penumbra", "Oscuro y misterioso", "frigio", "", [0, 0, 5], 8, "frigio, se le hunde la quinta y sale por el frigio de una cuarta arriba", ["frigio", "locrio", "frigio"], "octava"],
-    ["umbral", "Umbral", "Oscuro y misterioso", "frigio", "", [0, 0, 0, 0], 8, "la misma casa se tuerce de a una nota: frigio, Hijaz, doble armónica, y vuelve", ["frigio", "frigio_dominante", "doble_armonica", "frigio_dominante"]],
-    ["cripta", "Cripta", "Oscuro y misterioso", "doble_armonica", "", [0, 5, 0], 8, "doble armónica, húngara menor a la cuarta y regreso por Hijaz", ["doble_armonica", "hungara_menor", "frigio_dominante"]],
-    ["zigurat", "Zigurat", "Oscuro y misterioso", "frigio_dominante", "", [0, 5, 5], 8, "Hijaz, y una cuarta arriba húngara menor que se ablanda en menor armónica", ["frigio_dominante", "hungara_menor", "menor_armonica"]],
-    ["aquelarre", "Aquelarre", "Oscuro y misterioso", "hungara_menor", "i_v", [0, 0], 8, "i – v en húngara menor y en menor armónica", ["hungara_menor", "menor_armonica"]],
+    ["niebla", "Niebla", "Oscuro por color", "frigio", "", [0, 0], 8, "de frigio a locrio en la misma casa: solo se hunde la quinta", ["frigio", "locrio"], "octava"],
+    ["catacumba", "Catacumba", "Oscuro por color", "locrio", "", [0, 5], 8, "parte sin quinta, en locrio, y se afirma en el frigio de una cuarta arriba: las mismas 7 notas", ["locrio", "frigio"], "octava"],
+    ["penumbra", "Penumbra", "Oscuro por color", "frigio", "", [0, 0, 5], 8, "frigio, se le hunde la quinta y sale por el frigio de una cuarta arriba", ["frigio", "locrio", "frigio"], "octava"],
+    ["umbral", "Umbral", "Oscuro por color", "frigio", "", [0, 0, 0, 0], 8, "la misma casa se tuerce de a una nota: frigio, Hijaz, doble armónica, y vuelve", ["frigio", "frigio_dominante", "doble_armonica", "frigio_dominante"]],
+    ["cripta", "Cripta", "Oscuro por color", "doble_armonica", "", [0, 5, 0], 8, "doble armónica, húngara menor a la cuarta y regreso por Hijaz", ["doble_armonica", "hungara_menor", "frigio_dominante"]],
+    ["zigurat", "Zigurat", "Oscuro por color", "frigio_dominante", "", [0, 5, 5], 8, "Hijaz, y una cuarta arriba húngara menor que se ablanda en menor armónica", ["frigio_dominante", "hungara_menor", "menor_armonica"]],
+    ["aquelarre", "Aquelarre", "Oscuro por color", "hungara_menor", "i_v", [0, 0], 8, "i – v en húngara menor y en menor armónica", ["hungara_menor", "menor_armonica"]],
     // Cada tónica con su escala (al final, las de cada una). Misma casa: comparten 6 notas y cambia el color. Otra casa: las que
     // tienen las mismas 7 notas (frigio con menor a la cuarta, dórico un tono abajo o lidio medio tono arriba; Hijaz con menor armónica a la cuarta).
     ["velo", "Velo", "Misma casa, otra escala", "frigio", "i_bII", [0, 0], 8, "de frigio a Hijaz: solo sube la tercera", ["frigio", "frigio_dominante"]],
@@ -115,7 +124,7 @@
     .map(([clave, nombre, caracter, escala, progresion, notas, cada, texto, escalas, acorde]) => ({clave, nombre, caracter, escala, progresion, notas, cada, texto, ...(escalas ? {escalas} : {}), ...(acorde ? {acorde} : {})}));
   const escalasDe = (c) => (c.escalas ? c.escalas.map((e) => (e === c.escala ? "" : e)) : c.notas.map(() => ""));
   // Lo que cambia en los dos bloques: el de tónica y el de armonía que va debajo. Con tónicas de 8 compases, el último va al acorde puente.
-  const tonica = (c) => ({notas: c.notas.slice(), cada: c.cada, fase: 0, modo: "cambia", acordes: true, anuncia: false, puente: c.cada >= 8, escalas: escalasDe(c)});
+  const tonica = (c) => ({notas: c.notas.slice(), cada: c.cada, fase: 0, modo: "cambia", acordes: true, anuncia: false, puente: c.cada >= 8 && c.caracter !== "Oscuro y misterioso", escalas: escalasDe(c)});
   const armoniaDe = (c) => ({...bloque({escala: c.escala, progresion: c.progresion || "i_bII", cada: 2}), acordes: c.progresion ? "" : "0", acorde: c.acorde || "quintas"});
   const tonicaPuesta = (d, arm) => { const b = arm || {}; return (TONICAS.find((c) => d.modo === "cambia" && c.cada === d.cada && c.notas.join() === (d.notas || []).join() && escalasDe(c).join() === c.notas.map((_, i) => (d.escalas || [])[i] || "").join() && c.escala === b.escala && (c.progresion ? !b.acordes && c.progresion === b.progresion : b.acordes === "0")) || {}).clave || ""; };
   const CARACTERES = [...new Set(LISTA.map((c) => c.caracter))];

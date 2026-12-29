@@ -80,6 +80,11 @@ def main():
             rs.append(roce(s["bajo"], s["sec0"]))
             qs = {z: suena(x, par, k, ton, z)[1] for z in set(escs)}      # cada tónica contra su propia escala, quieta en casa
             casa.append(sum(roce(qs[z]["bajo"], qs[z]["sec0"]) for z in escs) / len(escs))
+            if c["caracter"] == "Oscuro y misterioso":      # cada tónica más grave suena más grave, en la secuencia y en el pad
+                med = lambda f, b: (lambda y: y[len(y) // 2])(sorted(n[1] for n in s[f] if n[0] < (b + 1) * COMPAS - 12 and n[0] + n[3] > b * COMPAS + 6))   # noqa: E731
+                for f in ("sec0", "pads"):
+                    m_ = [med(f, b) for b in range(0, C, c["cada"])]
+                    mal += [(f, i + 1, "no baja", m_) for i in range(1, len(m_)) if (m_[i] < m_[i - 1]) != (c["notas"][i] < c["notas"][i - 1])]
             grave = min(grave, min(n[1] for n in s["bajo"]))
             for b in range(0, C, c["cada"]):
                 t = (N.index(ton) + c["notas"][b // c["cada"]]) % 12

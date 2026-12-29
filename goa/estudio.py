@@ -539,6 +539,9 @@ def validar_transiciones(datos, ids):
     return res
 
 
+PISO_BAJO = 28      # E1 (41 Hz): más abajo la raíz del bajo casi no se oye
+
+
 def validar_tonica(datos, total):
     """Los clips de la franja «Tónica»: en cada uno la casa cambia cada `cada` compases siguiendo `notas`
     (semitonos desde la tónica de la armonía; negativos bajan). Sin encimas: cada clip empieza donde termina el anterior
@@ -548,7 +551,7 @@ def validar_tonica(datos, total):
     for x in sorted(clips, key=lambda x: _num(x.get("desde"), 0, 0, 4096)):
         desde = max(fin, _num(x.get("desde"), 0, 0, 4096))
         compases = _num(x.get("desde"), 0, 0, 4096) + _num(x.get("compases"), 16, 1, 1024) - desde
-        notas = [_num(n, 0, -11, 11) for n in (x.get("notas") if isinstance(x.get("notas"), list) else [])[:32]]
+        notas = [_num(n, 0, -12, 12) for n in (x.get("notas") if isinstance(x.get("notas"), list) else [])[:32]]
         if compases < 1 or not notas:
             continue
         res.append({"id": str(x.get("id") or f"t{len(res)}")[:16], "desde": desde, "compases": compases, "notas": notas,
@@ -2639,12 +2642,18 @@ class Estudio:
                                 nota = guia.contraria(nota, _ton(NOTAS[(NOTAS.index(origen[0]) + origen[3]) % 12], origen[1]))
                             d_ = (d_[0], d_[1], g_v, d_[3])
                         nota = mapear(nota, origen, d_)
+                        # Un recorrido que baja más de lo que el bajo alcanza a sonar: el bajo sube su octava y los demás siguen bajando.
+                        baja = r["pista"] == "bajo" and d_ is not None and dest < len(casas) and casas[dest] is not None and casas[dest][0]["modo"] == "cambia" and casas[dest][1] < 0
+                        if baja and 36 + NOTAS.index(d_[0]) + d_[3] < PISO_BAJO:
+                            nota += 12
                         if en_viaje and not ctx.get("por_compas"):
                             nota = guia.sin_choque_viaje(nota, bq, paso_v, ton_v) if apoya and t not in manos else nota
                         elif apoya and d_ is not None and t not in manos and bq is not None and not bq.get("suelta") and guiada_en(bq, destinos, dest):
                             llevada = nota
                             nota = self._guiar(nota, t, destinos, dest, bq, r["pista"], ultimas, ctx, clip.get("seed"))
                             conduce = nota != llevada      # la nota de paso del bajo hacia el acorde que viene no se corrige
+                        if baja and nota < PISO_BAJO:
+                            nota += 12                   # una nota de paso bajo el piso
                         if traza is not None:
                             traza[(base + ini, original)] = nota
                         if ctx.get("color") and dest < len(destinos) and destinos[dest]:
