@@ -1850,8 +1850,8 @@ def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
 
 def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
-    densidad 0-1: quedan exactamente esa parte de las notas; primero las fuertes (el 1 de cada tiempo,
-    luego contratiempos, acentos) y, entre iguales, la seed decide. (Las secuencias no pasan
+    densidad 0-1: quedan exactamente esa parte de las notas. En una línea se van notas sueltas y repartidas
+    (`fraseo.raleo`); en acordes quedan primero las fuertes y, entre iguales, la seed decide. (Las secuencias no pasan
     por aquí para la densidad: la aplica el motor como fraseo, goa/fraseo.py.) largo 0-1: 0,55 deja los largos del estilo
     como los hace la app; menos o más los acorta o estira en proporción; desde 95 %, ligadas."""
     import random
@@ -1859,6 +1859,11 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
     total = compases * TICKS_POR_COMPAS
     if densidad is not None and res:
         quedan = max(1 if densidad > 0 else 0, round(len(res) * max(0.0, min(1.0, densidad))))
+        ataques = {n[0] // TICKS_PASO for n in res}
+        if quedan < len(res) < 1.5 * len(ataques):            # una línea: notas sueltas repartidas, como los motores
+            from .fraseo import raleo
+            corte = raleo([(k, 0) for k in ataques], f"fijas:{seed}", compases * 16)
+            return exacto(sorted(sorted(res, key=lambda n: corte[n[0] // TICKS_PASO])[:quedan]), compases, None, largo, seed, frase)
         rng = random.Random(f"densidad:{seed}")
 
         def fuerza(n):

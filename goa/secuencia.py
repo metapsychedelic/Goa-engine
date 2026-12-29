@@ -272,21 +272,16 @@ class Secuencia:
             self._gestos = generador.gestos(self.patron, self.seed, self.estilo, self.gestos)
         return self._gestos.get((compas % generador.COMPASES_GESTOS, paso))
 
-    @property
-    def por_grupos(self):
-        return (self.estilo == "psytrance" and generador.figura_de(
-            self.seed, self.clasico.get("figura", "auto"), "psytrance") in ("pulsos", "mantra", "tresillo"))
-
     def corte(self, k, i):
         """El número contra el que se mide la densidad en el paso `i` del patrón (`k`: pasos desde que
         parte la frase de 8 compases): si es menor que la densidad, la nota suena (goa/fraseo.py). El
-        step sequencer no frasea: es lo que escribiste."""
+        step sequencer usa el número de cada nota."""
         if self.estilo == "roll":
             return self.extra[self.patron[i].get("fuente", i) % len(self.extra)]["densidad"]
-        clave = (self.gestos, self.posicion)
+        clave = self.posicion
         if getattr(self, "_corte_de", None) is not self.patron or self._corte_clave != clave:
             self._corte_de, self._corte_clave = self.patron, clave
-            # Los leads y los loops duran más de 8 compases: cada bloque de 8 respira con sus propias notas.
+            # Los leads y los loops duran más de 8 compases: cada bloque de 8 ralea sus propias notas.
             n, self._cortes = len(self.patron), {}
             self._bloques = max(1, -(-n // fraseo.PASOS))
             bloques = [[] for _ in range(self._bloques)]
@@ -294,15 +289,9 @@ class Secuencia:
                 p = self.patron[(q - self.corrimiento) % n]
                 if p["suena"] and (p.get("libre") or generador.pasa_posicion(self.posicion, q)):
                     bloques[q // fraseo.PASOS].append((q % fraseo.PASOS, p.get("cede", 0)))
-            if self.por_grupos:
-                figura = generador.figura_de(self.seed, self.clasico.get("figura", "auto"), "psytrance")
-                # Figuras de célula fija: al bajar la densidad calla el tiempo entero. Al 100 % suenan completas.
-                for b, notas in enumerate(bloques):
-                    self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes_grupos(notas, f"psy:{figura}:{self.seed}").items()})
-                bloques = []
             for b, notas in enumerate(bloques):
                 semilla = f"{self.estilo}:{self.seed}" + (f":{b}" if b else "")
-                self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes(notas, semilla, self.gestos).items()})
+                self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.raleo(notas, semilla).items()})
         return self._cortes.get(k % (fraseo.PASOS * self._bloques), 0.9)
 
     def firma(self):

@@ -578,21 +578,21 @@ class Bajo:
         return self._con_uno(self._fusas(golpes, compas))
 
     def _con_aires(self, golpes, compas):
-        """Densidad y aires (goa/fraseo.py): callan tiempos completos, nunca notas sueltas, para no romper la
-        célula del estilo; qué tiempos, lo decide la seed. El primer grupo del compás no se va
-        nunca: es el piso."""
+        """La densidad saca notas sueltas, repartidas (goa/fraseo.py). «Silencios», aparte y en 0 de fábrica, calla
+        tiempos completos: cuáles, lo decide la seed, y el primer grupo del compás no se va nunca."""
         if (self.densidad >= 1 and not self.aires) or self.estilo == "sub":
             return dict(golpes)     # copia: quien llama agrega notas (fantasmas) y no deben quedar en el patrón
-        # Cada estilo calla en lo suyo; las dos capas del Goa 90 respiran juntas.
+        # Cada estilo ralea lo suyo; las dos capas del Goa 90 van juntas.
         capas = self.estilo in ("goa90_capas", "goa90_grave", "goa90_alta")
         semilla = f"bajo:{'goa90_capas' if capas else self.estilo}:{self.seed}"
         clave = tuple(sorted(golpes))
         if self._aires_de[0] != clave:
             notas = [(c * PASOS_POR_COMPAS + l, 0) for c in range(8) for l in clave]
-            self._aires_de = (clave, fraseo.cortes_grupos(notas, semilla))
-        parte = self.densidad * fraseo.suena_parte(semilla, self.aires)
-        c = (compas - self.origen_frase) % 8
-        return {l: g for l, g in golpes.items() if self._aires_de[1][c * PASOS_POR_COMPAS + l] < parte or l // 4 == clave[0] // 4}
+            self._aires_de = (clave, fraseo.raleo(notas, semilla), fraseo.cortes_grupos(notas, semilla))
+        _, raleo, aires = self._aires_de
+        parte = fraseo.suena_parte(semilla, self.aires)
+        c = (compas - self.origen_frase + self.avance) % 8 * PASOS_POR_COMPAS
+        return {l: g for l, g in golpes.items() if raleo[c + l] < self.densidad and (aires[c + l] < parte or l // 4 == clave[0] // 4)}
 
     def _con_uno(self, golpes):
         """La nota en el 1 de cada tiempo. Si una nota larga lo cruza, se parte ahí y sigue en la misma altura

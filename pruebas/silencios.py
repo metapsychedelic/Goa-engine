@@ -70,19 +70,25 @@ def main():
         medias = [sum(c) / len(partes) for c in zip(*partes)]
         todo &= ok(all(0.9 < m < 1.1 for m in medias) and sube, f"{estilo}: suena la parte pedida y subir la densidad solo agrega ({', '.join(f'{m:.2f}' for m in medias)})")
         todo &= ok(dibujos / 15 >= 3, f"{estilo} al 75 %: {dibujos / 15:.1f} compases distintos de 8")
-    grupos = []
-    for s in SEEDS:
-        suenan = {n[0] // 6 for n in notas("rolling", s, densidad=0.5)}
-        largos, n = [], 0
-        for p in range(129):
-            if p in suenan and p < 128:
-                n += 1
-            elif n:
-                largos.append(n)
-                n = 0
-        grupos.append(sum(largos) / len(largos))
-    todo &= ok(sum(grupos) / 40 >= 3, f"rolling al 50 %: quedan frases, no notas sueltas (grupos de {sum(grupos) / 40:.1f} notas; al azar serían 2)")
-    todo &= ok(all(len(set(fila(notas("rolling", s, gestos=0.0, densidad=0.75)))) == 1 for s in SEEDS[:15]), "con «gestos» en 0 todos los compases respiran igual")
+    # La densidad solo saca notas: sueltas, repartidas y sin dibujar un ritmo de silencios (0.304.0, REGLAS.md).
+    def raleo(que, llena, d, juntas):
+        """`llena` y `quedan`: pasos que suenan al 100 % y a la densidad `d`, por seed."""
+        repite = seguidas = 0
+        iguales = 8
+        for a, b in llena:
+            faltan = a - b
+            repite = max(repite, max(sum(p + 16 * c in faltan for c in range(8)) for p in range(16)))
+            iguales = min(iguales, len({frozenset(p % 16 for p in faltan if p // 16 == c) for c in range(8)}))
+            n = 0
+            for p in sorted(a):
+                n = n + 1 if p in faltan else 0
+                seguidas = max(seguidas, n)
+        return ok(repite <= round(8 * (1 - d)) + 2 and iguales >= 6 and seguidas <= juntas,
+                  f"{que} al {d:.0%}: un mismo lugar falta en {repite} de 8 compases, {iguales} o más compases con huecos distintos, a lo más {seguidas} notas seguidas")
+    pasos = lambda ns: frozenset(n[0] // 6 for n in ns)   # noqa: E731
+    for estilo, x in (("rolling", {}), ("galope", {}), ("arpegio3", {}), ("clasico", {"figura": "pedal"}), ("psytrance", {"figura": "riff"})):
+        for d in (0.8, 0.7, 0.5):
+            todo &= raleo(estilo, [(pasos(notas(estilo, s, gestos=0.0, **x)), pasos(notas(estilo, s, gestos=0.0, densidad=d, **x))) for s in SEEDS[:12]], d, 3)
     todo &= ok(len({fila(notas("rolling", s, densidad=0.6))[1] for s in SEEDS}) >= 20, "y cada seed respira distinto")
     piso = sum(all(0 in c for c in fila(notas("rolling", s, densidad=0.5))) for s in SEEDS)
     todo &= ok(piso >= 38, f"el uno no se pierde al 50 % ({piso} de 40 seeds)")
@@ -104,10 +110,9 @@ def main():
         llenas = bajo(estilo, SEEDS[0], aires=0.0)
         ritmos[estilo] = [bajo(estilo, s) for s in SEEDS[:20]]
         todo &= ok(len(set(ritmos[estilo])) >= 12, f"bajo {estilo}: {len(set(ritmos[estilo]))} ritmos en 20 seeds")
-        if estilo in ("goa90", "rolling", "offbeat", "trote"):
-            enteros = all({p for p in r if p // 4 == g} in (set(), {p for p in llenas if p // 4 == g}) for d in (1.0, 0.6)
-                          for r in (bajo(estilo, s, densidad=d) for s in SEEDS[:8]) for g in range(32))
-            todo &= ok(enteros, f"bajo {estilo}: el grupo suena entero o calla entero")
+        if estilo in ("goa90", "rolling"):
+            for d in (0.8, 0.7, 0.5):
+                todo &= raleo(f"bajo {estilo}", [(bajo(estilo, s, aires=0.0), bajo(estilo, s, aires=0.0, densidad=d)) for s in SEEDS[:12]], d, 3)
     todo &= ok(all(min(r) // 4 == 0 and all(any(p // 16 == c for p in r) for c in range(8)) for r in ritmos["goa90"]), "bajo goa90: ningún compás queda vacío")
     todo &= ok(sum({p // 4 for p in a} == {p // 4 for p in b} for a, b in zip(ritmos["goa90"], ritmos["rolling"])) <= 1, "la misma seed no calla igual en Goa 90 y en rolling")
     todo &= ok(bajo("goa90", SEEDS[1], densidad=0.5) <= bajo("goa90", SEEDS[1], densidad=0.8) <= bajo("goa90", SEEDS[1]), "bajo: subir la densidad solo agrega")
@@ -119,6 +124,8 @@ def main():
             peor, fin = max(peor, t - fin), max(fin, t + d)
         return max(peor, 768 - fin) / 6
     from goa import bajo as motor_bajo, obra
+    vueltas = [obra.avance_de("bajo", obra.receta_nueva("bajo", "rolling", comp=2, dens=d), en) for d in (100, 70) for en in (0, 2, 4)]
+    todo &= ok(vueltas == [0, 0, 0, 0, 2, 4], "bajo con patrón de 2 compases: cada vuelta ralea en otros lugares")
     for estilo in motor_bajo.ESTILOS:
         aj = {**obra.ajustes_de("bajo", obra.receta_nueva("bajo", estilo), "bajo"), "remates": False}
         fijo = estudio.capturar(fabrica_bajo, "bajo", 8, None, {**aj, "seed": SEEDS[0]}, {"tonica": "F", "escala": "frigio"}, 0, pura=True)["notas"]

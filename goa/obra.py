@@ -402,7 +402,7 @@ def avance_de(tipo, r, en):
         return 0
     if tipo == "bajo":
         sigue = r["estilo"] != "roll" and (a.get("evolucion") or a.get("dejavu") or a.get("filtro") or (a.get("zenon") and r["estilo"] == "zenon"))
-        return en if sigue else 0
+        return en if sigue else en % 8 if r["dens"] < 100 or a.get("aires") else 0     # un patrón corto no repite sus huecos
     if r["estilo"] in SIN_VIDA or r["estilo"] == "goa90_alta":
         return 0
     escrita = _con_pasos(r) or r["estilo"] == "roll"

@@ -117,7 +117,8 @@ if __name__ == "__main__":
     todo &= ok({n - r for (_, n), (_, r) in zip(quinta, raiz)} == {7}, "transponer 4 grados: toca la quinta")
     lleno = notas_de(correr(armar(cambia_cada=16, remates=False, densidad=1.0), compases=4)[0])
     ralo = notas_de(correr(armar(cambia_cada=16, remates=False, densidad=0.4), compases=4)[0])
-    todo &= ok(len(ralo) < len(lleno) * 0.75 and compas(ralo, 0) == compas(ralo, 1), "densidad: menos golpes, siempre los mismos")
+    todo &= ok(len(ralo) < len(lleno) * 0.75 and len({tuple(compas(ralo, c)) for c in range(4)}) >= 3 and {(t, n) for t, n in ralo} <= {(t, n) for t, n in lleno},
+               "densidad: solo saca notas, y no las mismas en cada compás")
     sw = notas_de(correr(armar(cambia_cada=16, remates=False, swing=0.5), compases=1)[0])
     todo &= ok({t % 12 for t, _ in sw if (t // 6) % 2 == 1} == {9}, "swing: las semicorcheas débiles se atrasan")
     salida = correr(armar(cambia_cada=16, remates=False, slide=1.0, movimiento=1.0), compases=2)[0]

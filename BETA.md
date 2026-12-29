@@ -3,6 +3,10 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Densidad que solo saca notas (0.304.0)
+
+- [ ] Bajo y secuencia al 80, 70 y 50 %: ¿se sienten más livianos sin que aparezca un ritmo de cortes?
+- [ ] Bajar la densidad a lo largo de una escena: ¿se vacía de a poco?
 ## Beats de las familias sin remates (0.303.0)
 
 - [ ] Batería → Librería: ¿queda algún beat con adornos propios?
