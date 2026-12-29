@@ -66,6 +66,7 @@ const NO_ACTUA = {sec: {
   acentos: "goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_grave goa90_alta",
   fantasmas: "dub sub",
   remates: "sub",
+  remate_final: "sub goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_grave goa90_alta",
   remate_var: "goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
   remate_rango: "dub goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
   remate_largas: "dub galope goa90_303 goa90_lsd goa90_mezcla goa90_var sub zenon goa90_capas goa90_grave goa90_alta",
@@ -73,7 +74,12 @@ const NO_ACTUA = {sec: {
   remate_marca: "dub goa90_303 goa90_lsd goa90_mezcla goa90_var sub goa90_capas goa90_grave goa90_alta",
   fusas: "dub sub goa90_grave",
   remates_pack: "dub galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var offbeat saltado sincopado sub trote zenon goa90_capas goa90_grave goa90_alta",
-  zenon: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var offbeat rolling saltado sincopado sub trote",
+  ciclo: "dub sub goa90_alta",
+  arco: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_alta tresillo offbeat rolling saltado sincopado sub trote",
+  arco_alto: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_alta tresillo offbeat rolling saltado sincopado sub trote",
+  bend_rango: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_alta tresillo offbeat rolling saltado sincopado sub trote",
+  caida: "chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var goa90_capas goa90_grave goa90_alta tresillo offbeat rolling saltado sincopado sub trote",
+  zenon: "goa90_capas goa90_grave goa90_alta tresillo chillgressive dub fullon galope goa90 goa90_303 goa90_lsd goa90_mezcla goa90_var offbeat rolling saltado sincopado sub trote",
   frase: "sub",
   en_armonia: "dub offbeat sub",
   nota_uno: "chillgressive dub fullon galope offbeat rolling saltado sincopado sub trote zenon",
@@ -104,9 +110,11 @@ const SEC = Object.assign({}, COM, {
   caracter: ["Carácter", "", [["", "Neutro"], ["goa", "Goa"], ["fullon", "Full-on"], ["dark", "Dark"], ["progresivo", "Progresivo"]]], inercia: ["Inercia", 0, "%", "Tiende a seguir en la misma dirección"], ciclo: ["Ciclo de", 0, [[0, "Lo elige la seed"], [3, "3"], [5, "5"], [6, "6"], [7, "7"]]], variar: ["Variedad de la figura", 0, "%"], acido_estricto: ["Ácido estricto", false, "si", "Solo raíz, octava y ♭2"],
   marbles_dispersion: ["Dispersión", .5, "%"], marbles_sesgo: ["Grave ↔ agudo", .5, "%"], marbles_notas: ["Cuántas suenan", 1, "%"]});
 const BAJO = Object.assign({}, COM, {
-  aires: ["Silencios", .5, "%", "Tiempos completos que calla, distintos en cada seed"], fantasmas: ["Notas fantasma", 0, "%"], movimiento: ["Movimiento", .3, "%", "Cuánto se aleja de la raíz"], transponer: ["Transponer, grados", 0, [-7, 7]], sube: ["Sube de octava", 0, "%"],
+  aires: ["Silencios", .5, "%", "Tiempos completos que calla, distintos en cada seed"], fantasmas: ["Notas fantasma", 0, "%"], movimiento: ["Movimiento", .3, "%", "Cuánto se aleja de la raíz"], transponer: ["Transponer, grados", 0, [-7, 7]], sube: ["Notas que suben", 0, "%", "De la raíz a un paso, a la quinta y hasta la octava"], ciclo: ["Ciclo de alturas", 0, [[0, "Sin ciclo"], [5, "De 5 notas"], [7, "De 7 notas"]], "El ritmo queda igual y las notas de la raíz rotan por 5 o 7 alturas: caen distinto en cada compás"],
+  zenon: ["Nota larga", 0, "%", "En cuántas frases la mitad del penúltimo compás es una sola nota larga"], caida: ["Cuánto cae", 0, [0, 24], "Semitonos que cae esa nota, con pitch bend", "zenon"], arco: ["Arco de altura", 0, "%", "Cuántas notas de más de 2 pasos suben y vuelven, con pitch bend"], arco_alto: ["Cuánto sube", 12, [1, 24], "En semitonos", "arco"], bend_rango: ["Pitch bend del sinte", 12, [1, 24], "El rango que tiene puesto el sinte del bajo, en semitonos", "arco|caida"],
+  porta: ["Portamento", false, "si", "Prende el glide del sinte (CC 65): se oye entre notas ligadas"], porta_tiempo: ["Tiempo del glide", 30, [0, 127], "CC 5", "porta"],
   velocidad: ["Fuerza", 100, [1, 127]], evolucion: ["Evoluciona", 0, "%"], mutar_cada: ["Cambia cada", 4, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"], [16, "16 compases"]], "", "evolucion"], sigue_lead: ["Acentos del lead", 0, "%"], en_armonia: ["Evita choques", false, "si", "Lo que choca con los sintes va a la raíz o la quinta"],
-  remates: ["Remata", true, "si", "Al final de cada frase"], frase: ["Frase de", 4, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]], remate_var: ["Variación", .3, "%", "", "remates"], remate_rango: ["Hasta", "octava", [["quinta", "La quinta"], ["octava", "La octava"]], "", "remates"], remates_pack: ["De los packs", 0, "%", "", "remates"], remate_largas: ["Nota larga", 0, "%", "", "remates"], remate_largo: ["Largo de esa nota", .75, "%", "", "remate_largas"], remate_marca: ["Marcado", 1, "%", "", "remates"], fusas: ["En fusas", 0, "%"]});
+  remates: ["Remata", true, "si", "Cierra cada frase de la escena con las figuras propias de este estilo de bajo"], remate_final: ["Antes del cambio", true, "si", "Remata también en el último compás, aunque la escena no dure frases completas", "remates"], frase: ["Frase de", 4, [[1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]], remate_var: ["Variación", .3, "%", "", "remates"], remate_rango: ["Hasta", "octava", [["quinta", "La quinta"], ["octava", "La octava"]], "", "remates"], remates_pack: ["De los packs", 0, "%", "", "remates"], remate_largas: ["Nota larga", 0, "%", "", "remates"], remate_largo: ["Largo de esa nota", .75, "%", "", "remate_largas"], remate_marca: ["Marcado", 1, "%", "", "remates"], fusas: ["En fusas", 0, "%"]});
 BAJO.vel_random = ["Fuerza al azar", .1, "%"]; BAJO.acentos = ["Acentos", .2, "%"];
 const PADS = {textura: ["Textura", "acordes", [["acordes", "Acordes"], ["nota", "Una nota"], ["raiz_acorde", "Raíz y acorde"]]], voces: ["Voces", 4, [2, 6]], apertura: ["Apertura", "abierta", [["cerrada", "Cerrada"], ["abierta", "Abierta"], ["amplia", "Amplia"]]], profundo: ["Pad grave", false, "si", "Voces juntas, una octava abajo"], drone: ["Nota pedal", false, "si", "Una nota que no se mueve debajo"],
   variacion: ["Acordes sorpresa", .15, "%", "Cuántas veces el pad cambia un acorde de la progresión por uno emparentado. En 0 toca siempre el que pusiste"], suspensiones: ["Suspensiones", .3, "%", "En cuántos cambios de acorde"], pulso: ["Pulso", 0, [[0, "Sostenido"], [1, "Cada paso"], [2, "Corcheas"], [4, "Negras"], [8, "Blancas"]]], ritmo: ["Forma del pulso", "euclides", [["euclides", "Repartido"], ["stabs", "Stabs"]], "", "pulso"], golpe: ["Largo del golpe", .35, "%", "", "pulso"],
@@ -126,7 +134,7 @@ function control(t, k, r) {
 }
 function grupo(t, r, titulo, claves, w = 285, antes = [], o = {}) {
   const hs = [...antes, ...claves.split(" ").filter((k) => k && actua(t, k, r)).map((k) => control(t, k, r))].filter(Boolean); if (!hs.length) return "";
-  const c = o.c || Math.ceil(hs.length / 4); return tarj(titulo, w * c, hs, c, o.r || 118);
+  const c = o.c || Math.ceil(hs.length / 4); return tarj(titulo, w * c, hs, c, o.r || 118, {filas: o.filas});
 }
 const tipoDe = (f) => (["bajo", "pads", "otro"].includes(f.tipo) ? f.tipo : "sec");
 // Con notas fijas, lo que generaría otra cosa se guarda: solo queda lo que actúa sobre ellas.
@@ -144,11 +152,36 @@ function idea(f, q, s, p) {
       txt("Seed", val("seed"), (v) => v && P("seed", v), {maxLength: 20}), rot("A mano", m ? [el("span", {className: "mano", textContent: `${m} ${m > 1 ? "notas" : "nota"}`}), bt("Soltar", () => cam(() => { recordar(q); q.ed = {}; for (const x of q.tm) x.ed = {}; }), {title: "Quita tus retoques y deja solo lo generado"})] : [mut("nada todavía")])], 1, 50),
     sec ? tarj("Estilo", 450, [el("div", {className: "f"}, Controles.INTENCIONES.map(([n, e, fig, lt]) => chip(n, es(e, fig, lt), () => pone(e, fig, lt), {id: "in-" + n.replace(/\W/g, "")}))), el("div", {className: "fs", style: {"--c": 2, "--r": "50px", marginTop: "4px"}}, [sel("Todos", val("estilo"), val("estilo") === "roll" ? [["roll", "Step sequencer"], ...Controles.estilos(f.id)] : Controles.estilos(f.id), (v) => cam(() => { pon("estilo", v); if (!U.sel) q.r.extra = {}; })), figs ? sel("Figura", (r.control || {}).figura || "auto", [["auto", "La elige la seed"], ...((E.opciones.secuencia || {})[figs] || []).map((x) => [x, x === "melodia" ? "lead" : x])], (v) => P("control.figura", v)) : ""].filter(Boolean))], 1, 60, {libre: true})
       : t === "bajo" ? tarj("Estilo", 330, [el("div", {className: "f"}, Controles.estilos(f.id).map(([e, n]) => chip(n, r.estilo === e, () => P("estilo", e), {id: "in-" + e})))], 1, 60, {libre: true}) : t === "pads" ? tarj("Acorde", 330, [el("div", {className: "f"}, Controles.estilos(f.id).map(([e, n]) => chip(n, (r.estilo || "") === e, () => P("estilo", e), {id: "in-" + (e || "auto")})))], 1, 60, {libre: true}) : "",
+    ...(t === "bajo" ? moduloBajo(q, s, r, libre(q, r)) : []),
     libre(q, r) ? propios(f, q, r, t) : "",
     sec && !fijo(q) ? tarj("Pedir una idea", 250, [sel("Para", per, Controles.PERFILES, (v) => { U.perfil = v; todo(); }), fila(bt("Otra idea", () => Paneles.idea("seccion", per), {disabled: r.estilo === "roll", title: "Una seed que suene a esa sección"})), fila(bt("Otro ritmo", () => Paneles.idea("ritmo", per), {disabled: r.estilo === "roll", title: "Las mismas notas con otro ritmo"}), bt("🎲 Todo", () => Paneles.idea("todo", per), {title: "Estilo, figura y ritmo al azar"}))], 1, 50) : "",
     sec ? Paneles.molde(f, q) : "", Paneles.favs(f, q));
 }
 // Lo que solo tiene ese estilo: los especialistas de Gemini, los leads, el piano, los moldes…
+// ---- El módulo del bajo: sus alturas a la vista, los cierres de cada frase y lo suyo, junto ----
+const GRADO = ["raíz", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"];
+const cierraBajo = (q, r, s) => { const c = r.control || {}, n = c.frase || 4, si = q && !fijo(q) && !escrita(r) && r.estilo !== "roll" && r.estilo !== "sub" && c.remates !== false; return {largo: Math.max(4, n), en: (b) => si && ((n > 1 && (b + 1) % n === 0) || (c.remate_final !== false && b === s.compases - 1))}; };
+function moduloBajo(q, s, r, l) {
+  const cv = el("canvas", {id: "cv-modbajo", style: {width: "100%", height: "188px", display: "block", cursor: "pointer"}, title: "Arriba, la frase con sus alturas. Abajo, el cierre de cada frase: toca uno para verlo"});
+  cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Alturas del bajo, frase por frase");
+  cv.onclick = (e) => { const z = cv.zonas || [], b = cv.getBoundingClientRect(), x = e.clientX - b.left, k = z.find(([a, c]) => x >= a && x < c); if (k && e.clientY - b.top > 118) { U.frBajo = k[2]; pintaBajo(); } };
+  return [tarj("El bajo, frase por frase", 620, [cv], 1, 188, {filas: 1}),
+    ...(l ? [grupo("bajo", r, "Alturas", "movimiento sube ciclo transponer", 270), grupo("bajo", r, "Remates del bajo", "remates frase remate_final fusas remate_var remate_rango remates_pack remate_marca remate_largas remate_largo", 290, [], {c: 2, filas: 5, r: 150}),
+      grupo("bajo", r, "Variación", "evolucion mutar_cada", 260), grupo("bajo", r, "Notas largas y glide", "zenon caida arco arco_alto bend_rango porta porta_tiempo", 270)] : [])];
+}
+function pintaBajo() {
+  const c = $("cv-modbajo"); if (!c || !c.clientWidth) return; const s = S(), f = FI(), q = Q(), [g, w] = CV(c), ns = (V[`${s.id}|${f.id}`] || {}).n || [], r = efe(), {largo, en} = cierraBajo(q, r, s);
+  const F1 = '12px "IBM Plex Sans",sans-serif', IZ = 62, col = "#b9a6ff", rem = "#f2b866", ton = NOTA.indexOf(T.casa.tonica), gr = (n) => GRADO[(((n - ton) % 12) + 12) % 12], tot = Math.ceil(s.compases / largo);
+  g.font = F1; g.fillStyle = "#aea8c8"; if (!ns.length) { g.fillText("Sin notas todavía.", 6, 20); return; }
+  const k = Math.min(U.frBajo || 0, tot - 1), b0 = k * largo, nb = Math.min(largo, s.compases - b0), W = (w - IZ) / nb, H = 108, X = (t) => IZ + (t / 96 - b0) * W, dela = ns.filter(([t]) => t >= b0 * 96 && t < (b0 + nb) * 96), alt = [...new Set(dela.map((n) => n[1]))].sort((a, b) => a - b), fh = Math.min(17, H / Math.max(1, alt.length)), Y = (n) => H - (alt.indexOf(n) + 1) * fh;
+  for (let b = b0; b < b0 + nb; b++) { if (en(b)) { g.fillStyle = "#f2b86618"; g.fillRect(X(b * 96), 0, W, H + 6); g.fillStyle = rem; g.fillText("remate", X(b * 96) + 4, 11); } g.fillStyle = "#443e63"; g.fillRect(X(b * 96), 0, 1, H + 6); }
+  let uy = 999; for (const n of alt) { g.fillStyle = "#2a2640"; g.fillRect(IZ, Y(n) + fh - 1, w - IZ, 1); if (uy - Y(n) >= 12) { g.fillStyle = "#aea8c8"; g.fillText(`${NOTA[n % 12]}${Math.floor(n / 12) - 1} ${gr(n)}`, 2, Y(n) + fh / 2 + 4); uy = Y(n); } }
+  const pone = (lista, x0, esc, y, alto, cr) => { for (const [t, n, v, d] of lista) { g.fillStyle = cr ? rem : col; g.globalAlpha = .45 + .55 * v / 127; g.fillRect(x0(t), y(n), Math.max(2, d * esc - 1), alto); } g.globalAlpha = 1; };
+  for (let b = b0; b < b0 + nb; b++) pone(dela.filter(([t]) => Math.floor(t / 96) === b), X, W / 96, (n) => Y(n) + 1, Math.max(2, fh - 3), en(b));
+  // Abajo: el último compás de cada frase, uno al lado del otro, para ver cómo varía el cierre.
+  const mw = Math.min(110, w / tot), todas = ns.map((n) => n[1]), lo = Math.min(...todas), hi = Math.max(...todas), yy = (n) => 180 - (n - lo + 1) / (hi - lo + 1) * 38; c.zonas = [];
+  for (let i = 0; i < tot; i++) { const u = Math.min((i + 1) * largo, s.compases) - 1, x = i * mw; c.zonas.push([x, x + mw, i]); g.fillStyle = i === k ? "#2f2752" : "#1a1730"; g.fillRect(x + 1, 122, mw - 3, 62); g.fillStyle = i === k ? "#ece8f8" : "#aea8c8"; if (mw > 22) g.fillText(mw > 60 ? `Compás ${u + 1}` : u + 1, x + 5, 135); pone(ns.filter(([t]) => Math.floor(t / 96) === u), (t) => x + 4 + (t - u * 96) / 96 * (mw - 9), (mw - 9) / 96, yy, 3, en(u)); }
+}
 function propios(f, q, r, t) {
   const nom = Controles.NOMBRES_ESTILO[r.estilo] || r.estilo;
   if (t === "pads") return tarj("El pad", 300, [control("pads", "textura", r), sel("Acordes al azar", (r.control || {}).azar ? (r.control || {}).azar_modo || "caminar" : "", [["", "No: los de la armonía"], ["caminar", "Caminan"], ["una_nota", "Cambia una nota"]], (v) => cam(() => { pon("control.azar", !!v); if (v) { pon("control.azar_modo", v); pon("control.azar_cada", 1); } }, "azar"), "Otros acordes en cada vuelta de la progresión"), control("pads", "profundo", r), control("pads", "drone", r)], 1, 128);
@@ -182,7 +215,7 @@ function ritmo(f, q, s) {
 function notas(f, q, s) {
   const r = efe(), t = tipoDe(f), l = libre(q, r), oct = val("oct") || 0, x = (k) => actua(t, k, r);
   const o = rot("Octava", [bt("−", () => P("oct", Math.max(-4, oct - 1)), {ariaLabel: "Bajar una octava", id: "o-"}), el("b", {textContent: (oct > 0 ? "+" : "") + oct}), bt("+", () => P("oct", Math.min(4, oct + 1)), {ariaLabel: "Subir una octava", id: "o+"})]);
-  return cadena(tarj("Altura", 270, [o, t === "pads" ? "" : sel("Ámbito", val("ambito"), [[0, "Libre"], [24, "Dos octavas"], [12, "Una octava"]], (v) => P("ambito", v), "Pliega por octavas lo que se salga"), ...(l && t === "sec" ? ["techo", "saltos", "relacion"] : l && t === "bajo" ? ["movimiento", "sube", "transponer"] : l ? ["apertura", "voces"] : []).filter(x).map((k) => control(t, k, r))], 1, 118),
+  return cadena(tarj("Altura", 270, [o, t === "pads" ? "" : sel("Ámbito", val("ambito"), [[0, "Libre"], [24, "Dos octavas"], [12, "Una octava"]], (v) => P("ambito", v), "Pliega por octavas lo que se salga"), ...(l && t === "sec" ? ["techo", "saltos", "relacion"] : l && t === "pads" ? ["apertura", "voces"] : []).filter(x).map((k) => control(t, k, r))], 1, 118),
     ...(l && t === "sec" ? [grupo(t, r, "Escala", "raga ornamentos escala_color semitono semitono_vecina"), grupo(t, r, "Dibujo", "recorrido doble deslices")] : []), l && t === "pads" ? grupo(t, r, "Color", "variacion suspensiones") : "", Paneles.transponer(q));
 }
 // ---- Toque: largo, fuerza y acentos ----
@@ -195,7 +228,7 @@ function toque(f, q, s, p) {
 function frase(f, q, s, p) {
   const r = efe(), t = tipoDe(f), l = libre(q, r), pat = Paneles.patron(s);
   return cadena(t === "pads" ? tarj("Patrón", 250, [sel("Se repite", U.sel ? val("comp") : q.r.comp, pat, (v) => P("comp", v))]) : tarj("Patrón", 270, [fijo(q) ? "" : sel("Se repite", U.sel ? val("comp") : q.r.comp, pat, (v) => P("comp", v)), sel("Motivo", val("motivo"), [[0, "Todo el patrón"], [1, "Repite el 1er compás"], [2, "Repite 2 compases"], [4, "Repite 4 compases"]], (v) => P("motivo", v)), ...(l && t === "sec" ? ["gestos", "respuesta_par"] : []).filter((k) => actua(t, k, r)).map((k) => control(t, k, r))], 1, 118),
-    ...(l && t !== "pads" ? [grupo(t, r, "Cambia sola", t === "sec" ? "mutacion mutacion_ritmo mutar_cada" : "evolucion mutar_cada"), grupo(t, r, "Memoria", "dejavu dejavu_valor dejavu_cambio dejavu_largo dejavu_que"), t === "sec" ? grupo(t, r, "Remates al generar", "operadores fusas fusas_frase frase remate") : grupo(t, r, "Remates al generar", "remates frase remate_var remate_rango remates_pack remate_largas remate_largo remate_marca fusas")] : []), ...(t === "pads" ? [] : Paneles.fin(f, q, s, p)));
+    ...(l && t !== "pads" ? [t === "sec" ? grupo(t, r, "Cambia sola", "mutacion mutacion_ritmo mutar_cada") : "", grupo(t, r, "Memoria", "dejavu dejavu_valor dejavu_cambio dejavu_largo dejavu_que"), t === "sec" ? grupo(t, r, "Remates al generar", "operadores fusas fusas_frase frase remate") : ""] : []), ...(t === "pads" ? [] : Paneles.fin(f, q, s, p)));
 }
 // ---- Variar, Escribir y Sonido juntan lo que ya había ----
 const variar = (f, q, s) => cadena(...Paneles.seeds(f, q, s), ...(f.tipo === "pads" ? [] : Paneles.mutar(f, q, s)));
@@ -210,5 +243,5 @@ function deTramos(f, q) {
   if (!m.size) return ""; const nom = (k) => RAIZ[k] || (k === "control.gate" ? "Largo" : (C[k.slice(8)] || [])[0] || k.slice(8).replace(/_/g, " ")), quita = (ks) => cam(() => q.tm.forEach((x) => ks.forEach((k) => { const [g, c] = k.split("."); if (c) { if (x.r[g]) delete x.r[g][c]; } else delete x.r[k]; })), "", true);
   return el("div", {className: "avi", id: "propios"}, [mut("Hay tramos con ajustes propios, que no siguen a los de aquí. Igualar:"), ...[...m].map(([k, n]) => bt(`${nom(k)} · ${n} tramo${n > 1 ? "s" : ""}`, () => { quita([k]); di(`${nom(k)}: todos los tramos siguen a la pista. Cada uno conserva su seed.`); }, {className: "mini", data: {k}, title: "Todos los tramos toman el valor de la pista; cada uno conserva su seed"})), m.size > 1 ? bt("Todo", () => { quita([...m.keys()]); di("Todos los tramos siguen a la pista. Cada uno conserva su seed."); }, {className: "mini", id: "igualar"}) : ""]);
 }
-return {deTramos, PAG, pg: {idea, ritmo, notas, toque, frase, variar, escribir, sonido}, aviso, SEC, BAJO, PADS, actua, cual, tipoDe, escrita, fijo};
+return {deTramos, pintaBajo, PAG, pg: {idea, ritmo, notas, toque, frase, variar, escribir, sonido}, aviso, SEC, BAJO, PADS, actua, cual, tipoDe, escrita, fijo};
 })();

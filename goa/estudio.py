@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 from . import delay_circuit, fx_circuit
-from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
+from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 from . import goapsy
 from .patches_circuit import Reposo
 
@@ -2434,6 +2434,8 @@ class Estudio:
         bloques = bloques_por_compas(a)
         tema = a.get("tema") or {}
         bend_canales = set()
+        # Portamento del bajo: si alguna escena lo prende, las otras lo apagan.
+        con_porta = bool(a.get("obra")) and any(((c.get("gen") or {}).get("ajustes") or {}).get("porta") for c in (a.get("clips") or {}).values())
 
         def armonia_en(compas):
             """(tónica, raíz del acorde, Tonalidad) del compás, para la capa de fin de frase."""
@@ -2545,12 +2547,23 @@ class Estudio:
                 capa = dict(capa, _fines=fin_frase.fines(a.get("partes", []), capa))
                 estilo_clip = str(((clip.get("gen") or {}).get("ajustes") or {}).get("estilo") or clip.get("estilo") or "").split(" ")[0]
                 bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, armonia_en,
-                                          estilo_clip, p["salida"], p["canal"] - 1)
+                                          estilo_clip, p["salida"], p["canal"] - 1,
+                                          bool(((clip.get("gen") or {}).get("ajustes") or {}).get("remates")) and bool(a.get("obra")))
                 for t_b, v in bends:
                     mensajes.setdefault(t_b, []).append((p["salida"], "pitchwheel", p["canal"] - 1, v, 0))
                 if bends:
                     bend_canales.add((p["salida"], p["canal"] - 1))
                 emitidas = [n for n in emitidas if base <= n[0] < base + largo]
+            gb = ((clip.get("gen") or {}).get("ajustes") or {}) if p["id"] == "bajo" and a.get("obra") else {}
+            if gb.get("arco") or gb.get("caida"):
+                curva = motor_bajo.expresion([(x[0] - base, x[5]) for x in emitidas], gb, gb.get("seed_bajo"))
+                for t_b, v in curva:
+                    mensajes.setdefault(base + t_b, []).append((p["salida"], "pitchwheel", p["canal"] - 1, v, 0))
+                if curva:
+                    bend_canales.add((p["salida"], p["canal"] - 1))
+            if p["id"] == "bajo" and con_porta:
+                for cc, v in ((65, 127 if gb.get("porta") else 0), *(((5, max(0, min(127, int(gb.get("porta_tiempo", 30))))),) if gb.get("porta") else ())):
+                    mensajes.setdefault(max(0, base - 1), []).append((p["salida"], "control_change", p["canal"] - 1, cc, v))
             for t_abs, sal, ch, n, vel, d in emitidas:
                 eventos.setdefault(t_abs, []).append((sal, ch, n, vel, d))
         autos = {}

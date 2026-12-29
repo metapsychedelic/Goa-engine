@@ -239,6 +239,25 @@ CON_REMATES_PACK = ("rolling", "fullon", "chillgressive")
 # ciclo de 5 o 7 grados; como no calza con el compás (12 notas en el rolling, 6 en el
 # trote), cae distinto cada vez y vuelve a empezar recién después de 5 o 7 compases.
 # (Uno de 3 no sirve: en el rolling calza justo con el tiempo y todos los compases son iguales.)
+def expresion(notas, ajustes, seed):
+    """Pitch bend de las notas largas ya compuestas: [(tick, valor)]. `notas`: [tick, dur] (96 pulsos por compás).
+    El arco sube y vuelve en las notas de más de 2 pasos; la caída es de la nota larga zenon (la que entra en el paso 9).
+    Son las mismas curvas del motor en vivo (`Bajo._soltar`); siempre terminan en 0."""
+    arco, alto = _fraccion(ajustes.get("arco", 0.0)), max(1, min(24, int(ajustes.get("arco_alto", 12))))
+    caida, rango = max(0, min(24, int(ajustes.get("caida", 0)))), max(1, min(24, int(ajustes.get("bend_rango", 12))))
+    zenon = ajustes.get("estilo") in ESTILOS_NOTA_LARGA and _fraccion(ajustes.get("zenon", 0.0)) > 0
+    res = []
+    for t, d in notas:
+        cae = zenon and t % 96 == 9 * TICKS_POR_PASO and d > 4 * TICKS_POR_PASO
+        if cae and caida:
+            tope = -min(8192, round(8192 * caida / rango))
+            res += [(t + x, round(tope * (1 - (1 - x / d) ** 2))) for x in range(0, d, 2)] + [(t + d, 0)]
+        elif not cae and arco and d > 2 * TICKS_POR_PASO + 2 and random.Random(f"bajo:{seed}:arco:{t % 1536}").random() < arco:
+            tope = min(8191, round(8192 * alto / rango))
+            res += [(t + x, round(tope * math.sin(math.pi * x / d) ** 1.5)) for x in range(0, d, 2)] + [(t + d, 0)]
+    return res
+
+
 CICLOS = {5: (0, 0, 1, 0, 7), 7: (0, 0, 7, 0, 1, 0, 4)}
 # Grados que puede tomar una nota variada del remate, según el rango elegido.
 GRADOS_REMATE = {"quinta": (0, 1, 2, 3, 4), "octava": (0, 1, 3, 4, 6, 7)}

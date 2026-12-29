@@ -309,7 +309,8 @@
 "n": "bajo_idea",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'idea'; ; todo(); })()",
 "exc": [
-"Estilo › Rolling"
+"Estilo › Rolling",
+"Antes del cambio"
 ]
 },
 {
@@ -332,7 +333,9 @@
 {
 "n": "bajo_frase",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bajo'; U.pag[FI().tipo] = 'frase'; ; todo(); })()",
-"exc": []
+"exc": [
+"› Activo"
+]
 },
 {
 "n": "bajo_variar",

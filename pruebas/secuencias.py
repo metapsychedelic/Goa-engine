@@ -120,6 +120,8 @@ def main():
                     r2 = js("(a) => mide(...a)", [fila, {"seed": "A1B2-C3D4", "estilo": e, "control": {**ct, k: v}, "extra": {}}, None, hs])
                     muertos += r2["muertos"]
                     total += r2["n"]
+            # Dos mandan CC o pitch bend, no notas; el otro solo se nota si la escena no dura frases completas (pruebas/modulo_bajo.py)
+            muertos = [x for x in muertos if x not in ("idea: Portamento", "idea: Arco de altura", "idea: Antes del cambio")]
             revisa(f"{fila} · {nom}: los controles actúan ({r['n']}, {r['notas']} notas)", not muertos, muertos)
             if r["fuera"]:
                 revisa(f"{fila} · {nom}: rótulos completos", False, r["fuera"])

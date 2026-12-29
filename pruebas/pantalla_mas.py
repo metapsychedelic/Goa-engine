@@ -211,7 +211,7 @@ def main():
 
         # Fin de frase distinto en un punto
         pagina("bajo", "frase")
-        js("cambia(() => { pistaDe().fin = {activo: true, seed: 'F1', frase: 4, donde: 'frase', remate: true, var: .8, resolver: 'tonica', llegada: 'octava', zona: 8, usada: true}; })")
+        js("cambia(() => { pistaDe().fin = {activo: true, seed: 'F1', frase: 4, donde: 'frase', remate: true, var: .8, resolver: 'tonica', llegada: 'octava', zona: 8, usada: true}; Q().r.control = {...Q().r.control, remates: false}; })")   # con sus remates propios, la capa no toca el cierre
         quieto()
         a0 = js("V[U.esc+'|bajo'].n")
         js("(U.fin = 8, todo())")
@@ -271,7 +271,7 @@ def main():
         quieto()
         pg.click("#undo")
         quieto()
-        revisa("se deshace como todo lo demás", js("!(Q().cu['74'] || []).length"))
+        revisa("se deshace como todo lo demás", js("!(Q().cu['74'] || []).length"), js("JSON.stringify([Q().cu, Q().r.dens, typeof atras === 'undefined' ? null : atras.length])"))
         pg.click("#k-apr")
         pg.wait_for_timeout(500)
         with candado:

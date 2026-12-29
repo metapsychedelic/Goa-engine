@@ -292,7 +292,7 @@ function pinta() {
   Linea.pinta();
   pintaRegla(s);
   for (const f of D.filas) { const c = $("cv-" + f.id); if (c) abierta(f) ? pintaRoll(c, s, f) : pintaFila(c, s, f); }
-  ubica(); pintaEnergia();
+  ubica(); pintaEnergia(); Ajustes.pintaBajo();
 }
 function pintaRegla(s) {
   const [g, w, h] = CV($("regla")), n = s.compases; g.fillStyle = "#1a1730"; g.fillRect(0, 3, w, 9); g.fillStyle = "#b9a6ff66"; g.fillRect(U.b0 / n * w, 3, U.vb / n * w, 9);

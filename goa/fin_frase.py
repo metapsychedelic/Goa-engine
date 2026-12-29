@@ -143,10 +143,10 @@ def _med(xs, d):
     return xs[len(xs) // 2] if xs else d
 
 
-def aplicar(emitidas, desde, hasta, pid, capa, zonas, armonia, estilo_clip, salida, canal):
+def aplicar(emitidas, desde, hasta, pid, capa, zonas, armonia, estilo_clip, salida, canal, propio=False):
     """Aplica la capa a las notas de una región: `emitidas` [[t, salida, canal, nota, vel, dur]] en
     pulsos del tema (se cambia en su lugar). `armonia(compas)` → (tónica, raíz del acorde, Tonalidad)
-    o None. Devuelve los mensajes de pitch bend [(t, valor)] (siempre terminan en 0)."""
+    o None. `propio`: es un bajo que ya remata con sus figuras. Devuelve los mensajes de pitch bend [(t, valor)] (siempre terminan en 0)."""
     bends = []
     if not capa.get("activo"):
         return bends
@@ -162,7 +162,7 @@ def aplicar(emitidas, desde, hasta, pid, capa, zonas, armonia, estilo_clip, sali
         arm = armonia((fin - 1) // TICKS_COMPAS)
         if arm is None:
             continue
-        _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends)
+        _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends, propio and modo != "propio")
     return bends
 
 
@@ -170,17 +170,20 @@ def _en(emitidas, a, b):
     return sorted((n for n in emitidas if a <= n[0] < b), key=lambda n: (n[0], n[3]))
 
 
-def _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends):
+def _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends, propio=False):
     tonica, raiz_pc, ton = arm
     ini_compas = fin - TICKS_COMPAS
     rng = random.Random(seed)
-    # 1) Remate del bajo (como Bajo._remate del motor).
-    if c["remate"]:
+    # 1) Remate del bajo (como Bajo._remate del motor), para notas traídas o escritas a mano. Un bajo que ya remata con
+    # sus figuras (`propio`) no se toca: el remate y la resolución de la capa lo aplastaban a la tónica.
+    if c["remate"] and not propio:
         _remate_bajo(emitidas, ini_compas, fin, c, rng, raiz_pc, ton, c["estilo"] or estilo_clip, salida, canal)
     # 2) Cierre con la raga o resolución.
     zona = _en(emitidas, fin - max(c["zona"], 1) * TICKS_PASO, fin) if c["zona"] > 1 else []
     ultima = max((n for n in emitidas if fin - 8 * TICKS_PASO <= n[0] < fin), key=lambda n: (n[0], n[3]), default=None)
-    if c["cierre"] and c["raga"] in R.RAGAS:
+    if propio:
+        pass
+    elif c["cierre"] and c["raga"] in R.RAGAS:
         pak = R.RAGAS[c["raga"]]["pakad"]
         notas = _en(emitidas, ini_compas + TICKS_COMPAS // 2, fin)
         if notas:

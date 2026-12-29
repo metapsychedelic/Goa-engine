@@ -330,6 +330,7 @@ def ajustes_de(tipo, r, motor):
     a = {**extra, **c, "estilo": r["estilo"], "densidad": dens}
     a.pop("seed", None)
     if tipo == "bajo":
+        a.pop("remate_final", None)                  # lo lee `con_cierres`; el motor no lo conoce
         a.setdefault("aires", 0.5)
         a.pop("gestos", None)
     elif r["estilo"] == "roll":
@@ -504,6 +505,64 @@ def trozo(notas, ed, r, compases, tipo, vuelta=0):
     return sorted((x for x in res if x[1] < compases * COMPAS), key=lambda x: (x[1], x[2]))
 
 
+def remata(q, r=None):
+    """¿Este bajo cierra sus frases con los remates propios del bajo (`bajo.REMATES`)? No si las notas vienen fijas o
+    escritas paso a paso: ahí el remate lo pone, si se quiere, la capa «Fin de frase»."""
+    r = r or q["r"]
+    a = {**(r.get("extra") or {}), **(r.get("control") or {})}
+    return not q.get("fijo") and not _con_pasos(r) and r["estilo"] != "roll" and a.get("remates", True) is not False
+
+
+def gestos_bajo(r):
+    """Lo del bajo que no son notas y se pone al sonar: caída, arco (pitch bend) y portamento. Solo si algo está puesto."""
+    c = r.get("control") or {}
+    if not (c.get("arco") or c.get("porta") or (c.get("caida") and c.get("zenon"))):
+        return {}
+    return {"seed_bajo": r.get("seed") or "", **{k: c[k] for k in ("arco", "arco_alto", "caida", "zenon", "bend_rango", "porta", "porta_tiempo") if k in c}}
+
+
+LARGO_CIERRES = 16      # compases de donde se sacan los remates: 4 frases de 4, cada una con el suyo
+
+
+def con_cierres(notas, r, P, en, C, pide):
+    """El patrón del bajo (`P` compases, puesto en el compás `en` de una escena de `C`) con cada remate donde va EN LA
+    ESCENA. El motor los escribe en el último compás de cada frase del patrón, y así se perdían: con un patrón más corto
+    que la frase o con «Motivo» no había ninguno, y si la escena no dura frases completas el compás antes del cambio
+    quedaba sin cerrar. Las figuras son las del motor, con su seed. None si falta calcular algo."""
+    a = {**(r.get("extra") or {}), **(r.get("control") or {})}
+    F, final, m = int(a.get("frase") or 4), a.get("remate_final", True) is not False, r.get("motivo") or 0
+    m = m if 0 < m < P else 0
+    if m:                                            # el motivo se repite antes: los remates van encima
+        base = [x for x in notas if x[0] < m * COMPAS]
+        notas = [[t + b * COMPAS, *y] for b in range(0, P, m) for t, *y in base if t + b * COMPAS < P * COMPAS]
+    control = {**(r.get("control") or {}), "conversa": 0}
+    en_compas = lambda ns, c: [[x[0] - c * COMPAS, *x[1:]] for x in ns if c * COMPAS <= x[0] < (c + 1) * COMPAS]   # noqa: E731
+    F2 = F if F > 1 else 4
+    con = sin = None
+    for l in range(min(P, C - en)):
+        c, suyo = en + l, l % m if m else l
+        tiene = F > 1 and suyo % F == F - 1
+        toca = (F > 1 and c % F == F - 1) or (final and c == C - 1 and C > 1)
+        if tiene == toca:
+            continue
+        if con is None:
+            con = pide({**r, "motivo": 0, "control": {**control, "frase": F2, "remates": True}}, LARGO_CIERRES, 0)
+            sin = pide({**r, "motivo": 0, "control": {**control, "frase": F2, "remates": False, "fusas": 0}}, LARGO_CIERRES, 0)
+            if con is None or sin is None:
+                return None
+        de = (c // F2 % (LARGO_CIERRES // F2)) * F2 + F2 - 1
+        x, y = en_compas(con, de), en_compas(sin, de)
+        distintas = [n[0] for n in x if n not in y] + [n[0] for n in y if n not in x]
+        if not distintas:
+            continue                                 # el estilo no remata (sub) o cierra solo
+        desde = min(distintas) // (4 * PASO) * 4 * PASO
+        pone = x if toca else y
+        ini = l * COMPAS
+        notas = [[t, n, v, min(d, ini + desde - t) if t < ini + desde < t + d else d] for t, n, v, d in notas if not ini + desde <= t < ini + COMPAS]
+        notas += [[ini + t, n, v, d] for t, n, v, d in pone if t >= desde]
+    return sorted(notas)
+
+
 AJUSTAN = {"dens", "oct", "patch", "filtro", "reso", "calla", "motivo", "ambito"}
 
 
@@ -551,6 +610,14 @@ def expandir(q, compases, tipo, pide, crudas=False):
         P = q["fijo"]["compases"]
     base = None
 
+    cierra = tipo == "bajo"
+
+    def cerrado(notas, r, en, P):
+        """(notas, receta) de una vuelta del patrón, con los remates del bajo puestos por la escena."""
+        if not cierra or notas is None or not remata(q, r):
+            return notas, r
+        return con_cierres(notas, r, P, en, compases, pide), {**r, "motivo": 0}
+
     def poner(xs, r, en, L, vuelta, tm):
         o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
         for i, t, n, v, d, h in xs:
@@ -575,13 +642,19 @@ def expandir(q, compases, tipo, pide, crudas=False):
                 if notas is None:
                     falta, base = True, []
                 else:
-                    base = trozo(notas, q["ed"], r, P, tipo)
+                    base = notas if cierra else trozo(notas, q["ed"], r, P, tipo)
             ed_ = q["ed"]
             c = a
             while c < b:                             # el patrón sigue su cuenta desde el 1 de la escena, también después de un tramo
                 en = c // P * P
                 hasta = min(b, en + P)
-                xs = [(i, t - (c - en) * COMPAS, n, v, d, h) for i, t, n, v, d, h in base if (c - en) * COMPAS <= t < (hasta - en) * COMPAS]
+                vuelta = base
+                if cierra:
+                    ns, rr = cerrado(base, r, en, P)
+                    if ns is None:
+                        falta, ns = True, []
+                    vuelta = trozo(ns, ed_, rr, P, tipo)
+                xs = [(i, t - (c - en) * COMPAS, n, v, d, h) for i, t, n, v, d, h in vuelta if (c - en) * COMPAS <= t < (hasta - en) * COMPAS]
                 for i, t, n, v, d, h in xs:
                     o = 12 * r["oct"] if tipo not in ("bat", "golpes") else 0
                     k = en // P
@@ -607,8 +680,14 @@ def expandir(q, compases, tipo, pide, crudas=False):
             if notas is None:
                 falta = True
                 continue
-            xs, ed_ = trozo(notas, tm["ed"], r, PT, tipo), tm["ed"]
+            ed_ = tm["ed"]
+            xs = None if cierra else trozo(notas, ed_, r, PT, tipo)
             for k in range(0, L, PT):
+                if cierra:
+                    ns, rr = cerrado(notas, r, a + k, PT)
+                    if ns is None:
+                        falta, ns = True, []
+                    xs = trozo(ns, ed_, rr, PT, tipo)
                 poner(xs, r, a + k, min(PT, L - k), k // PT, tm["id"])
     for t, n, d in calla:                            # «deja sonar»: ese sonido no vuelve a golpear mientras dura la cola
         sal = [x for x in sal if not (x[1] == n and t < x[0] < t + d)]
@@ -862,7 +941,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 crudas.extend(ids or [])
         return falta
 
-    for _ in range(4):                               # lead → bajo que conversa: a lo más unas pocas vueltas
+    for _ in range(6):                               # lead → bajo que conversa → sus remates: a lo más unas pocas vueltas
         if not pasada():
             break
         if not taller.resolver():
@@ -936,7 +1015,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             def clip(cid, pid, notas, L, ctx, desde, estilo=""):
                 c = {"nombre": f"{pistas[pid]['nombre']} · {e['nombre']}", "motor": pid, "compases": L, "notas": notas, "contexto": ctx, "estilo": estilo, "seed": q["r"]["seed"]}
                 if ctx is not None or f["tipo"] != "bat":
-                    c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo}}
+                    c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo, **({"remates": True} if f["tipo"] == "bajo" and remata(q) else {}), **(gestos_bajo(q["r"]) if f["tipo"] == "bajo" else {})}}
                 for x in ("mods", "tarjetas", "modula"):
                     if q.get(x):
                         c[x] = q[x]

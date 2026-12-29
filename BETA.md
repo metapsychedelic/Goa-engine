@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Módulo del bajo y remates (0.294.0)
+
+- [ ] Bajo → Idea: ¿se oye el remate al final de cada frase y justo antes del cambio de escena?
+- [ ] Sube «Variación» en Remates del bajo: ¿los cierres del dibujo cambian y suenan distintos entre sí?
+- [ ] Mueve «Notas que suben» y «Ciclo de alturas»: ¿lo que ves coincide con lo que suena?
+- [ ] Zenonesque con Nota larga y «Cuánto cae» en 12: ¿cae una octava? Si no, ajusta «Pitch bend del sinte».
+- [ ] Portamento con «Ligadas» arriba: ¿desliza en la MC-101 (en mono/legato)?
+
 ## Motor de beats nuevo (0.293.0)
 
 - [ ] Batería → Principal: con el hat llano de la Circuit sonando, prende el hat de la MC-101. ¿Se suma sin quitarle nada?
