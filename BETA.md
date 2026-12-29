@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Librería por familias (0.291.0)
+
+- [ ] Batería → Librería: recorre una familia con ◀ ▶ y la escena sonando. ¿Cuáles descartarías?
+- [ ] Mira «Pide en la Circuit»: pon shaker en Drum 3 para B y G; ride en Drum 4 para F y pandereta para H.
+- [ ] Un clímax con «Prender ride»: ¿la MC-101 suma o molesta?
+- [ ] Con un beat puesto, prueba fills cortos, de corte y largos. ¿El redoble suena claro en la Circuit?
+- [ ] Una entrada después de un fill: ¿el crash cae en el uno? (Prende el crash; vuelve cada vez que se repite el patrón.)
+
 ## Todo lo demás (0.290.0)
 
 - [ ] MicroFreak y MC-101 por el dongle: en Sonido → «Qué es» elige la máquina y mueve el filtro.

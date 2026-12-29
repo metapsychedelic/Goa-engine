@@ -80,12 +80,21 @@ function hazTm(q, a, b, r = {}) {
 function beatTm(q, x) { if (!x.r.bat) { x.r.bat = cl(q.r.bat); } x.r.golpes = conLib(x.r, (x.b - x.a) / 16); return x.r.bat; }
 // El beat compuesto, con el de la librería encima en la máquina que elegiste. Un fill entra desde su paso, pegado al final.
 const LIBRE = {c: {K: 60, S: 62, H: 64, P: 65}, m: {K: 36, S: 38, H: 42, P: 37}};
+const LIBRE_M = {shaker: 44, ride: 51, abierto: 46, pandereta: 37, "triángulo": 37};   // un beat con golpes exactos, entero en la MC-101
 function conLib(r, compases) {
-  const g = Controles.componer(r.bat, compases), b = r.lib, tot = compases * 16; if (!b) return g;
-  const de = b.desde != null ? Math.max(0, tot - 32 + b.desde) : 0, firme = b.negras && ["beat", "top", "intro"].includes(b.tipo);
+  const b = r.lib, tot = compases * 16, g = b && b.sobre ? conLib({bat: r.bat, lib: b.sobre}, compases) : Controles.componer(r.bat, compases); if (!b) return g;
+  const de = b.desde != null ? Math.max(0, tot - 32 + b.desde) : 0, firme = b.negras && ["beat", "top", "intro"].includes(b.tipo), G = b.golpes, fase = b.fase || 0;
   for (const d of ["c", "m"]) {
     if (!b.en.includes(d)) continue; const off = (r.bat.off || {})[d] || [], ns = g[d].filter((n) => n[0] < de * 6);
-    for (const k in LIBRE[d]) { if (off.includes(LIBRE[d][k])) continue; for (let p = de; p < tot; p++) { const s = b.desde != null ? p - tot + 32 : p % 32, v = k === "K" && firme ? (s % 16 === 0 ? 114 : s % 4 === 0 ? 106 : 0) : (b.carriles[k] || [])[s]; if (v) ns.push([p * 6, LIBRE[d][k], v, 3]); } }
+    const va = (t, k, v, dur) => { if (v && !off.includes(k)) ns.push([t, k, v, dur]); };
+    if (firme) for (let p = 0; p < tot; p += 4) va(p * 6, LIBRE[d].K, p % 16 ? 106 : 114, 3);
+    if (G) {                                         // golpes exactos (en pulsos): fusas, tresillos y la capa de la MC-101
+      const L = [...(d === "c" || b.en === "m" ? G.c.map(([t, k, v]) => [t, k === "K" && firme ? -1 : (d === "m" && LIBRE_M[(b.suenan || {})[k]]) || LIBRE[d][k], v]) : []), ...(d === "m" ? G.m : [])].filter((n) => n[1] >= 0), T0 = tot * 6;
+      for (const [t, k, v] of L) {
+        if (b.desde != null) { const x = T0 - 192 + t; if (t >= b.desde * 6 && x >= 0) va(x, k, v, 2); } else if (b.parte === "entrada" && k === 49) { if (!fase) va(t, k, v, 2); }   // el crash de una entrada, solo al comienzo
+        else for (let x = mod(t - fase * 6, 192); x < T0; x += 192) va(x, k, v, 2);
+      }
+    } else for (const k in LIBRE[d]) { if (k === "K" && firme) continue; for (let p = de; p < tot; p++) { const s = b.desde != null ? p - tot + 32 : mod(p + fase, 32); va(p * 6, LIBRE[d][k], (b.carriles[k] || [])[s], 3); } }
     g[d] = ns.sort((x, y) => x[0] - y[0]);
   }
   return g;

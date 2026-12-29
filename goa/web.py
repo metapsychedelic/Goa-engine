@@ -565,7 +565,7 @@ def crear_servidor(ctx, puerto):
                     self.end_headers()
                     self.wfile.write(datos)
             elif self.path.split("?")[0] == "/api/estudio/beats":
-                self._json({"beats": libreria_beats.cargar()})
+                self._json({"beats": libreria_beats.todos()})
             elif self.path.split("?")[0] == "/api/estudio/temas":
                 self._json({"temas": estudio.temas()})
             elif self.path.split("?")[0] == "/api/estudio/estado":
@@ -2465,16 +2465,16 @@ def crear_servidor(ctx, puerto):
                 self._json({"ok": True, "bancos": banco_circuit.todos(), "texto": f"Nombres de samples: {', '.join(packs)}"})
                 return
             n = libreria_beats.sumar(datos)
-            self._json({"ok": True, "beats": libreria_beats.cargar(), "texto": f"{n} beats en la librería"})
+            self._json({"ok": True, "beats": libreria_beats.todos(), "texto": f"{n} beats en la librería"})
 
         def _beats_guardar(self, datos):
             """Un beat hecho en el Estudio: {beat: {nombre, tipo, energia, carriles}}."""
             libreria_beats.sumar([datos.get("beat")], "mio")
-            self._json({"ok": True, "beats": libreria_beats.cargar()})
+            self._json({"ok": True, "beats": libreria_beats.todos()})
 
         def _beats_borrar(self, datos):
             libreria_beats.borrar(str(datos.get("id", "")))
-            self._json({"ok": True, "beats": libreria_beats.cargar()})
+            self._json({"ok": True, "beats": libreria_beats.todos()})
 
         def _probar_drum(self, datos):
             """Toca una Drum de la Circuit ya (con su sample, si lo eligió): para saber qué suena en cada una."""

@@ -1900,6 +1900,17 @@ function notasPapel(p) {
 function beatANotas(b, p, a, bb) {
   const largo = bb - a, np = notasPapel(p), res = [];
   const negras = LIB.negras && ["beat", "top", "intro"].includes(b.tipo);
+  if (b.golpes) {                                    // golpes exactos (en pulsos): fusas y tresillos
+    const total = largo * 6;
+    for (const [t, k, v] of b.golpes.c) {
+      const nota = np[CARRIL_PAPEL[k]];
+      if (nota == null || (k === "K" && negras)) continue;
+      if (b.desde != null) { const x = total - 192 + t; if (t >= b.desde * 6 && x >= 0) res.push([x, nota, v, 2]); }
+      else for (let x = t; x < total; x += 192) res.push([x, nota, v, 2]);
+    }
+    if (negras && np.bombo != null) for (let s = 0; s < largo; s += 4) res.push([s * 6, np.bombo, s % 16 ? 106 : 114, 3]);
+    return res.sort((x, y) => x[0] - y[0]);
+  }
   for (const [k, papel] of Object.entries(CARRIL_PAPEL)) {
     const nota = np[papel];
     if (nota == null) continue;

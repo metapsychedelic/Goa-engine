@@ -9,6 +9,13 @@ sube desde el Estudio con los `libreria_loops.json` y `libreria_generada.json` d
      alta), etiquetas [], carriles {K, S, H, P: 32 fuerzas (0 = sin golpe)}, desde? (paso donde
      empieza un fill), origen (loop, regla, mio)}
 
+Un beat puede traer además `golpes`, sus golpes exactos (fusas, tresillos y la capa de la MC-101, que en
+la grilla de 32 pasos no caben): {"c": [[pulso, carril, fuerza]], "m": [[pulso, nota, fuerza]]}, con
+`familia`, `parte` (principal, sin_caja, climax, entrada, descanso, intro, fill), `nivel` (1 a 10) y
+`suenan` (qué sonido espera en H y P). Así vienen los 320 beats de las familias A a J, que están en el
+repositorio (`libreria_yantra.json`, hecho con herramientas/importar_libreria_midi.py) y se leen siempre;
+los tuyos quedan aparte, en `beats_libreria.json`.
+
 K, S, H y P son bombo, caja, hats y perc: en una pista van a la Drum (o al slot) que tenga ese papel.
 Los beats que guardas desde el Estudio quedan con origen «mio».
 """
@@ -26,6 +33,10 @@ MAX_BEATS = 5000
 
 _RUTA = Path(os.environ.get("GOA_BEATS") or "beats_libreria.json")
 _cache = {"clave": None, "beats": []}
+PARTES = ("intro", "principal", "sin_caja", "climax", "descanso", "entrada", "fill")
+INCLUIDA = Path(__file__).with_name("libreria_yantra.json")
+_incluida = None
+PULSOS = PASOS * 6
 
 
 def ubicar(carpeta):
@@ -38,9 +49,41 @@ def ruta():
     return _RUTA
 
 
+def _golpes(x):
+    """Los golpes exactos, limpios: {"c": [[pulso, carril, fuerza]], "m": [[pulso, nota, fuerza]]}. None si no hay."""
+    if not isinstance(x, dict):
+        return None
+    res = {}
+    for d in ("c", "m"):
+        fila = {}
+        for g in (x.get(d) or [])[:400]:
+            try:
+                t, que, v = int(g[0]), g[1], max(1, min(127, int(g[2])))
+                que = str(que) if d == "c" else int(que)
+            except (TypeError, ValueError, IndexError):
+                continue
+            if 0 <= t < PULSOS and (que in CARRILES if d == "c" else 0 <= que <= 127):
+                fila[(t, que)] = v
+        res[d] = [[t, q, v] for (t, q), v in sorted(fila.items())]
+    return res if res["c"] or res["m"] else None
+
+
+def _a_carriles(golpes):
+    """La grilla de 32 pasos que resume los golpes (para la miniatura y los filtros)."""
+    carriles = {k: [0] * PASOS for k in CARRILES}
+    for t, k, v in golpes["c"]:
+        carriles[k][t // 6] = max(carriles[k][t // 6], v)
+    return carriles
+
+
 def limpiar(x, origen=None):
     """Un beat que llega (de un archivo o del Estudio), limpio. None si no sirve."""
-    if not isinstance(x, dict) or not isinstance(x.get("carriles"), dict):
+    if not isinstance(x, dict):
+        return None
+    golpes = _golpes(x.get("golpes"))
+    if golpes:
+        x = {**x, "carriles": _a_carriles(golpes)}
+    if not isinstance(x.get("carriles"), dict):
         return None
     carriles = {}
     for k in CARRILES:
@@ -63,7 +106,80 @@ def limpiar(x, origen=None):
          "carriles": carriles, "origen": origen or str(x.get("origen") or "loop")[:10]}
     if isinstance(x.get("desde"), int) and 0 <= x["desde"] < PASOS:
         b["desde"] = x["desde"]
+    if golpes:
+        b["golpes"] = golpes
+        b["familia"] = str(x.get("familia") or "")[:40]
+        if x.get("parte") in PARTES:
+            b["parte"] = x["parte"]
+        if isinstance(x.get("nivel"), int):
+            b["nivel"] = max(1, min(10, x["nivel"]))
+        s = x.get("suenan") if isinstance(x.get("suenan"), dict) else {}
+        b["suenan"] = {k: str(s[k])[:20] for k in CARRILES if s.get(k)}
     return b
+
+
+# ---- La biblioteca.json de las familias (la hecha con GPT: 96 pulsos por negra y notas de batería estándar) ----
+SONIDO = {36: ("K", "bombo"), 38: ("S", "caja"), 42: ("H", "hat"), 70: ("H", "shaker"), 46: ("P", "abierto"),
+          51: ("P", "ride"), 54: ("P", "pandereta"), 81: ("P", "triángulo")}
+# El kit 909 de la MC-101 no tiene shaker ni pandereta: van al hat pedal y al rim.
+A_LA_MC = {49: 49, 51: 51, 70: 44, 54: 37, 81: 37}
+_PARTE_TIPO = {"intro": "intro", "descanso": "break", "fill": "fill"}
+_DESDE = {"corto": 28, "corte": 24, "largo": 24}
+_NOMBRE_PARTE = {"principal": "Principal", "sin_caja": "Sin caja", "climax": "Clímax", "entrada": "Entrada",
+                 "descanso": "Descanso", "intro": "Intro", "fill": "Fill"}
+
+
+def es_biblioteca(lista):
+    return isinstance(lista, list) and bool(lista) and isinstance(lista[0], dict) and "circuit" in lista[0] and isinstance(lista[0].get("golpes"), list)
+
+
+def de_biblioteca(lista):
+    """De la biblioteca.json de las familias al formato de esta librería."""
+    res = []
+    for x in lista:
+        try:
+            parte, letra, nivel = x["tipo"], str(x["familia"]), int(x["energia"])
+            nombre, _, caracter = str(x.get("descripcion") or letra).partition(" · ")
+            caracter = caracter.rpartition(" · ")[0]
+            num = int(str(x["archivo"]).rsplit("_", 2)[1])
+            golpes = {"c": [], "m": []}
+            suenan = {}
+            for paso, tick, nota, v in x["golpes"]:
+                t = (int(paso) - 1) * 6 + round(int(tick) / 4)
+                if nota in x["circuit"]:
+                    carril, sonido = SONIDO[nota]
+                    suenan[carril] = sonido
+                    golpes["c"].append([t, carril, v])
+                else:
+                    golpes["m"].append([t, A_LA_MC[nota], v])
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+        b = {"id": f"y-{parte}-{letra}{num:02}", "nombre": f"{letra} · {_NOMBRE_PARTE.get(parte, parte)} {num}", "fuente": "Familias A–J",
+             "familia": f"{letra} · {nombre}", "estilo": caracter, "bpm": 142, "tipo": _PARTE_TIPO.get(parte, "beat"), "parte": parte, "nivel": nivel,
+             "energia": "baja" if nivel <= 3 else "media" if nivel <= 7 else "alta", "etiquetas": [e for e in (x.get("subtipo"),) if e],
+             "suenan": suenan, "golpes": golpes, "origen": "yantra"}
+        if parte == "fill":
+            b["desde"] = _DESDE.get(x.get("subtipo"), 24)
+        res.append(b)
+    return res
+
+
+def incluida():
+    """Los beats que vienen con Yantra (familias A a J)."""
+    global _incluida
+    if _incluida is None:
+        try:
+            _incluida = [b for b in (limpiar(x) for x in json.loads(INCLUIDA.read_text(encoding="utf-8"))) if b]
+        except (OSError, ValueError):
+            _incluida = []
+    return _incluida
+
+
+def todos():
+    """Los tuyos y después los que vienen con Yantra (si uno tuyo tiene el mismo id, manda el tuyo)."""
+    mios = cargar()
+    ids = {b["id"] for b in mios}
+    return mios + [b for b in incluida() if b["id"] not in ids]
 
 
 def cargar():
@@ -93,6 +209,8 @@ def sumar(lista, origen=None):
     Devuelve cuántos entraron."""
     if not isinstance(lista, list):
         raise ValueError("La librería tiene que ser una lista de beats (libreria_loops.json o libreria_generada.json)")
+    if es_biblioteca(lista):
+        lista = de_biblioteca(lista)
     nuevos = [b for b in (limpiar(x, origen) for x in lista) if b]
     if not nuevos:
         raise ValueError("No encontré beats en ese archivo")
@@ -115,6 +233,18 @@ def a_notas(beat, notas_papel, a, b):
     se repite cada 2 compases."""
     largo = b - a
     res = []
+    if beat.get("golpes"):
+        total, ini = largo * 6, beat.get("desde", 0) * 6
+        for t, k, v in beat["golpes"]["c"]:
+            nota = notas_papel.get(CARRILES[k])
+            if nota is None:
+                continue
+            if "desde" in beat:
+                if t >= ini and total - PULSOS + t >= 0:
+                    res.append([total - PULSOS + t, nota, v, 2])
+            else:
+                res.extend([p, nota, v, 2] for p in range(t, total, PULSOS))
+        return sorted(res)
     for k, papel in CARRILES.items():
         nota = notas_papel.get(papel)
         if nota is None:

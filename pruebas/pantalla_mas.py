@@ -118,6 +118,42 @@ def main():
         quieto()
         revisa("tocar el groove suelta el de la librería", js("!Q().r.lib"))
 
+        # Las familias A a J: golpes exactos, capa de la MC-101 y el fill encima del beat que ya suena
+        pagina("bat", "lib")
+        js("(U.sel = null, Q().tm = [], todo())")
+        mal = js("""(() => { const LB = Mas.estado().LB.filter((b) => b.origen === 'yantra'), N = {K: 60, S: 62, H: 64, P: 65}, r = {bat: cl(Q().r.bat)}, mal = []; r.bat.off = {c: [], m: []};
+          for (const b of LB) { const g = conLib({bat: r.bat, lib: {...b, en: 'cm'}}, 4), clave = (l) => l.map((n) => n.slice(0, 3).join()).sort().join('|');
+            const c = b.golpes.c.map(([t, k, v]) => [t, N[k], v]), d = (b.desde || 0) * 6, dos = (l) => [0, 192].flatMap((o) => l.filter((n) => !(o && b.parte === 'entrada' && n[1] === 49)).map(([t, k, v]) => [t + o, k, v]));
+            const esC = b.desde != null ? c.filter((n) => n[0] >= d).map(([t, k, v]) => [t + 192, k, v]) : dos(c), ten = b.desde != null ? g.c.filter((n) => n[0] >= 192 + d) : g.c;
+            if (clave(esC) !== clave(ten) || (b.desde == null && clave(dos(b.golpes.m)) !== clave(g.m)) || (b.desde != null && g.m.some((n) => n[0] >= 192 + d))) mal.push(b.id); }
+          return LB.length === 320 ? mal : ['faltan']; })()""")
+        revisa("los 320 beats de las familias suenan golpe a golpe como su MIDI", mal == [], mal)
+        js("(FI_ => { const b = Mas.estado().LB.find((x) => x.id === 'y-climax-F01'); Mas.ponLib(b); })()")
+        quieto()
+        revisa("lo apagado sigue apagado y ofrece prenderlo", js("!!$('li-m')") or js("Q().r.lib.golpes.m.every((n) => !Q().r.bat.off.m.includes(n[1]))"), aviso_malo())
+        js("Mas.ponLib(Mas.estado().LB.find((x) => x.id === 'y-climax-A01'))")
+        quieto()
+        antes = js("Q().r.golpes.m.filter((n) => n[1] === 51).length")
+        pg.click("#li-m")
+        quieto()
+        revisa("prender el ride lo hace sonar sin soltar el beat", antes == 0 and js("Q().r.golpes.m.some((n) => n[1] === 51) && Q().r.lib.parte === 'climax'"), aviso_malo())
+        foto("familias")
+        base = js("JSON.stringify(Q().r.golpes.c.filter((n) => n[0] < 144).map((n) => n.slice(0, 3)))")
+        js("Mas.ponLib(Mas.estado().LB.find((x) => x.id === 'y-fill-A03'))")
+        quieto()
+        revisa("el fill entra encima del beat puesto, no del de la seed", js("JSON.stringify(Q().tm[0].r.golpes.c.filter((n) => n[0] < 144).map((n) => n.slice(0, 3)))") == base, aviso_malo())
+        revisa("y sus fusas llegan a lo que suena", js("(() => { const fin = S().compases * 96, k = V[U.esc+'|bat'].n.filter((n) => n[1] === 60 && n[0] >= fin - 48).map((n) => n[0] - fin + 48); return JSON.stringify(k); })()") == "[24,30,36,39,42,45]",
+               js("JSON.stringify(V[U.esc+'|bat'].n.filter((n) => n[1] === 60 && n[0] >= S().compases * 96 - 48))"))
+        js("Mas.ponLib(Mas.estado().LB.find((x) => x.id === 'y-fill-A05'))")
+        quieto()
+        revisa("al probar otro fill el beat de abajo sigue siendo el mismo", js("JSON.stringify(Q().tm[0].r.golpes.c.filter((n) => n[0] < 144).map((n) => n.slice(0, 3)))") == base, aviso_malo())
+        pg.select_option("#abajo select >> nth=0", label="H · Mantra")
+        quieto()
+        revisa("filtrar por familia", js("[...document.querySelectorAll('#abajo .lista span')].length === 32 && [...document.querySelectorAll('#abajo .lista span')].every((x) => x.textContent.startsWith('H · '))"))
+        foto("familia_h")
+        js("(cambia(() => { Q().tm = []; delete Q().r.lib; componBat(Q()); }), U.sel = null, todo())")
+        quieto()
+
         # Deja sonar: un golpe largo calla a los que siguen en ese sonido
         js("cambia(() => { const n = NE.filter((x) => x.s === 60 && !x.rep).sort((a, b) => a.t - b.t)[0]; const z = trozoEn(n.t); z.ed[n.id] = Object.assign(valorEd(n), {ds: 16}); })")
         quieto()

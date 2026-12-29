@@ -2,6 +2,7 @@
 
   python3 -m pruebas.estudio            desde la carpeta goa-engine
 """
+import json
 import os
 import tempfile
 
@@ -470,6 +471,18 @@ if __name__ == "__main__":
     todo &= ok([(t, v) for t, _n, v, _d in nf] == [(72, 70), (78, 80), (84, 90), (90, 120)], "un fill va pegado al final del tramo")
     mio = lb.de_notas(nb, np, "Mío", "top")
     todo &= ok(mio["origen"] == "mio" and mio["carriles"]["K"] == k and mio["tipo"] == "top", "lo del tramo vuelve a la librería como beat tuyo")
+    inc = lb.incluida()
+    todo &= ok(len(inc) == 320 and len({b["id"] for b in inc}) == 320 and len({b["familia"] for b in inc}) == 10, "vienen los 320 beats de las familias A a J")
+    todo &= ok(len(lb.todos()) == 322 and len(json.loads(lb.ruta().read_text(encoding="utf-8"))) == 2, "se leen junto a los tuyos, sin escribirse en tu archivo")
+    fy = next(b for b in inc if b["id"] == "y-fill-A02")
+    nf = [t for t, n_, *_r in lb.a_notas(fy, np, 0, 64) if n_ == 62]
+    todo &= ok(nf == [360 + t for t in (0, 3, 9, 15, 18, 21)], f"un fill corto entra en los últimos 4 pasos, con sus fusas ({nf})")
+    gpt = [{"archivo": "ambas/fill/fill_K_01_e5.mid", "tipo": "fill", "familia": "K", "energia": 5, "circuit": [36, 51], "mc101": [54], "subtipo": "corte",
+            "descripcion": "Prueba · tresillo · fill", "golpes": [[29, 0, 36, 70], [29, 16, 36, 90], [30, 8, 36, 118], [1, 0, 51, 80], [2, 0, 54, 80]]}]
+    lb.sumar(gpt)
+    k1 = next(b for b in lb.cargar() if b["id"] == "y-fill-K01")
+    todo &= ok(k1["golpes"] == {"c": [[0, "P", 80], [168, "K", 70], [172, "K", 90], [176, "K", 118]], "m": [[6, 37, 80]]} and k1["desde"] == 24,
+               "una biblioteca.json nueva se suma tal cual, con sus tresillos y su capa de la MC-101")
     todo &= ok(bc.nombres()[0] == "Mecha CHH 8" and bc.nombres()[1] == "Kick 2", "los nombres son los de tu pack (el 0 es un hat, no un bombo)")
     bc.sumar({"Otro.circuittrackspack": ["A", "B"]})
     todo &= ok(bc.nombres("Otro")[:3] == ["A", "B", "Sample 2"] and len(bc.nombres("Otro")) == 64, "subir los nombres de otro pack")
