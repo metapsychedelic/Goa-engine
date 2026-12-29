@@ -97,7 +97,7 @@ const COM = {
   dejavu_cambio: ["Cuánto cambia lo nuevo", .4, "%", "", "dejavu"], dejavu_que: ["Recuerda", "ambos", [["ambos", "Notas y ritmo"], ["notas", "Solo notas"], ["ritmo", "Solo ritmo"]], "", "dejavu"],
   swing: ["Swing", 0, ["%", 50]], slide: ["Ligadas (slide)", 0, "%", "Notas que se pisan con la siguiente: deslizan si el patch tiene glide"], vel_random: ["Fuerza al azar", 0, "%"], acentos: ["Acentos", 0, "%", "Cuántas notas van acentuadas"]};
 const SEC = Object.assign({}, COM, {
-  pulso: ["Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"], [8, "⅛"]]], posicion: ["Dónde cae", "offbeat", [["onbeat", "En el tiempo"], ["offbeat", "Fuera del tiempo"], ["todos", "En todos los pasos"], ["desplazado", "Desplazado"]]],
+  pulso: ["Velocidad", 1, [[1, "Normal"], [2, "½"], [4, "¼"], [8, "⅛"]]], posicion: ["Dónde cae", "todos", [["onbeat", "En el tiempo"], ["offbeat", "Fuera del tiempo"], ["todos", "En todos los pasos"], ["desplazado", "Desplazado"]]],
   corrimiento: ["Corrida", 0, [0, 15], "Entra esos pasos más tarde"], tresillo: ["Tresillo", 0, "%", "De semicorcheas a tres notas por tiempo"], huecos: ["Huecos", 0, "%"], repeticion: ["Redobles", 0, "%", "Notas que se repiten rápido"],
   turno: ["Toca en", "", [["", "Todos los compases"], ["impares", "Los impares"], ["pares", "Los pares"], ["frase", "Uno sí, uno no por frase"], ["remate", "Solo el remate"], ["dos", "Dos sí, dos no"], ["dos_b", "Dos no, dos sí"]]],
   poli: ["Polirritmia", false, "si", "El ritmo y la melodía dan la vuelta cada uno con su largo"], poli_ritmo: ["Largo del ritmo", 16, [1, 64], "En semicorcheas", "poli"], poli_notas: ["Largo de la melodía", 5, [1, 32], "En notas", "poli"], poli_avance: ["Avanza por", "nota", [["nota", "Nota tocada"], ["paso", "Paso"]], "", "poli"],
