@@ -30,6 +30,7 @@ import time
 from pathlib import Path
 
 from . import delay_circuit, fx_circuit
+from . import conjunto, guia
 from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 from . import goapsy
 from .patches_circuit import Reposo
@@ -552,7 +553,7 @@ def validar_tonica(datos, total):
             continue
         res.append({"id": str(x.get("id") or f"t{len(res)}")[:16], "desde": desde, "compases": compases, "notas": notas,
                     "cada": _num(x.get("cada"), 4, 1, 64), "fase": _num(x.get("fase"), 0, 0, 4096),
-                    "modo": "transportar" if x.get("modo") == "transportar" else "notas",
+                    "modo": x["modo"] if x.get("modo") in ("transportar", "cambia") else "notas", **({"puente": False} if x.get("puente") is False else {}),
                     "acordes": bool(x.get("acordes")), "anuncia": x.get("anuncia", True) is not False})
         fin = desde + compases
     return res
@@ -572,7 +573,7 @@ def _casa(escala, semis, modo):
     """(grados, semitonos) con que se llega a la casa. Con «mismas notas» se cuenta en grados de la escala; una
     nota de fuera de la escala solo se puede alcanzar transportando."""
     iv = _escalas()[escala]
-    if modo == "notas" and semis % 12 in iv:
+    if modo == "notas" and semis % 12 in iv:   # «transportar» y «cambia» mueven todo
         g = iv.index(semis % 12) - (len(iv) if semis < 0 else 0)
         return (g + len(iv) if g < -4 else g), 0     # el bajo no se hunde
     return 0, semis
@@ -1236,6 +1237,11 @@ def validar_bloque(b, tema):
             "junto": bool(b.get("junto")),
             # Las secuencias siguen los acordes saltando hacia arriba, en vez de por el camino más corto.
             **({"sube": True} if b.get("sube") else {}),
+            # Una pantalla: las voces del viaje (papel, a quién sigue, desfase, al revés; ver conjunto.leer_voces), el bajo que
+            # llega por semitono, y cuánto se apoyan las secuencias en cada acorde (`suelta`: nada, van en bloque).
+            **({"voces": conjunto.texto_voces(conjunto.leer_voces(b["voces"]))} if isinstance(b.get("voces"), str) and b["voces"].strip() else {}),
+            **({"cromatico": True} if b.get("cromatico") else {}), **({"suelta": True} if b.get("suelta") else {}),
+            **({"pega": max(0.0, min(1.0, float(b["pega"])))} if isinstance(b.get("pega"), (int, float)) and b["pega"] else {}),
             # Compases que la progresión ya lleva al empezar el bloque (el trozo de uno que sigue desde antes).
             **({"fase": _num(b.get("fase"), 0, 0, 4096)} if b.get("fase") else {})}
 
@@ -1302,6 +1308,8 @@ def validar_contexto(c):
     return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
             "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0],
             **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {}),
+            **({k: True for k in ("guiada", "anticipa", "por_compas") if c.get(k)}), **({"voz": _num(c["voz"], 0, 0, 7)} if isinstance(c.get("voz"), int) else {}),
+            **({"manos": [int(x) for x in c["manos"][:4096] if isinstance(x, (int, float))]} if isinstance(c.get("manos"), list) and c["manos"] else {}),
             **({"color": c["color"]} if c.get("color") in _escalas() else {})}      # la escala propia de una secuencia, encima de la armonía
 
 
@@ -1322,6 +1330,11 @@ def raices_de(bloque, compases):
     """El grado (de la escala) del acorde en cada compás del bloque."""
     f = bloque.get("fase", 0)
     return [camino_de(bloque)[((k + f) // bloque["cada"]) % len(camino_de(bloque))] for k in range(compases)]
+
+
+def _es_drone(b):
+    """En un viaje con el pad en «drone», el pad no recorre el camino: se queda en la tónica."""
+    return b is not None and b["modo"] == "viaje" and b.get("forma") == "drone"
 
 
 def camino_de(bloque):
@@ -1385,13 +1398,26 @@ def armonia_por_compas(arreglo, pura=False, centro=False):
     los acordes de una progresión no cuenta (una secuencia pura no los sigue); el de un viaje sí.
     Donde hay un clip de tónica, «transportando» mueve a todos; con «mismas notas» solo lo que pida `centro`
     (bajo, pad y remates). Sin `acordes`, la progresión, el viaje, el giro y el tono del bloque quedan en pausa."""
-    res, casas = [], casas_por_compas(arreglo)
-    for b in arreglo.get("armonia") or []:
-        while len(res) < b["desde"]:
+    res, casas, bloques = [], casas_por_compas(arreglo), bloques_por_compas(arreglo)
+    cuenta = guia.cuentas(bloques, casas)
+
+    def casa_en(c):
+        return casas[c] if c < len(casas) else None
+    for c, b in enumerate(bloques):
+        if b is None:
             res.append(None)
-        for k, g in enumerate(raices_de(b, b["compases"])):
-            g, tono = 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, k)
-            casa = casas[len(res)] if len(res) < len(casas) else None
+        else:
+            lleva, puente = cuenta[c]
+            camino = camino_de(b)
+            g = camino[(lleva // b["cada"]) % len(camino)]
+            g, tono = 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, lleva - b.get("fase", 0))
+            casa = casa_en(c)
+            if puente:                                       # el compás antes de cambiar de tonalidad: un acorde de las dos
+                b2, de, a = bloques[c + 1], casa, casa_en(c + 1)
+                st = lambda x: x[1] if x and x[0]["modo"] == "cambia" else 0   # noqa: E731
+                nom = lambda bq, s: NOTAS[(NOTAS.index(bq["tonica"]) + bq["tono"] + s) % 12]   # noqa: E731
+                res.append((b2["tonica"], b2["escala"], guia.grado_puente(_ton(nom(b, st(de)), b["escala"]), _ton(nom(b2, st(a)), b2["escala"])), b2["tono"] + st(a)))
+                continue
             if casa is not None:
                 clip, semis = casa
                 grados, st = _casa(b["escala"], semis, clip["modo"])
@@ -2329,6 +2355,53 @@ class Estudio:
                 pass
             raise ValueError(f"El tema no se pudo preparar para tocar ({type(e).__name__}: {e}). Avísale a Claude con este texto") from e
 
+    @staticmethod
+    def _guiar(nota, t, destinos, dest, bq, pista, ultimas, ctx, seed):
+        """La nota ya llevada a su acorde, apoyada en él y conduciendo al que viene (`goa/guia.py`)."""
+        def de(x):
+            return _ton(NOTAS[(NOTAS.index(x[0]) + x[3]) % 12], x[1]), x[2]
+        ton, g = de(destinos[dest])
+        sig = destinos[dest + 1] if dest + 1 < len(destinos) else None
+        en, c = t % TICKS_POR_COMPAS, t // TICKS_POR_COMPAS
+        ultima = sig is not None and sig != destinos[dest] and en >= 12 * TICKS_PASO and ultimas.get(c) == t
+        if pista == "bajo":
+            raiz = guia.acorde(ton, g)[0]
+            if not ultima or (nota - raiz) % 12 or not ctx.get("anticipa"):
+                return nota                              # un remate o una nota propia no se toca: solo la raíz que se repite
+            ton2, g2 = de(sig)
+            meta = guia.armonia.nota_del_acorde(nota, frozenset({guia.acorde(ton2, g2)[0] % 12}))
+            if meta == nota:
+                return nota
+            lado = -1 if meta > nota else 1
+            return meta + lado if bq.get("cromatico") else ton2.nota(meta, lado, "escala")
+        if ultima and ctx.get("anticipa"):
+            return guia.hacia(nota, *de(sig))
+        if g % len(ton.intervalos) == 0:
+            return nota                                  # sobre la i, el riff tal cual
+        import random
+        pega = bq.get("pega", 0.0)
+        return guia.sobre_acorde(nota, en, ton, g, pega, random.Random(f"guia:{seed}:{t}").random() if pega else 1.0)
+
+    @staticmethod
+    def _pad_en_trozos(nota, t, en, dur, ctx, destinos, bloques, transp):
+        """[(pulso, nota, largo)] de una nota larga del pad, partida donde su acorde pasa a ser otro."""
+        res, x, fin = [], en, en + dur
+        while x < fin:
+            c = x // TICKS_POR_COMPAS
+            cc = ((t + x - en) // TICKS_POR_COMPAS) % len(ctx["raices"])
+            n = nota
+            if c < len(destinos) and destinos[c] is not None:
+                quieto = _es_drone(bloques[c])
+                d_ = _cerca(ctx, destinos[c], bloques[c])
+                n = mapear(nota, (ctx["tonica"], ctx["escala"], 0 if quieto else ctx["raices"][cc], ctx["tono"]), (*d_[:2], 0, d_[3]) if quieto else d_)
+            n, y = max(0, min(127, n + transp)), min(fin, (c + 1) * TICKS_POR_COMPAS)
+            if res and res[-1][1] == n:
+                res[-1][2] += y - x
+            else:
+                res.append([x, n, y - x])
+            x = y
+        return res
+
     def compilar(self):
         a = self.arreglo or {}
         pistas = {p["id"]: p for p in a.get("pistas", [])}
@@ -2449,10 +2522,12 @@ class Estudio:
             t = _ton(ton_nom, arm[1])
             raiz = t.nota(48 + t.tonica, arm[2], "escala") % 12
             return t.tonica, raiz, t
-        cambios = set()          # compases donde cambia el acorde (para «anticipar», como en Yantra)
-        for k in range(1, len(con_centro)):
-            if con_centro[k] != con_centro[k - 1]:
-                cambios.add(k)
+        cuenta = guia.cuentas(bloques, casas_por_compas(a))
+        casas, traza = casas_por_compas(a), getattr(self, "traza", None)
+
+        def guiada_en(bq, destinos, dest):
+            """Donde las secuencias siguen los acordes: progresión con el pad guiando, o un viaje sin voces propias."""
+            return destinos is por_compas or destinos is con_centro or bq["modo"] == "viaje"     # en el viaje el bajo «puro» también va
         dac = dac_esc
         regiones_c, clips_c = list(a.get("regiones", [])), dict(a.get("clips") or {})
         pp = pistas.get("pads")
@@ -2490,6 +2565,12 @@ class Estudio:
             if clip.get("tarjetas"):
                 notas_clip = aplicar_tarjetas(notas_clip, clip["compases"], clip["tarjetas"], clip.get("contexto"))
             emitidas = []
+            # Lo que en la app hacía el motor en vivo (ver goa/guia.py): solo con el contexto que pone «Una pantalla».
+            apoya, manos = bool(ctx and ctx.get("guiada")), set((ctx or {}).get("manos") or ())
+            ultimas = {}
+            if apoya:
+                for t, *_ in notas_clip:
+                    ultimas[t // TICKS_POR_COMPAS] = max(t, ultimas.get(t // TICKS_POR_COMPAS, 0))
             for k in range(-recorte, largo, vuelta):   # el clip se repite; el recorte salta su comienzo
                 for i_n, (t, nota, vel, dur) in enumerate(notas_clip):
                     ini = k + t
@@ -2531,13 +2612,34 @@ class Estudio:
                         ctx_n = ctx
                         if r["pista"] == "bajo" and dest in junto_en and ctx.get("pura"):
                             destinos, ctx_n = con_centro, {"cerca": True}   # con los sintes, por el camino más corto
-                        nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
-                                      _cerca(ctx_n, destinos[dest], bq) if dest < len(destinos) else None)
+                        conduce, original, origen = False, nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"])
+                        d_ = _cerca(ctx_n, destinos[dest], bq) if dest < len(destinos) else None
+                        if es_pad and d_ is not None and _es_drone(bq):
+                            origen, d_ = (*origen[:2], 0, origen[3]), (*d_[:2], 0, d_[3])
+                        en_viaje = d_ is not None and "voz" in ctx and bq is not None and bq["modo"] == "viaje" and bool(bq.get("voces")) and not cuenta[dest][1] and destinos[dest][:2] == (bq["tonica"], bq["escala"])
+                        if en_viaje and any((not x[0].get("acordes")) for x in (casas[dest:dest + 1] or [None]) if x):
+                            en_viaje = False             # una Tónica encima, sin acordes: el viaje está en pausa
+                        if en_viaje:
+                            paso_v = cuenta[dest][0] * PASOS + (8 if ctx.get("por_compas") else (base + ini) % TICKS_POR_COMPAS // TICKS_PASO)
+                            ton_v = _ton(NOTAS[(NOTAS.index(d_[0]) + d_[3]) % 12], d_[1])
+                            g_v, alreves = guia.voz_de_viaje(bq, ctx["voz"], paso_v, ton_v)
+                            if alreves:
+                                nota = guia.contraria(nota, _ton(NOTAS[(NOTAS.index(origen[0]) + origen[3]) % 12], origen[1]))
+                            d_ = (d_[0], d_[1], g_v, d_[3])
+                        nota = mapear(nota, origen, d_)
+                        if en_viaje and not ctx.get("por_compas"):
+                            nota = guia.sin_choque_viaje(nota, bq, paso_v, ton_v) if apoya and t not in manos else nota
+                        elif apoya and d_ is not None and t not in manos and bq is not None and not bq.get("suelta") and guiada_en(bq, destinos, dest):
+                            llevada = nota
+                            nota = self._guiar(nota, t, destinos, dest, bq, r["pista"], ultimas, ctx, clip.get("seed"))
+                            conduce = nota != llevada      # la nota de paso del bajo hacia el acorde que viene no se corrige
+                        if traza is not None:
+                            traza[(base + ini, original)] = nota
                         if ctx.get("color") and dest < len(destinos) and destinos[dest]:
                             # Escala propia: al final, grado por grado desde la que suena. Antes de la armonía se mezclaban las dos.
                             to, es, _g, tn = destinos[dest]
                             nota = mapear(nota, (to, es, 0, tn), (to, ctx["color"], 0, tn))
-                        if r["pista"] == "bajo" and not transp % 12:
+                        if r["pista"] == "bajo" and not transp % 12 and not conduce:
                             del_bajo.add((base + ini, max(0, min(127, nota + transp))))
                     n = max(0, min(127, nota + transp))
                     if p.get("tipo") == "samples":
@@ -2545,6 +2647,11 @@ class Estudio:
                         j = n - NOTA_SLOT
                         if 0 <= j < len(slots) and slots[j]["muestra"]:
                             dac.setdefault(base + ini, []).append((slots[j]["muestra"], vel, slots[j]["lado"]))
+                        continue
+                    if es_pad and ctx is not None and d > TICKS_POR_COMPAS - (base + ini) % TICKS_POR_COMPAS:
+                        # Un acorde largo no se queda atrás si la armonía cambia mientras suena (una Tónica, un puente).
+                        trozos = self._pad_en_trozos(notas_clip[i_n][1], t, base + ini, d, ctx, destinos, bloques, transp)
+                        emitidas += [[x, p["salida"], p["canal"] - 1, y, vel, z] for x, y, z in trozos]
                         continue
                     emitidas.append([base + ini, p["salida"], p["canal"] - 1, n, vel, d])
             capa = p.get("fin") or {}

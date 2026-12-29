@@ -323,6 +323,18 @@ def su_color(q, tipo):
     return {"color": esc} if tipo == "sec" and esc and not q.get("fijo") and not _con_pasos(q["r"]) else {}
 
 
+def como_sigue(q, f, filas, manos):
+    """Cómo sigue la armonía al sonar (`goa/guia.py`): qué voz del viaje es, si se apoya en los acordes (lo generado; no
+    lo fijo ni el lead, que escribe sus tensiones a propósito), si conduce al que viene y qué notas puso la mano."""
+    r = q["r"]
+    c = r.get("control") or {}
+    res = {"voz": [x["id"] for x in filas if x["tipo"] == "sec"].index(f["id"])} if f["tipo"] == "sec" else {}
+    if q.get("fijo") or _con_pasos(r) or r["estilo"] in ("roll", "biblioteca", "goapsy", "psygoa") or c.get("figura") == "melodia":
+        return res
+    # Una secuencia con su propio cierre ya decide dónde llega cada frase.
+    return {**res, "guiada": True, **({} if c.get("cierre") else {"anticipa": True}), **({"manos": sorted(set(manos))} if manos else {})}
+
+
 def ajustes_de(tipo, r, motor):
     """De la receta a los ajustes del motor (lo mismo que arma el Taller en `ajustesDe`)."""
     c, extra, dens = r.get("control") or {}, dict(r.get("extra") or {}), r["dens"] / 100
@@ -633,7 +645,7 @@ def tramos_de(q, compases):
     return res
 
 
-def expandir(q, compases, tipo, pide, crudas=False, casa=None):
+def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None):
     """Una secuencia a lo largo de su escena. `pide(receta, compases, donde)` da las notas de un trozo o None.
     Devuelve ([[t, nota, vel, dur]], notas del editor o None, ¿faltan?)."""
     sal, ids, falta, calla = [], [], False, []
@@ -672,6 +684,8 @@ def expandir(q, compases, tipo, pide, crudas=False, casa=None):
             if h and ed_[i].get("ds"):
                 calla.append((en * COMPAS + t, n, ed_[i]["ds"] * PASO))
             for t2, d2, v2 in suenan:
+                if h and manos is not None:
+                    manos.append(en * COMPAS + t2)
                 if t2 < L * COMPAS:
                     sal.append([en * COMPAS + t2, max(0, min(127, n + o)), v2, min(d2, (compases - en) * COMPAS - t2)])
             if crudas:
@@ -711,6 +725,8 @@ def expandir(q, compases, tipo, pide, crudas=False, casa=None):
                     else:
                         suenan = ((t, d, v),)
                     for t2, d2, v2 in suenan:
+                        if h and manos is not None:
+                            manos.append(c * COMPAS + t2)
                         sal.append([c * COMPAS + t2, max(0, min(127, n + o)), v2, min(d2, (b - c) * COMPAS - t2) if tipo != "pads" else d2])
                     if crudas:
                         ids.append(["", i, c * COMPAS + t, n + o, v, d, h, 1 if k else 0])
@@ -848,7 +864,7 @@ def con_fills(golpes, q, compases, tapa_final):
 # ---------------------------------------------------------------- compilar: obra → arreglo
 
 BLOQUE_ARM = ("tonica", "escala", "modo", "progresion", "cada", "viaje", "tono", "guia", "acordes", "forma", "acorde", "textura", "pulso", "azar", "profundo",
-              "giro", "giro_cada", "junto", "sube", "fase")
+              "giro", "giro_cada", "junto", "sube", "fase", "voces", "cromatico", "suelta", "pega")
 
 
 def armonias(obra, escena, tema):
@@ -859,7 +875,7 @@ def armonias(obra, escena, tema):
         a, z = b["a"] // 16, b["b"] // 16
         if a > x:
             res.append(estudio.validar_bloque({**base, "desde": x, "compases": a - x}, tema))
-        res.append(estudio.validar_bloque({**base, **{k: v for k, v in b["d"].items() if k in BLOQUE_ARM and v is not None and v != "" or k in ("giro", "acordes")}, "desde": a, "compases": z - a}, tema))
+        res.append(estudio.validar_bloque({**base, **{k: v for k, v in b["d"].items() if k in BLOQUE_ARM and v is not None and v != "" or k in ("giro", "acordes", "voces")}, "desde": a, "compases": z - a}, tema))
         x = z
     if x < C:
         res.append(estudio.validar_bloque({**base, "desde": x, "compases": C - x}, tema))
@@ -913,7 +929,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             _recuerda(k, {p["motor"]: estudio.exacto(r[p["motor"]]["notas"], L, None, None if g is None else float(g), p["ajustes"]["seed"], r[p["motor"]].get("frase", 0)) for p, g in ped if p["motor"] in r})
         return _memo[k]
 
-    hechas, crudas = {}, []
+    hechas, crudas, a_mano = {}, [], {}
     orden = sorted(filas, key=lambda f: f["tipo"] == "bajo")          # el bajo al final: puede conversar con el lead
 
     def pasada():
@@ -978,7 +994,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         return [x for x in rel[fid] if x[0] < L * COMPAS]
                     ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
                     return taller.notas(fid, r, L, lead=ld)
-                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa)
+                a_mano[(e["id"], fid)] = []
+                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa, a_mano[(e["id"], fid)])
                 if ff:
                     falta = True
                     continue
@@ -1095,6 +1112,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     clip(f"{pre}.{j}", fid, encima(ns, prox, False, desde, L), L, ctx, desde, q["r"]["estilo"])
             else:
                 ctx = None if f["tipo"] in ("golpes",) else (q.get("fijo") or {}).get("contexto") or (ctx_bajo if f["tipo"] == "bajo" else {**ctx_sec, **su_color(q, f["tipo"])})
+                if ctx:
+                    ctx = {**ctx, **como_sigue(q, f, filas, a_mano.get((e["id"], fid)))}
                 clip(pre, fid, encima(h, despues if isinstance(despues, list) else [], False), C, ctx, 0, q["r"]["estilo"])
             # El sonido: patch y filtro de la escena, y los de cada tramo.
             cf, cr = cc_filtro(pistas[fid])
@@ -1237,7 +1256,9 @@ def mapa(obra, arreglo, escena, fila, cfg):
     a["clips"], a["regiones"] = {}, []
     for r in (r for r in arreglo["regiones"] if r["pista"] == fila and ini * 16 <= r["desde"] < (ini + C) * 16):
         L = r["pasos"] // 16
-        a["clips"][r["id"]] = {"motor": fila, "compases": L, "contexto": arreglo["clips"][r["clip"]].get("contexto"),
+        ctx = arreglo["clips"][r["clip"]].get("contexto")
+        ctx = ctx and {**{k: v for k, v in ctx.items() if k not in ("guiada", "anticipa", "manos")}, "por_compas": True}
+        a["clips"][r["id"]] = {"motor": fila, "compases": L, "contexto": ctx,
                                "notas": [[b * COMPAS + i, 24 + i, 100, 1] for b in range(L) for i in range(COMPAS)]}
         a["regiones"].append({**r, "clip": r["id"]})
     e = estudio.Estudio(None)
@@ -1248,7 +1269,14 @@ def mapa(obra, arreglo, escena, fila, cfg):
         fila_ = tuple((e.eventos.get((ini + b) * COMPAS + i) or [(0, 0, 24 + i)])[0][2] for i in range(COMPAS))
         indice.append(visto.setdefault(fila_, len(visto)))
     todos = [list(x) for x in visto]
-    return {"m": todos, "i": indice}
+    # Las que no van con su compás (apoyadas en el acorde, conducidas al que viene, una voz del viaje con desfase): una por una.
+    suyas = [r for r in arreglo["regiones"] if r["pista"] == fila and ini * 16 <= r["desde"] < (ini + C) * 16]
+    e.arreglo = {**a, "clips": {r["clip"]: arreglo["clips"][r["clip"]] for r in suyas}, "regiones": suyas}
+    e.traza = {}
+    e.compilar()
+    x = [[t - ini * COMPAS, n, y] for (t, n), y in sorted(e.traza.items())
+         if 24 <= n < 24 + COMPAS and todos[indice[min(C - 1, (t // COMPAS) - ini)]][n - 24] != y]
+    return {"m": todos, "i": indice, **({"x": x} if x else {})}
 
 
 # ---------------------------------------------------------------- empezar

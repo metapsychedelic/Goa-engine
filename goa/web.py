@@ -502,7 +502,7 @@ def crear_servidor(ctx, puerto):
                                 "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones(),
                                 "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
-                                "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala")} for x in conjunto.PRESETS],
+                                "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala", "voces", "cromatico")} for x in conjunto.PRESETS],
                                 "formas_pad": list(conjunto.PADS),
                                 "fills": beats.FILLS,
                                 "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],

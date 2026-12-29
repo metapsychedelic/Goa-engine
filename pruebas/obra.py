@@ -98,7 +98,8 @@ def main():
     revisa("armonía: no toca las notas escritas", x6["crudas"] == x0["crudas"])
     revisa("armonía: solo cambia lo que suena en su bloque", en(s6["a"]["sec0"], 0, 8) == en(s["a"]["sec0"], 0, 8) and en(s6["a"]["sec0"], 8, 16) != en(s["a"]["sec0"], 8, 16))
     m = obra.mapa(c, a6, "a", "sec0", cfg)
-    lleva = sorted((t, m["m"][m["i"][t // 96]][n - 24]) for _, _, t, n, *_ in x6["crudas"])
+    una = {(t, n): y for t, n, y in m.get("x", [])}
+    lleva = sorted((t, una[(t, n)] if (t, n) in una else m["m"][m["i"][t // 96]][n - 24]) for _, _, t, n, *_ in x6["crudas"])
     revisa("mapa: lleva cada nota escrita a la que suena", lleva == sorted((t, n) for t, n, *_ in s6["a"]["sec0"]), [x for x in zip(lleva, sorted((t, n) for t, n, *_ in s6["a"]["sec0"])) if x[0] != x[1]][:4])
     c["escenas"][0]["bl"] = [{"id": "t", "k": "ton", "a": 0, "b": 256, "d": {"notas": [0, -2], "cada": 4, "modo": "transportar", "acordes": True}}]
     revisa("tónica: transporta su tramo", hacer(c)[2]["a"]["sec0"] != s["a"]["sec0"])

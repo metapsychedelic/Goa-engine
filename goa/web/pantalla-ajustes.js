@@ -140,7 +140,12 @@ function grupo(t, r, titulo, claves, w = 285, antes = [], o = {}) {
 }
 const tipoDe = (f) => (["bajo", "pads", "otro"].includes(f.tipo) ? f.tipo : "sec");
 // Con notas fijas, lo que generaría otra cosa se guarda: solo queda lo que actúa sobre ellas.
-const colorDe = (q) => { const c = q.fijo ? (q.fijo.contexto || {}).color : (q.r.control || {}).escala_color; return c ? {color: c} : {}; };   // al fijar sus notas, su escala propia va con ellas
+// Al fijar sus notas, su escala propia y cómo se apoya en los acordes van con ellas (lo mismo que `obra.como_sigue`): suena igual.
+const colorDe = (q) => {
+  if (q.fijo) { const {color, guiada, anticipa, manos} = q.fijo.contexto || {}; return {...(color ? {color} : {}), ...(guiada ? {guiada} : {}), ...(anticipa ? {anticipa} : {}), ...(manos ? {manos} : {})}; }
+  const c = q.r.control || {}, sigue = !escrita(q.r) && !["roll", "biblioteca", "goapsy", "psygoa"].includes(q.r.estilo) && c.figura !== "melodia";
+  return {...(c.escala_color ? {color: c.escala_color} : {}), ...(sigue ? {guiada: true, ...(c.cierre ? {} : {anticipa: true})} : {})};
+};
 const fijo = (q) => !!q.fijo && !U.sel;
 const aviso = (q, r) => (fijo(q) ? el("div", {className: "avi"}, [mut("Estas notas vienen fijas (traídas, tocadas o elegidas en Variar). Densidad, Largo, Octava, Motivo y Ámbito las ajustan; para lo demás hay que volver a generar."), bt("Generar de nuevo", () => cam(() => soltarFijo(q)), {id: "suelta", title: "Las de ahora quedan en Variar → Lo que ya sonó"})]) : escrita(r) ? el("div", {className: "avi"}, [mut("Esta secuencia está escrita paso a paso. Lo que genera notas no actúa sobre ella."), bt("Abrir los pasos", () => { U.pag[FI().tipo] = "escribir"; todo(); })]) : "");
 const libre = (q, r) => !fijo(q) && !escrita(r) && FI().tipo !== "otro";

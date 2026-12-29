@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Armonía: tónica, viaje y progresiones (0.296.0)
+
+- [ ] Pon un bloque de Tónica nuevo (F# E B E, cada 4 u 8). ¿Se siente como cambiar la nota del tema? ¿Y el compás puente antes de cada cambio?
+- [ ] El mismo recorrido con «Bajo y pads; las secuencias quedan»: ¿cuál prefieres para un break?
+- [ ] Armonía → Viaje → Misterioso contracanto, con dos secuencias. ¿Se oye que cada una hace su camino?
+- [ ] «🎲 Otras voces» varias veces: ¿alguna combinación choca?
+- [ ] Una progresión con «Apoyadas» prendido y apagado: ¿conduce mejor al acorde que viene?
+
 ## Remate y resolución de las secuencias, adornos (0.295.0)
 
 - [ ] Secuencia → Idea → Remate y resolución: «Va cambiando» con «Pregunta y respuesta». ¿Se oye que una frase queda abierta y la siguiente resuelve?

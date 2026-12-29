@@ -239,11 +239,11 @@ def pantalla():
         pg.click("dialog >> text=Empezar")
         pg.wait_for_selector("#p-sec0")
         js("(() => { abre(T.escenas[1].id, 'pista'); })()")
-        for f in ("bat", "bajo", "pads", "sec0"):
+        for f in ("bat", "bajo", "pads", "sec1", "sec0"):
             pg.click(f"#p-{f}")
             pg.click("#crea")
             quieto()
-        todo_ = "JSON.stringify(['sec0', 'bajo', 'pads', 'bat'].map((f) => (V[U.esc + '|' + f] || {n: []}).n))"
+        todo_ = "JSON.stringify(['sec0', 'sec1', 'bajo', 'pads', 'bat'].map((f) => (V[U.esc + '|' + f] || {n: []}).n))"
 
         def pon(k, d, otro=""):
             js(f"(() => {{ const s = S(); cambia(() => {{ s.bl = [{{id: 'xx', k: '{k}', a: 0, b: s.compases * 16, on: true, d: {json.dumps(d)}}}{otro}]; }}); U.que = 'bloque'; U.bl = 'xx'; todo(); }})()")
@@ -280,11 +280,13 @@ def pantalla():
                     continue
                 if tag == "INPUTcheckbox" or tag.startswith("BUTTON"):
                     h.click()
+                elif tag == "INPUTrange":
+                    h.evaluate("(h) => { h.value = +h.value > 50 ? 0 : 100; h.onchange({target: h}); }")
                 elif tag == "INPUTnumber":
                     h.fill("3")
                     pg.keyboard.press("Tab")
                 else:
-                    h.fill("0 -4 -2")
+                    h.fill("0 3 1@1" if rot.startswith("Su camino") else "0 -4 -2")
                     pg.keyboard.press("Tab")
                 quieto()
                 if js(todo_) == v0:
@@ -296,6 +298,17 @@ def pantalla():
         mueve("acordes", "arm", {**P, "acordes": "0 3 5 6", "giro": "bII"}, exc=("Bajo con ellos",))
         mueve("solo_pad", "arm", {**P, "guia": "solo"})
         mueve("viaje", "arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 2, "escala": "frigio", "forma": "quintas"})
+        mueve("viaje_voces", "arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 2, "escala": "frigio", "forma": "quintas", "voces": "quinta:contra:0:0:0.3;sexta:reves:4:0"})
+        mueve("viaje_propio", "arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 2, "escala": "frigio", "forma": "quintas", "voces": "raiz:propio:0:0:0 1 2 1@2;octava:mitad:0:1"})
+        mueve("tonica_real", "ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": True})
+        # Lo que se ve en el editor es lo que suena, también con una voz del viaje a destiempo y apoyada en el acorde
+        for k, d in (("arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 1, "forma": "quintas", "voces": "quinta:bajo:4:1;raiz:bajo:0:0"}), ("arm", {**P, "cada": 1}), ("ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": False})):
+            pon(k, d)
+            js("(() => { U.que = 'pista'; U.fila = 'sec0'; todo(); })()")
+            quieto()
+            ve = js("NE.map((n) => [Math.round(n.t), n.s]).sort((a, b) => a[0] - b[0] || a[1] - b[1])")
+            oye = js("V[U.esc + '|sec0'].n.map((n) => [n[0], n[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1])")
+            revisa(f"lo que se ve en el editor es lo que suena ({k} {d['modo']})", ve == oye, [x for x in zip(ve, oye) if x[0] != x[1]][:4])
         mueve("tonica", "ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "notas", "acordes": False, "anuncia": True})
         # El del tema: lo mismo que un bloque, donde no hay ninguno
         js("(() => { cambia(() => { S().bl = []; }); U.que = 'tema'; todo(); })()")

@@ -223,7 +223,7 @@ function leeNotas() {
   const bat = FI().tipo === "bat" || FI().tipo === "golpes";
   NE = F.notas.map(([tm, id, t, n, v, d, h, rep]) => ({tm, id, t, n, v, d, h, rep, s: bat ? (/\.m/.test(id) ? n + 128 : n) : lleva(t, n)}));
 }
-const lleva = (t, n) => { const m = F && F.mapa; if (!m) return n; const f = m.m[m.i[lim(Math.floor(t / 96), 0, m.i.length - 1)]]; return n >= 24 && n < 120 ? f[n - 24] : n; };
+const lleva = (t, n) => { const m = F && F.mapa; if (!m) return n; if (m.x) { m.una = m.una || new Map(m.x.map(([a, b, c]) => [a + "|" + b, c])); const y = m.una.get(t + "|" + n); if (y != null) return y; } const f = m.m[m.i[lim(Math.floor(t / 96), 0, m.i.length - 1)]]; return n >= 24 && n < 120 ? f[n - 24] : n; };
 function escribe(t, suenaEn) {   // la nota que hay que escribir para que ahí suene `suenaEn`
   const m = F && F.mapa; if (!m) return suenaEn;
   const f = m.m[m.i[lim(Math.floor(t / 96), 0, m.i.length - 1)]]; let mejor = 0;
