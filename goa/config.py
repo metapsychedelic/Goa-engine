@@ -777,6 +777,7 @@ ESQUEMA_SECUENCIA = {
     "complementa": (str, "", None, None),   # a cuál secuencia complementa (nombre; vacío = la primera activa)
     "separar": (bool, False, None, None),     # evita segundas, séptimas y tritonos con la primera secuencia
     "raga": (str, "", None, raga.NOMBRES),     # "" = sin raga · bhairav, bhairavi, todi, marwa, hijaz
+    "raga_escala": (bool, True, None, None),   # la raga cambia también la escala y cierra con su frase; False: solo adorna, en la escala que haya
     "ornamentos": (float, 0.5, 0.0, 1.0),     # cuánto adorna la raga: kan, meend, gamak, andolan
     "bend_rango": (int, 12, 0, 24),           # semitonos del pitch bend del sinte (0 = no usa pitch bend)
     "largo": (int, 16, 2, 64),
@@ -995,7 +996,7 @@ TOCADO_PATRON = ("genero", "figura", "frase", "remate", "variar", "ciclo", "regi
                  "leadpsy_ritmo", "leadpsy_rol", "leadpsy_ancla", "leadpsy_raiz", "leadpsy_silencio", "leadpsy_disparos",
                  "leadpsy_rafagas", "leadpsy_tipo_rafaga", "leadpsy_caidas", "leadpsy_largo", "leadpsy_fase", "leadpsy_filtro",
                  "leadpsy_respiros", "leadpsy_cortas", "leadpsy_largas", "leadpsy_variacion",
-                 "saltos", "raga", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
+                 "saltos", "raga", "raga_escala", "ornamentos", "escala_color", "semitono", "relacion", "acentos", "acento", "largo",
                  "acentos_ciclo", "acentos_desfase", "acentos_octava",
                  "caracter", "inercia", "semitono_vecina", "acido_estricto",
                  "marbles_dispersion", "marbles_sesgo", "marbles_pasos", "marbles_notas")

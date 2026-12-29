@@ -722,7 +722,7 @@ if __name__ == "__main__":
         return [ev[2] for t in sorted(e.eventos) for ev in e.eventos[t] if (ev[0], ev[1]) == (ps["salida"], ps["canal"] - 1)
                 and c0 * TPC + p0 * TP <= t < c0 * TPC + p1 * TP]
     fin1, fin2, medio = notas_en(3, 12, 16), notas_en(7, 12, 16), notas_en(1, 12, 16)
-    todo &= ok(all(n % 12 == 4 for n in fin1 + fin2) and any(n % 12 != 4 for n in medio),
+    todo &= ok(fin1[-1] % 12 == fin2[-1] % 12 == 4 and len(set(fin1)) > 1 and any(n % 12 != 4 for n in medio),
                "«Resuelve cada 4 compases»: la frase cierra en la tónica antes de cada fin de frase, no en medio")
 
     # Capa «Fin de frase» (0.200.0): al sonar, por zona, con seed; el pitch bend vuelve a 0.
@@ -746,15 +746,16 @@ if __name__ == "__main__":
         return e2, ev, pb, px
 
     _e, ev, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "tonica"})
-    todo &= ok(all(n % 12 == 4 for t, n in ev if 3 * TPC + 12 * TP <= t < 4 * TPC) and any(n % 12 != 4 for t, n in ev if TPC + 12 * TP <= t < 2 * TPC),
+    ult = lambda ev, c: [n % 12 for t, n in ev if c * TPC + 12 * TP <= t < (c + 1) * TPC]   # noqa: E731  (se acerca por grados; no aplana)
+    todo &= ok(ult(ev, 3)[-1] == 4 and len(set(ult(ev, 3))) > 1 and any(n % 12 != 4 for t, n in ev if TPC + 12 * TP <= t < 2 * TPC),
                "la capa resuelve en la tónica al final de cada frase de 4 compases")
     _e, ev2, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "tonica"}, {"sec0@384": {"modo": "sin"}})
-    todo &= ok(any(n % 12 != 4 for t, n in ev2 if 3 * TPC + 12 * TP <= t < 4 * TPC) and all(n % 12 == 4 for t, n in ev2 if 7 * TPC + 12 * TP <= t < 8 * TPC),
+    todo &= ok(ult(ev2, 3) == ult(ev2, 2) and ult(ev2, 7)[-1] == 4 and ult(ev2, 7) != ult(ev2, 2),
                "una zona «sin» no se toca y las demás siguen con la capa")
     _e, ev3, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "cierre": True, "raga": "hijaz"})
     cola = [n for t, n in ev3 if 3 * TPC + 10 * TP <= t < 4 * TPC]
-    todo &= ok([(n - cola[-1]) % 12 for n in cola] == [8, 7, 5, 4, 1, 0] and cola[-1] % 12 == 4,
-               "el cierre con Hijaz cae ♭6 5 4 3 ♭2 1 a la tónica")
+    todo &= ok([(n - cola[-1]) % 12 for n in cola] == [8, 7, 5, 3, 1, 0] and cola[-1] % 12 == 4,
+               "el cierre con Hijaz cae ♭6 5 4 3 ♭2 1 a la tónica, con los grados de la escala del tema (en frigio, ♭3)")
     bajo_notas = [[k * TP, 40, 100, 4] for k in range(16) if k % 4]
     _e, evb, _pb, _px = compilar_con({"activo": True, "frase": 4, "resolver": "", "remate": True, "estilo": "rolling", "seed": "B1"}, pista="bajo", clip_notas=bajo_notas)
     rem = [n for t, n in evb if 3 * TPC + 8 * TP <= t < 4 * TPC]
@@ -777,8 +778,9 @@ if __name__ == "__main__":
     _e, sin, _pb, _px = compilar_con(base)
     _e, con, _pb, _px = compilar_con(dict(base, trino=1))
     ventana = lambda ev: [(t, n) for t, n in ev if 3 * TPC + 8 * TP <= t < 4 * TPC]
-    raf = [n for t, n in ventana(con)][-7:]
-    todo &= ok(len(ventana(con)) > len(ventana(sin)) and {n % 12 for n in raf} == {4, 5} and raf[-1] % 12 == 4,
+    nuevas = [t for t, n in ventana(con) if (t, n) not in ventana(sin)]
+    raf = [n for t, n in ventana(con) if t >= min(nuevas, default=0) - TP // 2]   # la ráfaga: desde la nota que se trina
+    todo &= ok(len(ventana(con)) > len(ventana(sin)) and {n % 12 for n in raf} == {4, 5} and raf[-1] % 12 == 4 and all(a != b for a, b in zip(raf, raf[1:])),
                "trino de semitono: en E frigio alterna E y F al final de la frase y termina en E")
     todo &= ok([x for x in con if x[0] < 3 * TPC] == [x for x in sin if x[0] < 3 * TPC], "el trino no toca el resto de la frase")
 

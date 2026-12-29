@@ -21,7 +21,7 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import beats, calculo, estudio, fin_frase, goapsy, modulacion
+from . import beats, calculo, cierres, estudio, fin_frase, goapsy, modulacion
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
@@ -314,6 +314,15 @@ FIGURAS = ("clasico", "psytrance")
 PADS = ("textura", "pulso", "azar", "azar_modo", "azar_cada", "profundo", "voces", "apertura", "variacion", "ataque", "drone", "rasgueo", "ritmo", "golpe", "suspensiones", "velocidad")
 
 
+CIERRE = ("cierre", "cierre_a", "cierre_frase", "cierre_cuanto", "cierre_largo", "cierre_final")
+
+
+def su_color(q, tipo):
+    """La escala propia de una secuencia («Escala de color»): se aplica al sonar, grado por grado y encima de la armonía."""
+    esc = (q["r"].get("control") or {}).get("escala_color")
+    return {"color": esc} if tipo == "sec" and esc and not q.get("fijo") and not _con_pasos(q["r"]) else {}
+
+
 def ajustes_de(tipo, r, motor):
     """De la receta a los ajustes del motor (lo mismo que arma el Taller en `ajustesDe`)."""
     c, extra, dens = r.get("control") or {}, dict(r.get("extra") or {}), r["dens"] / 100
@@ -337,6 +346,12 @@ def ajustes_de(tipo, r, motor):
         a.pop("gestos", None)
     else:
         a.setdefault("gestos", 0.5)
+    if tipo == "sec":
+        for k in CIERRE:                             # los pone `cierres.poner` sobre la escena
+            a.pop(k, None)
+        a.pop("escala_color", None)                  # `su_color`: el motor, siguiendo la armonía del tema, mezclaba las dos
+        if a.get("raga"):
+            a["raga_escala"] = False                 # la raga adorna; la escala es la del tema
     if "fusas_frase" in a:                           # un solo largo de frase para el remate y la variación
         a["operador_frase"] = a["fusas_frase"]
     if r["estilo"] not in FIGURAS:
@@ -404,7 +419,8 @@ class Taller:
         return {"desde": 0, "compases": 256, **self.casa, "guia": "solo", "modo": "progresion"}
 
     def clave(self, pid, r, compases, arm, en, lead):
-        util = {k: r.get(k) for k in ("seed", "estilo", "dens", "control", "extra")}
+        util = {k: r.get(k) for k in ("seed", "estilo", "dens", "extra")}
+        util["control"] = {k: v for k, v in (r.get("control") or {}).items() if k not in CIERRE}
         return _huella("g", self.hcfg, pid, util, compases, arm, en, lead)
 
     def notas(self, pid, r, compases, arm=None, en=0, lead=None):
@@ -513,6 +529,14 @@ def remata(q, r=None):
     return not q.get("fijo") and not _con_pasos(r) and r["estilo"] != "roll" and a.get("remates", True) is not False
 
 
+def _de_la_capa(q, f):
+    """Lo que la capa «Fin de frase» tiene que saber de una secuencia: que ya cierra sola y en qué escala está."""
+    c = q["r"].get("control") or {}
+    if f["tipo"] != "sec" or q.get("fijo") or _con_pasos(q["r"]):
+        return {}
+    return {**({"remates": True} if c.get("cierre") else {}), **({"su_escala": c["escala_color"]} if c.get("escala_color") else {})}
+
+
 def gestos_bajo(r):
     """Lo del bajo que no son notas y se pone al sonar: caída, arco (pitch bend) y portamento. Solo si algo está puesto."""
     c = r.get("control") or {}
@@ -524,18 +548,26 @@ def gestos_bajo(r):
 LARGO_CIERRES = 16      # compases de donde se sacan los remates: 4 frases de 4, cada una con el suyo
 
 
-def con_cierres(notas, r, P, en, C, pide):
+def _sin_motivo(notas, r, P):
+    """El «Motivo» ya repetido en las notas: lo que se ponga al final del patrón queda encima y no se repite con él."""
+    m = r.get("motivo") or 0
+    if not 0 < m < P:
+        return notas
+    base = [x for x in notas if x[0] < m * COMPAS]
+    return [[t + b * COMPAS, *y] for b in range(0, P, m) for t, *y in base if t + b * COMPAS < P * COMPAS]
+
+
+def con_cierres(notas, r, P, en, C, pide, tipo="bajo"):
     """El patrón del bajo (`P` compases, puesto en el compás `en` de una escena de `C`) con cada remate donde va EN LA
     ESCENA. El motor los escribe en el último compás de cada frase del patrón, y así se perdían: con un patrón más corto
     que la frase o con «Motivo» no había ninguno, y si la escena no dura frases completas el compás antes del cambio
     quedaba sin cerrar. Las figuras son las del motor, con su seed. None si falta calcular algo."""
     a = {**(r.get("extra") or {}), **(r.get("control") or {})}
-    F, final, m = int(a.get("frase") or 4), a.get("remate_final", True) is not False, r.get("motivo") or 0
+    largo, ultimo = ("frase", "remate_final") if tipo == "bajo" else ("fusas_frase", "cierre_final")
+    F, final, m = int(a.get(largo) or 4), a.get(ultimo, True) is not False, r.get("motivo") or 0
     m = m if 0 < m < P else 0
-    if m:                                            # el motivo se repite antes: los remates van encima
-        base = [x for x in notas if x[0] < m * COMPAS]
-        notas = [[t + b * COMPAS, *y] for b in range(0, P, m) for t, *y in base if t + b * COMPAS < P * COMPAS]
-    control = {**(r.get("control") or {}), "conversa": 0}
+    notas = _sin_motivo(notas, r, P)                 # el motivo se repite antes: los remates van encima
+    control = {**(r.get("control") or {}), **({"conversa": 0} if tipo == "bajo" else {})}
     en_compas = lambda ns, c: [[x[0] - c * COMPAS, *x[1:]] for x in ns if c * COMPAS <= x[0] < (c + 1) * COMPAS]   # noqa: E731
     F2 = F if F > 1 else 4
     con = sin = None
@@ -546,8 +578,8 @@ def con_cierres(notas, r, P, en, C, pide):
         if tiene == toca:
             continue
         if con is None:
-            con = pide({**r, "motivo": 0, "control": {**control, "frase": F2, "remates": True}}, LARGO_CIERRES, 0)
-            sin = pide({**r, "motivo": 0, "control": {**control, "frase": F2, "remates": False, "fusas": 0}}, LARGO_CIERRES, 0)
+            con = pide({**r, "motivo": 0, "control": {**control, largo: F2, **({"remates": True} if tipo == "bajo" else {})}}, LARGO_CIERRES, 0)
+            sin = pide({**r, "motivo": 0, "control": {**control, largo: F2, "fusas": 0, **({"remates": False} if tipo == "bajo" else {"operadores": 0})}}, LARGO_CIERRES, 0)
             if con is None or sin is None:
                 return None
         de = (c // F2 % (LARGO_CIERRES // F2)) * F2 + F2 - 1
@@ -601,7 +633,7 @@ def tramos_de(q, compases):
     return res
 
 
-def expandir(q, compases, tipo, pide, crudas=False):
+def expandir(q, compases, tipo, pide, crudas=False, casa=None):
     """Una secuencia a lo largo de su escena. `pide(receta, compases, donde)` da las notas de un trozo o None.
     Devuelve ([[t, nota, vel, dur]], notas del editor o None, ¿faltan?)."""
     sal, ids, falta, calla = [], [], False, []
@@ -610,11 +642,24 @@ def expandir(q, compases, tipo, pide, crudas=False):
         P = q["fijo"]["compases"]
     base = None
 
-    cierra = tipo == "bajo"
+    def cierra_sec(r):
+        c = r.get("control") or {}
+        return tipo == "sec" and casa and not q.get("fijo") and not _con_pasos(r) and bool(c.get("cierre") or c.get("operadores") or c.get("fusas"))
+
+    cierra = tipo == "bajo" or cierra_sec(q["r"]) or any(cierra_sec(mezclada(q["r"], t["r"])) for t in q["tm"])
 
     def cerrado(notas, r, en, P):
         """(notas, receta) de una vuelta del patrón, con los remates del bajo puestos por la escena."""
-        if not cierra or notas is None or not remata(q, r):
+        if notas is None:
+            return notas, r
+        if cierra_sec(r):                            # los del motor (varía, fusas) donde van en la escena, y encima su cierre
+            c = r["control"]
+            if c.get("operadores") or c.get("fusas"):
+                notas = con_cierres(notas, r, P, en, compases, pide, "sec")
+            else:
+                notas = _sin_motivo(notas, r, P)
+            return notas and cierres.poner(notas, c, r["seed"], P, en, compases, estudio._ton(casa["tonica"], casa["escala"])), {**r, "motivo": 0}
+        if tipo != "bajo" or not remata(q, r):
             return notas, r
         return con_cierres(notas, r, P, en, compases, pide), {**r, "motivo": 0}
 
@@ -933,7 +978,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         return [x for x in rel[fid] if x[0] < L * COMPAS]
                     ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
                     return taller.notas(fid, r, L, lead=ld)
-                notas, ids, ff = expandir(q, C, tipo, dame, es_foco)
+                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa)
                 if ff:
                     falta = True
                     continue
@@ -1015,7 +1060,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             def clip(cid, pid, notas, L, ctx, desde, estilo=""):
                 c = {"nombre": f"{pistas[pid]['nombre']} · {e['nombre']}", "motor": pid, "compases": L, "notas": notas, "contexto": ctx, "estilo": estilo, "seed": q["r"]["seed"]}
                 if ctx is not None or f["tipo"] != "bat":
-                    c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo, **({"remates": True} if f["tipo"] == "bajo" and remata(q) else {}), **(gestos_bajo(q["r"]) if f["tipo"] == "bajo" else {})}}
+                    c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo, **({"remates": True} if f["tipo"] == "bajo" and remata(q) else {}), **(gestos_bajo(q["r"]) if f["tipo"] == "bajo" else {}), **_de_la_capa(q, f)}}
                 for x in ("mods", "tarjetas", "modula"):
                     if q.get(x):
                         c[x] = q[x]
@@ -1049,7 +1094,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     prox = despues["trozos"][0][2] if isinstance(despues, dict) and despues.get("trozos") else []
                     clip(f"{pre}.{j}", fid, encima(ns, prox, False, desde, L), L, ctx, desde, q["r"]["estilo"])
             else:
-                ctx = None if f["tipo"] in ("golpes",) else (q.get("fijo") or {}).get("contexto") or (ctx_bajo if f["tipo"] == "bajo" else ctx_sec)
+                ctx = None if f["tipo"] in ("golpes",) else (q.get("fijo") or {}).get("contexto") or (ctx_bajo if f["tipo"] == "bajo" else {**ctx_sec, **su_color(q, f["tipo"])})
                 clip(pre, fid, encima(h, despues if isinstance(despues, list) else [], False), C, ctx, 0, q["r"]["estilo"])
             # El sonido: patch y filtro de la escena, y los de cada tramo.
             cf, cr = cc_filtro(pistas[fid])

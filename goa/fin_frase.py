@@ -23,6 +23,7 @@ import math
 import random
 
 from . import raga as R
+from .cierres import acercar
 from .bajo import CON_REMATES_PACK, GRADOS_REMATE, REMATES, REMATES_PACK
 
 TICKS_PASO = 6
@@ -190,15 +191,22 @@ def _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends, propio=
             cola = notas[-len(pak):]
             final = _cerca(tonica, cola[-1][3])
             for n, s in zip(cola, pak[-len(cola):]):
-                n[3] = max(0, min(127, final + s))
+                n[3] = max(0, min(127, _en_escala(final + s, c["raga"], ton)))
     elif c["resolver"] and ultima is not None:
         if c["resolver"] == "tension":
             destino = (tonica + 1) % 12
         else:
             destino = {"tonica": tonica, "raiz": raiz_pc, "quinta": (tonica + 7) % 12}[c["resolver"]]
         objetivo = _cerca(destino, ultima[3])
-        for n in zona:
-            n[3] = _cerca(destino, n[3])
+        # Las notas de la zona se acercan por grados al destino (antes iban todas al destino: la melodía se aplanaba).
+        antes = [n for n in zona if n[0] < ultima[0]]
+        if antes:
+            grado = lambda x: min(range(len(ton.notas)), key=lambda i: (abs(ton.notas[i] - x), i))   # noqa: E731
+            tiempos = sorted({n[0] for n in antes})
+            alta = {t: max(n[3] for n in antes if n[0] == t) for t in tiempos}
+            camino = dict(zip(tiempos, acercar([grado(alta[t]) for t in tiempos] + [grado(objetivo)], grado(objetivo))))
+            for n in antes:
+                n[3] = ton.notas[max(0, min(len(ton.notas) - 1, camino[n[0]] - grado(alta[n[0]]) + grado(n[3])))]
         ultima[3] = objetivo
         if c["llegada"] != "directo":
             antes = [n for n in emitidas if ini_compas <= n[0] < ultima[0]]
@@ -220,7 +228,7 @@ def _una(emitidas, fin, c, seed, arm, estilo_clip, salida, canal, bends, propio=
             emitidas.append([n[0] + mitad, n[1], n[2], segunda, min(127, n[4] + 6), mitad])
     # 4) Adornos de la raga en el último compás de la frase.
     if c["adornos"] and c["raga"] in R.RAGAS:
-        _adornos(emitidas, ini_compas, fin, c, rng, tonica, bends)
+        _adornos(emitidas, ini_compas, fin, c, rng, ton, bends)
     # 5) Trino de semitono. Azar propio: subirlo no cambia lo demás de la frase.
     if c["trino"] and random.Random(f"{seed}:trino").random() < c["trino"]:
         _trino(emitidas, fin, c["ligado"], ton)
@@ -262,36 +270,67 @@ def _remate_bajo(emitidas, ini, fin, c, rng, raiz_pc, ton, estilo, salida, canal
         emitidas.append([ini + lugar * TICKS_PASO, salida, canal, nota, fuerte, d])
 
 
-def _adornos(emitidas, ini, fin, c, rng, tonica, bends):
-    r, rango = c["raga"], c["bend_rango"]
+def _en_escala(nota, raga, ton):
+    """Una nota de la raga dicha en la escala que suena: el mismo grado (la 3 de Hijaz es ♭3 en frigio). Con la escala
+    de la raga queda igual; en escalas de otro tamaño, la nota de la escala más cercana."""
+    if (nota - ton.tonica) % 12 in ton.intervalos:
+        return nota
+    r = R.RAGAS[raga]["escala"]
+    clase = (nota - ton.tonica) % 12
+    if len(ton.intervalos) == len(r) and clase in r:
+        return nota - clase + ton.intervalos[r.index(clase)]
+    return min(ton.notas, key=lambda x: (abs(x - nota), x))
+
+
+def _en_raga(nota, raga, ton):
+    """Al revés: el semitono de la raga que le toca a esa nota de la escala, para saber cómo se adorna."""
+    clase, r = (nota - ton.tonica) % 12, R.RAGAS[raga]["escala"]
+    if clase in r or clase not in ton.intervalos or len(ton.intervalos) != len(r):
+        return nota
+    return nota - clase + r[ton.intervalos.index(clase)]
+
+
+def _adornos(emitidas, ini, fin, c, rng, ton, bends):
+    """Kan, trino, meend y andolan de la raga en el último compás de la frase. La raga decide QUÉ grado se adorna y desde
+    dónde; las notas salen siempre de la escala que suena, y la nota principal no se mueve: ni de altura ni de tiempo."""
+    r, rango, tonica = c["raga"], c["bend_rango"], ton.tonica
     for n in sorted(_en(emitidas, ini, fin), key=lambda n: n[0]):
         if rng.random() >= c["adornos"]:
             continue
         t, nota, dur = n[0], n[3], n[5]
-        if c["bend"] and R.oscila(r, nota, tonica) and dur >= 2 * TICKS_PASO:
+        suya = _en_raga(nota, r, ton)
+        meend = R.meend(r, suya, tonica)
+        meend = None if meend is None else _en_escala(suya + meend, r, ton) - nota
+        if c["bend"] and R.oscila(r, suya, tonica) and dur >= 2 * TICKS_PASO - 1:
             # Andolan: oscilación lenta y poco profunda; vuelve a 0.
             for k in range(0, dur - 3, 3):
                 bends.append((t + k, R.bend(0.3 * math.sin(2 * math.pi * k / 24), rango)))
             bends.append((t + dur, 0))
-        elif R.oscila(r, nota, tonica) and dur >= 2 * TICKS_PASO:
-            # Trino (gamak): la nota y su vecina de arriba en la raga, en fusas; termina en la nota.
-            arriba = R.vecina_arriba(r, nota, tonica)
+        elif R.oscila(r, suya, tonica) and dur >= 2 * TICKS_PASO - 1:
+            # Trino (gamak): la nota y su vecina de arriba en la escala, en fusas; empieza y termina en la nota.
+            arriba = next((x for x in ton.notas if x > nota), nota)
+            veces = dur // 3
+            veces -= 1 - veces % 2
             n[5] = 3
-            for k in range(3, dur - 2, 3):
-                emitidas.append([t + k, n[1], n[2], arriba if (k // 3) % 2 else nota, max(1, n[4] - 15), 3])
-        elif c["bend"] and R.meend(r, nota, tonica) is not None and dur >= 2 * TICKS_PASO:
-            # Meend: parte desde otra nota y se desliza a la suya; vuelve a 0.
-            semi = R.meend(r, nota, tonica)
+            for k in range(1, veces):
+                ultima = k == veces - 1
+                emitidas.append([t + k * 3, n[1], n[2], arriba if k % 2 else nota, max(1, n[4] - 15), dur - k * 3 if ultima else 3])
+        elif c["bend"] and meend and abs(meend) <= rango and dur >= 2 * TICKS_PASO - 1:
+            # Meend: parte desde otra nota y se desliza a la suya; vuelve a 0. Si el sinte no llega con su rango, no se hace.
             largo = min(dur // 2, 2 * TICKS_PASO)
             for k in range(0, largo, 2):
-                bends.append((t + k, R.bend(semi * (1 - k / largo), rango)))
+                bends.append((t + k, R.bend(meend * (1 - k / largo), rango)))
             bends.append((t + largo, 0))
         else:
-            g = R.kan(r, nota, tonica)
-            if g is not None and dur > 3:
-                # Kan: nota de gracia breve y suave antes de la principal.
-                emitidas.append([t, n[1], n[2], g, max(1, n[4] - 30), 2])
-                n[0], n[5] = t + 2, dur - 2
+            g = R.kan(r, suya, tonica)
+            g = None if g is None else _en_escala(g, r, ton)
+            if g is not None and g != nota and t - 2 >= ini:
+                # Kan: nota de gracia breve y suave ANTES de la principal, que queda en su tiempo.
+                for x in emitidas:
+                    if x[0] < t - 2 < x[0] + x[5]:
+                        x[5] = t - 2 - x[0]
+                if not any(x[0] == t - 2 for x in emitidas):
+                    emitidas.append([t - 2, n[1], n[2], g, max(1, n[4] - 25), 2])
 
 
 def _trino(emitidas, fin, ligado, ton):
@@ -301,8 +340,13 @@ def _trino(emitidas, fin, ligado, ton):
     mono con legato y glide deslice."""
     escala = set(ton.notas)
     fusa = TICKS_PASO // 2
-    for n in reversed(_en(emitidas, fin - 8 * TICKS_PASO, fin)):
-        t, nota = n[0], n[3]
+    cola_ = _en(emitidas, fin - 8 * TICKS_PASO, fin)
+    for i in range(len(cola_) - 1, -1, -1):
+        nota, j = cola_[i][3], i
+        while j > 0 and (fin - cola_[j][0]) // fusa < 3:
+            j -= 1                      # la última es muy corta: la ráfaga parte antes, pero sobre SU nota, y termina en ella
+        n = cola_[j]
+        t = n[0]
         vecina = next((v for v in (nota + 1, nota - 1) if v in escala), None)
         veces = min(4 * TICKS_PASO, fin - t) // fusa
         veces -= 1 - veces % 2          # impar: empieza y termina en la nota
@@ -313,7 +357,7 @@ def _trino(emitidas, fin, ligado, ton):
             emitidas.remove(x)
         dur = fusa + 1 if ligado else fusa
         cola = max(fusa, t + n[5] - (hasta - fusa))   # si la nota seguía sonando, la última la completa
-        n[5] = dur
+        n[3], n[5] = nota, dur
         for k in range(1, veces):
             emitidas.append([t + k * fusa, n[1], n[2], vecina if k % 2 else nota,
                              max(1, n[4] - 12), dur if k < veces - 1 else cola])

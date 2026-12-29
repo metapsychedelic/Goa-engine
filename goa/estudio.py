@@ -1301,7 +1301,8 @@ def validar_contexto(c):
         return None
     return {"tonica": c["tonica"], "escala": esc, "tono": _num(c.get("tono"), 0, -12, 12),
             "raices": [_num(x, 0, -7, 14) for x in (c.get("raices") or [0])[:256]] or [0],
-            **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {})}
+            **({"pura": True} if c.get("pura") else {}), **({"cerca": True} if c.get("cerca") else {}),
+            **({"color": c["color"]} if c.get("color") in _escalas() else {})}      # la escala propia de una secuencia, encima de la armonía
 
 
 def _cerca(ctx, destino, bloque=None):
@@ -2532,6 +2533,10 @@ class Estudio:
                             destinos, ctx_n = con_centro, {"cerca": True}   # con los sintes, por el camino más corto
                         nota = mapear(nota, (ctx["tonica"], ctx["escala"], ctx["raices"][cc], ctx["tono"]),
                                       _cerca(ctx_n, destinos[dest], bq) if dest < len(destinos) else None)
+                        if ctx.get("color") and dest < len(destinos) and destinos[dest]:
+                            # Escala propia: al final, grado por grado desde la que suena. Antes de la armonía se mezclaban las dos.
+                            to, es, _g, tn = destinos[dest]
+                            nota = mapear(nota, (to, es, 0, tn), (to, ctx["color"], 0, tn))
                         if r["pista"] == "bajo" and not transp % 12:
                             del_bajo.add((base + ini, max(0, min(127, nota + transp))))
                     n = max(0, min(127, nota + transp))
@@ -2546,7 +2551,12 @@ class Estudio:
             if capa.get("activo") and not (self.escucha or {}).get("limpio") and not es_pad and p.get("tipo") == "notas":
                 capa = dict(capa, _fines=fin_frase.fines(a.get("partes", []), capa))
                 estilo_clip = str(((clip.get("gen") or {}).get("ajustes") or {}).get("estilo") or clip.get("estilo") or "").split(" ")[0]
-                bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, armonia_en,
+                suya = str(((clip.get("gen") or {}).get("ajustes") or {}).get("su_escala") or "") if a.get("obra") else ""
+
+                def en_su_tono(c, suya=suya):   # una secuencia con escala propia se adorna y resuelve en la suya
+                    x = armonia_en(c)
+                    return x if x is None or suya not in _escalas() else (x[0], x[1], _ton(NOTAS[x[0]], suya))
+                bends = fin_frase.aplicar(emitidas, base, base + largo, p["id"], capa, a.get("fines") or {}, en_su_tono,
                                           estilo_clip, p["salida"], p["canal"] - 1,
                                           bool(((clip.get("gen") or {}).get("ajustes") or {}).get("remates")) and bool(a.get("obra")))
                 for t_b, v in bends:

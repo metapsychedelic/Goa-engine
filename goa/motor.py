@@ -273,7 +273,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if self.vinculo is None or vinc_cfg != (self.config_aplicada or {}).get("vinculo"):
             self.vinculo = Vinculo(vinc_cfg)
         for s in secuencias:
-            color = f"raga:{s.raga}" if s.raga else s.escala_color  # la raga manda sobre la escala de color
+            color = f"raga:{s.raga}" if s.raga and s.raga_escala else s.escala_color  # la raga manda sobre la escala de color
             if color:
                 s.tonalidad = Tonalidad(musica.get("tonica", "F"), color)
         desplazamiento = musica.get("desplazamiento", 0.0)

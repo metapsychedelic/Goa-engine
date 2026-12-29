@@ -81,6 +81,7 @@ class Secuencia:
         # Raga (opcional): su escala desde la tónica y sus ornamentos (kan, meend con
         # pitch bend, gamak, andolan) en la cantidad de «ornamentos». Ver goa/raga.py.
         self.raga = cfg.get("raga", "")
+        self.raga_escala = bool(cfg.get("raga_escala", True))
         self.ornamentos = float(cfg.get("ornamentos", 0.5))
         self.bend_rango = int(cfg.get("bend_rango", 2))   # semitonos del pitch bend del sinte (0 = sin bend)
         self.bends = []          # (tick, valor) de pitch bend programados
@@ -107,7 +108,7 @@ class Secuencia:
                         "lead": {(k[5:] if k.startswith("lead_") else "90_" + k[7:] if k.startswith("lead90_") else "psy_" + k[8:]): cfg[k]
                                  for k in LEAD if k in cfg},
                         # Con raga y ornamentos desde 30 %, la respuesta cierra con su frase típica.
-                        "raga": cfg.get("raga", "") if float(cfg.get("ornamentos", 0.5)) >= 0.3 else ""}
+                        "raga": cfg.get("raga", "") if self.raga_escala and float(cfg.get("ornamentos", 0.5)) >= 0.3 else ""}
         # Respuestas distintas: cada vuelta de la frase toca otra respuesta (B, C) y
         # vuelve a la primera después de 1 + round(variar * 3) vueltas. El A no cambia.
         self.variar = float(cfg.get("variar", 0.0))

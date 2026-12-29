@@ -253,6 +253,7 @@
 "n": "sec0_idea",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'idea'; ; todo(); })()",
 "exc": [
+"Antes del cambio",
 "Ciclo de",
 "Otra idea",
 "Pedir una idea › Para",
@@ -278,7 +279,9 @@
 {
 "n": "sec0_frase",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'frase'; ; todo(); })()",
-"exc": []
+"exc": [
+"› Activo"
+]
 },
 {
 "n": "sec0_variar",

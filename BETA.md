@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Remate y resolución de las secuencias, adornos (0.295.0)
+
+- [ ] Secuencia → Idea → Remate y resolución: «Va cambiando» con «Pregunta y respuesta». ¿Se oye que una frase queda abierta y la siguiente resuelve?
+- [ ] Prueba cada figura con tu patch: ¿cuáles sirven y cuáles sobran?
+- [ ] Notas → Adornos de raga en Hijaz, moviendo «Cuánto adorna»: ¿sigue en el mismo tono?
+- [ ] Notas → Su propia escala en Hijaz, con el bajo y el pad sonando: ¿calza o choca?
+- [ ] Frase → Fin de frase → Adornos y Trino: ¿la gracia se oye como adorno y no como nota atrasada?
+
 ## Módulo del bajo y remates (0.294.0)
 
 - [ ] Bajo → Idea: ¿se oye el remate al final de cada frase y justo antes del cambio de escena?
