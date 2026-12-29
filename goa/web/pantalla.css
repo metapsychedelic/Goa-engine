@@ -143,3 +143,6 @@ body.sin #tema,body.sin #fijo,body.sin #div,body.sin #abajo,body.sin #m-escena,b
 .par{display:contents}
 .avi{display:flex;gap:10px;align-items:center;padding:3px 0 8px;flex-wrap:wrap}
 @media(max-width:860px){.bl{flex-grow:1}}
+.son{display:grid;grid-template-columns:112px minmax(0,1fr) minmax(0,1fr) 108px 30px 30px 30px;gap:4px 8px;align-items:center;min-height:31px;font-size:13px}.son.cabeza{min-height:22px}.son>button:first-child{min-height:27px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}.son select{min-height:27px;background:var(--panel);width:100%}
+.rg{display:grid;grid-template-columns:minmax(0,1fr) 28px;gap:6px;align-items:center}.rg input{width:100%}.rg output{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.son{grid-template-columns:repeat(2,minmax(0,1fr)) 42px 42px 42px}.son>button:first-child{grid-column:1/2}.son .rg{grid-row:2}.son .rg:nth-child(2){grid-column:1/2}.son .rg:nth-child(3){grid-column:2/-1}.son.cabeza{display:none}}

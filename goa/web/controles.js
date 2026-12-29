@@ -7,8 +7,7 @@ const tipoMotor = (f) => (/^sec/.test(f) || f === "llamada" || f === "respuesta"
 const SONIDOS = [["Bombo", 36, "bombo"], ["Rim", 37, "perc"], ["Caja", 38, "caja"], ["Clap", 39, "perc2"],
   ["Hat cerrado", 42, "hat"], ["Hat pedal", 44, "shaker"], ["Hat abierto", 46, "capa"], ["Tom bajo", 41, "tom"],
   ["Tom medio", 45, "tom"], ["Tom alto", 48, "tom"], ["Crash", 49, ""], ["Ride", 51, "ride"],
-  ["FX 1", 60, ""], ["FX 2", 62, ""], ["Pandereta", 54, ""], ["Shaker", 56, ""]];
-const SOLO_LIB = [54, 56];     // los tocan los beats de la librería, no el baterista (el shaker: cambia el cencerro del 909 por un shaker)
+  ["FX 1", 60, ""], ["FX 2", 62, ""], ["Pandereta", 54, "pandereta"], ["Shaker", 56, "shaker"]];
 // Las 4 Drums de la Circuit (canal 10): el beat principal.
 const CIRCUIT = [["Drum 1 · Bombo", 60, "bombo"], ["Drum 2 · Caja", 62, "caja"], ["Drum 3 · Hat", 64, "hat"], ["Drum 4 · Capa", 65, "capa"]];
 const PAPEL_SUELTO = {49: "crash", 60: "fx", 62: "fx"};     // en la MC-101, lo que no tiene papel de ritmo
@@ -18,9 +17,7 @@ const ROLLS = {r2: ["Roll ×2", [[0, 82], [3, 100]]], r3: ["Roll ×3", [[0, 70],
 const FIGURAS = {clasico: "figura_clasico", psytrance: "figura_psy"};
 const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
   ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3],
-  ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
-// En el Engranaje: el micro-timing (un tick: clics adelante, abierto atrás) y sin swing ni frase (su ciclo es de 4).
-const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ agudos (A)"], [3, "+ percusión media (B)"], [4, "+ micro-clics (C)"]]],
+  ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]],
   ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // Bajos: cada seed calla otros tiempos completos, sin romper la célula del estilo (goa/fraseo.py).
@@ -174,10 +171,10 @@ const GROOVES = {
   climax: {densidad: 90, sincopa: 45, frase: 80, caracter: C("varia", "muchas")},
   minimal: {densidad: 32, sincopa: 20, frase: 30, caracter: C("recto", "pocas"), control: {cada: 8}},
   intro: {densidad: 35, sincopa: 20, frase: 30, caracter: C("recto", "recta")},
-  hipno: {densidad: 45, sincopa: 55, frase: 25, caracter: C("recto", "solo"), control: {cada: 8}},
+  hipno: {densidad: 45, sincopa: 55, frase: 25, caracter: C("recto", "ghosts"), control: {cada: 8}},
   swing: {densidad: 55, sincopa: 50, frase: 50, caracter: C("recto", "ghosts"), control: {swing: 0.25, humano: 0.4}},
-  cruzado: {densidad: 60, sincopa: 70, frase: 50, caracter: C("recto", "solo")},
-  tribal: {densidad: 65, sincopa: 55, frase: 65, caracter: C("recto", "solo")},
+  cruzado: {densidad: 60, sincopa: 70, frase: 50, caracter: C("recto", "ghosts")},
+  tribal: {densidad: 65, sincopa: 55, frase: 65, caracter: C("recto", "ghosts")},
   forest: {densidad: 88, sincopa: 85, frase: 80, caracter: C("varia", "muchas")},
   oscuro: {densidad: 75, sincopa: 75, frase: 70, caracter: C("varia", "muchas")},
   roto: {estilo: "break", densidad: 50, sincopa: 55, frase: 60, caracter: C("recto", "ghosts")},
@@ -185,7 +182,7 @@ const GROOVES = {
   intel: {densidad: 35, sincopa: 50, frase: 55, caracter: C("recto", "pocas"), control: {humano: 0.1}},
   poli: {densidad: 42, sincopa: 70, frase: 35, caracter: C("recto", "recta"), control: {humano: 0.1}},
   quir: {densidad: 28, sincopa: 65, frase: 80, caracter: C("recto", "pocas"), control: {humano: 0.03}},
-  micro: {densidad: 55, sincopa: 45, frase: 40, caracter: C("recto", "solo"), control: {swing: 0.15, humano: 0.2}},
+  micro: {densidad: 55, sincopa: 45, frase: 40, caracter: C("recto", "ghosts"), control: {swing: 0.15, humano: 0.2}},
   engr: {densidad: 50, sincopa: 65, frase: 55, caracter: C("recto", "recta"), control: {humano: 0.05}},
   noche: {densidad: 72, sincopa: 75, frase: 70, caracter: C("recto", "recta"), control: {humano: 0.03}},
   pocket: {densidad: 45, sincopa: 60, frase: 45, caracter: C("recto", "recta"), control: {humano: 0.05, pocket: 1}},
@@ -221,18 +218,18 @@ const inicial = (fila) => ({secuencia: "clasico", bajo: "rolling"}[tipoMotor(fil
 
 // ---- El beat: lo compone el baterista (goa/web/baterista.js) para las dos máquinas ----
 const MAQ = {c: CIRCUIT, m: SONIDOS};
-const beatNuevo = (partida = "goa") => Object.assign({partida, estilo: "groove", off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 60, 62]}, redobles: "final", quiebre: "", capas: {}, propias: [], doblar: false, seeds: null}, grooveDe(partida));
+const beatNuevo = (partida = "goa") => Object.assign({partida, estilo: "groove", off: {c: [], m: [36, 38, 39, 42, 46, 41, 45, 48, 49, 51, 54, 56, 60, 62]}, redobles: "final", quiebre: "", capas: {}, propias: [], doblar: false, seeds: null}, grooveDe(partida));
 function grooveDe(id) {
-  const g = GROOVES[id] || GROOVES.goa, x = Baterista.ESTILOS[id] || {};
-  return JSON.parse(JSON.stringify({partida: id, estilo: g.estilo || "groove", densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: g.control || {}, quiebre: "", engranaje: !!x.engranaje, redobles: x.engranaje ? "todos" : "final"}));
+  const g = GROOVES[id] || GROOVES.goa;
+  return JSON.parse(JSON.stringify({partida: id, estilo: g.estilo || "groove", densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: g.control || {}, quiebre: ""}));
 }
 const ritmoDe = (b) => (RITMOS.some(([id]) => id === b.estilo) ? b.estilo : "4x4");
 const caracterDe = (b, voz) => (b.caracter || {})[voz] || (voz === "bombo" ? "varia" : "ghosts");
 function opcionesBeat(b, compases) {
   const c = b.control || {}, a = Object.assign({}, ...["bombo", "caja"].map((v) => (CARACTER[v][1].find((o) => o[0] === caracterDe(b, v)) || CARACTER[v][1][0])[2])), sonidos = [];
-  for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) if (!b.off[d].includes(n) && !SOLO_LIB.includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
+  for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) if (!b.off[d].includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
   return {sonidos, estilo: b.partida, ritmo: ritmoDe(b), quiebre: b.quiebre || "", seeds: b.seeds, propias: b.propias || [], compases, densidad: b.densidad / 100, sincopa: b.sincopa / 100, frase: b.frase / 100,
-    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar};
+    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar, redobles: b.redobles || "final", ajustes: b.ajustes || {}, bajo: b.bajo, bajoAcento: b.bajoAc || b.bajo};
 }
 // Una idea nueva (se aleja de las `antes`), o la misma con otros ajustes. Devuelve {c, m}: los golpes de cada máquina.
 function ideaBeat(b, compases, antes = []) {
@@ -243,26 +240,35 @@ function ideaBeat(b, compases, antes = []) {
 function componer(b, compases) {
   if (!b.seeds || !b.seeds.base) ideaBeat(b, compases);
   const g = Baterista.componer(opcionesBeat(b, compases)), res = {c: [], m: []}, c = b.control || {}, cada = Math.min(compases, c.cada || 4), sw = c.swing || 0;
-  const recta = ritmoDe(b) === "4x4" && caracterDe(b, "caja") === "recta";
   for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) {
     if (b.off[d].includes(n)) continue;
     let xs = (g.notas[`${d}:${n}`] || []).map(([t, v, dur]) => [t, n, v, dur]);
-    if (recta && papel === "caja") xs = xs.filter((x) => Math.floor(x[0] / 6) % 8 === 4);
     const capa = (b.capas || {})[`${d}:${n}`];
     if (capa) xs = Ritmo.transformar(xs, papel || "perc", compases, Object.assign({}, capa, {nota: n, cada}), sw, c.humano ?? 0.3);
-    res[d].push(...Ritmo.redobles(xs, papel, cada, b.redobles || "final", sw));
+    res[d].push(...xs);
   }
   for (const d of ["c", "m"]) res[d].sort((x, y) => x[0] - y[0]);
   return res;
 }
-// Otra idea para un solo sonido, escuchando a los demás, que no se mueven.
+// Qué rol y cuántos golpes en 2 compases lleva cada sonido encendido: {papeles, cuantos: {id: [golpes, máximo, mínimo]}}.
+const detalle = (b, compases) => (b.seeds && b.seeds.base ? Baterista.componer(opcionesBeat(b, compases)) : {papeles: {}, cuantos: {}});
+// Otro estilo, sin tocar lo que ajustaste: `b.tuyo` guarda qué moviste a mano (densidad, control.swing, caracter.caja…).
+function ponEstilo(b, id) {
+  const g = grooveDe(id), t = b.tuyo || {}, mio = (k) => Object.fromEntries(Object.entries(b[k] || {}).filter(([x]) => t[`${k}.${x}`]));
+  for (const k of ["densidad", "sincopa", "frase", "estilo", "quiebre"]) if (t[k]) g[k] = b[k];
+  for (const k of ["control", "caracter"]) g[k] = Object.assign({}, g[k], mio(k));
+  return Object.assign(b, g);
+}
+// Otra seed para un solo sonido: los demás no se mueven.
 function otraVoz(b, compases, d, n) {
-  const id = `${d}:${n}`, o = opcionesBeat(b, compases), suena = Baterista.componer(o);
-  const otras = Baterista.opciones(o, 6, [id]).map((x) => [Baterista.distancia(x.g, suena, o, [id]), x.o]).sort((x, y) => y[0] - x[0]);
+  const o = opcionesBeat(b, compases), yo = o.sonidos.find((x) => x.id === `${d}:${n}`), suena = Baterista.componer(o);
+  if (!yo) return false;
+  const ids = ["bombo", "caja"].includes(yo.papel) ? o.sonidos.filter((x) => x.papel === yo.papel).map((x) => x.id) : [yo.id];   // bombo y caja van doblados en las dos máquinas
+  const otras = Baterista.opciones(o, 6, ids).map((x) => [Baterista.distancia(x.g, suena, o, ids), x.o]).sort((x, y) => y[0] - x[0]);
   const [cuanto, elegida] = otras[Math.floor(Math.random() * Math.min(3, otras.length))];
   b.seeds = elegida.seeds; b.propias = elegida.propias;
   return cuanto > 0;
 }
-return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT, CONTROL_ENGRANAJE,
-  SONIDOS, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ritmoDe, caracterDe, ideaBeat, componer, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
+return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT,
+  SONIDOS, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ponEstilo, detalle, ritmoDe, caracterDe, ideaBeat, componer, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
 })();

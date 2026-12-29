@@ -3,6 +3,7 @@
   python3 -m pruebas.pantalla        (necesita: pip install playwright && playwright install chromium)
 """
 
+import os
 import shutil
 import socket
 import sys
@@ -16,6 +17,9 @@ from goa.motor import Motor
 from goa.web import Contexto, crear_servidor
 
 from .app import PuertosFalsos, RAIZ
+
+
+FOTO = os.environ.get("FOTO")      # guarda una captura de la página de sonidos
 
 
 def main():
@@ -216,6 +220,42 @@ def main():
         revisa(f"{n} controles movidos sin errores", n > 80 and not errores, errores[:3])
         for f in ("bat", "sec0", "bajo", "pads"):
             revisa(f"{f} sigue sonando", js(f"V[U.esc+'|{f}'].n.length") > 0)
+        # Los sonidos de la batería: encendido, volumen, densidad, rol y seed en su fila; sumar no quita
+        pg.click("#p-bat")
+        pg.click("#pg-prin")
+        js("cambia(() => { const q = Q(); q.tm = []; q.r.comp = 8; delete q.r.lib; q.r.bat = Controles.beatNuevo('rolling'); componBat(q); })")
+        quieto()
+        suenan = """(n) => JSON.stringify(V[U.esc+'|bat'].n.filter((x) => n < 0 || x[1] === n).map((x) => x.slice(0, 3)))"""
+        otros = """(n) => JSON.stringify(V[U.esc+'|bat'].n.filter((x) => x[1] !== n).map((x) => x.slice(0, 3)))"""
+        antes = js(suenan, -1)
+        revisa("la batería escucha al bajo", js("Array.isArray((Q().r.bat.bajo || {}).f)"), js("JSON.stringify(Q().r.bat.bajo)"))
+        pg.click("#sn-m42")
+        quieto()
+        revisa("sumar el hat de la MC-101 no le quita nada a nadie", js(otros, 170) == antes and len(js(suenan, 170)) > 50)
+        for i, v in (("d", 30), ("v", 60)):
+            js("([i, v]) => { const x = document.getElementById(i); x.value = v; x.dispatchEvent(new Event('input', {bubbles: true})); x.dispatchEvent(new Event('change', {bubbles: true})); }", [f"sn-m42-{i}", v])
+            quieto()
+        revisa("su densidad y su volumen, en la misma fila", js("Q().r.bat.ajustes['m:42'].dens === 30 && D.pistas.find((p) => p.id === FI().m).mezcla_drum[42] === 60") and js(otros, 170) == antes)
+        js("(() => { const x = document.getElementById('Densidad') || [...document.querySelectorAll('#abajo input[type=range]')].find((r) => /Densidad$/.test(r.id)); x.value = 71; x.dispatchEvent(new Event('change', {bubbles: true})); })()")
+        quieto()
+        js("(() => { const x = [...document.querySelectorAll('#abajo select')].find((r) => /Estilo$/.test(r.id)); x.value = 'forest'; x.dispatchEvent(new Event('change', {bubbles: true})); })()")
+        quieto()
+        revisa("cambiar de estilo respeta la densidad y los ajustes por sonido", js("(() => { const b = Q().r.bat; return b.partida === 'forest' && b.densidad === 71 && b.ajustes['m:42'].dens === 30; })()"), js("JSON.stringify([Q().r.bat.partida, Q().r.bat.densidad])"))
+        pasos = js("JSON.stringify([Q().r.golpes.c, Q().r.golpes.m].map((l) => l.map((n) => [n[0], n[1]])))")
+        js("cambia(() => { const q = Q(S(), 'bajo'); q.tm = []; delete q.fijo; q.r.estilo = q.r.estilo === 'offbeat' ? 'galope' : 'offbeat'; })")
+        quieto()
+        js("todo()")
+        revisa("si cambia el bajo, el beat no se mueve solo y ofrece ajustarse", not js("document.getElementById('ajbajo').disabled") and pasos == js("JSON.stringify([Q().r.golpes.c, Q().r.golpes.m].map((l) => l.map((n) => [n[0], n[1]])))"))
+        pg.click("#ajbajo")
+        quieto()
+        revisa("«Ajustar al bajo» solo mueve acentos", pasos == js("JSON.stringify([Q().r.golpes.c, Q().r.golpes.m].map((l) => l.map((n) => [n[0], n[1]])))") and js("document.getElementById('ajbajo').disabled"))
+        js("ideaEscena()")
+        quieto()
+        quieto()
+        revisa("otra idea en toda la escena: el beat escucha al bajo nuevo", js("(todo(), document.getElementById('ajbajo').disabled)"))
+        if FOTO:
+            js("di('')")
+            pg.screenshot(path=FOTO)
         # Intenciones y estilos: cada uno genera
         pg.click("#p-sec0")
         js("cambia(() => { T.secs[sid()] = secNueva(recetaNueva(FI())); D.pistas.find((p) => p.id === 'sec0').fin = {activo: false}; })")

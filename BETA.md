@@ -3,6 +3,15 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Motor de beats nuevo (0.292.0)
+
+- [ ] Batería → Principal: con el hat llano de la Circuit sonando, prende el hat de la MC-101. ¿Se suma sin quitarle nada?
+- [ ] Sube y baja la densidad de cada sonido. ¿En qué punto deja de aportar?
+- [ ] El volumen de cada sonido de la MC-101: ¿el 909 responde parejo a la fuerza?
+- [ ] La misma seed con bajo rolling, offbeat y zenon: ¿el beat calza con cada uno?
+- [ ] Cambia el bajo y pulsa «Ajustar al bajo»: ¿se oye mejor el encaje?
+- [ ] Diez seeds seguidas en tus estilos: ¿cuáles suenan parecidas?
+
 ## Librería por familias (0.291.0)
 
 - [ ] Batería → Librería: recorre una familia con ◀ ▶ y la escena sonando. ¿Cuáles descartarías?

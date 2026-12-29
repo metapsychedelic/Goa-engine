@@ -47,7 +47,7 @@ const manos = (q) => Object.keys(q.ed || {}).length + (q.tm || []).reduce((n, x)
 const inicio = (e = S()) => T.escenas.slice(0, idx(e)).reduce((n, x) => n + x.compases, 0), total = () => T.escenas.reduce((n, x) => n + x.compases, 0);
 function recetaNueva(f, x = {}) {
   const r = Object.assign({seed: nueva(), estilo: Controles.inicial(f.id), dens: 100, oct: 0, comp: f.tipo === "pads" || f.tipo === "golpes" ? 0 : 8, motivo: 0, ambito: 0, patch: 0, calla: false, filtro: null, reso: null, control: {}, extra: {}, slot: 1}, x);
-  if (f.tipo === "bat" && !r.bat) { r.bat = Controles.beatNuevo("goa"); r.golpes = Controles.componer(r.bat, r.comp || 8); }
+  if (f.tipo === "bat" && !r.bat) { r.bat = Controles.beatNuevo("goa"); oyeBajo(r.bat, 0, S().compases * 16, true); r.golpes = Controles.componer(r.bat, r.comp || 8); }
   return r;
 }
 const secNueva = (r) => ({r, tm: [], ed: {}, cu: {}, hist: [], lock: false});
@@ -76,8 +76,14 @@ function hazTm(q, a, b, r = {}) {
   if (!y && !(q.r.comp && q.r.comp * 16 < a)) x.ed = recortaEd(q.ed, a, b);      // tus notas de esos compases siguen ahí
   pisa(q, x); return x;
 }
+// ---- El bajo de la escena, que la batería escucha ----
+// Lo que tocan los bajos entre los pasos a y z, resumido en 2 compases (Baterista.perfilBajo). 0 si no hay bajo.
+const perfilDe = (a, z, s = S()) => Baterista.perfilBajo(D.filas.filter((f) => f.tipo === "bajo" && Q(s, f.id) && suena(s, f.id)).flatMap((f) => (V[`${s.id}|${f.id}`] || {}).n || []), a * 6, z * 6) || 0;
+// Un beat queda escrito con el bajo que había: si después cambias el bajo, los golpes no se mueven solos. Con una seed
+// nueva lo escucha de nuevo; con «Ajustar al bajo» solo cambian los acentos (bajoAc).
+function oyeBajo(b, a, z, denuevo) { if (denuevo || !("bajo" in b)) { b.bajo = perfilDe(a, z); delete b.bajoAc; } }
 // El beat de un tramo es suyo entero: se compone para sus compases.
-function beatTm(q, x) { if (!x.r.bat) { x.r.bat = cl(q.r.bat); } x.r.golpes = conLib(x.r, (x.b - x.a) / 16); return x.r.bat; }
+function beatTm(q, x) { const suyo = !!x.r.bat; if (!suyo) x.r.bat = cl(q.r.bat); oyeBajo(x.r.bat, x.a, x.b, !suyo || !x.r.bat.seeds); x.r.golpes = conLib(x.r, (x.b - x.a) / 16); return x.r.bat; }
 // El beat compuesto, con el de la librería encima en la máquina que elegiste. Un fill entra desde su paso, pegado al final.
 const LIBRE = {c: {K: 60, S: 62, H: 64, P: 65}, m: {K: 36, S: 38, H: 42, P: 37}};
 const LIBRE_M = {shaker: 56, ride: 51, abierto: 46, pandereta: 54, "triángulo": 54};   // un beat con golpes exactos, entero en la MC-101
@@ -119,13 +125,13 @@ function otraSeed() {
     if (!b) recordar(q);
     if (f.tipo === "bat") {
       soltarFijo(q);
-      if (b) { const x = tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16); delete x.r.lib; beatTm(q, x); Controles.ideaBeat(x.r.bat, b[1] - b[0] + 1, [q.r.bat]); beatTm(q, x); x.r.seed = nueva(); }
-      else { delete q.r.lib; Controles.ideaBeat(q.r.bat, q.r.comp || S().compases, [cl(q.r.bat)]); componBat(q); q.r.seed = nueva(); }
+      if (b) { const x = tmSel() || hazTm(q, b[0] * 16, (b[1] + 1) * 16); delete x.r.lib; beatTm(q, x); oyeBajo(x.r.bat, x.a, x.b, true); Controles.ideaBeat(x.r.bat, b[1] - b[0] + 1, [q.r.bat]); beatTm(q, x); x.r.seed = nueva(); }
+      else { delete q.r.lib; const antes = cl(q.r.bat); oyeBajo(q.r.bat, 0, S().compases * 16, true); Controles.ideaBeat(q.r.bat, q.r.comp || S().compases, [antes]); componBat(q); q.r.seed = nueva(); }
     } else pon("seed", nueva());
   });
   const m = manos(q); di(`Otra seed${U.sel ? ` en los compases ${U.sel[0] + 1} a ${U.sel[1] + 1}` : ""}${m ? ` · tus ${m} retoques siguen` : ""}`);
 }
-function componBat(q) { if (!q.r.bat) q.r.bat = Controles.beatNuevo("goa"); q.r.golpes = conLib(q.r, q.r.comp || Math.min(32, S().compases)); }
+function componBat(q) { if (!q.r.bat) q.r.bat = Controles.beatNuevo("goa"); oyeBajo(q.r.bat, 0, S().compases * 16, !q.r.bat.seeds); q.r.golpes = conLib(q.r, q.r.comp || Math.min(32, S().compases)); }
 function crea(r) {
   const f = FI(), s = S();
   cambia(() => { const i = uid(); T.secs[i] = secNueva(r || recetaNueva(f)); if (s.madre) s.propias = [...new Set([...(s.propias || []), f.id])]; s.q[f.id] = i; s.on[f.id] = true; });
@@ -162,6 +168,7 @@ function asegura() {
   if (!T.escenas.some((e) => e.id === U.esc)) { U.esc = T.escenas[0].id; U.sel = null; }
   if (!FI()) U.fila = D.filas[0].id;
 }
+let porBajo = null;               // «otra idea» en toda la escena: el beat espera las notas del bajo nuevo
 let enVuelo = false, pendiente = false, relojG = null, sumar = [], quitar = [];
 const vistos = () => Object.fromEntries(Object.entries(V).map(([k, v]) => [k, v.h]));
 function guardar() { clearTimeout(relojG); relojG = setTimeout(enviar, 90); $("enviando").classList.add("si"); }
@@ -199,6 +206,7 @@ function ponPistas(ps) { D.pistas = ps.map((n) => { const v = D.pistas.find((p) 
 const recuerdaPistas = (ps) => { servidor.pistas = Object.fromEntries(ps.map((p) => [p.id, Object.fromEntries(CAMPOS.map((k) => [k, JSON.stringify(p[k])]))])); };
 function recibe(r) {
   Object.assign(V, r.suena || {});
+  if (porBajo && porBajo.esc === S().id) { const {q} = porBajo; porBajo = null; if (Q(S(), "bat") === q && q.r.bat && !q.r.lib) { oyeBajo(q.r.bat, 0, S().compases * 16, true); componBat(q); pendiente = true; todo(); } }
   if (r.foco && r.foco.escena === U.esc && r.foco.fila === U.fila && !G) { F = r.foco; leeNotas(); }
   if (!G) pintaElegidas();
   pinta();
@@ -387,7 +395,7 @@ function barra(s) {
 function zoom(x) { const c = U.b0 + U.vb / 2; U.vb = Math.min(x, S().compases); U.b0 = Math.round(c - U.vb / 2); todo(); }
 function ideaEscena() {
   let n = 0;
-  cambia(() => { for (const f of D.filas) { const q = Q(S(), f.id); if (!q || q.lock || !suena(S(), f.id) || f.tipo === "looper" || f.tipo === "golpes") continue; recordar(q); delete q.fijo; q.r.seed = nueva(); if (f.tipo === "bat") { delete q.r.lib; Controles.ideaBeat(q.r.bat = q.r.bat || Controles.beatNuevo(), q.r.comp || 8, [cl(q.r.bat)]); componBat(q); } n++; } });
+  cambia(() => { for (const f of D.filas) { const q = Q(S(), f.id); if (!q || q.lock || !suena(S(), f.id) || f.tipo === "looper" || f.tipo === "golpes") continue; recordar(q); delete q.fijo; q.r.seed = nueva(); if (f.tipo === "bat") { delete q.r.lib; Controles.ideaBeat(q.r.bat = q.r.bat || Controles.beatNuevo(), q.r.comp || 8, [cl(q.r.bat)]); componBat(q); porBajo = {esc: S().id, q}; } n++; } });
   di(n ? `Otra idea en ${n} pistas. Lo hecho a mano y lo que tiene candado sigue.` : "No hay pistas para cambiar: ponles una secuencia o abre sus candados.");
 }
 
@@ -431,8 +439,8 @@ function filas(s) {
     let abajo = [];
     if (ab && golpesDe(f)) {
       const b = f.tipo === "bat" ? q.r.bat : null;
-      abajo = carriles(f).map(([n, , d, k]) => el("div", {className: `voz${b && b.off[d].includes(k) ? " off" : ""}`, style: {height: "24px"}}, [b ? bt(b.off[d].includes(k) ? "○" : "●", () => Paneles.sonido(d, k), {title: "Actúa o no", ariaLabel: `${n} actúa`}) : "", el("button", {type: "button", className: "n", textContent: n, onclick: () => { U.son = `${d}:${k}`; U.pag.bat = "sonido"; todo(); }}), el("span", {className: "mut", textContent: d === "c" ? "Cir" : d === "m" ? "MC" : ""}), b ? bt("⟳", () => Paneles.otraVoz(d, k), {title: `Otra idea solo para ${n}`, ariaLabel: `Otra idea solo para ${n}`}) : ""]));
-      if (b) { const fuera = [["c", Controles.CIRCUIT], ["m", Controles.SONIDOS]].flatMap(([d, l]) => l.filter(([, k]) => b.off[d].includes(k)).map(([n, k]) => [`${d}:${k}`, `${n.replace(/^Drum \d · /, "")} · ${d === "c" ? "Circuit" : "MC-101"}`])); if (fuera.length) abajo.push(el("select", {id: "massonido", ariaLabel: "Agregar sonido", style: {minHeight: "28px"}, onchange: (ev) => { const [d, k] = ev.target.value.split(":"); Paneles.sonido(d, +k); }}, opc([["", `+ Sonido (${fuera.length} apagados)`], ...fuera], ""))); }
+      abajo = carriles(f).map(([n, , d, k]) => el("div", {className: `voz${b && b.off[d].includes(k) ? " off" : ""}`, style: {height: "24px"}}, [b ? bt(b.off[d].includes(k) ? "○" : "●", () => Paneles.sonido(d, k), {title: "Actúa o no", ariaLabel: `${n} actúa`}) : "", el("button", {type: "button", className: "n", textContent: n, onclick: () => { U.son = `${d}:${k}`; U.pag.bat = "voces"; todo(); }}), el("span", {className: "mut", textContent: d === "c" ? "Cir" : d === "m" ? "MC" : ""}), b ? bt("⟳", () => Paneles.otraVoz(d, k), {title: `Otra idea solo para ${n}`, ariaLabel: `Otra idea solo para ${n}`}) : ""]));
+      if (b && b.off.c.length + b.off.m.length) abajo.push(bt(`+ Sonidos (${b.off.c.length + b.off.m.length} apagados)`, () => { U.fila = f.id; U.que = "pista"; U.pag.bat = "prin"; todo(); }, {id: "massonido", className: "mini", title: "Se prenden con un clic, abajo en Principal"}));
     } else if (ab) abajo = [e !== s ? el("span", {className: "et", textContent: `La de ${e.nombre}: cambia en las dos`}) : u > 1 ? el("span", {className: "et", textContent: `Enlazada en ${u} escenas`}) : "", manos(q) ? el("span", {className: "mano", textContent: `${manos(q)} a mano`}) : "", q.lock ? el("span", {className: "mut", textContent: "Con candado"}) : "", q.fijo ? el("span", {className: "mut", textContent: "Notas traídas tal cual"}) : ""];
     out.push(el("div", {className: `pi${sel ? " sel" : ""}${mudas[0].mute ? " muda" : ""}`}, [el("div", {className: `c${ab && golpesDe(f) ? " bat" : ""}`, style: {"--k": colorDe(f)}}, ab && golpesDe(f) ? [...abajo, cab] : [cab, ...abajo]), el("canvas", {id: "cv-" + f.id, data: {f: f.id}, style: {height: ALTO(f) + "px"}, role: "img", ariaLabel: `Notas de ${f.nombre}`})]));
   }
@@ -453,12 +461,12 @@ function filaTramos(s, q) {
     el("select", {id: "rep", className: "mini", style: {width: movil() ? "26px" : "96px", minHeight: "21px", height: "21px", padding: "0 2px"}, ariaLabel: "Repartir en tramos", onchange: (ev) => reparte(ev.target.value)}, [el("option", {value: "", textContent: "Repartir…"}), ...[["s", "Otra seed cada"], ["e", "Otra seed y estilo cada"], ["ed", "Seed, estilo, densidad y largo cada"], ["ab", "Alternar A y B cada"]].map(([k, n]) => el("optgroup", {label: n}, cada.map((x) => el("option", {value: `${k}|${x}`, textContent: `${n} ${nl(x * 16)}`})))), q.tm.length ? el("option", {value: "no", textContent: "Quitar todos los tramos"}) : ""])]),
     el("div", {className: "ln", data: {l: "tm"}, style: {height: "26px"}}, [el("span", {className: "va", textContent: "Una sola seed en toda la escena. Arrastra aquí para dar otra a un tramo"}), ...q.tm.map((x) => boton(x, 2))])]);
 }
-function nuevoTm(a, b) { let x; const q = Q(); cambia(() => { x = hazTm(q, a, b, {seed: nueva()}); if (FI().tipo === "bat") { x.r.bat = cl(q.r.bat || Controles.beatNuevo()); Controles.ideaBeat(x.r.bat, (b - a) / 16, [q.r.bat]); beatTm(q, x); } }, "", true); U.sel = [a / 16, b / 16 - 1]; todo(); di("Tramo con su seed. Lo que muevas abajo cambia solo este tramo."); }
+function nuevoTm(a, b) { let x; const q = Q(); cambia(() => { x = hazTm(q, a, b, {seed: nueva()}); if (FI().tipo === "bat") { x.r.bat = cl(q.r.bat || Controles.beatNuevo()); oyeBajo(x.r.bat, a, b, true); Controles.ideaBeat(x.r.bat, (b - a) / 16, [q.r.bat]); beatTm(q, x); } }, "", true); U.sel = [a / 16, b / 16 - 1]; todo(); di("Tramo con su seed. Lo que muevas abajo cambia solo este tramo."); }
 // Al resortear, los tramos que comparten seed (A y B) la siguen compartiendo.
-function dado(q, f) { const m = {}; for (const x of q.tm) { const k = x.r.seed || "·"; m[k] = m[k] || {seed: nueva()}; x.r.seed = m[k].seed; if (f.tipo === "bat") { delete x.r.lib; x.r.bat = x.r.bat || cl(q.r.bat); if (!m[k].seeds) { Controles.ideaBeat(x.r.bat, (x.b - x.a) / 16, [q.r.bat]); m[k].seeds = cl(x.r.bat.seeds); } x.r.bat.seeds = cl(m[k].seeds); beatTm(q, x); } } }
+function dado(q, f) { const m = {}; for (const x of q.tm) { const k = x.r.seed || "·"; m[k] = m[k] || {seed: nueva()}; x.r.seed = m[k].seed; if (f.tipo === "bat") { delete x.r.lib; x.r.bat = x.r.bat || cl(q.r.bat); oyeBajo(x.r.bat, x.a, x.b, true); if (!m[k].seeds) { Controles.ideaBeat(x.r.bat, (x.b - x.a) / 16, [q.r.bat]); m[k].seeds = cl(x.r.bat.seeds); } x.r.bat.seeds = cl(m[k].seeds); beatTm(q, x); } } }
 function parte(f, q, a, z, w, m) {
   const ES = f.tipo === "bat" ? Object.keys(Controles.GROOVES) : Controles.estilos(f.id).map((x) => x[0]).filter((x) => !["roll", "biblioteca", "goapsy", "psygoa", "marbles"].includes(x)), al = (l) => l[Math.random() * l.length | 0], AB = [{}, {}]; let k = 0;
-  const una = () => { const r = {seed: nueva()}; if (m[0] === "e") { if (f.tipo === "bat") r.bat = Object.assign(cl(q.r.bat), Controles.grooveDe(al(ES)), {seeds: null}); else r.estilo = al(ES); } if (m === "ed") { r.dens = lim(Math.round((q.r.dens || 100) * (.4 + Math.random() * .7)), 15, 100); if (f.tipo === "bat") r.bat.densidad = r.dens; else r.control = {gate: +(.25 + Math.random() * .65).toFixed(2)}; } if (f.tipo === "bat" && !r.bat) r.bat = Object.assign(cl(q.r.bat), {seeds: null}); return r; };
+  const una = () => { const r = {seed: nueva()}; if (m[0] === "e") { if (f.tipo === "bat") r.bat = Object.assign(Controles.ponEstilo(cl(q.r.bat), al(ES)), {seeds: null}); else r.estilo = al(ES); } if (m === "ed") { r.dens = lim(Math.round((q.r.dens || 100) * (.4 + Math.random() * .7)), 15, 100); if (f.tipo === "bat") r.bat.densidad = r.dens; else r.control = {gate: +(.25 + Math.random() * .65).toFixed(2)}; } if (f.tipo === "bat" && !r.bat) r.bat = Object.assign(cl(q.r.bat), {seeds: null}); return r; };
   if (m === "ab") { AB[0] = una(); AB[1] = una(); if (f.tipo === "bat") AB.forEach((r) => Controles.ideaBeat(r.bat, w / 16)); }
   for (let p = a; p < z; p += w, k++) { const x = {id: uid(), a: p, b: Math.min(z, p + w), r: m === "ab" ? cl(AB[k % 2]) : una(), ed: {}}; pisa(q, x); if (f.tipo === "bat") beatTm(q, x); }
   return k;

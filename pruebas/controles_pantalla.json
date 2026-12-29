@@ -212,7 +212,9 @@
 {
 "n": "bat_prin",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'bat'; U.pag[FI().tipo] = 'prin'; ; todo(); })()",
-"exc": []
+"exc": [
+"Otra seed solo para Bombo"
+]
 },
 {
 "n": "bat_groove",

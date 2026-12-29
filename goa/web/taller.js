@@ -106,7 +106,7 @@ function opcionesBeat() {
   const b = S.beat, c = b.control || {}, a = ajustesCaracter(), sonidos = [];
   for (const d of ["c", "m"]) for (const [, n, papel] of APARATOS[d][1]) if (!b.off[d].includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
   return {sonidos, estilo: b.partida, ritmo: ritmoDe(), quiebre: b.quiebre || "", seeds: b.seeds, propias: b.propias, compases: S.compases, densidad: b.densidad / 100, sincopa: b.sincopa / 100, frase: b.frase / 100,
-    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(S.compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar};
+    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(S.compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar, redobles: b.redobles || "final"};
 }
 const BEATS_ANTES = 3;      // de cuántas ideas anteriores se aleja la nueva
 async function generarBeat(nueva, conservar) {
@@ -131,13 +131,12 @@ const foto = () => { const b = S.beat; return JSON.parse(JSON.stringify({seeds: 
 const ROLLS = {r2: ["Roll ×2", [[0, 82], [3, 100]]], r3: ["Roll ×3", [[0, 70], [2, 86], [4, 102]]],
   r4: ["Roll largo · 2 pasos", [0, 3, 6, 9].map((t, i) => [t, 62 + i * 14])], r8: ["Subida · 4 pasos", [...Array(8).keys()].map((i) => [i * 3, 38 + i * 11])]};
 function notasBeat(d) {
-  const b = S.beat, res = [], recta = ritmoDe() === "4x4" && caracterDe("caja") === "recta";
+  const b = S.beat, res = [];
   for (const [, n, papel] of APARATOS[d][1]) {
     if (b.off[d].includes(n)) continue;
     const capa = (b.capas || {})[`${d}:${n}`];
-    let fila = b.vacio ? [] : b[d].filter((x) => x[1] === n && !(recta && papel === "caja" && Math.floor(x[0] / 6) % 8 !== 4));
+    let fila = b.vacio ? [] : b[d].filter((x) => x[1] === n);
     if (capa) fila = Ritmo.transformar(fila, papel || "perc", S.compases, Object.assign({}, capa, {nota: n, cada: Math.min(S.compases, (b.control || {}).cada || 4)}), (b.control || {}).swing || 0, (b.control || {}).humano ?? 0.3);
-    fila = Ritmo.redobles(fila, papel, Math.min(S.compases, (b.control || {}).cada || 4), b.redobles || "final", (b.control || {}).swing || 0);
     const tapa = new Set();   // los pasos que ocupa un roll
     for (const [k, v] of Object.entries(b.toques)) if (ROLLS[v] && k.startsWith(`${d}:${n}:`)) { const p0 = +k.split(":")[2]; for (const [t] of ROLLS[v][1]) tapa.add(p0 + Math.floor(t / 6)); }
     fila = fila.filter((x) => { const p = Math.floor(x[0] / 6), tq = b.toques[`${d}:${n}:${p}`]; return (tq === undefined || tq === 1) && !tapa.has(p); });
@@ -152,7 +151,7 @@ function notasBeat(d) {
   }
   return res.sort((x, y) => x[0] - y[0]);
 }
-// Otra idea para un solo sonido: se escribe de nuevo escuchando a los demás, que no se mueven. El bombo y la caja van
+// Otra idea para un solo sonido: los demás no se mueven. El bombo y la caja van
 // dobladas en las dos máquinas: cambian juntas.
 async function otraVoz(d, n) {
   const b = S.beat, antes = foto(), id = `${d}:${n}`, papel = papelDe(d, n, APARATOS[d][1].find((x) => x[1] === n)[2]);
@@ -165,7 +164,7 @@ async function otraVoz(d, n) {
   b.toques = Object.fromEntries(Object.entries(b.toques).filter(([k]) => !suyas.some((x) => k.startsWith(x + ":"))));
   const o = opcionesBeat(), suena = Baterista.componer(o);
   // De varias, una de las que más se alejan de lo que sonaba.
-  const otras = Baterista.opciones(o, 6, [id]).map((x) => [Baterista.distancia(x.g, suena, o, [id]), x.o]).sort((x, y) => y[0] - x[0]);
+  const otras = Baterista.opciones(o, 6, suyas).map((x) => [Baterista.distancia(x.g, suena, o, suyas), x.o]).sort((x, y) => y[0] - x[0]);
   const [cuanto, elegida] = otras[Math.floor(Math.random() * 3)];
   b.seeds = elegida.seeds; b.propias = elegida.propias;
   await generarBeat(false);
@@ -525,10 +524,10 @@ const GROOVES = {
   climax: {densidad: 90, sincopa: 45, frase: 80, caracter: C("varia", "muchas")},
   minimal: {densidad: 32, sincopa: 20, frase: 30, caracter: C("recto", "pocas"), control: {cada: 8}},
   intro: {densidad: 35, sincopa: 20, frase: 30, caracter: C("recto", "recta")},
-  hipno: {densidad: 45, sincopa: 55, frase: 25, caracter: C("recto", "solo"), control: {cada: 8}},
+  hipno: {densidad: 45, sincopa: 55, frase: 25, caracter: C("recto", "ghosts"), control: {cada: 8}},
   swing: {densidad: 55, sincopa: 50, frase: 50, caracter: C("recto", "ghosts"), control: {swing: 0.25, humano: 0.4}},
-  cruzado: {densidad: 60, sincopa: 70, frase: 50, caracter: C("recto", "solo")},
-  tribal: {densidad: 65, sincopa: 55, frase: 65, caracter: C("recto", "solo")},
+  cruzado: {densidad: 60, sincopa: 70, frase: 50, caracter: C("recto", "ghosts")},
+  tribal: {densidad: 65, sincopa: 55, frase: 65, caracter: C("recto", "ghosts")},
   forest: {densidad: 88, sincopa: 85, frase: 80, caracter: C("varia", "muchas")},
   oscuro: {densidad: 75, sincopa: 75, frase: 70, caracter: C("varia", "muchas")},
   roto: {estilo: "break", densidad: 50, sincopa: 55, frase: 60, caracter: C("recto", "ghosts")},
@@ -536,16 +535,16 @@ const GROOVES = {
   intel: {densidad: 35, sincopa: 50, frase: 55, caracter: C("recto", "pocas"), control: {humano: 0.1}},
   poli: {densidad: 42, sincopa: 70, frase: 35, caracter: C("recto", "recta"), control: {humano: 0.1}},
   quir: {densidad: 28, sincopa: 65, frase: 80, caracter: C("recto", "pocas"), control: {humano: 0.03}},
-  micro: {densidad: 55, sincopa: 45, frase: 40, caracter: C("recto", "solo"), control: {swing: 0.15, humano: 0.2}},
+  micro: {densidad: 55, sincopa: 45, frase: 40, caracter: C("recto", "ghosts"), control: {swing: 0.15, humano: 0.2}},
   engr: {densidad: 50, sincopa: 65, frase: 55, caracter: C("recto", "recta"), control: {humano: 0.05}},
   noche: {densidad: 72, sincopa: 75, frase: 70, caracter: C("recto", "recta"), control: {humano: 0.03}},
   pocket: {densidad: 45, sincopa: 60, frase: 45, caracter: C("recto", "recta"), control: {humano: 0.05, pocket: 1}},
   idm: {estilo: "break", densidad: 40, sincopa: 80, frase: 70, caracter: C("recto", "ghosts"), control: {humano: 0.08}}};
 function partirDe(id) {
   return hacer(async () => {
-    const b = S.beat, g = GROOVES[id], E_ = Baterista.ESTILOS[id], antes = foto();
+    const b = S.beat, g = GROOVES[id], antes = foto();
     Object.assign(b, {estilo: g.estilo || "groove", densidad: g.densidad, sincopa: g.sincopa, frase: g.frase, caracter: g.caracter, control: Object.assign({}, g.control), quiebre: "",
-      capas: {}, partida: id, engranaje: !!E_.engranaje, redobles: E_.engranaje ? "todos" : E_.fino ? "final" : b.redobles || "final"});
+      capas: {}, partida: id});
     // La formación es tuya: el tipo de beat no prende ni apaga sonidos, genera con los que tienes encendidos.
     await generarBeat(true);
     b.hist.pop(); b.hist.push(antes);   // ↶ vuelve al beat que había, con sus ajustes
@@ -597,9 +596,6 @@ function control(x, filas, regenerar) {
 const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compases"], [8, "8 compases"]]],
   ["swing", "Swing", 0], ["humano", "Fuerza humana", 0.3],
   ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
-// En el Engranaje: el micro-timing (un tick: clics adelante, abierto atrás) y sin swing ni frase (su ciclo es de 4).
-const CONTROL_ENGRANAJE = [["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ agudos (A)"], [3, "+ percusión media (B)"], [4, "+ micro-clics (C)"]]],
-  ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // Bajos: cada seed calla otros tiempos completos, sin romper la célula del estilo (goa/fraseo.py).
 const AIRES_BAJO = ["aires", "Silencios de la seed", 0.5];
@@ -829,7 +825,7 @@ function tarjetaBeat() {
     el("div", {className: "macros"}, [macro("Densidad", "densidad", "Cuántos golpes suenan"),
       macro("Síncopa", "sincopa", "De caer en el pulso a jugar en contra"), macro("Frase", "frase", "De repetirse igual a evolucionar y rematar")]),
     filaRitmo(), ...(ritmoDe() === "4x4" ? [filaCaracter("bombo"), filaCaracter("caja")] : []), filaRedobles(), filaDoblar(), filaFills(),
-    control(b, b.engranaje ? CONTROL_ENGRANAJE : CONTROL_BEAT, () => generarBeat(false)),
+    control(b, CONTROL_BEAT, () => generarBeat(false)),
     det])]);
 }
 // Fills de la batería al final de cada frase de la escena (en la Circuit: bombo y caja).

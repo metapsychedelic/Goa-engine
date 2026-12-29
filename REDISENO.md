@@ -3,7 +3,8 @@
 Punto de partida para seguir el trabajo en un chat nuevo. Conversado con el usuario el 28 de diciembre de 2026.
 
 ## Acordado
-- Se rehacen el flujo y la UI en torno al Taller y la línea de tiempo. **Los motores no se rehacen** (secuencias, bajos, baterista, mezclas, transiciones, salida MIDI).
+- Se rehacen el flujo y la UI en torno al Taller y la línea de tiempo. **Los motores no se rehacen** (secuencias, bajos, mezclas, transiciones, salida MIDI).
+- Excepción (29-12-2026): el motor de beats se rehízo entero en 0.292.0. Regla que pidió el usuario: sumar un sonido enriquece, nunca les quita golpes a los demás. Ve el mismo problema en las secuencias de sinte (se recortan para dejar espacio): pendiente, después de que apruebe los beats de oído.
 - Se trabaja en la rama de la beta, `develop/yantra-2` (canal «Beta · Yantra 2» del actualizador). `main` es la estable.
 - La beta tiene **proyectos independientes**: todo vive en `~/.config/goa/beta/` (`goa/datos_beta.py`). Lo de la estable no se toca.
 - La beta vieja (0.252.0, generador de temas de ChatGPT) quedó en `backup/beta-0.252.0`.
