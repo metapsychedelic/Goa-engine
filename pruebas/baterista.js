@@ -21,7 +21,7 @@ for (const e of estilos) for (let k = 0; k < 12; k++) {
   assert.deepStrictEqual(g, B.componer(o), "no es determinista " + donde);
   for (const {id} of KIT) { const h = B.componer({...o, sonidos: sin(KIT, id)}); for (const x of sin(KIT, id)) { assert.deepStrictEqual(h.notas[x.id], g.notas[x.id], `${donde}: sin ${id} cambió ${x.id}`); casos++; } }
   for (const {id, papel} of KIT) {
-    const mudo = (papel === "bombo" && E.sinBombo || papel === "caja" && (E.sinBombo || E.entra || E.seca)) && o.ritmo === "4x4";
+    const mudo = (papel === "bombo" && E.sinBombo || papel === "caja" && (E.sinBombo || E.entra)) && o.ritmo === "4x4";
     assert(mudo || g.notas[id].length, `${donde}: ${id} quedó mudo`);
     for (const [t, v, d] of g.notas[id]) assert(Number.isInteger(t) && t >= 0 && t < o.compases * 96 && Number.isInteger(v) && v >= 1 && v <= 127 && d > 0, `${donde}: nota rara ${[id, t, v, d]}`);
   }
@@ -47,7 +47,7 @@ for (const e of estilos) { let antes = null; const o = opc(e, 1, {redobles: "no"
   assert(n[4] > n[0] * 1.4, `${e}: la densidad casi no se oye ${n}`); }
 
 // 3. Un hat llano va lleno y otro lo acompaña encima, con sus propios acentos.
-{ const o = opc("goa", 1, {ritmo: "4x4"}), g = B.componer(o); assert.strictEqual(pasos(g, "c:64").length, 128); assert.strictEqual(g.papeles["m:42"], "acompana"); assert(pasos(g, "m:42").length >= 24);
+for (const e of estilos.filter((x) => !B.ESTILOS[x].entra)) { const o = opc(e, 1, {ritmo: "4x4", ajustes: {"c:64": {rol: "llano"}}}), g = B.componer(o); assert.strictEqual(pasos(g, "c:64").length, 128, e); assert.strictEqual(g.papeles["m:42"], "acompana"); assert(pasos(g, "m:42").length >= 8, e);
   assert.strictEqual(B.componer({...o, ajustes: {"m:42": {rol: "llano"}}}).papeles["m:42"], "llano"); }
 // Los que acompañan no se copian entre sí.
 { let copias = 0, n = 0; for (const e of estilos) for (let k = 0; k < 8; k++) { const g = B.componer(opc(e, 1, {ritmo: "4x4"})), a = new Set(pasos(g, "m:37")), b = new Set(pasos(g, "m:42")), u = new Set([...a, ...b]).size; n++; if ([...a].filter((p) => b.has(p)).length / u > 0.75) copias++; }
@@ -63,16 +63,16 @@ for (const e of estilos) for (const a of nombres) for (const b of nombres) if (a
 console.log(`otro bajo, misma seed: cambia ${(100 * media(conBajo)).toFixed(0)} %`); assert(media(conBajo) > 0.1);
 { let sobre = 0, n = 0; for (const e of estilos) for (const b of nombres.slice(1, -1)) { const g = B.componer(opc(e, 0, {bajo: BAJOS[b], ritmo: "4x4"})); for (const id of ["m:41", "m:45", "m:48"]) for (const p of pasos(g, id)) { n++; if (BAJOS[b].f[p % 32]) sobre++; } }
   console.log(`toms sobre una nota del bajo: ${(100 * sobre / n).toFixed(0)} %`); assert(sobre / n < 0.25); }
-{ let g = 0, r = 0; for (let k = 0; k < 40; k++) { const s = B.semillas(al), f = (b) => { const x = B.componer(opc("climax", 1, {seeds: s, bajo: BAJOS[b], ritmo: "4x4", estilo: "swing"})).notas["c:64"]; const m = (q) => media(x.filter(([t]) => Math.round(t / 6) % 4 === q).map((n) => n[1])); return m(3) - m(2); }; g += f("galope"); r += f("offbeat"); }
+{ let g = 0, r = 0; for (let k = 0; k < 40; k++) { const s = B.semillas(al), f = (b) => { const x = B.componer(opc("swing", 1, {seeds: s, bajo: BAJOS[b], ritmo: "4x4", ajustes: {"c:64": {rol: "llano"}}})).notas["c:64"]; const m = (q) => media(x.filter(([t]) => Math.round(t / 6) % 4 === q).map((n) => n[1])); return m(3) - m(2); }; g += f("galope"); r += f("offbeat"); }
   assert(g > r, "con galope el hat llano empuja hacia el bombo"); }
 assert.strictEqual(B.perfilBajo([]), null); assert.deepStrictEqual(BAJOS.offbeat.c.slice(0, 4), [0, 0, 1, 1]);
 
-// 5. El pulso no se pierde: bombo en las negras (solo se corre al final de la frase) y caja en 2 y 4.
+// 5. El pulso no se pierde: bombo en las negras (solo se corre al final de la frase) y siempre hay una caja firme por compás.
 for (const e of estilos.filter((x) => !B.ESTILOS[x].sinBombo)) for (let k = 0; k < 6; k++) {
-  const g = B.componer(opc(e, 1, {ritmo: "4x4", variacion: 1, cada: 4, compases: 16, swing: 1}));
+  const g = B.componer(opc(e, 1, {ritmo: "4x4", variacion: 1, cada: 4, compases: 16, swing: 1})), llana = B.componer(opc(e, 1, {ritmo: "4x4", compases: 4, cajaPlana: true}));
   for (let c = 0; c < 16; c++) { const ps = pasos(g, "c:60").filter((p) => p >> 4 === c).map((p) => p % 16); assert(ps.length >= 4 && (c % 4 === 3 || [0, 4, 8, 12].every((p) => ps.includes(p))), `${e}: el bombo dejó de acompañar en ${c}`); }
   assert(g.notas["c:60"].every(([t]) => t % 6 === 0), "el swing corrió el bombo");
-  if (!B.ESTILOS[e].seca && !B.ESTILOS[e].entra) for (let c = 0; c < 16; c++) assert([4, 12].every((p) => pasos(g, "c:62").includes(c * 16 + p)), `${e}: falta la caja en ${c}`);
+  if (!B.ESTILOS[e].entra) for (let c = 0; c < 16; c++) { assert(g.notas["c:62"].some(([t, v]) => Math.floor(t / 96) === c && v >= 78), `${e}: compás ${c} sin caja firme`); if (c < 4) assert([4, 12].every((p) => pasos(llana, "c:62").includes(c * 16 + p)), `${e}: «recta» es en 2 y 4`); }
 }
 
 // 6. MONOTONÍA. Entre seeds: cada una suena a otro beat. Dentro de una: vuelve, pero nunca se congela.
@@ -89,6 +89,19 @@ for (const e of estilos) {
 console.log("estilo     seeds distintas (media, mínima) · bloques repetidos tal cual · cambia a lo largo de 32 compases");
 for (const [e, a, b, c, d] of tabla) console.log(`${e.padEnd(10)} ${(100 * a).toFixed(0)} %  ${(100 * b).toFixed(0)} %  ·  ${(100 * c).toFixed(0)} %  ·  ${(100 * d).toFixed(0)} %`);
 for (const [e, a, b, c, d] of tabla) { assert(a > 0.4 && b > 0.25, `${e}: hay seeds que suenan igual (${a.toFixed(2)}, ${b.toFixed(2)})`); assert(c < (e === "intro" ? 0.12 : 0.05), `${e}: loop, ${c}`); assert(d > 0.15, `${e}: no evoluciona ${d}`); }
+
+// Lo que SE OYE es la suma. Medir sonido por sonido engaña: en 0.292.0 eso salía bien y todos los estilos sonaban iguales.
+// Con la fuerza sumada por paso (caja, agudos, medios): los estilos se distinguen y las seeds de un mismo estilo también.
+{
+  const BANDA = {"c:62": 0, "c:64": 1, "c:65": 1, "m:44": 1, "m:42": 1, "m:51": 1, "m:37": 2, "m:54": 2}, CASA = Object.fromEntries(estilos.map((e) => [e, B.ESTILOS[e].g === "fino" || e === "minimal" ? 0.4 : 0.58]));
+  const vec = (e) => { const g = B.componer(opc(e, 1, {ritmo: "4x4", sonidos: COMUN.filter((x) => x.id !== "m:51"), bajo: BAJOS.rolling, densidad: CASA[e], sincopa: 0.45, frase: 0.55, compases: 4})), v = Array(96).fill(0); for (const id in BANDA) for (const [t, f] of g.notas[id] || []) v[BANDA[id] * 32 + Math.round(t / 6) % 32] += (f / 127) ** 1.5; return v; };
+  const dist = (a, b) => { let x = 0, y = 0; a.forEach((u, i) => { x += Math.abs(u - b[i]); y += Math.max(u, b[i]); }); return x / y; }, V = Object.fromEntries(estilos.map((e) => [e, Array.from({length: 24}, () => vec(e))])), C = Object.fromEntries(estilos.map((e) => [e, V[e][0].map((_, i) => media(V[e].slice(0, 14).map((v) => v[i])))]));
+  const entre = [], dentro = {}; let ok = 0, n = 0;
+  estilos.forEach((a, i) => { dentro[a] = media(V[a].flatMap((x, k) => V[a].slice(k + 1).map((y) => dist(x, y)))); estilos.slice(i + 1).forEach((b) => { for (let k = 0; k < 8; k++) entre.push(dist(V[a][k], V[b][k])); }); for (const v of V[a].slice(14)) { n++; if (estilos.map((e) => [dist(v, C[e]), e]).sort((x, y) => x[0] - y[0]).slice(0, 3).some((x) => x[1] === a)) ok++; } });
+  const flojo = Object.entries(dentro).sort((a, b) => a[1] - b[1])[0];
+  console.log(`la suma: estilos distintos ${(100 * media(entre)).toFixed(0)} %, seeds de un estilo ${(100 * media(Object.values(dentro))).toFixed(0)} % (la que menos, ${flojo[0]}, ${(100 * flojo[1]).toFixed(0)} %) · el estilo se reconoce ${(100 * ok / n).toFixed(0)} %`);
+  assert(media(entre) > 0.65, "los estilos suenan parecidos"); assert(flojo[1] > 0.38, `${flojo[0]}: sus seeds suenan parecidas`); assert(ok / n > 0.8, "no se reconoce el estilo");
+}
 
 // 7. Otra seed para un solo sonido lo cambia y no mueve a nadie. Con candado queda igual.
 for (const e of estilos) for (const id of ["c:64", "m:42", "m:37", "c:65", "m:54", "m:51"]) {

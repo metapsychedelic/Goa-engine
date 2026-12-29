@@ -7,7 +7,7 @@
 //  2. la guía: los acentos de 2 compases, propios del estilo y de la seed, elegidos según el bajo.
 // Los golpes pueden caer juntos: el ritmo rico es la suma, y la relación va en las fuerzas.
 //
-// Cada sonido tiene un rol: llano (corrido, el dibujo lo ponen los acentos), acompaña (otro ritmo encima, el de la
+// Cada sonido tiene un rol: el del estilo (su dibujo propio: DIBUJOS), llano (corrido, el dibujo lo ponen los acentos), acompaña (otro ritmo encima, el de la
 // guía), contesta (después del bajo y de la guía), acento (marca) o adorno (de vez en cuando).
 //
 // La densidad es un corte: los 32 pasos de cada bloque de 2 compases van en fila por importancia y suenan los primeros
@@ -37,37 +37,66 @@
   const CELDAS = {recto: ["5284", "4293", "3184", "5394", "5283528352855284", "4193419341934295"], goa: ["6274", "5284", "6394", "5274628452746285", "6285627362856275"], rueda: ["4385", "3596", "4486", "4385448543854596", "3586358645863596"], empuja: ["3258", "2468", "4358", "3258325832583468", "2467245824672459"], suave: ["3152", "2041", "4163", "3152316231523163", "1041204110412052"],
     cruza: ["9329329293293292", "8328329382329328", "9239329392392932", "8283283282832832", "9323932393239329"], tres: ["93293293293293293293293293293293", "83283283283283283283283283283283", "93262932629326293262932629326293", "28328328328328328328328328328328", "93252329325232932523293252329325"]};
 
+  // ---- Las firmas: el dibujo con que se reconoce cada estilo ----
+  // Fuerza de 1 a 9 por paso, en 1 o 2 compases. La seed elige una versión y le cambia algún golpe; la densidad suma o quita alrededor.
+  const DIBUJOS = {
+    hat: {
+      corre: ["5284528452845284", "4293429342934293", "4385438543854385"], contra: ["..9...9...9...9.", "..9...9...9..59.", "..9...9..49...9."],
+      ocho: ["6.9.6.9.6.9.6.9.", "8.5.9.5.8.5.9.5.", "5.9.5.9.5.9.5.96"], galope: ["9.479.479.479.47", "8.698.698.698.69", "..98..98..98..98"],
+      tres: ["9..6..9..6..9..6..9..6..9..6..9.", "9..9..9..9..9.9.9..9..9..9..9.9.", "..9..9..9..9..9...9..9..9..9..9."], cinco: ["9..6.9..6.9..6.9..6.9..6.9..6.9.", "9.7..9.7..9.7..9.7..9.7..9.7..9."],
+      roto: ["9..59.4..9.59.4.9.4..95..94...95", "..94.59...9459.4..94.5.9..9..594", "9.5..9.45..9..5.9.5..9.4..9.5.94"], poco: ["......9.......9.", "..9.......9.....", "..............9........9......9."],
+      swing: ["9..69..69..69..6", "9..69..69..6.7.6", "..96..95..96..95"], rafaga: ["9.......9...5679", "..9.......9.4568", "9...........4567..9.....9...5679"]},
+    capa: {
+      contra: ["..8...8...8...8."], dos: ["......8.......8.", "..8.......8....."], uno: ["..............8.", "......................8........."], tarde: ["..........8.....", "..........8...............8...7."],
+      cruza: [".....8.....8....", "...8.......8....", "...8..8....8..8."], ciclo: ["..8....8....8....8....8....8....", "......8......8......8......8...."]},
+    shaker: {
+      corre: ["3142314231423142", "4152415241524152"], alza: ["1357135713571357", "2468246824682468"], contra: ["..6...6...6...6.", "..6..36...6..36."], swing: ["6..46..46..46..4", ".4.6.4.6.4.6.4.6"],
+      tres: ["6..6..6..6..6.6.", "6..4..6..4..6..4..6..4..6..4..6."], poco: ["....5.......5...", "............5.5.", ".......5.......5"]},
+    ride: {
+      negras: ["8...8...8...8..."], ocho: ["8.5.8.5.8.5.8.5.", "8.6.8.668.6.8.66"], contra: ["..8...8...8...8."], tres: ["8..8..8..8..8.8.", "8..5..8..5..8..5..8..5..8..5..8."], poco: ["8...............", "........8.......", "8.......................8......."]},
+    perc: {
+      p332: ["9..7..8.9..7..8.", "9..7..8...7.8...", "9..7..8.9..7.68."], clave: ["9..9..9...9.9...", "..9.9...9..9..9.", "9..9...9..9.9..."], tribal: ["9.67..8.6.8.67..9.67..8.689.6.7.", "..89.67...89.6.8..89.67.8.6.8967", "9..68.6.9..68.689..68.6..89.67.8"],
+      pregunta: ["9..8.7..................9..8.7..", "..9.8..9..................8.9..7", ".........8.7.9...........8.7..9."], repite: [".9..9..9..9..9.9", "9..9..9..9..9..9..9..9..9..9..9.", "...9..9..9..9......9..9..9..9..."],
+      contra: ["...9...9...9...9", ".9.....9.9.....9", "...9...9...9.7.9"], cola: ["............9878............9.79", "..............89...........68.89", ".............9.8..........9.8.98"], roto: [".9.7..8..9...7.8..8.97...8.9..7.", "9.8...7.9.8..7...9..87..9...8.79", "..9.8.7...98...9.7..9..8..9.7..8"],
+      aire: ["......9.........", "...9.......................9....", "...........9.............9......"]},
+    // 7 a 9: el golpe firme; 1 a 6: ghosts
+    caja: {
+      dos: ["....9.......9...", "....9.......9.......9.......9..3"], empuje: ["....9.......9.......9.......9.89", "....9.......9..7....9.......9.79"], medio: ["........9.......", "........9...............9.....3."],
+      cuatro: ["............9...", "............9......3........9..."], cruza: ["...8..8.....9......8..8.....9.8.", "......8..8..9.........8..8..9..7"], quebrada: ["....9.....8..9......9..8.....9..", "....9..8..9.........9..8..8...9.", "....9......8..8.....9..8......8."],
+      clave: ["...8..8...8.8...", "..8.8......8..8...8.8......8..8."], corrida: ["....9.........8.....9.......9...", "....9.......9.....8...8.....9..."]}};
+
   // Lo propio de cada estilo. guia: familias de acentos; celdas: cómo acentúa el llano; ciclo: cuántos sonidos llevan un
-  // ciclo impar que se desfasa; aire: cuánto deja sin tocar; seca: caja mínima; fino: golpes dobles sueltos.
+  // ciclo impar que se desfasa; aire: cuánto deja sin tocar; firma: qué dibujo llevan hat, abierto, shaker, ride, percusión y caja; mas:
+  // cuánto tocan los que acompañan y contestan; fino: golpes dobles sueltos.
   const ESTILOS = {
-    psy: {n: "Psy recto", g: "recto", guia: "contra aire", celdas: "recto", ciclo: 0.05, aire: 0.3},
-    goa: {n: "Goa clásico", g: "recto", guia: "contra empuje clave", celdas: "goa recto", ciclo: 0.15, aire: 0.15},
-    rolling: {n: "Rolling", g: "recto", guia: "empuje contra", celdas: "rueda recto", ciclo: 0.1, aire: 0.1},
-    progre: {n: "Progresivo", g: "recto", guia: "aire contra clave", celdas: "recto suave", ciclo: 0.2, aire: 0.4},
-    full: {n: "Full-on", g: "recto", guia: "contra empuje tribal", celdas: "recto rueda", ciclo: 0.05, aire: 0},
-    climax: {n: "Clímax", g: "recto", guia: "empuje tresillo contra", celdas: "rueda empuja", ciclo: 0.1, aire: 0},
-    minimal: {n: "Minimal oscuro", g: "recto", guia: "aire contra", celdas: "suave", ciclo: 0.3, aire: 0.6, seca: true},
-    intro: {n: "Intro", g: "recto", guia: "contra aire", celdas: "suave recto", ciclo: 0.1, aire: 0.5, entra: true},
-    hipno: {n: "Hipnótico", g: "sinc", guia: "tresillo", celdas: "tres suave", ciclo: 0.8, aire: 0.25},
-    swing: {n: "Psy con swing", g: "sinc", guia: "empuje clave", celdas: "empuja goa", ciclo: 0.1, aire: 0.2},
-    cruzado: {n: "Rim cruzado", g: "sinc", guia: "clave tresillo", celdas: "cruza recto", ciclo: 0.45, aire: 0.2},
-    tribal: {n: "Tribal", g: "sinc", guia: "tribal clave", celdas: "cruza rueda", ciclo: 0.15, aire: 0.1},
-    forest: {n: "Forest", g: "sinc", guia: "roto tribal", celdas: "cruza tres rueda", ciclo: 0.5, aire: 0},
-    oscuro: {n: "Oscuro", g: "sinc", guia: "roto empuje", celdas: "empuja cruza", ciclo: 0.35, aire: 0.1},
-    roto: {n: "Roto", g: "sinc", guia: "roto clave", celdas: "cruza goa", ciclo: 0.2, aire: 0.2},
-    sinbombo: {n: "Sin bombo", g: "sinc", guia: "clave tresillo tribal", celdas: "goa cruza", ciclo: 0.35, aire: 0.2, sinBombo: true},
-    intel: {n: "Minimal inteligente", g: "fino", guia: "aire clave", celdas: "suave cruza", ciclo: 0.7, aire: 0.5, fino: true, seca: true},
-    poli: {n: "Polimetría", g: "fino", guia: "tresillo clave", celdas: "tres", ciclo: 1, aire: 0.2, fino: true},
-    quir: {n: "Quirúrgico", g: "fino", guia: "aire roto", celdas: "suave", ciclo: 0.5, aire: 0.6, fino: true, seca: true},
-    micro: {n: "Microgroove", g: "fino", guia: "empuje clave", celdas: "rueda goa", ciclo: 0.35, aire: 0.2, fino: true},
-    engr: {n: "Engranaje", g: "fino", guia: "roto", celdas: "tres cruza", ciclo: 1, aire: 0.2, fino: true},
-    noche: {n: "Night psy", g: "fino", guia: "roto", celdas: "tres empuja", ciclo: 1, aire: 0, fino: true},
-    pocket: {n: "Engranaje con pocket", g: "fino", guia: "roto", celdas: "goa tres", ciclo: 1, aire: 0.2, fino: true},
-    idm: {n: "IDM roto", g: "fino", guia: "roto", celdas: "cruza tres", ciclo: 0.7, aire: 0.35, fino: true}};
-  const ROLES = {llano: "Llano", acompana: "Acompaña", contesta: "Contesta", acento: "Acento", adorno: "Adorno"};
+    psy: {n: "Psy recto", g: "recto", firma: "contra|ocho uno|dos poco|corre negras|contra aire|contra|cola dos", mas: 0.45, guia: "contra aire", celdas: "recto", ciclo: 0.05, aire: 0.3},
+    goa: {n: "Goa clásico", g: "recto", firma: "galope contra alza contra|negras p332|clave|repite|pregunta dos", mas: 0.6, guia: "contra empuje clave", celdas: "goa recto", ciclo: 0.15, aire: 0.15},
+    rolling: {n: "Rolling", g: "recto", firma: "corre dos|contra contra|poco contra|poco contra|aire|repite dos", mas: 0.5, guia: "empuje contra", celdas: "rueda recto", ciclo: 0.1, aire: 0.1},
+    progre: {n: "Progresivo", g: "recto", firma: "contra|swing tarde|uno swing|poco poco|contra pregunta|aire|clave cuatro", mas: 0.45, guia: "aire contra clave", celdas: "recto suave", ciclo: 0.2, aire: 0.4},
+    full: {n: "Full-on", g: "recto", firma: "ocho dos|contra corre|contra negras|poco cola|contra|clave|pregunta empuje", mas: 0.6, guia: "contra empuje tribal", celdas: "recto rueda", ciclo: 0.05, aire: 0},
+    climax: {n: "Clímax", g: "recto", firma: "corre contra alza|corre ocho tribal|roto|p332|clave corrida", mas: 0.85, guia: "empuje tresillo contra", celdas: "rueda empuja", ciclo: 0.1, aire: 0},
+    minimal: {n: "Minimal oscuro", g: "recto", firma: "poco uno|tarde poco|contra poco pregunta|aire|cola medio", mas: 0.35, guia: "aire contra", celdas: "suave", ciclo: 0.3, aire: 0.6},
+    intro: {n: "Intro", g: "recto", firma: "contra|poco uno|dos poco|contra poco aire|pregunta dos", mas: 0.4, guia: "contra aire", celdas: "suave recto", ciclo: 0.1, aire: 0.5, entra: true},
+    hipno: {n: "Hipnótico", g: "sinc", firma: "tres uno|ciclo poco|tres tres|poco repite|pregunta|aire cuatro", mas: 0.4, guia: "tresillo", celdas: "tres suave", ciclo: 0.8, aire: 0.25},
+    swing: {n: "Psy con swing", g: "sinc", firma: "swing dos|uno swing contra|poco clave|p332|pregunta cruza", mas: 0.5, guia: "empuje clave", celdas: "empuja goa", ciclo: 0.1, aire: 0.2},
+    cruzado: {n: "Rim cruzado", g: "sinc", firma: "ocho|contra cruza poco|contra poco|negras clave|repite cruza", mas: 0.5, guia: "clave tresillo", celdas: "cruza recto", ciclo: 0.45, aire: 0.2},
+    tribal: {n: "Tribal", g: "sinc", firma: "poco uno|tarde swing|alza poco tribal cruza", mas: 0.8, guia: "tribal clave", celdas: "cruza rueda", ciclo: 0.15, aire: 0.1},
+    forest: {n: "Forest", g: "sinc", firma: "roto cruza|ciclo tres|poco tres|poco roto|tribal quebrada", mas: 0.65, guia: "roto tribal", celdas: "cruza tres rueda", ciclo: 0.5, aire: 0},
+    oscuro: {n: "Oscuro", g: "sinc", firma: "rafaga|poco tarde corre poco roto|cola|repite quebrada", mas: 0.6, guia: "roto empuje", celdas: "empuja cruza", ciclo: 0.35, aire: 0.1},
+    roto: {n: "Roto", g: "sinc", firma: "ocho|roto dos|tarde swing|contra poco|ocho clave|roto|pregunta corrida", mas: 0.6, guia: "roto clave", celdas: "cruza goa", ciclo: 0.2, aire: 0.2},
+    sinbombo: {n: "Sin bombo", g: "sinc", firma: "swing|tres cruza|ciclo alza|swing tres|ocho tribal|clave|p332 dos", mas: 0.8, guia: "clave tresillo tribal", celdas: "goa cruza", ciclo: 0.35, aire: 0.2, sinBombo: true},
+    intel: {n: "Minimal inteligente", g: "fino", firma: "rafaga|poco tarde|ciclo tres|poco poco|tres aire|pregunta|repite medio", mas: 0.5, guia: "aire clave", celdas: "suave cruza", ciclo: 0.7, aire: 0.5, fino: true},
+    poli: {n: "Polimetría", g: "fino", firma: "cinco ciclo tres|poco tres repite|clave|roto cuatro", mas: 0.6, guia: "tresillo clave", celdas: "tres", ciclo: 1, aire: 0.2, fino: true},
+    quir: {n: "Quirúrgico", g: "fino", firma: "poco|rafaga uno poco poco cola|aire|contra medio", mas: 0.4, guia: "aire roto", celdas: "suave", ciclo: 0.5, aire: 0.6, fino: true},
+    micro: {n: "Microgroove", g: "fino", firma: "galope|swing tarde|cruza corre|poco poco|contra contra|roto|aire corrida", mas: 0.5, guia: "empuje clave", celdas: "rueda goa", ciclo: 0.35, aire: 0.2, fino: true},
+    engr: {n: "Engranaje", g: "fino", firma: "cinco|tres cruza|ciclo poco|tres tres|poco roto|repite|contra medio", mas: 0.8, guia: "roto", celdas: "tres cruza", ciclo: 1, aire: 0.2, fino: true},
+    noche: {n: "Night psy", g: "fino", firma: "corre|rafaga cruza|uno tres|poco contra|poco repite|contra clave", mas: 0.7, guia: "roto", celdas: "tres empuja", ciclo: 1, aire: 0, fino: true},
+    pocket: {n: "Engranaje con pocket", g: "fino", firma: "swing|galope ciclo|cruza poco|swing contra|poco contra|clave|pregunta clave", mas: 0.6, guia: "roto", celdas: "goa tres", ciclo: 1, aire: 0.2, fino: true},
+    idm: {n: "IDM roto", g: "fino", firma: "roto|cinco|rafaga ciclo|tarde poco|tres poco|tres cola|roto|pregunta clave", mas: 0.7, guia: "roto", celdas: "cruza tres", ciclo: 0.7, aire: 0.35, fino: true}};
+  const ROLES = {estilo: "Del estilo", llano: "Llano", acompana: "Acompaña", contesta: "Contesta", acento: "Acento", adorno: "Adorno"};
   const NOMBRE_PAPEL = Object.assign({bombo: "Bombo", caja: "Caja", forma: "Marca la forma"}, ROLES);
-  const ROL_DE = {hat: "llano", shaker: "llano", capa: "acento", ride: "acento", perc: "acompana", perc2: "contesta", tom: "contesta", pandereta: "contesta", fx: "adorno", crash: "forma"};
-  // El hat de la MC-101 va encima del llano de la Circuit: por defecto acompaña.
+  const ROL_DE = {hat: "estilo", shaker: "estilo", capa: "estilo", ride: "estilo", perc: "estilo", perc2: "contesta", tom: "contesta", pandereta: "contesta", fx: "adorno", crash: "forma"};
+  // El hat de la MC-101 va encima del de la Circuit: por defecto acompaña.
   const rolDe = (x, aj) => (x.papel === "bombo" || x.papel === "caja" || x.papel === "crash" ? {crash: "forma"}[x.papel] || x.papel : ROLES[(aj || {}).rol] ? aj.rol : x.papel === "hat" && /^m/.test(x.id) ? "acompana" : ROL_DE[x.papel] || "contesta");
 
   // ---- Azar con seed ----
@@ -152,9 +181,9 @@
   const CONDS = [() => true, () => true, (c) => c % 2 === 0, (c) => c % 2 === 1, (c) => c % 4 === 0, (c, o) => c % o.cada === o.cada - 1];
   // → {firme, ghosts}
   function hacerCaja(o, E, brk, guia) {
-    const r = dado(o.seeds.caja, "caja"), firme = new Map(), ghosts = new Map(), medio = o.ritmo === "medio_tiempo";
+    const r = dado(o.seeds.caja, "caja"), dibujo = o.cajaPlana ? "....9.......9..." : r.de(DIBUJOS.caja[E.firma.split(" ")[5]]), firme = new Map(), ghosts = new Map(), medio = o.ritmo === "medio_tiempo";
     if ((E.entra || E.sinBombo) && o.ritmo === "4x4") return {firme, ghosts};
-    const seca = (o.seca ?? E.seca) && o.ritmo === "4x4" ? r.de(CAJAS_SECAS) : null;
+    const seca = o.seca && o.ritmo === "4x4" ? r.de(CAJAS_SECAS) : null;
     if (o.ritmo === "break" || o.ritmo === "breaks") {
       const cortes = [0, 1, 2, 3].map(() => [1, 2, 3].sort(() => r() - 0.5));
       for (let c = 0; c < o.compases; c++) {
@@ -170,7 +199,7 @@
         const B = c * 16;
         if (seca) for (const [p, v] of seca[c % seca.length]) firme.set(B + p, v);
         else if (medio) firme.set(B + 8, 110);
-        else { firme.set(B + 4, 108); firme.set(B + 12, 108); }
+        else for (let p = 0; p < 16; p++) { const d = +dibujo[(c * 16 + p) % dibujo.length] || 0; if (d >= 7) firme.set(B + p, 88 + (d - 7) * 10); else if (d) ghosts.set(B + p, 14 + d * 8); }
         for (const [p, cond, v] of mios) if (cond(c, o) && !firme.has(B + p)) ghosts.set(B + p, v);
         if (c % o.cada === o.cada - 1 && o.ghost > 0 && !seca) { if (cierre === "doble") { ghosts.set(B + 14, 78); ghosts.set(B + 15, 90); } else if (cierre === "ghost") ghosts.set(B + 13, 50); }
       }
@@ -181,8 +210,19 @@
   // ---- 3. Un sonido: todos los pasos de cada bloque de 2 compases, en fila por importancia ----
   const DE = {llano: [2, 6, 10, 14, 0, 4, 8, 12, 3, 7, 11, 15, 1, 5, 9, 13], bombo: [15, 11, 14, 7], caja: [15, 7, 9, 14, 11, 3, 6, 13, 1, 10, 5, 2]};
   // Cuántos golpes toca en 2 compases si no eliges tú la densidad.
-  function cuantos(rol, x, o, E) {
-    const d = o.densidad, a = 1 - E.aire * 0.35, grave = x.papel === "tom" ? 0.6 : 1;
+  // El dibujo de un sonido con esta seed: una familia de las del estilo, armada por medios compases sacados de sus versiones.
+  function dibujoDe(x, E, seed) {
+    const h = (...k) => h01(seed, x.id, "dibujo", ...k), de = (l, ...k) => l[Math.floor(h(...k) * l.length)];
+    const versiones = DIBUJOS[x.papel][de(E.firma.split(" ")[["hat", "capa", "shaker", "ride", "perc"].indexOf(x.papel)].split("|"), "familia")], largos = versiones.map((v) => (v.length === 32 ? v : v + v)), a = [0, 1, 2, 3].map((k) => de(largos, k).slice(k * 8, k * 8 + 8));
+    if (x.papel === "perc" && h("vuelve") < 0.4) a[2] = a[0];        // a b a c
+    return a.join("").replace(/\./g, "").length ? a.join("") : largos[0];
+  }
+  // Con cada seed otro sonido va adelante: unos tocan más y más fuerte, otros quedan atrás. Se sortea por sonido.
+  const PESO = {hat: 0.25, shaker: 0.6, capa: 0.5, ride: 0.8};
+  const plano = (x, seed) => 1 + (h01(seed, x.id, "plano") * 2 - 1) * (PESO[x.papel] ?? 0.7);
+  function cuantos(rol, x, o, E, seed) {
+    const d = o.densidad, a = (1 - E.aire * 0.35) * E.mas * plano(x, seed), grave = x.papel === "tom" ? 0.6 : 1;
+    if (rol === "estilo") { const t = dibujoDe(x, E, seed), n = [...t].filter((c) => c !== ".").length * 32 / t.length; return Math.round(entre(d <= 0.55 ? n * (0.35 + 0.65 * d / 0.55) : n + (32 - n) * 0.3 * (d - 0.55) / 0.45, 1, 32) * (x.papel === "hat" ? 1 : entre(0.6 + 0.4 * plano(x, seed), 0.6, 1.2))) || 1; }
     return Math.round(entre(rol === "llano" ? 32 * entre(d * 2, 0.2, 1) : rol === "acompana" ? (5 + 14 * d) * a : rol === "contesta" ? (3 + 11 * d) * a * grave : rol === "acento" ? 3 + 7 * d : 1 + 2.5 * d, 1, 32));
   }
   // Cada rol puntúa los pasos (`orden`) y les pone fuerza (`v`). Escucha al bajo y a la guía, no a los otros sonidos.
@@ -192,6 +232,7 @@
     const turno = VUELTAS[Math.floor(h("turno") * VUELTAS.length)][B % 8], vuelta = turno && turno + 10 * (B >> 3), lente = Math.floor(h("lente") * 3), tipo = Math.floor(h("tipo") * 4);
     const apoya = h("apoya") < 0.5, cicla = (rol === "acompana" || rol === "contesta") && h("ciclo") < E.ciclo, n = E.fino ? [5, 7, 9][Math.floor(h("n") * 3)] : [3, 5, 6][Math.floor(h("n") * 3)], fase = Math.floor(h("fase") * n);
     const familia = E.celdas.split(" "), celdas = CELDAS[familia[Math.floor(h("fam") * familia.length)]], celda = celdas[Math.floor(h("celda") * celdas.length)];
+    const dibujo = rol === "estilo" ? dibujoDe(x, E, seed) : "", suelto = x.papel === "perc" ? 1 : 0.5;
     // El bajo que empuja en la 4.ª semicorchea (galope) se lleva el acento del llano.
     // (con el bajo de los acentos cambia la fuerza; con el de siempre, el lugar)
     const empujon = (z) => { const m = [2, 3].map((q) => z.f.reduce((s, f, i) => s + (i % 4 === q ? f : 0), 0)); return m[1] > m[0] * 1.25 && m[1] > 30; }, empuja = empujon(b), empujaAc = empujon(ac);
@@ -205,6 +246,19 @@
         const de = (e) => (celda.length === 4 ? +celda[e ? [0, 1, 3, 2][q] : q] : +celda[s % celda.length] + (e ? [0, 0, -2, 2][q] : 0)), t = de(empujaAc);
         v = entre(t + (g === 9 ? 2.6 : g && debil(s) ? 1.2 : g ? 0.4 : -0.6) + (acento > 0.85 && q ? 0.5 : 0) + cambia * 0.9, 1, 9);
         orden = de(empuja) * 2 - DE.llano.indexOf(p) * 0.05 + h("s", p) * 0.6;
+      } else if (rol === "estilo") {
+        // El dibujo manda. La seed le cambia algún golpe suave, y el segundo compás cambia algo de vuelta en vuelta.
+        let d = +dibujo[s % dibujo.length] || 0;
+        if (x.papel === "perc") {                                     // la síncopa corre golpes del motivo a los pasos débiles, o los devuelve a la corchea
+          const en = (z) => +dibujo[(z + 32) % 32] || 0, k = o.sincopa - 0.45, corre = (z) => h("sinc", (z + 32) % 32) < Math.abs(k) * 1.5;
+          if (k > 0) d = s % 2 ? d || (en(s - 1) && corre(s - 1) ? en(s - 1) : 0) : d && corre(s) && !en(s + 1) ? 0 : d;
+          else if (q === 2) d = d || Math.max(en(s - 1) && corre(s - 1) ? en(s - 1) : 0, en(s + 1) && corre(s + 1) ? en(s + 1) : 0);
+          else if (s % 2 && d && corre(s)) d = 0;
+        }
+        const a = h("m", s), c = vuelta && s >= 12 ? h("mv", vuelta, s) : 1;
+        if (d && d < 9 && (a < 0.14 * suelto || c < 0.3 * m * suelto)) d = 0; else if (!d && q && (a < 0.05 * suelto || c < 0.13 * m * suelto)) d = 5;
+        orden = d ? 5 + d : (g ? 0.8 : 0) + ruido + (q === 0 ? -0.6 : 0) + aire * 0.3;
+        v = entre((d || 2.5 + h("f", p) * 2) + (d && g === 9 ? 0.7 : 0) + (d && acento > 0.85 && q ? 0.3 : 0) + cambia * 0.3, 1, 9);
       } else if (rol === "acompana") {
         const toma = (h("toma", p) < 0.7 ? 1 : 0.15) * (lente && (p < 8) !== (lente === 1) ? 0.45 : 1);   // cada uno toma lo suyo de la guía: no son copias
         orden = (g ? (g === 9 ? 2.4 : 1.7) * toma : 0) + ruido * 1.35 + (debil(s) ? o.sincopa : 0.45 - o.sincopa * 0.3) + (apoya ? entraBajo * 0.7 : aire * 0.6) - (q === 0 ? 0.55 : 0) + (cicla && (B * 32 + s) % n === fase ? 2.6 : 0);
@@ -231,7 +285,7 @@
   const FUERZA = {hat: [16, 10], shaker: [14, 7.4], ride: [20, 8.2], capa: [26, 8.4], perc: [24, 10], perc2: [24, 9.6], tom: [30, 9.2], fx: [30, 8], pandereta: [18, 8.6]};
 
   // ---- El beat entero ----
-  const DEFECTO = {estilo: "goa", ritmo: "4x4", quiebre: "", compases: 8, densidad: 0.55, sincopa: 0.35, frase: 0.5, cada: 4, energia: 4, swing: 0, humano: 0.3, variacion: 0.4, ghost: 0.5, cajaGhosts: false, doblar: false, redobles: "final", pocket: false};
+  const DEFECTO = {estilo: "goa", ritmo: "4x4", quiebre: "", compases: 8, densidad: 0.55, sincopa: 0.35, frase: 0.5, cada: 4, energia: 4, swing: 0, humano: 0.3, variacion: 0.4, ghost: 0.5, cajaGhosts: false, cajaPlana: false, doblar: false, redobles: "final", pocket: false};
   const NIVEL = {bombo: 1, hat: 2, shaker: 2, caja: 3, perc: 3, perc2: 3, tom: 3, pandereta: 3, capa: 4, ride: 4, fx: 4, crash: 4};
   const semillas = (al = Math.random) => Object.fromEntries(["base", "bombo", "caja"].map((k) => [k, Math.floor(al() * 0xffffff).toString(16).toUpperCase().padStart(6, "0")]));
   // o: {sonidos: [{id, papel}], seeds, propias: [[id, seed]…] (la seed de un solo sonido), fijas: {id: notas} (con candado),
@@ -248,9 +302,9 @@
       if (fijas[x.id]) { notas[x.id] = fijas[x.id].filter(([t]) => t < total * 6).map((n) => n.slice()); continue; }
       if (rol === "forma") { notas[x.id] = Array.from({length: Math.ceil(o.compases / 8)}, (_, i) => [i * 768, 104, 4]); continue; }
       const golpes = rol === "bombo" || rol === "caja" ? tambor(x, rol, aj, suya) : linea(x, rol, aj, suya);
-      const atras = (p) => (debil(p) && rol !== "bombo" && !(rol === "caja" && golpes.get(p) > 90) ? Math.round(o.swing * 3) : 0) + (o.pocket ? (x.papel === "capa" ? 1 : ["acompana", "contesta"].includes(rol) && p ? -1 : 0) : 0);
+      const atras = (p) => (debil(p) && rol !== "bombo" && !(rol === "caja" && golpes.get(p) > 90) ? Math.round(o.swing * 3) : 0) + (o.pocket ? (x.papel === "capa" ? 1 : (["acompana", "contesta"].includes(rol) || x.papel === "perc") && p ? -1 : 0) : 0);
       const [b, k] = FUERZA[x.papel] || [0, 0], propio = rol === "bombo" || rol === "caja", ns = [];
-      for (const [p, v] of golpes) if (p < total) ns.push([p * 6 + atras(p), Math.round(entre((propio ? v : b + v * k) + (propio && v >= 105 ? 0 : (h01(o.seeds.base, "h", x.id, p) * 2 - 1) * 12 * o.humano), 10, 127)), x.papel === "capa" ? 4 : 3]);
+      for (const [p, v] of golpes) if (p < total) ns.push([p * 6 + atras(p), Math.round(entre((propio ? v : (b + v * k) * entre(0.72 + 0.28 * plano(x, suya || o.seeds.base), 0.72, 1.12)) + (propio && v >= 105 ? 0 : (h01(o.seeds.base, "h", x.id, p) * 2 - 1) * 12 * o.humano), 10, 127)), x.papel === "capa" ? 4 : 3]);
       if (!propio && o.redobles !== "no") ns.push(...dobles(x, rol, golpes, suya, b, k));
       notas[x.id] = ns.sort((a, c) => a[0] - c[0]);
     }
@@ -277,10 +331,10 @@
       return res;
     }
     function linea(x, rol, aj, suya) {
-      const n = entre(Math.round(aj.dens ?? cuantos(rol, x, o, E)), 1, 32), res = new Map(), seed = suya || o.seeds.base;
+      const seed = suya || o.seeds.base, n = entre(Math.round(aj.dens ?? cuantos(rol, x, o, E, seed)), 1, 32), res = new Map();
       cuenta_[x.id] = [n, 32, 1];
       // Intro: cada sonido entra en su momento (lo decide su seed), estén o no los otros; a los 16 compases ya están todos.
-      const desde = E.entra && o.compases >= 4 ? Math.floor(({llano: x.papel === "shaker" ? 0.25 : 0, acento: 0.3, acompana: 0.4, contesta: 0.55, adorno: 0.3}[rol] || 0) * (0.6 + h01(seed, x.id, "entra") * 0.9) * Math.min(16, o.compases) / 2) * 32 : 0;
+      const desde = E.entra && o.compases >= 4 ? Math.floor(({estilo: {hat: 0, perc: 0.45, capa: 0.3, ride: 0.4}[x.papel] ?? 0.25, llano: x.papel === "shaker" ? 0.25 : 0, acento: 0.3, acompana: 0.4, contesta: 0.55, adorno: 0.3}[rol] || 0) * (0.6 + h01(seed, x.id, "entra") * 0.9) * Math.min(16, o.compases) / 2) * 32 : 0;
       for (let B = 0; B * 32 < total; B++) {
         const largo = Math.min(32, total - B * 32);
         for (const [s, v] of filaDe(rol, x, o, E, guia, B, seed).filter(([s]) => s < largo).slice(0, Math.max(1, Math.round(n * largo / 32)))) if (B * 32 + s >= desde) res.set(B * 32 + s, v);
@@ -289,7 +343,7 @@
     }
     // Golpes dobles (fusas) encima de los que ya están: al final de la frase y, en los estilos finos o con «Todos», sueltos.
     function dobles(x, rol, golpes, suya, b, k) {
-      if (rol !== "acompana" && rol !== "contesta") return [];
+      if (!["acompana", "contesta"].includes(rol) && !(rol === "estilo" && x.papel === "perc")) return [];
       const res = [], s = suya || o.seeds.base;
       for (const [p, v] of golpes) {
         if (p >= total) continue;
@@ -331,6 +385,6 @@
     }
     return res;
   }
-  const api = {ESTILOS, GUIAS, BREAKS, ROLES, NOMBRE_PAPEL, rolDe, perfilBajo, componer, distancia, idea, opciones, semillas};
+  const api = {ESTILOS, GUIAS, BREAKS, DIBUJOS, ROLES, NOMBRE_PAPEL, rolDe, perfilBajo, componer, distancia, idea, opciones, semillas};
   if (typeof module !== "undefined") module.exports = api; else raiz.Baterista = api;
 })(typeof window !== "undefined" ? window : globalThis);

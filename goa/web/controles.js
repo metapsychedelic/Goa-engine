@@ -144,8 +144,8 @@ function extraFigura(t, o) {
 }
 const CARACTER = {
   bombo: ["Bombo", [["recto", "Recto", {variacion: 0}], ["varia", "Con variaciones", {variacion: 0.6}], ["mucho", "Muchas", {variacion: 1}]]],
-  caja: ["Caja", [["recta", "Recta", {ghost: 0, caja: "firme"}], ["ghosts", "Con ghosts", {ghost: 0.5, caja: "firme"}],
-    ["muchas", "Muchas ghosts", {ghost: 1, caja: "firme"}], ["solo", "Solo ghosts", {ghost: 1, caja: "ghosts"}], ["pocas", "Pocos golpes", {ghost: 0, caja: "seca"}]]]};
+  caja: ["Caja", [["ghosts", "Del estilo", {ghost: 0.4, caja: "firme"}], ["recta", "Recta, en 2 y 4", {ghost: 0, caja: "plana"}],
+    ["muchas", "Del estilo, muchas ghosts", {ghost: 1, caja: "firme"}], ["solo", "Solo ghosts", {ghost: 1, caja: "ghosts"}], ["pocas", "Pocos golpes", {ghost: 0, caja: "seca"}]]]};
 const RITMOS = [["4x4", "4 en el suelo"], ["breaks", "Break sobre bombo"], ["break", "Break puro"], ["medio_tiempo", "Medio tiempo"]];
 const BREAKS = [["", "El que salga"], ["amen", "Amen"], ["funky", "Funky"], ["think", "Think"], ["apache", "Apache"], ["two_step", "Two step"],
   ["arrastrado", "Arrastrado"], ["saltado", "Saltado"], ["rodado", "Rodado"], ["seco", "Seco"], ["doble", "Doble"]];
@@ -163,14 +163,14 @@ const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácid
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"], ["Goa to Psy", "goapsy"], ["Mis MIDIs", "biblioteca"]];
 const C = (bombo, caja) => ({bombo, caja});
 const GROOVES = {
-  psy: {densidad: 50, sincopa: 15, frase: 40, caracter: C("recto", "recta")},
+  psy: {densidad: 50, sincopa: 15, frase: 40, caracter: C("recto", "ghosts")},
   goa: {densidad: 55, sincopa: 35, frase: 55, caracter: C("recto", "ghosts")},
   rolling: {densidad: 65, sincopa: 40, frase: 50, caracter: C("varia", "muchas")},
   progre: {densidad: 42, sincopa: 25, frase: 45, caracter: C("recto", "ghosts"), control: {cada: 8, humano: 0.45}},
-  full: {densidad: 78, sincopa: 30, frase: 75, caracter: C("varia", "recta")},
+  full: {densidad: 78, sincopa: 30, frase: 75, caracter: C("varia", "ghosts")},
   climax: {densidad: 90, sincopa: 45, frase: 80, caracter: C("varia", "muchas")},
-  minimal: {densidad: 32, sincopa: 20, frase: 30, caracter: C("recto", "pocas"), control: {cada: 8}},
-  intro: {densidad: 35, sincopa: 20, frase: 30, caracter: C("recto", "recta")},
+  minimal: {densidad: 32, sincopa: 20, frase: 30, caracter: C("recto", "ghosts"), control: {cada: 8}},
+  intro: {densidad: 35, sincopa: 20, frase: 30, caracter: C("recto", "ghosts")},
   hipno: {densidad: 45, sincopa: 55, frase: 25, caracter: C("recto", "ghosts"), control: {cada: 8}},
   swing: {densidad: 55, sincopa: 50, frase: 50, caracter: C("recto", "ghosts"), control: {swing: 0.25, humano: 0.4}},
   cruzado: {densidad: 60, sincopa: 70, frase: 50, caracter: C("recto", "ghosts")},
@@ -179,13 +179,13 @@ const GROOVES = {
   oscuro: {densidad: 75, sincopa: 75, frase: 70, caracter: C("varia", "muchas")},
   roto: {estilo: "break", densidad: 50, sincopa: 55, frase: 60, caracter: C("recto", "ghosts")},
   sinbombo: {densidad: 50, sincopa: 60, frase: 60, caracter: C("recto", "ghosts")},
-  intel: {densidad: 35, sincopa: 50, frase: 55, caracter: C("recto", "pocas"), control: {humano: 0.1}},
-  poli: {densidad: 42, sincopa: 70, frase: 35, caracter: C("recto", "recta"), control: {humano: 0.1}},
-  quir: {densidad: 28, sincopa: 65, frase: 80, caracter: C("recto", "pocas"), control: {humano: 0.03}},
+  intel: {densidad: 35, sincopa: 50, frase: 55, caracter: C("recto", "ghosts"), control: {humano: 0.1}},
+  poli: {densidad: 42, sincopa: 70, frase: 35, caracter: C("recto", "ghosts"), control: {humano: 0.1}},
+  quir: {densidad: 28, sincopa: 65, frase: 80, caracter: C("recto", "ghosts"), control: {humano: 0.03}},
   micro: {densidad: 55, sincopa: 45, frase: 40, caracter: C("recto", "ghosts"), control: {swing: 0.15, humano: 0.2}},
-  engr: {densidad: 50, sincopa: 65, frase: 55, caracter: C("recto", "recta"), control: {humano: 0.05}},
-  noche: {densidad: 72, sincopa: 75, frase: 70, caracter: C("recto", "recta"), control: {humano: 0.03}},
-  pocket: {densidad: 45, sincopa: 60, frase: 45, caracter: C("recto", "recta"), control: {humano: 0.05, pocket: 1}},
+  engr: {densidad: 50, sincopa: 65, frase: 55, caracter: C("recto", "ghosts"), control: {humano: 0.05}},
+  noche: {densidad: 72, sincopa: 75, frase: 70, caracter: C("recto", "ghosts"), control: {humano: 0.03}},
+  pocket: {densidad: 45, sincopa: 60, frase: 45, caracter: C("recto", "ghosts"), control: {humano: 0.05, pocket: 1}},
   idm: {estilo: "break", densidad: 40, sincopa: 80, frase: 70, caracter: C("recto", "ghosts"), control: {humano: 0.08}}};
 const PERFILES = [["intro", "Intro"], ["groove", "Groove"], ["drop", "Drop"], ["break", "Break"], ["climax", "Clímax"]];
 const PAPELES = [["libre", "Libre (referencia)"], ["protagonista", "Lead"], ["melodico", "Riff"], ["contrapunto", "Respuesta"], ["textura", "Atmósfera"], ["pulso", "Pulso"]];
@@ -229,7 +229,7 @@ function opcionesBeat(b, compases) {
   const c = b.control || {}, a = Object.assign({}, ...["bombo", "caja"].map((v) => (CARACTER[v][1].find((o) => o[0] === caracterDe(b, v)) || CARACTER[v][1][0])[2])), sonidos = [];
   for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) if (!b.off[d].includes(n)) sonidos.push({id: `${d}:${n}`, papel: papelDe(d, n, papel)});
   return {sonidos, estilo: b.partida, ritmo: ritmoDe(b), quiebre: b.quiebre || "", seeds: b.seeds, propias: b.propias || [], compases, densidad: b.densidad / 100, sincopa: b.sincopa / 100, frase: b.frase / 100,
-    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", seca: a.caja === "seca", cada: Math.min(compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar, redobles: b.redobles || "final", ajustes: b.ajustes || {}, bajo: b.bajo, bajoAcento: b.bajoAc || b.bajo};
+    variacion: a.variacion, ghost: a.ghost, cajaGhosts: a.caja === "ghosts", cajaPlana: a.caja === "plana", seca: a.caja === "seca", cada: Math.min(compases, c.cada || 4), energia: c.energia || 4, swing: c.swing || 0, humano: c.humano ?? 0.3, pocket: !!c.pocket, doblar: !!b.doblar, redobles: b.redobles || "final", ajustes: b.ajustes || {}, bajo: b.bajo, bajoAcento: b.bajoAc || b.bajo};
 }
 // Una idea nueva (se aleja de las `antes`), o la misma con otros ajustes. Devuelve {c, m}: los golpes de cada máquina.
 function ideaBeat(b, compases, antes = []) {
