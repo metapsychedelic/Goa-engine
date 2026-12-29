@@ -164,12 +164,42 @@ def de_biblioteca(lista):
     return res
 
 
+def puro(golpes):
+    """El beat sin remate: el compás 2 toca los mismos golpes que el 1 (con su propia fuerza donde ya los tenía) y sin
+    crash. Los remates y fills los pone Yantra, no la librería."""
+    medio, res = PULSOS // 2, {}
+    for d, fila in golpes.items():
+        fila = [g for g in fila if not (d == "m" and g[1] == 49)]
+        fuerza = {(t, q): v for t, q, v in fila}
+        uno = [g for g in fila if g[0] < medio]
+        res[d] = sorted(uno + [[t + medio, q, fuerza.get((t + medio, q), v)] for t, q, v in uno])
+    return res
+
+
+def _sin_remates(beats):
+    """Cada beat de las familias, puro; el original queda en `remate`. Los fills, las entradas (un beat con crash) y los que
+    sin remate quedan iguales a otro de su familia llevan `adorno`: la pantalla los esconde salvo con «Con remates»."""
+    vistos = set()
+    for b in beats:
+        if b["tipo"] == "fill":
+            b["adorno"] = True
+            continue
+        p = puro(b["golpes"])
+        if p != b["golpes"]:
+            b["remate"], b["golpes"], b["carriles"] = b["golpes"], p, _a_carriles(p)
+        clave = (b["familia"], tuple(sorted((t, str(q)) for d in p for t, q, _ in p[d])))
+        if b.get("parte") == "entrada" or clave in vistos:
+            b["adorno"] = True
+        vistos.add(clave)
+    return beats
+
+
 def incluida():
-    """Los beats que vienen con Yantra (familias A a J)."""
+    """Los beats que vienen con Yantra (familias A a J), sin sus remates (ver _sin_remates)."""
     global _incluida
     if _incluida is None:
         try:
-            _incluida = [b for b in (limpiar(x) for x in json.loads(INCLUIDA.read_text(encoding="utf-8"))) if b]
+            _incluida = _sin_remates([b for b in (limpiar(x) for x in json.loads(INCLUIDA.read_text(encoding="utf-8"))) if b])
         except (OSError, ValueError):
             _incluida = []
     return _incluida

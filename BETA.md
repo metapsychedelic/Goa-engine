@@ -3,6 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Beats de las familias sin remates (0.303.0)
+
+- [ ] Batería → Librería: ¿queda algún beat con adornos propios?
+- [ ] Un beat puro con los remates y fills de Yantra encima: ¿se sigue pisando algo?
+
 ## Sin silencios de medio compás (0.302.0)
 
 - [ ] Todos los bajos, de fábrica: ¿alguno sigue cortándose entre medio?

@@ -127,7 +127,7 @@ def main():
             const esC = b.desde != null ? c.filter((n) => n[0] >= d).map(([t, k, v]) => [t + 192, k, v]) : dos(c), ten = b.desde != null ? g.c.filter((n) => n[0] >= 192 + d) : g.c;
             if (clave(esC) !== clave(ten) || (b.desde == null && clave(dos(b.golpes.m)) !== clave(g.m)) || (b.desde != null && g.m.some((n) => n[0] >= 192 + d))) mal.push(b.id); }
           return LB.length === 320 ? mal : ['faltan']; })()""")
-        revisa("los 320 beats de las familias suenan golpe a golpe como su MIDI", mal == [], mal)
+        revisa("los 320 beats de las familias suenan golpe a golpe como la librería", mal == [], mal)
         js("(FI_ => { const b = Mas.estado().LB.find((x) => x.id === 'y-climax-F01'); Mas.ponLib(b); })()")
         quieto()
         revisa("lo apagado sigue apagado y ofrece prenderlo", js("!!$('li-m')") or js("Q().r.lib.golpes.m.every((n) => !Q().r.bat.off.m.includes(n[1]))"), aviso_malo())
@@ -149,8 +149,25 @@ def main():
         revisa("al probar otro fill el beat de abajo sigue siendo el mismo", js("JSON.stringify(Q().tm[0].r.golpes.c.filter((n) => n[0] < 144).map((n) => n.slice(0, 3)))") == base, aviso_malo())
         pg.select_option("#abajo select >> nth=0", label="H · Mantra")
         quieto()
-        revisa("filtrar por familia", js("[...document.querySelectorAll('#abajo .lista span')].length === 32 && [...document.querySelectorAll('#abajo .lista span')].every((x) => x.textContent.startsWith('H · '))"))
+        revisa("filtrar por familia", js("[...document.querySelectorAll('#abajo .lista span')].length === 24 && [...document.querySelectorAll('#abajo .lista span')].every((x) => x.textContent.startsWith('H · '))"))
         foto("familia_h")
+        # Puras de fábrica: los remates y fills los pone Yantra
+        puro = "(g) => ['c', 'm'].every((d) => { const f = (a) => g[d].filter((n) => (n[0] % 192 >= 96) === a).map((n) => n[0] % 96 + '.' + n[1]).sort().join(); return f(false) === f(true) && !g[d].some((n) => n[1] === 49); })"
+        js("(cambia(() => { Q().tm = []; delete Q().r.lib; componBat(Q()); }), U.sel = null, Mas.ponLib(Mas.estado().LB.find((x) => x.id === 'y-principal-H05')))")
+        quieto()
+        revisa("un beat de las familias suena sin remate", js(f"({puro})(Q().r.golpes)"), aviso_malo())
+        revisa("sin fills ni entradas a la vista", js("![...document.querySelectorAll('#abajo .lista span')].some((x) => /Fill|Entrada/.test(x.textContent))"))
+        pg.locator("#abajo").get_by_text("Con remates").click()
+        quieto()
+        revisa("«Con remates» los trae de vuelta", js("[...document.querySelectorAll('#abajo .lista span')].length === 32"), aviso_malo())
+        js("Mas.ponLib(Mas.estado().LB.find((x) => x.id === 'y-principal-H05'))")
+        quieto()
+        revisa("y el beat vuelve a traer el suyo", not js(f"({puro})(Q().r.golpes)"), aviso_malo())
+        pg.locator("#abajo").get_by_text("Con remates").click()
+        quieto()
+        pg.click("#li-p")
+        quieto()
+        revisa("a uno ya puesto se le puede sacar", js(f"({puro})(Q().r.golpes) && !$('li-p')"), aviso_malo())
         js("(cambia(() => { Q().tm = []; delete Q().r.lib; componBat(Q()); }), U.sel = null, todo())")
         quieto()
 

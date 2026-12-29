@@ -474,6 +474,10 @@ if __name__ == "__main__":
     inc = lb.incluida()
     todo &= ok(len(inc) == 320 and len({b["id"] for b in inc}) == 320 and len({b["familia"] for b in inc}) == 10, "vienen los 320 beats de las familias A a J")
     todo &= ok(len(lb.todos()) == 322 and len(json.loads(lb.ruta().read_text(encoding="utf-8"))) == 2, "se leen junto a los tuyos, sin escribirse en tu archivo")
+    beats = [b for b in inc if b["tipo"] != "fill"]
+    todo &= ok(all(sorted((t, q) for t, q, _v in b["golpes"][d] if t < 96) == sorted((t - 96, q) for t, q, _v in b["golpes"][d] if t >= 96) for b in beats for d in "cm")
+               and not any(q == 49 for b in beats for _t, q, _v in b["golpes"]["m"]), "los beats de las familias vienen puros: sin remate en el compás 2 ni crash")
+    todo &= ok(sum(not b.get("adorno") for b in inc) == 240 and all(b.get("remate") for b in beats), "los fills y entradas quedan escondidos, y el original de cada beat, guardado")
     fy = next(b for b in inc if b["id"] == "y-fill-A02")
     nf = [t for t, n_, *_r in lb.a_notas(fy, np, 0, 64) if n_ == 62]
     todo &= ok(nf == [360 + t for t in (0, 3, 9, 15, 18, 21)], f"un fill corto entra en los últimos 4 pasos, con sus fusas ({nf})")
