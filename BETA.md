@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Recorridos de tónica probados (0.297.0)
+
+- [ ] Bloque de Tónica → Recorridos que calzan: pásalos con ‹ › mientras suena. ¿Cuáles sirven y cuáles sobran?
+- [ ] Los de «otra escala» (Velo, Mismo cielo, Travesía): ¿se nota el cambio de color sin que salte?
+- [ ] «Tónica por tónica»: arma uno tuyo con nota y escala.
+- [ ] ¿El acorde puente de los de 8 compases ayuda o estorba?
+- [ ] Los «Con filo»: ¿sirven para tensión o chocan demasiado?
+
 ## Armonía: tónica, viaje y progresiones (0.296.0)
 
 - [ ] Pon un bloque de Tónica nuevo (F# E B E, cada 4 u 8). ¿Se siente como cambiar la nota del tema? ¿Y el compás puente antes de cada cambio?

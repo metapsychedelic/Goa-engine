@@ -62,6 +62,54 @@
     ["vampiro", "Vampiro", "Exótico (más roce)", "hungara_menor", "i_bVI_bVII", "i – ♭VI – vii en húngara menor"],
     ["conjuro", "Conjuro", "Exótico (más roce)", "hungara_menor", "pedal_VII", "casi pedal, con la vii, en húngara menor"]]
     .map(([clave, nombre, caracter, escala, progresion, texto]) => ({clave, nombre, caracter, escala, progresion, cada: 4, texto}));
+  // Recorridos de tónica con su armonía: [clave, nombre, carácter, escala, progresión («» = quieta en la i), semitonos desde la
+  // tónica, compases en cada una, cómo suena]. En cada escala solo van los saltos cercanos: 5 o 6 notas comunes de 7 con la
+  // tónica que viene en frigio, menor y dórico (un tono, una cuarta o una quinta), y 4 o 5 en las orientales (terceras). También
+  // al dar la vuelta. Los de «Con filo» se salen de esa regla a propósito. Los mide pruebas/tonicas.py.
+  const TONICAS = [
+    ["latido", "Latido", "Hipnótico", "frigio", "", [0, -2], 8, "baja un tono y vuelve; el riff no se mueve de su i"],
+    ["ancla", "Ancla", "Hipnótico", "frigio", "", [0, 0, 0, -2], 4, "casi siempre en casa, con un tono abajo al cerrar"],
+    ["columpio", "Columpio", "Hipnótico", "frigio", "", [0, 2, 0, -2], 4, "un tono arriba y uno abajo, siempre pasando por casa"],
+    ["faros", "Dos faros", "Hipnótico", "frigio", "i_bII", [0, 5], 8, "va y viene entre dos tónicas a una cuarta: el salto más suave"],
+    ["cueva", "Cueva", "Oscuro", "frigio", "i_bII", [0, -5], 8, "cae a la cuarta de abajo y vuelve"],
+    ["bajada", "Bajada", "Oscuro", "frigio", "pedal_VII", [0, -2, -4, -2], 8, "baja dos tonos por pasos y sube de vuelta"],
+    ["noria", "Noria", "Oscuro", "frigio", "", [0, 5, 3, -2], 4, "da la vuelta entera sin un salto lejano"],
+    ["sotano", "Sótano", "Oscuro", "frigio", "", [0, -2, 0, -5], 4, "dos caídas, la segunda más honda"],
+    ["orbita_t", "Órbita lenta", "Oscuro", "frigio", "drone_modal", [0, -5, -3, 2], 8, "la vuelta larga, con acordes a cada lado de la i"],
+    ["minarete", "Minarete", "Misterioso", "frigio_dominante", "", [0, 3], 8, "Hijaz que sube una tercera menor"],
+    ["duna", "Duna", "Misterioso", "frigio_dominante", "pedal_VII", [0, -3], 8, "Hijaz que baja una tercera menor"],
+    ["danza", "Danza", "Misterioso", "frigio_dominante", "", [0, 3, 0, -3], 4, "una tercera arriba y una abajo, por casa"],
+    ["espiral", "Espiral", "Misterioso", "frigio_dominante", "", [0, 3, 6, -3], 4, "sube siempre la misma tercera hasta volver a casa"],
+    ["ofrenda", "Ofrenda", "Misterioso", "menor_armonica", "i_v", [0, -3], 8, "menor armónica, con su V que tira a la raíz"],
+    ["cumbre", "Cumbre", "Épico", "menor", "i_bVI_bVII", [0, 2], 8, "sube un tono, para clímax"],
+    ["ascenso", "Ascenso", "Épico", "menor", "i_v_bVI_bVII", [0, 2, 4, 2], 8, "sube dos tonos por pasos y baja"],
+    ["cruzada", "Cruzada", "Épico", "menor", "andaluza", [0, 5, 3, -2], 8, "la vuelta entera, con la bajada andaluza en cada tónica"],
+    ["nube", "Nube", "Psy chill", "dorico", "i_IV", [0, -2], 8, "abierta, baja un tono y vuelve"],
+    ["litoral", "Litoral", "Psy chill", "dorico", "i_IV_i_bVII", [0, 5, 0, -2], 8, "una cuarta arriba, un tono abajo, siempre por casa"],
+    ["filo", "Filo", "Con filo (más tensión)", "frigio", "", [0, 1], 8, "medio tono arriba: el choque clásico, comparten 2 notas"],
+    ["pozo", "Pozo", "Con filo (más tensión)", "frigio", "", [0, -1], 8, "medio tono abajo: se hunde"],
+    ["navaja", "Navaja", "Con filo (más tensión)", "frigio", "", [0, 1, 0, -2], 4, "medio tono arriba y un tono abajo"],
+    ["prisma", "Prisma", "Con filo (más tensión)", "doble_armonica", "", [0, -4, 4], 8, "doble armónica por terceras mayores"],
+    // Cada tónica con su escala (al final, las de cada una). Misma casa: comparten 6 notas y cambia el color. Otra casa: las que
+    // tienen las mismas 7 notas (frigio con menor a la cuarta, dórico un tono abajo o lidio medio tono arriba; Hijaz con menor armónica a la cuarta).
+    ["velo", "Velo", "Misma casa, otra escala", "frigio", "i_bII", [0, 0], 8, "de frigio a Hijaz: solo sube la tercera", ["frigio", "frigio_dominante"]],
+    ["eclipse", "Eclipse", "Misma casa, otra escala", "menor", "pedal_VII", [0, 0], 8, "de menor a frigio: baja la segunda y se oscurece", ["menor", "frigio"]],
+    ["amanecer", "Amanecer", "Misma casa, otra escala", "menor", "i_IV", [0, 0], 8, "de menor a dórico: se abre", ["menor", "dorico"]],
+    ["altar", "Altar", "Misma casa, otra escala", "menor", "i_IV", [0, 0], 8, "de menor a menor armónica: entra la séptima mayor", ["menor", "menor_armonica"]],
+    ["joya", "Joya", "Misma casa, otra escala", "frigio_dominante", "i_bII", [0, 0], 8, "de Hijaz a doble armónica", ["frigio_dominante", "doble_armonica"]],
+    ["velos", "Tres velos", "Misma casa, otra escala", "frigio", "", [0, 0, 0, 0], 4, "el mismo riff en frigio, Hijaz, frigio y menor", ["frigio", "frigio_dominante", "frigio", "menor"]],
+    ["cielo", "Mismo cielo", "Otra casa, otra escala", "frigio", "pedal_VII", [0, 5], 8, "frigio y el menor de una cuarta arriba: las mismas 7 notas", ["frigio", "menor"]],
+    ["reflejo", "Reflejo", "Otra casa, otra escala", "frigio", "", [0, -2], 8, "frigio y el dórico de un tono abajo: las mismas 7 notas", ["frigio", "dorico"]],
+    ["ventana", "Ventana", "Otra casa, otra escala", "frigio", "", [0, 1], 8, "medio tono arriba sin choque: lidio, las mismas 7 notas", ["frigio", "lidio"]],
+    ["santuario", "Santuario", "Otra casa, otra escala", "frigio_dominante", "i_IV", [0, 5], 8, "Hijaz y la menor armónica de una cuarta arriba: las mismas 7 notas", ["frigio_dominante", "menor_armonica"]],
+    ["palacio", "Palacio", "Otra casa, otra escala", "doble_armonica", "", [0, 5], 8, "doble armónica y húngara menor: las mismas 7 notas, bien oriental", ["doble_armonica", "hungara_menor"]],
+    ["travesia", "Travesía", "Otra casa, otra escala", "frigio", "", [0, 5, -2, 0], 8, "sale por casas de las mismas 7 notas y vuelve a casa en Hijaz", ["frigio", "menor", "dorico", "frigio_dominante"]]]
+    .map(([clave, nombre, caracter, escala, progresion, notas, cada, texto, escalas]) => ({clave, nombre, caracter, escala, progresion, notas, cada, texto, ...(escalas ? {escalas} : {})}));
+  const escalasDe = (c) => (c.escalas ? c.escalas.map((e) => (e === c.escala ? "" : e)) : c.notas.map(() => ""));
+  // Lo que cambia en los dos bloques: el de tónica y el de armonía que va debajo. Con tónicas de 8 compases, el último va al acorde puente.
+  const tonica = (c) => ({notas: c.notas.slice(), cada: c.cada, fase: 0, modo: "cambia", acordes: true, anuncia: false, puente: c.cada >= 8, escalas: escalasDe(c)});
+  const armoniaDe = (c) => ({...bloque({escala: c.escala, progresion: c.progresion || "i_bII", cada: 2}), acordes: c.progresion ? "" : "0"});
+  const tonicaPuesta = (d, arm) => { const b = arm || {}; return (TONICAS.find((c) => d.modo === "cambia" && c.cada === d.cada && c.notas.join() === (d.notas || []).join() && escalasDe(c).join() === c.notas.map((_, i) => (d.escalas || [])[i] || "").join() && c.escala === b.escala && (c.progresion ? !b.acordes && c.progresion === b.progresion : b.acordes === "0")) || {}).clave || ""; };
   const CARACTERES = [...new Set(LISTA.map((c) => c.caracter))];
   // Firme: todos los acordes tienen su quinta justa sobre la raíz. Las demás son tensas (no están mal: piden cuidado).
   function firmes(iv, grados) {
@@ -78,23 +126,23 @@
     azar: false, giro: "", junto: true});
   const puesta = (b) => (b && b.modo === "progresion" && !b.acordes ? (LISTA.find((c) => c.escala === b.escala && c.progresion === b.progresion && c.cada === b.cada) || {}).clave || "" : "");
   // La que sigue o la anterior (da la vuelta): para ir probando mientras suena.
-  function mover(clave, dir) {
-    const i = LISTA.findIndex((c) => c.clave === clave);
-    return LISTA[i < 0 ? (dir > 0 ? 0 : LISTA.length - 1) : (i + dir + LISTA.length) % LISTA.length];
+  function mover(clave, dir, l = LISTA) {
+    const i = l.findIndex((c) => c.clave === clave);
+    return l[i < 0 ? (dir > 0 ? 0 : l.length - 1) : (i + dir + l.length) % l.length];
   }
   // El menú por carácter con ‹ ›, igual en las tres pantallas. `elegir` recibe la combinación.
-  function menu(valor, elegir, rotulo) {
+  function menu(valor, elegir, rotulo, l = LISTA) {
     const nodo = (tag, props, hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...(hijos || [])); return e; };
-    const s = nodo("select", {ariaLabel: rotulo, onchange: () => { const c = de(s.value); if (c) elegir(c); }},
-      [nodo("option", {value: "", textContent: "Elegir por carácter…"}), ...CARACTERES.map((t) => nodo("optgroup", {label: t},
-        LISTA.filter((c) => c.caracter === t).map((c) => nodo("option", {value: c.clave, textContent: c.nombre, title: c.texto}))))]);
+    const s = nodo("select", {ariaLabel: rotulo, onchange: () => { const c = l.find((x) => x.clave === s.value); if (c) elegir(c); }},
+      [nodo("option", {value: "", textContent: "Elegir por carácter…"}), ...[...new Set(l.map((c) => c.caracter))].map((t) => nodo("optgroup", {label: t},
+        l.filter((c) => c.caracter === t).map((c) => nodo("option", {value: c.clave, textContent: c.nombre, title: c.texto}))))]);
     s.value = valor || "";
     s.style.cssText = "flex:1;min-width:0;width:auto";
-    const flecha = (txt, dir, dicho) => nodo("button", {type: "button", textContent: txt, title: dicho, ariaLabel: `${dicho}: ${rotulo}`, onclick: () => elegir(mover(s.value, dir))});
+    const flecha = (txt, dir, dicho) => nodo("button", {type: "button", textContent: txt, title: dicho, ariaLabel: `${dicho}: ${rotulo}`, onclick: () => elegir(mover(s.value, dir, l))});
     const caja = nodo("div", {}, [flecha("‹", -1, "Combinación anterior"), s, flecha("›", 1, "Combinación siguiente")]);
     caja.style.cssText = "display:flex;gap:6px;align-items:center;min-width:0;flex:1";
     return caja;
   }
-  const api = {mover, menu, GRADOS, ESCALAS, LISTA, CARACTERES, firme, firmes, separar, de, bloque, puesta};
+  const api = {mover, menu, GRADOS, ESCALAS, LISTA, CARACTERES, firme, firmes, separar, de, bloque, puesta, TONICAS, tonica, armoniaDe, tonicaPuesta};
   if (typeof module !== "undefined") module.exports = api; else raiz.Combinaciones = api;
 })(typeof window !== "undefined" ? window : globalThis);

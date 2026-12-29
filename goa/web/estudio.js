@@ -3615,7 +3615,7 @@ function panelTonica() {
   const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
   const grupo = (txt, hijo) => el("div", {className: "ed-grupo"}, [el("span", {textContent: txt}), hijo]);
   const sel = clipTonica(), total = totalCompases();
-  const nuevo = E.tonNuevo || (E.tonNuevo = {notas: [0, -2, -7, -2], cada: 8, modo: "notas", acordes: false, anuncia: true});
+  const nuevo = E.tonNuevo || (E.tonNuevo = {notas: [0, -2, -7, -2], cada: 8, modo: "notas", acordes: false, anuncia: false});
   const r = sel || nuevo;
   // Lo que cambias vale al tiro para el clip elegido (y queda para el próximo).
   const set = (k, v) => { nuevo[k] = v; if (sel) cambio(() => { sel[k] = v; }); else pintar(); };

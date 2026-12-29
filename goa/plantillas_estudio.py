@@ -254,7 +254,7 @@ def _tonica(partes, inicios, intervalos, rng):
         notas = [semis(g) for g in rng.choice(caminos)]
         largo = partes[i]["compases"]
         res.append({"id": f"pv{len(res)}", "desde": inicios[i], "compases": largo, "notas": notas,
-                    "cada": max(2, largo // len(notas)), "modo": "notas", "anuncia": True})
+                    "cada": max(2, largo // len(notas)), "modo": "notas", "anuncia": False})
     return res
 
 

@@ -554,18 +554,28 @@ def validar_tonica(datos, total):
         res.append({"id": str(x.get("id") or f"t{len(res)}")[:16], "desde": desde, "compases": compases, "notas": notas,
                     "cada": _num(x.get("cada"), 4, 1, 64), "fase": _num(x.get("fase"), 0, 0, 4096),
                     "modo": x["modo"] if x.get("modo") in ("transportar", "cambia") else "notas", **({"puente": False} if x.get("puente") is False else {}),
+                    **_escalas_de(x, len(notas)),
                     "acordes": bool(x.get("acordes")), "anuncia": x.get("anuncia", True) is not False})
         fin = desde + compases
     return res
 
 
+def _escalas_de(x, n):
+    """La escala propia de cada tónica del recorrido («»: la de la armonía), solo donde todos cambian de tónica."""
+    es = x.get("escalas") if isinstance(x.get("escalas"), list) and x.get("modo") == "cambia" else []
+    es = [e if isinstance(e, str) and e in _escalas() else "" for e in es[:n]]
+    return {"escalas": es + [""] * (n - len(es))} if any(es) else {}
+
+
 def casas_por_compas(arreglo):
-    """Por compás del tema: None o (clip de tónica, semitonos de la casa que toca)."""
+    """Por compás del tema: None o (clip de tónica, semitonos de la casa que toca, su escala o «» si es la de la armonía)."""
     res = []
     for x in arreglo.get("tonica") or []:
         while len(res) < x["desde"]:
             res.append(None)
-        res.extend((x, x["notas"][((k + x.get("fase", 0)) // x["cada"]) % len(x["notas"])]) for k in range(x["compases"]))
+        for k in range(x["compases"]):
+            i = ((k + x.get("fase", 0)) // x["cada"]) % len(x["notas"])
+            res.append((x, x["notas"][i], (x.get("escalas") or {i: ""})[i]))
     return res
 
 
@@ -653,7 +663,7 @@ def cambios_de_casa(a):
     res = []
     for c in range(1, len(casas) + 1):
         antes, ahora = casas[c - 1], casas[c] if c < len(casas) else None
-        if (antes[1] if antes else 0) != (ahora[1] if ahora else 0) and any(x and x[0].get("anuncia") for x in (antes, ahora)):
+        if (antes[1:] if antes else (0, "")) != (ahora[1:] if ahora else (0, "")) and any(x and x[0].get("anuncia") for x in (antes, ahora)):
             res.append(c)
     return res
 
@@ -1412,19 +1422,21 @@ def armonia_por_compas(arreglo, pura=False, centro=False):
             g = camino[(lleva // b["cada"]) % len(camino)]
             g, tono = 0 if pura and b["modo"] != "viaje" else g, b["tono"] + giro_en(b, lleva - b.get("fase", 0))
             casa = casa_en(c)
+            esc = (casa[2] if casa else "") or b["escala"]
             if puente:                                       # el compás antes de cambiar de tonalidad: un acorde de las dos
                 b2, de, a = bloques[c + 1], casa, casa_en(c + 1)
                 st = lambda x: x[1] if x and x[0]["modo"] == "cambia" else 0   # noqa: E731
                 nom = lambda bq, s: NOTAS[(NOTAS.index(bq["tonica"]) + bq["tono"] + s) % 12]   # noqa: E731
-                res.append((b2["tonica"], b2["escala"], guia.grado_puente(_ton(nom(b, st(de)), b["escala"]), _ton(nom(b2, st(a)), b2["escala"])), b2["tono"] + st(a)))
+                esc2 = (a[2] if a else "") or b2["escala"]
+                res.append((b2["tonica"], esc2, guia.grado_puente(_ton(nom(b, st(de)), esc), _ton(nom(b2, st(a)), esc2)), b2["tono"] + st(a)))
                 continue
             if casa is not None:
-                clip, semis = casa
+                clip, semis, _e = casa
                 grados, st = _casa(b["escala"], semis, clip["modo"])
                 if not clip.get("acordes"):
                     g, tono = 0, 0
                 g, tono = g + (grados if centro else 0), tono + st
-            res.append((b["tonica"], b["escala"], g, tono))
+            res.append((b["tonica"], esc, g, tono))
     return res
 
 
@@ -2616,7 +2628,7 @@ class Estudio:
                         d_ = _cerca(ctx_n, destinos[dest], bq) if dest < len(destinos) else None
                         if es_pad and d_ is not None and _es_drone(bq):
                             origen, d_ = (*origen[:2], 0, origen[3]), (*d_[:2], 0, d_[3])
-                        en_viaje = d_ is not None and "voz" in ctx and bq is not None and bq["modo"] == "viaje" and bool(bq.get("voces")) and not cuenta[dest][1] and destinos[dest][:2] == (bq["tonica"], bq["escala"])
+                        en_viaje = d_ is not None and "voz" in ctx and bq is not None and bq["modo"] == "viaje" and bool(bq.get("voces")) and not cuenta[dest][1]
                         if en_viaje and any((not x[0].get("acordes")) for x in (casas[dest:dest + 1] or [None]) if x):
                             en_viaje = False             # una Tónica encima, sin acordes: el viaje está en pausa
                         if en_viaje:

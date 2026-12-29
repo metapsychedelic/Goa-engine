@@ -302,7 +302,7 @@ def pantalla():
         mueve("viaje_propio", "arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 2, "escala": "frigio", "forma": "quintas", "voces": "raiz:propio:0:0:0 1 2 1@2;octava:mitad:0:1"})
         mueve("tonica_real", "ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": True})
         # Lo que se ve en el editor es lo que suena, también con una voz del viaje a destiempo y apoyada en el acorde
-        for k, d in (("arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 1, "forma": "quintas", "voces": "quinta:bajo:4:1;raiz:bajo:0:0"}), ("arm", {**P, "cada": 1}), ("ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": False})):
+        for k, d in (("arm", {"modo": "viaje", "viaje": "0 2 3 4", "cada": 1, "forma": "quintas", "voces": "quinta:bajo:4:1;raiz:bajo:0:0"}), ("arm", {**P, "cada": 1}), ("ton", {"notas": [0, -2, 0], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": False}), ("ton", {"notas": [0, 5, 0], "escalas": ["", "menor_armonica", "frigio_dominante"], "cada": 4, "fase": 0, "modo": "cambia", "acordes": True, "anuncia": False})):
             pon(k, d)
             js("(() => { U.que = 'pista'; U.fila = 'sec0'; todo(); })()")
             quieto()
@@ -334,6 +334,38 @@ def pantalla():
         pg.select_option("#abajo select[aria-label='Combinación']", "marcha")
         quieto()
         revisa("al cambiar los acordes, la Tónica los suelta", js("S().bl.find((x) => x.id === 'tt').d.acordes") is True and pg.locator("#pausa").count() == 0)
+        # Los recorridos probados: ponen la Tónica y su armonía debajo, se recorren con ‹ › y se deshacen de una vez
+        js("(() => { cambia(() => { S().bl = []; }); nuevoB('ton'); })()")
+        quieto()
+        revisa("una Tónica nueva: de verdad, con acordes y sin anunciar", js("(() => { const d = BL().d; return d.modo === 'cambia' && d.acordes && d.anuncia === false; })()"))
+        v0 = js(todo_)
+        menu = "#abajo select[aria-label='Recorrido probado']"
+        pg.select_option(menu, "noria")
+        quieto()
+        foto("recorridos")
+        b2 = js("S().bl.map((x) => [x.k, x.a, x.b, x.d.escala || '', x.d.acordes, x.d.cada])")
+        revisa("un recorrido probado trae su armonía en un bloque del mismo largo", sorted(x[0] for x in b2) == ["arm", "ton"] and b2[0][1:3] == b2[1][1:3] and js(todo_) != v0, b2)
+        revisa("el menú lo reconoce", pg.locator(menu).input_value() == "noria" and "da la vuelta entera" in pg.locator("#abajo").inner_text())
+        pg.click("#abajo button[aria-label='Combinación siguiente: Recorrido probado']")
+        quieto()
+        revisa("‹ › pasa al que sigue, sin sumar bloques", js("BL().d.notas.join()") == "0,-2,0,-5" and js("S().bl.length") == 2, js("S().bl.length"))
+        pg.click("#undo")
+        quieto()
+        revisa("se deshace entero", js(todo_) == v0 and js("S().bl.length") == 1, js("S().bl.length"))
+        # Cada tónica con su escala: la misma casa en Hijaz solo cambia el color, y el menú reconoce el recorrido armado a mano
+        pg.select_option(menu, "velo")
+        quieto()
+        foto("escalas")
+        n_ = lambda a: set(js(f"(() => {{ const t = NOTA.indexOf(D.tema.tonica); return V[U.esc + '|sec0'].n.filter((n) => n[0] >= {a} * 96 && n[0] < {a + 7} * 96).map((n) => mod(n[1] - t, 12)); }})()"))   # noqa: E731
+        revisa("la misma tónica pasa de frigio a Hijaz: cambia la escala y no la casa", n_(0) <= {0, 1, 3, 5, 7, 8, 10} and n_(8) <= {0, 1, 4, 5, 7, 8, 10} and n_(0) != n_(8), (n_(0), n_(8)))
+        pg.select_option("#tt-e1", "menor")
+        quieto()
+        pg.select_option("#tt-n1", "5")
+        quieto()
+        revisa("a mano, nota y escala de cada tónica", js("[BL().d.notas.join(), BL().d.escalas.join()].join(' ')") == "0,5 ,menor" and pg.locator(menu).input_value() == "", js("JSON.stringify(BL().d)"))
+        pg.click("#tt-mas")
+        quieto()
+        revisa("sumar una tónica", js("BL().d.notas.length") == 3 and pg.locator("#tt-e2").count() == 1)
         # Un bloque dibujado a través de dos escenas
         js("(() => { cambia(() => { for (const e of T.escenas) e.bl = []; }); U.que = 'pista'; todo(); })()")
         quieto()

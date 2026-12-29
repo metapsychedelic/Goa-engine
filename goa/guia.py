@@ -5,7 +5,7 @@ las apoyaba en el acorde, las conducía al que viene, en el viaje daba a cada un
 pasaba por un acorde común y volvía a empezar la progresión. Aquí está eso, nota por nota y sin tocar los clips.
 
 - `cuentas`: por compás, en qué compás de su progresión va. Un clip de Tónica en modo «cambia» la hace partir en la i
-  en cada tónica nueva y, si tiene `puente`, el compás anterior va a un acorde que es de las dos (`armonia.puente`).
+  en cada tónica (o escala) nueva y, si tiene `puente`, el compás anterior va a un acorde que es de las dos (`armonia.puente`).
 - `sobre_acorde`: fuera de la i, los tiempos fuertes van a una nota del acorde y las corcheas no chocan a medio tono; la
   última nota antes de un cambio lleva al acorde que viene. Sobre la i el riff suena tal cual.
 - `voz_de_viaje`: papel, a quién sigue, desfase y movimiento contrario de cada secuencia (`conjunto.Viaje`).
@@ -26,11 +26,11 @@ def cuentas(bloques, casas):
     """[(k, puente)] por compás: `k`, los compases que lleva su progresión; `puente`: True si va al acorde común."""
     def estado(c):
         x = casas[c] if c < len(casas) else None
-        return x[1] if x and x[0]["modo"] == "cambia" else 0
+        return (x[1], x[2]) if x and x[0]["modo"] == "cambia" else (0, "")
     res, origen, previo, k = [], None, None, 0
     for c, b in enumerate(bloques):
         if b is not previo:
-            previo, k, origen = b, 0, None if estado(c) == (estado(c - 1) if c else 0) else c
+            previo, k, origen = b, 0, None if estado(c) == (estado(c - 1) if c else (0, "")) else c
         elif c and estado(c) != estado(c - 1):
             origen = c
         ini = origen if origen is not None else None
