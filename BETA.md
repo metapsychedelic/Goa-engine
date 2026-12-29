@@ -3,6 +3,12 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Sin silencios de medio compás (0.302.0)
+
+- [ ] Todos los bajos, de fábrica: ¿alguno sigue cortándose entre medio?
+- [ ] Una secuencia con densidad en 70 %: ¿respira o todavía se siente cortada?
+- [ ] Mantra y pulsos completos: ¿así van bien?
+
 ## El arpegio de tres (0.301.0)
 
 - [ ] Secuencia → Arp: pasa varias seeds. ¿Todas suenan a arpegio? ¿Alguna nota de color sobra?

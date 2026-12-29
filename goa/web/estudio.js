@@ -1091,7 +1091,7 @@ const GEN_FABRICA = {
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
     frase: 2, remate: 0.5, gestos: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
-    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, aires: 0.5, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, aires: 0, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},

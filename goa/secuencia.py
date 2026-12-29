@@ -296,10 +296,9 @@ class Secuencia:
                     bloques[q // fraseo.PASOS].append((q % fraseo.PASOS, p.get("cede", 0)))
             if self.por_grupos:
                 figura = generador.figura_de(self.seed, self.clasico.get("figura", "auto"), "psytrance")
-                # Figuras de célula fija: todas las seeds tenían el mismo ritmo; ahora cada una calla otros tiempos.
-                parte = fraseo.suena_parte(f"psy:{self.seed}", self.gestos)
+                # Figuras de célula fija: al bajar la densidad calla el tiempo entero. Al 100 % suenan completas.
                 for b, notas in enumerate(bloques):
-                    self._cortes.update({b * fraseo.PASOS + q: v / parte for q, v in fraseo.cortes_grupos(notas, f"psy:{figura}:{self.seed}").items()})
+                    self._cortes.update({b * fraseo.PASOS + q: v for q, v in fraseo.cortes_grupos(notas, f"psy:{figura}:{self.seed}").items()})
                 bloques = []
             for b, notas in enumerate(bloques):
                 semilla = f"{self.estilo}:{self.seed}" + (f":{b}" if b else "")

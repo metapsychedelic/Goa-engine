@@ -1304,8 +1304,9 @@ def variar_seed(patron, seed, lento=False, estilo="", figura=""):
     for i, p in enumerate(patron):
         q = dict(p)
         if q["suena"] and pos(i) in quitar:
-            if lento or figura in ("pulsos", "espacio", "mantra", "piano"):
-                q["suena"] = False     # las de notas largas: la seed sigue eligiendo cuáles faltan
+            # Largas y ambient: la nota anterior se estira y no queda hueco. Espacio y piano: el silencio es su dibujo.
+            if lento or figura in ("espacio", "piano"):
+                q["suena"] = False
             q["cede"] = 0.35       # con la densidad al 100 % suena; al bajarla es de las primeras en irse
         elif not q["suena"] and pos(i) in agregar:
             vecina = patron[i - 1] if patron[i - 1]["suena"] else patron[(i + 1) % len(patron)]
@@ -1954,6 +1955,8 @@ def mutar_ritmo(patron, seed, compas, probabilidad, posicion, ritmo_base):
                 nuevo[i].pop("fuente", None)
             else:
                 nuevo[i] = silencio(nuevo[i])
+    if any(p.get("hasta_otra") for p in patron):
+        return _sostenidas(nuevo)       # largas y ambient: al mover una nota, la de antes llega igual hasta la que sigue
     return nuevo
 
 

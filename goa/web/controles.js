@@ -21,7 +21,7 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
   ["pocket", "Micro-timing", 0, [[0, "En la grilla"], [1, "Pocket (±1 tick)"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // Bajos: cada seed calla otros tiempos completos, sin romper la célula del estilo (goa/fraseo.py).
-const AIRES_BAJO = ["aires", "Silencios de la seed", 0.5];
+const AIRES_BAJO = ["aires", "Silencios de la seed", 0];
 // Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos) y los silencios de la densidad
 // en otro lugar. 0 = el compás se repite igual.
 const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll"];   // el step sequencer: suena lo escrito

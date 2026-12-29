@@ -185,11 +185,11 @@ function ajustesDe(t) {
   }
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
-  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, aires: (t.control || {}).aires ?? 0.5, conversa: (t.control || {}).conversa || 0,
+  if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, aires: (t.control || {}).aires ?? 0, conversa: (t.control || {}).conversa || 0,
     nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
-  if (tipo === "bajo") { a.aires = a.aires ?? 0.5; delete a.gestos; }
+  if (tipo === "bajo") { a.aires = a.aires ?? 0; delete a.gestos; }
   else if (SIN_VIDA.includes(t.estilo)) delete a.gestos; else a.gestos = a.gestos ?? 0.5;
   if (!FIGURAS[t.estilo]) delete a.figura;
   if (t.estilo === "goapsy" || t.estilo === "biblioteca")   // la línea trae su ritmo y sus largos
@@ -598,7 +598,7 @@ const CONTROL_BEAT = [["cada", "Frase de", 4, [[2, "2 compases"], [4, "4 compase
   ["energia", "Capas", 4, [[1, "Solo bombo"], [2, "+ hats"], [3, "+ caja y percusión"], [4, "Todas"]]]];
 const LARGO_NOTA = ["gate", "Largo de nota", 0.55];
 // Bajos: cada seed calla otros tiempos completos, sin romper la célula del estilo (goa/fraseo.py).
-const AIRES_BAJO = ["aires", "Silencios de la seed", 0.5];
+const AIRES_BAJO = ["aires", "Silencios de la seed", 0];
 // Frase de 8 compases: algo distinto en cada uno (goa/generador.py, gestos) y los silencios de la densidad
 // en otro lugar. 0 = el compás se repite igual.
 const VIDA_FRASE = ["gestos", "Vida de la frase", 0.5], SIN_VIDA = ["roll"];   // el step sequencer: suena lo escrito

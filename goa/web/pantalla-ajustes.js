@@ -57,7 +57,7 @@ const NO_ACTUA = {sec: {
   fusas_frase: "goapsy psygoa psytrance/piano",
   largas: "acido ambient arpegio3 clasico goapsy largas marbles psygoa psytrance/mantra psytrance/lead psytrance/octavas rolling psytrance/pulsos",
   posicion: "goapsy psygoa psytrance/mantra psytrance/lead psytrance/lead90 psytrance/leadpsy",
-  gestos: "acido ambient euclidiano goapsy largas marbles psy_chill psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/espacio",
+  gestos: "acido ambient euclidiano goapsy largas marbles psy_chill psygoa psytrance/lead psytrance/lead90 psytrance/leadpsy psytrance/espacio psytrance/mantra psytrance/pulsos psytrance/tresillo",
   gate: "goapsy psygoa psytrance/mantra",
   armonia: "psytrance/lead psytrance/lead90 psytrance/leadpsy"}, bajo: {
   filtro_nota: "sub",
@@ -114,7 +114,7 @@ const SEC = Object.assign({}, COM, {
   caracter: ["Carácter", "", [["", "Neutro"], ["goa", "Goa"], ["fullon", "Full-on"], ["dark", "Dark"], ["progresivo", "Progresivo"]]], inercia: ["Inercia", 0, "%", "Tiende a seguir en la misma dirección"], ciclo: ["Ciclo de", 0, [[0, "Lo elige la seed"], [3, "3"], [5, "5"], [6, "6"], [7, "7"]]], variar: ["Variedad de la figura", 0, "%"], acido_estricto: ["Ácido estricto", false, "si", "Solo raíz, octava y ♭2"],
   marbles_dispersion: ["Dispersión", .5, "%"], marbles_sesgo: ["Grave ↔ agudo", .5, "%"], marbles_notas: ["Cuántas suenan", 1, "%"], arpegio: ["El arpegio", "tres", [["tres", "De tres notas"], ["variado", "Variado: de 3, 4 y 6"]], "De tres: un ciclo de tres notas que corre contra el 4/4"]});
 const BAJO = Object.assign({}, COM, {
-  aires: ["Silencios", .5, "%", "Tiempos completos que calla, distintos en cada seed"], fantasmas: ["Notas fantasma", 0, "%"], movimiento: ["Movimiento", .3, "%", "Cuánto se aleja de la raíz"], transponer: ["Transponer, grados", 0, [-7, 7]], sube: ["Notas que suben", 0, "%", "De la raíz a un paso, a la quinta y hasta la octava"], ciclo: ["Ciclo de alturas", 0, [[0, "Sin ciclo"], [5, "De 5 notas"], [7, "De 7 notas"]], "El ritmo queda igual y las notas de la raíz rotan por 5 o 7 alturas: caen distinto en cada compás"],
+  aires: ["Silencios", 0, "%", "Tiempos completos que calla, distintos en cada seed"], fantasmas: ["Notas fantasma", 0, "%"], movimiento: ["Movimiento", .3, "%", "Cuánto se aleja de la raíz"], transponer: ["Transponer, grados", 0, [-7, 7]], sube: ["Notas que suben", 0, "%", "De la raíz a un paso, a la quinta y hasta la octava"], ciclo: ["Ciclo de alturas", 0, [[0, "Sin ciclo"], [5, "De 5 notas"], [7, "De 7 notas"]], "El ritmo queda igual y las notas de la raíz rotan por 5 o 7 alturas: caen distinto en cada compás"],
   zenon: ["Nota larga", 0, "%", "En cuántas frases la mitad del penúltimo compás es una sola nota larga"], caida: ["Cuánto cae", 0, [0, 24], "Semitonos que cae esa nota, con pitch bend", "zenon"], arco: ["Arco de altura", 0, "%", "Cuántas notas de más de 2 pasos suben y vuelven, con pitch bend"], arco_alto: ["Cuánto sube", 12, [1, 24], "En semitonos", "arco"], bend_rango: ["Pitch bend del sinte", 12, [1, 24], "El rango que tiene puesto el sinte del bajo, en semitonos", "arco|caida"],
   porta: ["Portamento", false, "si", "Prende el glide del sinte (CC 65): se oye entre notas ligadas"], porta_tiempo: ["Tiempo del glide", 30, [0, 127], "CC 5", "porta"],
   filtro: ["El filtro se abre solo", false, "si", "Mueve el corte del sinte del bajo a lo largo de la escena. Si pones un filtro en Sonido, una curva o una modulación en ese control, mandan ellos"], filtro_forma: ["Cómo se mueve", "sube", [["sube", "Se abre y vuelve a partir"], ["ola", "Se abre y se cierra"]], "", "filtro"], filtro_ciclo: ["En cuánto", 32, [[4, "4 compases"], [8, "8 compases"], [16, "16 compases"], [32, "32 compases"], [64, "64 compases"]], "", "filtro"], filtro_min: ["Desde", 25, [0, 127], "", "filtro"], filtro_max: ["Hasta", 100, [0, 127], "", "filtro"], filtro_nota: ["Golpe en cada nota", .5, "%", "Cuánto salta el filtro en el ataque de cada nota", "filtro"],
@@ -126,7 +126,9 @@ const PADS = {textura: ["Textura", "acordes", [["acordes", "Acordes"], ["nota", 
   ataque: ["Al cambiar de acorde", "ligado", [["ligado", "Liga lo común"], ["reatacar", "Ataca todo"]]], rasgueo: ["Entrada escalonada", 1, [0, 24], "Pulsos entre voz y voz"], velocidad: ["Fuerza", 80, [1, 127]]};
 const cual = (r) => { const c = r.control || {}, e = r.estilo; return e === "clasico" ? "clasico/" + (c.figura || "auto") : e !== "psytrance" ? (e === "biblioteca" ? "goapsy" : e) : c.figura === "melodia" ? "psytrance/lead" + ({noventa: "90", psy: "psy"}[c.lead_tipo] || "") : "psytrance/" + (c.figura || "auto"); };
 const MEDIDAS = ["auto", "riff", "rafaga", "octavas", "mantra", "piano", "lead", "lead90", "leadpsy", "descenso"];
-const actua = (t, k, r) => { const l = ((NO_ACTUA[t] || {})[k] || "").split(" "), c = cual(r), [e, g] = c.split("/"); return !(l.includes(c) || l.includes(e) || (e === "psytrance" && !MEDIDAS.includes(g) && l.includes("psytrance/auto"))); };
+// Estos bajos no dejan lugar para una nota fantasma mientras suenen completos: aparece al bajar la densidad o con «Silencios».
+const LLENOS = "rolling fullon chillgressive goa90_303 goa90_capas goa90_alta".split(" ");
+const actua = (t, k, r) => { if (t === "bajo" && k === "fantasmas" && LLENOS.includes(r.estilo) && (r.dens ?? 100) >= 100 && !(r.control || {}).aires) return false; const l = ((NO_ACTUA[t] || {})[k] || "").split(" "), c = cual(r), [e, g] = c.split("/"); return !(l.includes(c) || l.includes(e) || (e === "psytrance" && !MEDIDAS.includes(g) && l.includes("psytrance/auto"))); };
 const escrita = (r) => r.estilo === "roll" && !!(r.extra || {}).pasos;
 
 // Un control a partir de su ficha. Lo que depende de otro apagado se ve, pero en gris.

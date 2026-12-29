@@ -103,7 +103,7 @@ def main():
     for estilo in ("goa90", "goa90_var", "goa90_mezcla", "goa90_lsd", "goa90_303", "goa90_capas", "goa90_grave", "goa90_alta", "rolling", "offbeat", "trote"):
         llenas = bajo(estilo, SEEDS[0], aires=0.0)
         ritmos[estilo] = [bajo(estilo, s) for s in SEEDS[:20]]
-        todo &= ok(len(set(ritmos[estilo])) >= 18, f"bajo {estilo}: {len(set(ritmos[estilo]))} ritmos en 20 seeds")
+        todo &= ok(len(set(ritmos[estilo])) >= 12, f"bajo {estilo}: {len(set(ritmos[estilo]))} ritmos en 20 seeds")
         if estilo in ("goa90", "rolling", "offbeat", "trote"):
             enteros = all({p for p in r if p // 4 == g} in (set(), {p for p in llenas if p // 4 == g}) for d in (1.0, 0.6)
                           for r in (bajo(estilo, s, densidad=d) for s in SEEDS[:8]) for g in range(32))
@@ -111,9 +111,30 @@ def main():
     todo &= ok(all(min(r) // 4 == 0 and all(any(p // 16 == c for p in r) for c in range(8)) for r in ritmos["goa90"]), "bajo goa90: ningún compás queda vacío")
     todo &= ok(sum({p // 4 for p in a} == {p // 4 for p in b} for a, b in zip(ritmos["goa90"], ritmos["rolling"])) <= 1, "la misma seed no calla igual en Goa 90 y en rolling")
     todo &= ok(bajo("goa90", SEEDS[1], densidad=0.5) <= bajo("goa90", SEEDS[1], densidad=0.8) <= bajo("goa90", SEEDS[1]), "bajo: subir la densidad solo agrega")
-    for figura in ("pulsos", "mantra", "tresillo"):
-        rs = {frozenset(n[0] // 6 for n in notas("psytrance", s, figura=figura)) for s in SEEDS[:20]}
-        todo &= ok(len(rs) >= 16, f"psytrance {figura}: {len(rs)} ritmos en 20 seeds")
+    # Medio compás vacío suena a falla: nadie lo abre sin que se lo pidan (0.302.0). Hasta la 0.301 esta prueba exigía lo contrario.
+    def vacio(ns):
+        """El tramo más largo sin ninguna nota sonando, en pasos."""
+        peor = fin = 0
+        for t, _, _, d in sorted(ns):
+            peor, fin = max(peor, t - fin), max(fin, t + d)
+        return max(peor, 768 - fin) / 6
+    from goa import bajo as motor_bajo, obra
+    for estilo in motor_bajo.ESTILOS:
+        aj = {**obra.ajustes_de("bajo", obra.receta_nueva("bajo", estilo), "bajo"), "remates": False}
+        fijo = estudio.capturar(fabrica_bajo, "bajo", 8, None, {**aj, "seed": SEEDS[0]}, {"tonica": "F", "escala": "frigio"}, 0, pura=True)["notas"]
+        todo &= ok(vacio(fijo) <= 3.5, f"bajo {estilo} de fábrica: el silencio más largo es de {vacio(fijo):.1f} pasos")
+        if estilo in ("rolling", "fullon", "galope", "goa90", "goa90_303", "saltado", "chillgressive"):
+            peor = max(vacio(estudio.capturar(fabrica_bajo, "bajo", 8, None, {**aj, "seed": s, "densidad": 0.6}, {"tonica": "F", "escala": "frigio"}, 0, pura=True)["notas"]) for s in SEEDS[:12])
+            todo &= ok(peor < 7, f"bajo {estilo} al 60 %: nunca calla dos tiempos seguidos ({peor:.1f} pasos)")
+    figuras = [("rolling", {}), ("galope", {}), ("arpegio3", {}), ("acido", {}), ("psy_chill", {}), ("euclidiano", {}), ("marbles", {})]
+    figuras += [("clasico", {"figura": f}) for f in generador.FIGURAS] + [("psytrance", {"figura": f}) for f in generador.FIGURAS_PSY if f not in ("melodia", "piano", "espacio")]     # su silencio es por diseño (REGLAS.md)
+    for estilo, x in figuras:
+        peor = max(vacio(notas(estilo, s, **x)) for s in SEEDS[:20])
+        todo &= ok(peor <= 6, f"{estilo} {x.get('figura', '')}: al 100 % el silencio más largo es de {peor:.1f} pasos")
+    for estilo, x in (("rolling", {}), ("arpegio3", {}), ("clasico", {"figura": "pedal"}), ("galope", {}), ("psytrance", {"figura": "riff"})):
+        for d in (0.8, 0.6):
+            peor = max(vacio(notas(estilo, s, densidad=d, **x)) for s in SEEDS[:20])
+            todo &= ok(peor < 7, f"{estilo}: al {d:.0%} el silencio más largo es de {peor:.1f} pasos")
     for posicion in ("offbeat",):
         mudos = [callados(notas("rolling", s, posicion=posicion)) for s in SEEDS]
         todo &= ok(all(fijos(m) <= {0, 4, 8, 12} for m in mudos), f"rolling {posicion}: solo calla en los bombos")

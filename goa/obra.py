@@ -349,13 +349,13 @@ def ajustes_de(tipo, r, motor):
         extra.pop("pasos")
         return {"estilo": "roll", "posicion": "todos", **extra, **({"densidad": dens} if dens < 1 else {})}
     if tipo == "sec" and motor == "bajo":
-        return {"estilo": r["estilo"], "densidad": dens, "gate": c.get("gate", 0.55), "aires": c.get("aires", 0.5), "conversa": c.get("conversa", 0),
+        return {"estilo": r["estilo"], "densidad": dens, "gate": c.get("gate", 0.55), "aires": c.get("aires", 0), "conversa": c.get("conversa", 0),
                 "nota_uno": bool(c.get("nota_uno")), "nota_uno_vel": c.get("nota_uno_vel") or 90}
     a = {**extra, **c, "estilo": r["estilo"], "densidad": dens}
     a.pop("seed", None)
     if tipo == "bajo":
         a.pop("remate_final", None)                  # lo lee `con_cierres`; el motor no lo conoce
-        a.setdefault("aires", 0.5)
+        a.setdefault("aires", 0.0)
         a.pop("gestos", None)
     elif r["estilo"] == "roll":
         a.pop("gestos", None)

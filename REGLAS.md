@@ -1,0 +1,21 @@
+# Reglas del sonido (decididas por el usuario)
+
+Lo que ya se decidió de oído. Ningún cambio las rompe sin preguntarle antes. Cada una dice qué prueba la cuida:
+si una prueba pide lo contrario de una regla, la que está mal es la prueba.
+
+| Regla | La cuida |
+|---|---|
+| **Nada abre medio compás de silencio por su cuenta**, ni en bajos ni en secuencias. De fábrica «Silencios» va en 0. Al bajar la densidad, el hueco no pasa de un tiempo mientras quede otra nota que sacar. | `pruebas/silencios.py` |
+| **Estilos con silencio por diseño: no se rellenan.** Lead Psy, Lead 90s «Locura», psytrance espacio y piano, los especialistas de Gemini, zenon y dub. | `herramientas/comparar.py` |
+| **El arpegio es de tres notas**, también cuando muta. «Variado» queda como opción. | `pruebas/arpegio.py` |
+| **Los remates cierran cada frase de la escena**, con cualquier largo de patrón. | `pruebas/modulo_bajo.py`, `pruebas/cierres_sec.py` |
+| **Los adornos (Hijaz y demás) no cambian el tono** de la secuencia. | `pruebas/cierres_sec.py` |
+| **Lo que cambia con el tiempo sigue cambiando** con patrones cortos: mutación, vida de la frase, Déjà vu, filtros propios. | `pruebas/evolucion_app.py` |
+| **La armonía mueve todo junto**, no solo el pad. «Anuncia» viene apagado. | `pruebas/armonia_pantalla.py`, `pruebas/armonia_app.py` |
+| **«Oscuro y misterioso» en la tónica** es que cada paso suene más grave hasta llegar a la original. | `pruebas/tonicas.py` |
+| **Sumar un sonido al beat nunca quita** notas de otro. | pruebas del motor de beats |
+| **No se pierden funciones** al rediseñar, y cada control está en un solo lugar y muestra lo que de verdad suena. | `pruebas/secuencias.py`, `pruebas/controles_pantalla.py` |
+| **Lo nuevo va solo a la beta** (`develop/yantra-2`), nunca a `main`. | la rutina de `CLAUDE.md` |
+
+Oído y aceptado: el ácido de hoy le suena similar al antiguo (29-12-2026).
+Por decidir de oído: Goa ciclo, psytrance octavas, marbles y la energía del bajo en las partes calmas (ver `ESTADO.md`, 0.301.1).
