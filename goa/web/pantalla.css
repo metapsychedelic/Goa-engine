@@ -146,3 +146,11 @@ body.sin #tema,body.sin #fijo,body.sin #div,body.sin #abajo,body.sin #m-escena,b
 .son{display:grid;grid-template-columns:112px minmax(0,1fr) minmax(0,1fr) 108px 30px 30px 30px;gap:4px 8px;align-items:center;min-height:31px;font-size:13px}.son.cabeza{min-height:22px}.son>button:first-child{min-height:27px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}.son select{min-height:27px;background:var(--panel);width:100%}
 .rg{display:grid;grid-template-columns:minmax(0,1fr) 28px;gap:6px;align-items:center}.rg input{width:100%}.rg output{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:560px){.son{grid-template-columns:repeat(2,minmax(0,1fr)) 42px 42px 42px}.son>button:first-child{grid-column:1/2}.son .rg{grid-row:2}.son .rg:nth-child(2){grid-column:1/2}.son .rg:nth-child(3){grid-column:2/-1}.son.cabeza{display:none}}
+
+/* El molde de la batería: 4 sonidos por 16 pasos */
+.mol{display:grid;grid-template-columns:64px repeat(16,minmax(0,1fr));gap:3px;align-items:center;margin-bottom:3px;font-size:13px}.mol>span{color:var(--mut)}
+.mol .mp{min-height:27px;min-width:0;padding:0;background:var(--panel);border-color:var(--line)}.mol .mp.uno{border-color:var(--line2)}.mol .mp:nth-child(4n+2):not(:nth-child(2)){margin-left:3px}
+.mol .mp.f1{background:color-mix(in srgb,var(--acc) 28%,var(--panel))}.mol .mp.f2{background:color-mix(in srgb,var(--acc) 62%,var(--panel))}.mol .mp.f3{background:var(--acc);box-shadow:inset 0 0 0 2px var(--ink)}
+@media(max-width:560px){.mol{grid-template-columns:repeat(8,minmax(0,1fr))}.mol>span{grid-column:1/-1}.mol .mp{min-height:42px}}
+.pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:4px 26px;margin-top:6px}.pad{align-content:start;display:grid;grid-template-columns:30px minmax(0,1fr) 28px 56px 28px 150px 30px;gap:4px 6px;align-items:center;min-height:31px;font-size:13px}.pad input,.pad select{min-height:27px;background:var(--panel);width:100%;min-width:0}.pad .dup{grid-column:2/-1;color:var(--mano)}
+@media(max-width:560px){.pad{grid-template-columns:42px minmax(0,1fr) 42px 56px 42px}.pad select{grid-column:2/5}.pad .mini,.pad input,.pad select{min-height:42px}}

@@ -15,6 +15,7 @@ si una prueba pide lo contrario de una regla, la que está mal es la prueba.
 | **La armonía mueve todo junto**, no solo el pad. «Anuncia» viene apagado. | `pruebas/armonia_pantalla.py`, `pruebas/armonia_app.py` |
 | **«Oscuro y misterioso» en la tónica** es que cada paso suene más grave hasta llegar a la original. | `pruebas/tonicas.py` |
 | **Sumar un sonido al beat nunca quita** notas de otro. | pruebas del motor de beats |
+| **Lo escrito en el molde de la batería no se borra ni se mueve**: las capas solo suman o cambian la fuerza. | `pruebas/molde.js` |
 | **Los beats de las familias vienen puros**, sin remates, fills ni crash: eso lo pone Yantra. «Con remates» queda como opción. | `pruebas/estudio.py`, `pruebas/pantalla_mas.py` |
 | **No se pierden funciones** al rediseñar, y cada control está en un solo lugar y muestra lo que de verdad suena. | `pruebas/secuencias.py`, `pruebas/controles_pantalla.py` |
 | **Lo nuevo va solo a la beta** (`develop/yantra-2`), nunca a `main`. | la rutina de `CLAUDE.md` |

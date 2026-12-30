@@ -15,7 +15,7 @@ from pathlib import Path
 log = logging.getLogger("goa")
 CARPETA = "beta"
 # Lo que sirve igual en las dos: tus MIDIs, grooves y nombres de sonidos.
-BIBLIOTECAS = ("biblioteca.json", "beats_libreria.json", "bancos_circuit.json", "patches_circuit.json", "estructuras.json")
+BIBLIOTECAS = ("biblioteca.json", "beats_libreria.json", "bancos_circuit.json", "kit_mc.json", "patches_circuit.json", "estructuras.json")
 
 
 def _copiar(origen, destino):

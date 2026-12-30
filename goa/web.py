@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
@@ -106,6 +106,7 @@ class Contexto:
         plantillas.ubicar(Path(ruta_config).resolve().parent)   # estructuras.json (del editor), también
         estudio.ubicar(Path(ruta_config).resolve().parent)      # estudio.json (Yantra Estudio), también
         libreria_beats.ubicar(Path(ruta_config).resolve().parent)   # beats_libreria.json (los grooves de tus loops)
+        kit_mc.ubicar(Path(ruta_config).resolve().parent)           # kit_mc.json (a qué pad va cada sonido de la MC-101)
         banco_circuit.ubicar(Path(ruta_config).resolve().parent)    # bancos_circuit.json (nombres de samples por pack)
         patches_circuit.ubicar(Path(ruta_config).resolve().parent)  # patches_circuit.json (los patches de tu pack)
         calculo.ubicar(Path(ruta_config).resolve().parent)          # los procesos de cálculo leen los mismos archivos
@@ -504,7 +505,7 @@ def crear_servidor(ctx, puerto):
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
                                 "viajes": [{k: x.get(k) for k in ("nombre", "seccion", "viaje", "cada", "pads", "camino", "escala", "voces", "cromatico")} for x in conjunto.PRESETS],
                                 "formas_pad": list(conjunto.PADS),
-                                "fills": beats.FILLS,
+                                "fills": beats.FILLS, "kit_mc": kit_mc.leer(),
                                 "muestras": [[n, nombre] for n, nombre in enumerate(banco_circuit.nombres((ctx.estudio.arreglo or {}).get("banco")))],
                                 "bancos": banco_circuit.todos(), "banco_defecto": banco_circuit.POR_DEFECTO,
                                 "kit_yantra": [int((cfg.get("bateria") or {}).get(f"sample_d{k}", -1)) for k in (1, 2, 3, 4)],
@@ -823,6 +824,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/probar_filtro": self._probar_filtro,
                 "/api/estudio/nota": self._estudio_nota,
                 "/api/estudio/midi": self._estudio_midi,
+                "/api/estudio/kit_mc": self._kit_mc,
                 "/api/estudio/instrumento": self._estudio_instrumento,
                 "/api/estudio/tocado": self._estudio_tocado,
                 "/api/estudio/tocado/clip": self._estudio_tocado_clip,
@@ -2679,6 +2681,11 @@ def crear_servidor(ctx, puerto):
                     out[m]["modula"] = goapsy.modula(seed, aj, cfg["secuencia"][int(m[3:])]["salida"])
             self._json({"pistas": out})
 
+        def _kit_mc(self, datos):
+            """A qué pad de la MC-101 va cada sonido, su nombre y su papel: {pads, nombres, papeles}."""
+            with ctx.candado:
+                self._json({"ok": True, "kit_mc": kit_mc.guardar(datos)})
+
         def _estudio_nota(self, datos):
             """El editor de clips: suena una nota corta en la máquina de la pista (al ponerla o moverla)."""
             with ctx.candado:
@@ -2687,6 +2694,8 @@ def crear_servidor(ctx, puerto):
                     raise ValueError("Esa pista no tiene máquina")
                 nota, vel = max(0, min(127, int(datos.get("nota", 60)))), max(1, min(127, int(datos.get("vel", 100))))
                 salida, canal = p["salida"], int(p["canal"]) - 1
+                if p.get("tipo") == "kit" and not datos.get("directo"):
+                    nota = kit_mc.pad(nota)
                 ctx.motor._enviar_crudo(salida, "note_on", canal, nota, vel)
             ms = max(40, min(1000, int(datos.get("ms", 180))))
 

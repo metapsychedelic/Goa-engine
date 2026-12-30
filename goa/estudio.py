@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import delay_circuit, fx_circuit
+from . import kit_mc, delay_circuit, fx_circuit
 from . import conjunto, guia
 from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 from . import goapsy
@@ -2982,6 +2982,22 @@ class Estudio:
         self.reponer_delay = True    # en el primer pulso: el delay completo, partas donde partas
         self.corriendo = True
 
+    def _al_pad(self, enviar):
+        """Las notas de la batería de la MC-101 salen al pad que elegiste para cada sonido (goa/kit_mc.py)."""
+        abiertos = self.__dict__.setdefault("pads_abiertos", {})
+        if getattr(enviar, "al_pad", False) or not (kit_mc.leer()["pads"] or abiertos):
+            return enviar
+        kits = {(p.get("salida"), p.get("canal", 0) - 1) for p in (self.arreglo or {}).get("pistas", []) if p.get("tipo") == "kit"}
+
+        def manda(salida, tipo, canal, a, b):
+            if tipo == "note_on" and (salida, canal) in kits:
+                abiertos[(salida, canal, a)] = a = kit_mc.pad(a)
+            elif tipo == "note_off":                      # se suelta el pad que se tocó, aunque lo hayas cambiado entremedio
+                a = abiertos.pop((salida, canal, a), a)
+            return enviar(salida, tipo, canal, a, b)
+        manda.al_pad = True
+        return manda
+
     def _abrir_filtros(self, enviar):
         """Lo que el filtro grupal dejó cerrado vuelve a abierto (Stop, salto del loop, clip borrado)."""
         movidos = getattr(self, "filtro_movido", {})
@@ -2997,6 +3013,7 @@ class Estudio:
             self.mod_movido[(salida, canal, cc)] = v
 
     def soltar(self, enviar):
+        enviar = self._al_pad(enviar)
         self._abrir_filtros(enviar)
         movidos = getattr(self, "mod_movido", {})      # modulación y curvas: a su reposo
         for (salida, canal, cc), v in movidos.items():
@@ -3011,6 +3028,7 @@ class Estudio:
     def soltar_lo_quitado(self, enviar):
         """Después de cambiar el arreglo: apaga solo las notas que ya no deberían estar sonando aquí
         (borradas, movidas, calladas); las demás siguen y terminan donde diga el arreglo nuevo."""
+        enviar = self._al_pad(enviar)
         self._abrir_filtros(enviar)      # si el clip de filtro sigue ahí, vuelve a cerrar en el próximo paso
         for clave, v in list(getattr(self, "mod_movido", {}).items()):
             if clave in self.reposos:
@@ -3040,6 +3058,7 @@ class Estudio:
             enviar(salida, "pitchwheel", canal, 0, 0)
 
     def stop(self, enviar):
+        enviar = self._al_pad(enviar)
         if self.sampler is not None:
             self.sampler.callar()
         if self.grabando:
@@ -3049,6 +3068,7 @@ class Estudio:
 
     def tick(self, enviar):
         """Un pulso del reloj (24 por negra)."""
+        enviar = self._al_pad(enviar)
         if not self.corriendo:
             return
         ahora = time.monotonic()

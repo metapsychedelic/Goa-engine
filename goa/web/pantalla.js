@@ -571,7 +571,7 @@ async function refresca() {
   servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena, fb: JSON.stringify(D.fb)}; recuerdaPistas(D.pistas); asegura(); todo(); return true;
 }
 async function cargar() {
-  D = await api("/api/obra"); E = E || await api("/api/estudio"); T = D.obra; V = {}; F = null; NE = [];
+  D = await api("/api/obra"); if (!E) { E = await api("/api/estudio"); Controles.ponKit(E.kit_mc); } T = D.obra; V = {}; F = null; NE = [];
   servidor = {tema: JSON.stringify(D.tema), aprender: JSON.stringify(D.aprender), energia_suena: D.energia_suena, fb: JSON.stringify(D.fb)}; recuerdaPistas(D.pistas);
   if (!T) return Paneles.inicio();
   for (const e of T.escenas) { e.q = e.q || {}; e.on = e.on || {}; e.bl = e.bl || []; }

@@ -3,6 +3,15 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## El molde de la batería (0.305.0)
+
+- [ ] Batería → Molde → Partir de «Clásico»: ¿suena tal cual lo que se ve?
+- [ ] Prende las capas de a una: ¿los acentos y los ghosts se sienten naturales en la Circuit? ¿Muy fuertes o muy suaves?
+- [ ] Ghosts al 40 % de fuerza: ¿se oyen suaves y por debajo de la caja? ¿Mejor en la caja o el rim de la MC-101?
+- [ ] Batería → Máquinas → Tu MC-101: ▶ y ‹ › en Shaker hasta oír el shaker. ¿Los demás pads son los que dicen?
+- [ ] «MC-101 encima» con rim, shaker y ride: ¿acompaña o ensucia?
+- [ ] 16 y 32 compases: ¿cambia lo suficiente sin perder el molde?
+
 ## Densidad que solo saca notas (0.304.0)
 
 - [ ] Bajo y secuencia al 80, 70 y 50 %: ¿se sienten más livianos sin que aparezca un ritmo de cortes?

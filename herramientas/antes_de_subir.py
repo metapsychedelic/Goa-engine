@@ -13,7 +13,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 MOTOR = ("silencios", "arpegio", "ancla", "bajo", "clasico", "lead", "goapsy", "psygoa", "zenon", "mutaciones", "dejavu", "evolucion_app",
-         "cierres_sec", "armonia_app", "tonicas", "combinaciones", "conversa", "vinculo", "director", "pureza", "simular", "huella_sonora")
+         "cierres_sec", "armonia_app", "tonicas", "combinaciones", "conversa", "vinculo", "director", "pureza", "kit_mc", "simular", "huella_sonora")
 ESTUDIO = ("obra", "estudio", "taller", "transiciones", "mezcla", "modulacion", "modula_escena", "clips", "energia_estudio")
 PANTALLA = ("modulo_bajo", "armonia_pantalla", "pantalla")
 LARGAS = ("secuencias", "pantalla_mas", "controles_pantalla", "obra_web")

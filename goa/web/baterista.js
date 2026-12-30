@@ -94,7 +94,7 @@
     pocket: {n: "Engranaje con pocket", g: "fino", firma: "swing|galope ciclo|cruza poco|swing contra|poco contra|clave|pregunta clave", mas: 0.6, guia: "roto", celdas: "goa tres", ciclo: 1, aire: 0.2, fino: true},
     idm: {n: "IDM roto", g: "fino", firma: "roto|cinco|rafaga ciclo|tarde poco|tres poco|tres cola|roto|pregunta clave", mas: 0.7, guia: "roto", celdas: "cruza tres", ciclo: 0.7, aire: 0.35, fino: true}};
   const ROLES = {estilo: "Del estilo", llano: "Llano", acompana: "Acompaña", contesta: "Contesta", acento: "Acento", adorno: "Adorno"};
-  const NOMBRE_PAPEL = Object.assign({bombo: "Bombo", caja: "Caja", forma: "Marca la forma"}, ROLES);
+  const NOMBRE_PAPEL = Object.assign({bombo: "Bombo", caja: "Caja", forma: "Marca la forma", molde: "Tu molde"}, ROLES);
   const ROL_DE = {hat: "estilo", shaker: "estilo", capa: "estilo", ride: "estilo", perc: "estilo", perc2: "contesta", tom: "contesta", pandereta: "contesta", fx: "adorno", crash: "forma"};
   // El hat de la MC-101 va encima del de la Circuit: por defecto acompaña.
   const rolDe = (x, aj) => (x.papel === "bombo" || x.papel === "caja" || x.papel === "crash" ? {crash: "forma"}[x.papel] || x.papel : ROLES[(aj || {}).rol] ? aj.rol : x.papel === "hat" && /^m/.test(x.id) ? "acompana" : ROL_DE[x.papel] || "contesta");
@@ -295,10 +295,11 @@
     const o = Object.assign({}, DEFECTO, opciones), E = ESTILOS[o.estilo] || ESTILOS.goa, total = o.compases * 16, ajustes = o.ajustes || {}, fijas = o.fijas || {}, propias = new Map(o.propias || []);
     o.seeds = Object.assign({base: "0", bombo: "0", caja: "0"}, o.seeds);
     o.cada = Math.max(1, Math.min(o.compases, o.cada));
-    const guia = hacerGuia(o, E, dado(o.seeds.base, o.estilo, "base")), notas = {}, papeles = {}, cuenta_ = {};
+    // Con molde (goa/web/molde.js) la guía y los roles de partida vienen dados.
+    const guia = Array.isArray(o.guia) ? new Map([...Array(total).keys()].filter((p) => o.guia[p % 16]).map((p) => [p, o.guia[p % 16]])) : hacerGuia(o, E, dado(o.seeds.base, o.estilo, "base")), notas = {}, papeles = {}, cuenta_ = {};
     for (const x of o.sonidos) {
       if (!NIVEL[x.papel] || NIVEL[x.papel] > o.energia) continue;
-      const aj = ajustes[x.id] || {}, rol = papeles[x.id] = rolDe(x, aj), suya = propias.get(x.id);
+      const aj = ajustes[x.id] || {}, rol = papeles[x.id] = o.roles && o.roles[x.papel] && !ROLES[aj.rol] ? o.roles[x.papel] : rolDe(x, aj), suya = propias.get(x.id);
       if (fijas[x.id]) { notas[x.id] = fijas[x.id].filter(([t]) => t < total * 6).map((n) => n.slice()); continue; }
       if (rol === "forma") { notas[x.id] = Array.from({length: Math.ceil(o.compases / 8)}, (_, i) => [i * 768, 104, 4]); continue; }
       const golpes = rol === "bombo" || rol === "caja" ? tambor(x, rol, aj, suya) : linea(x, rol, aj, suya);

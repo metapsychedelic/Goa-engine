@@ -11,7 +11,10 @@ const SONIDOS = [["Bombo", 36, "bombo"], ["Rim", 37, "perc"], ["Caja", 38, "caja
 // Las 4 Drums de la Circuit (canal 10): el beat principal.
 const CIRCUIT = [["Drum 1 · Bombo", 60, "bombo"], ["Drum 2 · Caja", 62, "caja"], ["Drum 3 · Hat", 64, "hat"], ["Drum 4 · Capa", 65, "capa"]];
 const PAPEL_SUELTO = {49: "crash", 60: "fx", 62: "fx"};     // en la MC-101, lo que no tiene papel de ritmo
-const papelDe = (d, n, papel) => (d === "m" && PAPEL_SUELTO[n]) || papel;
+const FABRICA = SONIDOS.map((x) => x.slice());
+let KIT = {pads: {}, nombres: {}, papeles: {}};                  // tu MC-101 (goa/kit_mc.py): el pad, el nombre y el papel de cada sonido
+function ponKit(k) { KIT = Object.assign({pads: {}, nombres: {}, papeles: {}}, k); SONIDOS.forEach((x, i) => { x[0] = KIT.nombres[x[1]] || FABRICA[i][0]; }); }
+const papelDe = (d, n, papel) => (d === "m" && (KIT.papeles[n] || PAPEL_SUELTO[n])) || papel;
 const ROLLS = {r2: ["Roll ×2", [[0, 82], [3, 100]]], r3: ["Roll ×3", [[0, 70], [2, 86], [4, 102]]],
   r4: ["Roll largo · 2 pasos", [0, 3, 6, 9].map((t, i) => [t, 62 + i * 14])], r8: ["Subida · 4 pasos", [...Array(8).keys()].map((i) => [i * 3, 38 + i * 11])]};
 const FIGURAS = {clasico: "figura_clasico", psytrance: "figura_psy"};
@@ -233,15 +236,19 @@ function opcionesBeat(b, compases) {
 }
 // Una idea nueva (se aleja de las `antes`), o la misma con otros ajustes. Devuelve {c, m}: los golpes de cada máquina.
 function ideaBeat(b, compases, antes = []) {
+  if (conMolde(b)) { Molde.otra(b.molde); if (!b.molde.capas.mc.lock) b.propias = []; b.seeds = b.seeds && b.seeds.base ? b.seeds : Baterista.semillas(); return; }
   const o = opcionesBeat(b, compases);
   b.propias = [];
   b.seeds = Baterista.idea(o, antes.filter((x) => x && x.seeds && x.seeds.base).slice(-3).reverse().map((x) => Baterista.componer(Object.assign({}, o, {seeds: x.seeds, propias: x.propias || [], estilo: x.partida || o.estilo}))));
 }
+// El molde (goa/web/molde.js): si está puesto, el beat sale de lo escrito y sus capas, y el estilo no actúa.
+const conMolde = (b) => !!(b && b.molde && b.molde.on);
+const armar = (b, compases) => { const o = opcionesBeat(b, compases); return conMolde(b) ? Molde.componer(b.molde, o) : Baterista.componer(o); };
 function componer(b, compases) {
   if (!b.seeds || !b.seeds.base) ideaBeat(b, compases);
-  const g = Baterista.componer(opcionesBeat(b, compases)), res = {c: [], m: []}, c = b.control || {}, cada = Math.min(compases, c.cada || 4), sw = c.swing || 0;
+  const g = armar(b, compases), res = {c: [], m: []}, c = b.control || {}, cada = Math.min(compases, c.cada || 4), sw = c.swing || 0;
   for (const d of ["c", "m"]) for (const [, n, papel] of MAQ[d]) {
-    if (b.off[d].includes(n)) continue;
+    if (b.off[d].includes(n) && !(conMolde(b) && Molde.vozGhost(b.molde) === `${d}:${n}` && d === "m")) continue;   // los ghosts van donde elegiste
     let xs = (g.notas[`${d}:${n}`] || []).map(([t, v, dur]) => [t, n, v, dur]);
     const capa = (b.capas || {})[`${d}:${n}`];
     if (capa) xs = Ritmo.transformar(xs, papel || "perc", compases, Object.assign({}, capa, {nota: n, cada}), sw, c.humano ?? 0.3);
@@ -251,16 +258,22 @@ function componer(b, compases) {
   return res;
 }
 // Qué rol y cuántos golpes en 2 compases lleva cada sonido encendido: {papeles, cuantos: {id: [golpes, máximo, mínimo]}}.
-const detalle = (b, compases) => (b.seeds && b.seeds.base ? Baterista.componer(opcionesBeat(b, compases)) : {papeles: {}, cuantos: {}});
+const detalle = (b, compases) => (b.seeds && b.seeds.base ? armar(b, compases) : {papeles: {}, cuantos: {}});
 // Otro estilo, sin tocar lo que ajustaste: `b.tuyo` guarda qué moviste a mano (densidad, control.swing, caracter.caja…).
 function ponEstilo(b, id) {
   const g = grooveDe(id), t = b.tuyo || {}, mio = (k) => Object.fromEntries(Object.entries(b[k] || {}).filter(([x]) => t[`${k}.${x}`]));
   for (const k of ["densidad", "sincopa", "frase", "estilo", "quiebre"]) if (t[k]) g[k] = b[k];
   for (const k of ["control", "caracter"]) g[k] = Object.assign({}, g[k], mio(k));
+  if (conMolde(b)) b.molde.on = false;      // elegir un estilo guarda el molde: se vuelve a poner en su página
   return Object.assign(b, g);
 }
 // Otra seed para un solo sonido: los demás no se mueven.
 function otraVoz(b, compases, d, n) {
+  if (conMolde(b)) {                                              // en la Circuit cambia la seed de la capa que viste ese sonido
+    const id = `${d}:${n}`, k = {"c:60": "bombo", "c:62": "ghosts", "c:64": "acentos"}[id], antes = JSON.stringify(componer(b, compases));
+    for (let i = 0; i < 6 && JSON.stringify(componer(b, compases)) === antes; i++) { if (k) b.molde.capas[k].seed = Molde.nuevaSeed(); else if (d === "m") b.propias = [...(b.propias || []).filter((x) => x[0] !== id), [id, Molde.nuevaSeed()]]; }
+    return JSON.stringify(componer(b, compases)) !== antes;
+  }
   const o = opcionesBeat(b, compases), yo = o.sonidos.find((x) => x.id === `${d}:${n}`), suena = Baterista.componer(o);
   if (!yo) return false;
   const ids = ["bombo", "caja"].includes(yo.papel) ? o.sonidos.filter((x) => x.papel === yo.papel).map((x) => x.id) : [yo.id];   // bombo y caja van doblados en las dos máquinas
@@ -270,5 +283,5 @@ function otraVoz(b, compases, d, n) {
   return cuanto > 0;
 }
 return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT,
-  SONIDOS, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ponEstilo, detalle, ritmoDe, caracterDe, ideaBeat, componer, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
+  SONIDOS, FABRICA, PAPEL_SUELTO, papelDe, ponKit, kit: () => KIT, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ponEstilo, detalle, ritmoDe, caracterDe, ideaBeat, componer, conMolde, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
 })();
