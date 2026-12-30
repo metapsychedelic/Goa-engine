@@ -207,7 +207,7 @@ const recuerdaPistas = (ps) => { servidor.pistas = Object.fromEntries(ps.map((p)
 function recibe(r) {
   Object.assign(V, r.suena || {});
   if (porBajo && porBajo.esc === S().id) { const {q} = porBajo; porBajo = null; if (Q(S(), "bat") === q && q.r.bat && !q.r.lib) { oyeBajo(q.r.bat, 0, S().compases * 16, true); componBat(q); pendiente = true; todo(); } }
-  if (r.foco && r.foco.escena === U.esc && r.foco.fila === U.fila && !G) { F = r.foco; leeNotas(); }
+  if (r.foco && r.foco.escena === U.esc && r.foco.fila === U.fila && !G) { const pj = JSON.stringify((F || {}).pareja || 0); F = r.foco; leeNotas(); if (JSON.stringify(F.pareja || 0) !== pj && U.pag.sec === "pareja") setTimeout(() => Paneles.pintar(), 0); }
   if (!G) pintaElegidas();
   pinta();
 }

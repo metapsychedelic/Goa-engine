@@ -1,6 +1,6 @@
 """Motor generativo Goa para Raspberry Pi."""
 
-__version__ = "0.306.0"
+__version__ = "0.307.0"
 
 
 def _red_de_seguridad():

@@ -2033,7 +2033,7 @@ def crear_servidor(ctx, puerto):
             if foco:
                 with ctx.candado:
                     cfg = ctx.config
-                res["foco"] = {"escena": foco[0], "fila": foco[1], "notas": hecho["crudas"], "mapa": obra.mapa(listo["obra"], listo, foco[0], foco[1], cfg)}
+                res["foco"] = {"escena": foco[0], "fila": foco[1], "notas": hecho["crudas"], "pareja": hecho["colores"].get(foco), "mapa": obra.mapa(listo["obra"], listo, foco[0], foco[1], cfg)}
             return res
 
         def _obra_guardar(self, datos):
@@ -2143,7 +2143,7 @@ def crear_servidor(ctx, puerto):
             madre = hecho["hechas"].get(donde) or hecho["calladas"].get(donde) or []
             hecha = hecho["obra"]
             esc = next((e for e in hecha["escenas"] if e["id"] == donde[0]), None)
-            madre = obra.como_se_oye(hecha, esc, donde[1], madre, hecha["casa"]) if esc and madre and isinstance(madre, list) else []
+            madre = obra.como_se_oye(hecha, esc, donde[1], madre, hecha["casa"], (hecho["colores"].get(donde) or {}).get("escala")) if esc and madre and isinstance(madre, list) else []
             madre = [[t - desde * 96, n, v, d] for t, n, v, d in madre if desde * 96 <= t < (desde + c) * 96]
             if not madre:
                 raise ValueError("Esa secuencia no tiene notas en esta escena")
@@ -2161,8 +2161,10 @@ def crear_servidor(ctx, puerto):
             for s, ns in zip(seeds, salen):
                 una = [[x, n, v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, P, "sec")]
                 cands.append((s, [[x + k * 96, *y] for k in range(0, c, P) for x, *y in una if x + k * 96 < c * 96]))
-            hay = pareja.buscar(madre, cands, c, ton.notas, 8, casa=ton.tonica, **pj)
-            self._json({"ok": True, "seeds": [{"seed": x["seed"], "notas": [[a, b + 12 * r["oct"], *y] for a, b, *y in x["notas"]],
+            tablas = obra.tablas_de_color(casa)
+            hay = pareja.buscar(madre, cands, c, ton.notas, ton.tonica, 8, tablas, (hecho["colores"].get((donde[0], fila)) or {}).get("calzan"), suya=obra.su_color({"r": r}, "sec").get("color"), **pj)
+            self._json({"ok": True, "seeds": [{"seed": x["seed"], "gira": x["gira"], "escala": x["escala"],
+                                               "notas": [[a, (tablas.get(x["escala"]) or {}).get(b, b) + 12 * r["oct"], *y] for a, b, *y in x["notas"]],
                                                **{k: round(v, 3) for k, v in x["datos"].items()}} for x in hay]})
 
         def _obra_idea(self, datos):

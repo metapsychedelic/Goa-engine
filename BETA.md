@@ -9,6 +9,8 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 - [ ] Responde: ¿habla mucho o poco? Prueba «Contesta desde» y «Imita su ritmo».
 - [ ] Encaja con un arp: ¿queda muy cortado? Prueba «Se pisan».
 - [ ] ¿Cuánto tarda «Buscar» en la Raspberry?
+- [ ] Armonía → Gira en la 6.ª, la 4.ª y la 3.ª: ¿suena afinado con el bajo y los pads? ¿Cuál gusta más?
+- [ ] «La elige la seed» y Buscar: ¿alguna escala suena mal? (anotar cuál)
 
 ## El reloj de la cadena (0.305.1)
 

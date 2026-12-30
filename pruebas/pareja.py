@@ -49,6 +49,33 @@ def main():
     revisa("«Encaja» casi no choca", mal["choca"] < 10, mal)
     revisa("sin silencios, «Responde» calla", pareja.ajustar(linea(1.0), linea(1.0), C, esc, manera="responde") == [])
 
+    # La altura: nunca más arriba que la madre, sin rozarla, y otra escala solo si no la contradice
+    casa = {"tonica": "F", "escala": "frigio"}
+    tablas = obra.tablas_de_color(casa)
+    mal, vistas, usa = {"techo": 0, "junta": 0, "recien": 0, "contradice": 0}, set(), set()
+    total = 0
+    for k in range(150):
+        pocas = [n for n in alturas if n % 12 in (5, 10, 0, 6)] if k % 2 else alturas      # la mitad de las madres no toca la 3.ª
+        madre = [[p * 6, az.choice(pocas), az.randint(60, 120), 3] for p in range(C * 16) if az.random() < 0.4]
+        toca = {n % 12 for _, n, _, _ in madre}
+        for m in pareja.MANERAS:
+            r, q = pareja.acomodar(madre, linea(1.0), C, esc, 5, f"{k}", tablas, manera=m, azar=True)
+            t_ = tablas.get(q["escala"], {})
+            r = [[t, t_.get(n, n), v, d] for t, n, v, d in r]
+            vistas.add((q["gira"], q["escala"]))
+            usa.add(q["escala"])
+            mal["contradice"] += any(a != b and a % 12 in toca for a, b in t_.items())
+            mal["techo"] += any(n > max(x[1] for x in madre) for _, n, _, _ in r)
+            for t, n, v, d in r:
+                total += 1
+                mal["junta"] += any(x[0] < t + d and x[0] + x[3] - 1 > t and abs(n - x[1]) % 12 in pareja.CHOCAN for x in madre)
+                mal["recien"] += n % 12 != 5 and any(x[0] <= t < x[0] + 24 and abs(n - x[1]) % 12 in (1, 11) for x in madre)
+    revisa("nunca sube más que la madre", not mal["techo"], mal)
+    revisa("casi nada choca ni queda a medio tono de lo recién oído", mal["junta"] < total * 0.02 and mal["recien"] < total * 0.08, (mal, total))
+    revisa("otra escala solo si no contradice a la madre", not mal["contradice"] and len(usa) > 1, (mal, usa))
+    revisa("la seed recorre raíces y escalas", len(vistas) > 5, vistas)
+    revisa("la escala mayor que pide y no calza queda en la del tema", pareja.acomodar([[0, 68, 90, 6]], linea(1.0), C, esc, 5, "1", tablas, escala="raga:hijaz")[1]["escala"] == "")
+
     ruta = str(Path(tempfile.mkdtemp()) / "config.toml")
     shutil.copy(RAIZ / "config.ejemplo.toml", ruta)
     cfg = cargar(ruta)
@@ -71,6 +98,25 @@ def main():
         h = hacer({"sec0": psy, "sec1": par(est=est)})["hechas"]
         ns = h[("a", "sec1")]
         revisa(f"dentro del tema, {est} responde sin pisarla", h[("a", "sec0")] == sola and len(ns) > 6 and not any(t // 6 in suena for t, *_ in ns), len(ns))
+    # Cualquier estilo sirve para llenar, también los 14 especialistas de Gemini
+    from goa import generador, psygoa
+    todos = [(e, {}) for e in ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "marbles")]
+    todos += [("clasico", {"figura": x}) for x in generador.FIGURAS] + [("psytrance", {"figura": x}) for x in generador.FIGURAS_PSY]
+    especialistas = [m["id"] if isinstance(m, dict) else m for m in psygoa.modos()]
+    todos += [("psygoa", {"psygoa_modo": m}) for m in especialistas]
+    mudos, pisan = [], []
+    for est, c in todos:
+        for m in pareja.MANERAS:
+            q = {"r": R("sec", est, seed="A", control=c), "pareja": {"con": "sec0", "manera": m, "imita": False, "hueco": 3}}
+            x = hacer({"sec0": psy, "sec1": q})["hechas"]
+            ns = x[("a", "sec1")]
+            if not ns:
+                mudos.append((est, c, m))
+            if m == "responde" and any(t // 6 in suena for t, *_ in ns) or m == "engrana" and any(t // 6 in ataca for t, *_ in ns):
+                pisan.append((est, c, m))
+    print(f"      {len(todos)} estilos y figuras por 4 maneras ({len(especialistas)} de Gemini); mudos: {mudos}")
+    revisa("todos los estilos llenan, en las cuatro maneras", len(especialistas) == 14 and not mudos, mudos)
+    revisa("y ninguno pisa a la madre donde no debe", not pisan, pisan)
     dos = [hacer({"sec0": psy, "sec1": par(seed=x)})["hechas"][("a", "sec1")] for x in "ABCD"]
     revisa("cada seed da otra pareja", len({str(x) for x in dos}) == 4)
     h = hacer({"sec1": psy, "sec0": par("engrana", "sec1")})["hechas"]
@@ -81,6 +127,26 @@ def main():
     revisa("en círculo: suenan las dos, sin acomodarse", len(h[("a", "sec0")]) > 60 and len(h[("a", "sec1")]) > 60)
     x = hacer({"sec0": psy, "sec1": par()}, {"sec0": False})
     revisa("si apagas la madre, la pareja sigue igual y ella no suena", x["hechas"][("a", "sec1")] == hacer({"sec0": psy, "sec1": par()})["hechas"][("a", "sec1")] and ("a", "sec0") not in x["hechas"])
+    def oir(q):
+        """Lo que sale al tocar, sobre la i."""
+        o = {"casa": casa, "arm": {"progresion": "i_bII", "cada": 16, "junto": True}, "escenas": [{"id": "a", "nombre": "A", "compases": 16, "q": {"sec0": "sec0", "sec1": "sec1"}, "on": {}, "bl": []}], "secs": {"sec0": quieta, "sec1": q}}
+        a, x = obra.compilar(obra.validar(o, base["pistas"]), base, cfg)
+        a = estudio.validar(a)
+        e = estudio.Estudio(None)
+        e.cfg, e.arreglo = cfg, a
+        e.compilar()
+        return obra.lo_que_suena(e, a["obra"], obra.filas_de(a["pistas"]), a["pistas"])["a"].get("sec1") or [], x
+    quieta = {"r": R("sec", "clasico"), "fijo": {"compases": 2, "notas": [[0, 65, 100, 6], [18, 70, 90, 6], [36, 65, 90, 6], [96, 65, 100, 6], [120, 72, 90, 6]], "contexto": {**casa, "tono": 0, "raices": [0], "cerca": True}}}
+    hz = par("responde", est="acido")
+    hz["pareja"].update(escala="raga:hijaz", imita=False)
+    ns, x = oir(hz)
+    revisa("en Hijaz suena el La y no el La bemol", x["colores"][("a", "sec1")]["escala"] == "raga:hijaz" and 9 in {n % 12 for _, n, _, _ in ns} and 8 not in {n % 12 for _, n, _, _ in ns}, ({n % 12 for _, n, _, _ in ns}, x["colores"]))
+    conpads = hacer({"sec0": quieta, "sec1": hz, "pads": {"r": R("pads", seed="P")}})["colores"][("a", "sec1")]
+    revisa("con pads que tocan la tercera menor, Hijaz no se ofrece ni suena", conpads["escala"] == "" and "raga:hijaz" not in conpads["calzan"], conpads)
+    gira = par("encaja", est="arpegio3")
+    gira["pareja"]["gira"] = 5
+    en_casa = hacer({"sec0": psy, "sec1": par("encaja", est="arpegio3")})["hechas"][("a", "sec1")]
+    revisa("girar en la 6.ª cambia las notas y no la escala", (z := hacer({"sec0": psy, "sec1": gira})["hechas"][("a", "sec1")]) != en_casa and all(n in esc for _, n, _, _ in z))
     largas = {**psy, "mods": [{"tipo": "largo", "on": True, "factor": 1.8, "ligado": False}]}
     x = hacer({"sec0": largas, "sec1": par()})
     oida = obra.como_se_oye(x["obra"], x["obra"]["escenas"][0], "sec0", x["hechas"][("a", "sec0")], x["obra"]["casa"])

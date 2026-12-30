@@ -1014,6 +1014,18 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             x = con(x)
         return con(fid)
 
+    def fondo(e):
+        """Las notas que ponen los pads (sus acordes) y el bajo (sus raíces) de una escena, en la escala de la casa."""
+        hay = {f["tipo"] for f in filas if f["tipo"] in ("pads", "bajo") and (s := secuencia_en(obra, e, f["id"]))[1] and obra["secs"].get(s[0])}
+        if not hay:
+            return set()
+        ns, res = ton_casa.notas, set()
+        j = next(j for j, n in enumerate(ns) if n >= 36 and n % 12 == ton_casa.tonica)
+        for b in arms[e["id"]]:
+            for g in set(estudio.raices_de(estudio.validar_bloque({**b, "desde": 0, "compases": 256}, tema), e["compases"])):
+                res |= {ns[j + g % len(ton_casa.intervalos) + x] % 12 for x in ((0, 2, 4) if "pads" in hay else (0,))}
+        return res
+
     def cola(e):
         """El orden en que se arma la escena: cada madre antes que su pareja, y el bajo al final."""
         res, faltan = [], list(orden)
@@ -1026,6 +1038,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
 
     tipos = {f["id"]: f["tipo"] for f in filas}
     madres = {e["id"]: {f["id"]: m for f in filas if f["tipo"] in ("sec", "otro") and (m := madre_de(e, f["id"]))} for e in escenas}
+    tablas, colores = tablas_de_color(casa), {}      # las escalas que puede usar una pareja, y con cuál quedó cada una
     calladas = {}                                    # una madre apagada no suena, pero su pareja la sigue escuchando
     ton_casa = estudio._ton(casa["tonica"], casa["escala"])
 
@@ -1108,8 +1121,11 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     falta = True
                     continue
                 if con:
-                    madre = como_se_oye(obra, e, con, hechas.get((e["id"], con), calladas.get((e["id"], con))), casa)
-                    todas = pareja.ajustar(madre, notas, C, ton_casa.notas, q["r"]["seed"], casa=ton_casa.tonica, **{k: v for k, v in q["pareja"].items() if k != "con"})
+                    madre = como_se_oye(obra, e, con, hechas.get((e["id"], con), calladas.get((e["id"], con))), casa, (colores.get((e["id"], con)) or {}).get("escala"))
+                    pj = {k: v for k, v in q["pareja"].items() if k != "con"}
+                    calzan = pareja.escalas_que_calzan(madre, tablas, fondo(e))
+                    todas, color = pareja.acomodar(madre, notas, C, ton_casa.notas, ton_casa.tonica, q["r"]["seed"], tablas, calzan, suya=su_color(q, tipo).get("color"), **pj)
+                    colores[(e["id"], fid)] = {**color, "calzan": calzan}
                     corta = lambda r, L, en, _av=0, ns=todas: [[t - en * COMPAS, *y] for t, *y in ns if en * COMPAS <= t < (en + L) * COMPAS]   # noqa: E731
                     a_mano[(e["id"], fid)] = []
                     notas, ids, _ = expandir(_ya_puesta(q), C, tipo, corta, es_foco, None, a_mano[(e["id"], fid)])
@@ -1250,6 +1266,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     clip(f"{pre}.{j}", fid, encima(ns, prox, False, desde, L), L, ctx, desde, q["r"]["estilo"])
             else:
                 ctx = None if f["tipo"] in ("golpes",) else (q.get("fijo") or {}).get("contexto") or (ctx_bajo if f["tipo"] == "bajo" else {**ctx_sec, **su_color(q, f["tipo"])})
+                if ctx and colores.get((e["id"], fid), {}).get("escala"):       # la escala con que quedó la pareja
+                    ctx = {**ctx, "color": colores[(e["id"], fid)]["escala"]}
                 if ctx:
                     ctx = {**ctx, **como_sigue(q, f, filas, a_mano.get((e["id"], fid)))}
                 clip(pre, fid, encima(h, despues if isinstance(despues, list) else [], False), C, ctx, 0, q["r"]["estilo"])
@@ -1275,7 +1293,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if i == "pads":
             p["vivo"] = False
     a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, fines=fines, obra=obra)
-    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "obra": obra, "hechas": hechas, "calladas": calladas, "filtros": curvas_motor}
+    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "obra": obra, "hechas": hechas, "calladas": calladas, "colores": colores, "tablas": tablas, "filtros": curvas_motor}
 
 
 REPOSO = 110        # donde la app deja el filtro de una secuencia cuando nadie lo mueve (`filtro_reposo`)
@@ -1333,7 +1351,21 @@ def _nombre(i, d):
     return f"{p}.{d}{n}"
 
 
-def como_se_oye(obra, e, fid, notas, casa):
+def tablas_de_color(casa):
+    """{escala: {nota de la casa: la que suena en esa escala}}, igual que al tocar (`estudio.mapear`)."""
+    k = (casa["tonica"], casa["escala"])
+    if k not in _tablas:
+        notas = estudio._ton(*k).notas
+        _tablas[k] = {e: {n: estudio.mapear(n, (casa["tonica"], casa["escala"], 0, 0), (casa["tonica"], e, 0, 0)) for n in notas} for e in DE_COLOR}
+    return _tablas[k]
+
+
+# Las que una pareja puede usar: las mismas de «Su propia escala».
+DE_COLOR = ("raga:hijaz", "raga:bhairav", "raga:todi", "raga:marwa", "doble_armonica", "persa", "enigmatica", "locrio", "octatonica", "menor", "menor_armonica", "dorico")
+_tablas = {}
+
+
+def como_se_oye(obra, e, fid, notas, casa, color=""):
     """Las notas de una madre con sus modificadores y tarjetas, que se aplican recién al sonar: la pareja calza con eso."""
     q, C = obra["secs"][secuencia_en(obra, e, fid)[0]], e["compases"]
     ctx = {"tonica": casa["tonica"], "escala": casa["escala"], "tono": 0, "raices": [0]}
@@ -1341,6 +1373,10 @@ def como_se_oye(obra, e, fid, notas, casa):
         notas = estudio.aplicar_mods(notas, C, q["mods"], ctx)
     if q.get("tarjetas"):
         notas = estudio.aplicar_tarjetas(notas, C, q["tarjetas"], ctx)
+    color = color or su_color(q, tipo_de(fid)).get("color")
+    if color:                                        # la madre con su propia escala se oye en esa
+        t = tablas_de_color(casa).get(color) or {}
+        notas = [[x[0], t.get(x[1], x[1]), *x[2:]] for x in notas]
     return [list(x[:4]) for x in notas]
 
 

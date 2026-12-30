@@ -19,7 +19,8 @@ from statistics import median
 PASO, TPC = 6, 96
 MANERAS = {"responde": "Responde", "encaja": "Encaja", "engrana": "Engrana", "sostiene": "Sostiene"}
 DEFECTO = {"manera": "responde", "hueco": 4, "pisan": 0.5, "separa": None, "imita": True}
-SEPARA = {"responde": 0, "encaja": 12, "engrana": 0, "sostiene": -12}      # semitonos entre las dos, si no lo eliges
+GIRA = (0, 2, 3, 4, 5)                # en qué grado se apoya: la tónica, la 3.ª, la 4.ª, la 5.ª o la 6.ª de la escala
+SEPARA = {"responde": 0, "encaja": 0, "engrana": 0, "sostiene": -12}      # semitonos entre las dos, si no lo eliges
 
 
 def validar(x):
@@ -28,6 +29,12 @@ def validar(x):
         return None
     num = lambda k, a, b: min(b, max(a, x[k])) if isinstance(x.get(k), (int, float)) and not isinstance(x.get(k), bool) else None   # noqa: E731
     res = {"con": str(x["con"])[:24], "manera": x.get("manera") if x.get("manera") in MANERAS else "responde", "imita": x.get("imita") is not False}
+    if x.get("gira") in GIRA[1:]:
+        res["gira"] = int(x["gira"])
+    if isinstance(x.get("escala"), str) and x["escala"]:
+        res["escala"] = x["escala"][:24]
+    if x.get("azar"):
+        res["azar"] = True
     for k, a, b in (("hueco", 2, 32), ("pisan", 0, 1), ("separa", -36, 36)):
         v = num(k, a, b)
         if v is not None:
@@ -160,6 +167,78 @@ def _sostiene(otra, total, esc, o, ataca, suena, centro):
     return res
 
 
+# Las que puede sacar la seed. Las demás (sin quinta justa o muy extrañas) solo a mano.
+SEGURAS = ("raga:hijaz", "raga:bhairav", "doble_armonica", "menor", "menor_armonica", "dorico", "locrio")
+
+
+def escalas_que_calzan(madre, tablas, ademas=()):
+    """De `tablas` ({escala: {nota de casa: nota en esa escala}}), las que solo cambian notas que la madre no toca: si no,
+    ella da una y la pareja la de al lado, y suena desafinado aunque no coincidan en el tiempo. `ademas`: las notas del
+    bajo y los pads de la escena, por lo mismo."""
+    toca = {n % 12 for _, n, _, _ in madre} | set(ademas)
+    return [e for e, t in tablas.items() if any(a != b for a, b in t.items()) and not any(a != b and a % 12 in toca for a, b in t.items())]
+
+
+def elige(seed, escalas):
+    """(en qué grado gira, qué escala) según la seed. La mayoría de las veces cambia la raíz, que siempre es segura."""
+    r = random.Random(f"color:{seed}")
+    x, escalas = r.random(), [e for e in escalas if e in SEGURAS]
+    return (0, r.choice(escalas)) if escalas and x < 0.25 else (0, "") if x < 0.45 else (r.choice((2, 3, 5)), "")
+
+
+def colorear(madre, notas, esc, casa, gira=0, tabla=None, separa=0):
+    """La altura final de la pareja: gira en torno a otro grado, en otra escala si hay `tabla`, sin subir más que la madre
+    y sin rozarla. Devuelve notas en la escala de casa: el cambio de escala se hace al sonar (`contexto.color`)."""
+    if not madre or not notas:
+        return notas
+    real = (lambda n: tabla.get(n, n)) if tabla else (lambda n: n)
+    if gira:
+        k = gira if gira < 4 else gira - 7
+        i = lambda n: min(range(len(esc)), key=lambda j: (abs(esc[j] - n), j))   # noqa: E731
+        antes = median(n for _, n, _, _ in notas)
+        notas = _octava([[t, esc[max(0, min(len(esc) - 1, i(n) + k))], v, d] for t, n, v, d in notas], antes)
+    techo = max(n for _, n, _, _ in madre) + max(0, separa or 0)
+    grados = [n for n in esc if n % 12 == casa % 12]
+    raiz = esc[min(len(esc) - 1, esc.index(grados[len(grados) // 2]) + gira)] % 12
+    j = next(j for j, n in enumerate(esc) if n % 12 == raiz)
+    roza = {(casa + x) % 12 for x in (1, 6, 11)}                     # contra el bajo, que está en la tónica
+    acorde = {real(esc[j + x]) % 12 for x in (0, 2, 4)} - roza
+    suelta = not gira and not tabla
+    M, res = sorted(madre), []
+    for t, n, v, d in notas:
+        while real(n) > techo:
+            n -= 12
+        juntas = [m for t2, m, _, d2 in M if t2 < t + d and t2 + d2 - 1 > t]
+        recien = [m for t2, m, _, _ in M if t2 <= t < t2 + 24]
+        seca = lambda x: all(abs(real(x) - m) % 12 not in CHOCAN for m in juntas)   # noqa: E731,B023
+        fresca = lambda x: suelta and x % 12 == casa % 12 or all(abs(real(x) - m) % 12 not in (1, 11) for m in recien)   # noqa: E731,B023
+        apoya = lambda x: t % 24 or (real(x) % 12 not in roza if suelta else real(x) % 12 in acorde)   # noqa: E731,B023
+        cerca = sorted((x for x in [n, *esc] if abs(x - n) <= 7 and real(x) <= techo), key=lambda x: (abs(x - n), x))
+        for pide in ((seca, fresca, apoya), (seca, fresca), (seca,)):
+            x = next((x for x in cerca if all(p(x) for p in pide)), None)
+            if x is not None:
+                n = x
+                break
+        res.append([t, n, v, d])
+    return res
+
+
+def acomodar(madre, otra, compases, esc, casa, seed="1", tablas=None, calzan=None, **o):
+    """Todo junto: el ritmo (`ajustar`) y la altura (`colorear`). `tablas`: las escalas que se pueden usar.
+    Devuelve (notas en la escala de casa, {gira, escala} con que quedó)."""
+    calzan = escalas_que_calzan(madre, tablas or {}) if calzan is None else calzan
+    gira, escala = elige(seed, calzan) if o.get("azar") else (o.get("gira") or 0, o.get("escala") or "")
+    if o.get("suya"):                                # la escala que le pusiste en Notas manda siempre
+        escala = o["suya"]
+    elif escala not in calzan:
+        escala = ""
+    tabla = (tablas or {}).get(escala)
+    limpio = {k: v for k, v in o.items() if k in DEFECTO}
+    res = ajustar(madre, otra, compases, esc, seed, casa=casa, **limpio)
+    sep = limpio.get("separa")
+    return colorear(madre, res, esc, casa, gira, tabla, SEPARA[limpio.get("manera", "responde")] if sep is None else sep), {"gira": gira, "escala": escala}
+
+
 def medir(madre, res, compases, manera, hueco=4):
     """Qué tan bien calza: más es mejor. Y los datos con que se decidió."""
     total = compases * 16
@@ -182,14 +261,15 @@ def medir(madre, res, compases, manera, hueco=4):
     return p, {"juntas": juntas, "choca": choca, "huecos": len(hs), "lleno": lleno, "por_compas": por}
 
 
-def buscar(madre, candidatas, compases, esc, cuantas=8, **o):
+def buscar(madre, candidatas, compases, esc, casa, cuantas=8, tablas=None, calzan=None, **o):
     """De `candidatas` ([(seed, notas)]) las `cuantas` que mejor calzan ya ajustadas, distintas entre sí: [{seed, notas, puntos}]."""
     manera = o.get("manera", DEFECTO["manera"])
     todas = []
     for seed, notas in candidatas:
-        res = ajustar(madre, notas, compases, esc, seed, **o)
-        p, datos = medir(madre, res, compases, manera, o.get("hueco", 4))
-        todas.append({"seed": seed, "notas": res, "puntos": p, "datos": datos})
+        res, color = acomodar(madre, notas, compases, esc, casa, seed, tablas, calzan, **o)
+        tabla = (tablas or {}).get(color["escala"]) or {}
+        p, datos = medir(madre, [[t, tabla.get(n, n), v, d] for t, n, v, d in res], compases, manera, o.get("hueco", 4))
+        todas.append({"seed": seed, "notas": res, "puntos": p, "datos": datos, **color})
     todas.sort(key=lambda x: -x["puntos"])
     clave = lambda x: {(t, n) for t, n, _, _ in x["notas"]}   # noqa: E731
     sal = []
