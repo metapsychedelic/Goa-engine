@@ -36,16 +36,21 @@ ahora = time.perf_counter
 
 
 class Fase:
-    """Sigue el reloj que llega: cuánto dura un pulso y cuándo cae el próximo, sin el temblor del USB."""
+    """Sigue el reloj que llega: cuánto dura un pulso y cuándo cae el próximo, sin el temblor del USB.
+
+    Con el tempo quieto se va cerrando hasta casi no moverse: si no, el temblor se colaba y la MC-101 mostraba el BPM
+    bailando. Cuando el reloj se corre de verdad para un lado (`sesgo`), se abre de nuevo y lo sigue rápido."""
+    ABIERTO, FINO = (0.2, 0.022), (0.03, 0.0005)      # cuánto corrige con cada pulso: (el momento, la duración)
 
     def __init__(self):
+        self.sesgo, self.abre = 0.0, 1.0
         self.t = self.T = None       # cuándo cayó el último (suavizado) y cuánto dura uno
         self.firmes, self.previos = 0, []
         self.error = 0.0
 
     def llega(self, t):
         if self.t is None or t - self.t > 0.25:      # el primero, o tras un silencio
-            self.t, self.firmes, self.previos = t, 0, [t]
+            self._de_nuevo(t)
             return
         if self.firmes < 8:
             self.previos.append(t)
@@ -55,12 +60,18 @@ class Fase:
         pred = self.t + self.T
         e = t - pred
         if abs(e) > max(0.007, self.T * 0.45):       # cambió el tempo de golpe (o se perdió un pulso): empezar de nuevo
-            self.t, self.firmes, self.previos = t, 0, [t]
+            self._de_nuevo(t)
             return
         self.error += (abs(e) - self.error) * 0.05
-        self.t = pred + 0.2 * e
-        self.T += 0.022 * e
+        self.sesgo += (e - self.sesgo) * 0.06
+        self.abre = 1.0 if abs(self.sesgo) > max(0.0003, self.error * 0.8) else self.abre * 0.985
+        (kt, kT), (ft, fT), a = self.ABIERTO, self.FINO, self.abre
+        self.t = pred + (ft + (kt - ft) * a) * e
+        self.T += (fT + (kT - fT) * a * a) * e
         self.firmes += 1
+
+    def _de_nuevo(self, t):
+        self.t, self.firmes, self.previos, self.sesgo, self.abre = t, 0, [t], 0.0, 1.0
 
     @property
     def lista(self):
@@ -154,7 +165,7 @@ class Mensajero:
                     self.n, self.retoma = n0 + max(1, round((t - t0) / T)) - 1, None
                 if self.corre:
                     self.n += 1
-                if self.reloj_ok < self.reloj_n:     # no se adelantó: sale con el que llegó
+                if self.reloj_ok < self.reloj_n and not self.fase.lista:   # todavía sin medir: sale con el que llegó
                     self._reloj()
                 self.cond.notify()
             elif s in (INICIO, SIGUE, PARA):
@@ -214,6 +225,13 @@ class Mensajero:
             with self.cond:
                 f, espera = self.fase, 0.05
                 t = ahora()
+                # El reloj de la cadena: si el pulso llegó antes de su momento calculado, igual espera a ese momento.
+                while self.reloj_ok < self.reloj_n and f.t is not None:
+                    due = f.t - (self.reloj_n - self.reloj_ok - 1) * (f.T or 0)
+                    if f.lista and t < due - 0.00005:
+                        espera = min(espera, due - t)
+                        break
+                    self._reloj()
                 # Lo que ya debió salir (el motor llegó tarde, o el primer pulso): sale ya.
                 for p in [p for p in self.cola if p <= self.n]:
                     for c in list(self.cola.get(p, ())):

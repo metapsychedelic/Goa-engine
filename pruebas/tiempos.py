@@ -139,6 +139,15 @@ def fase():
             tramo = "firme" if k < 600 and k > 60 else "salto" if 600 <= k < 700 else "paulatino" if 1200 <= k < 1800 else ""
             peor[tramo] = max(peor.get(tramo, 0), abs(pred - t - 0.0005) * 1000)
     print("      filtro del reloj, error al predecir:", {k: round(v, 2) for k, v in peor.items() if k})
+    f, t, sale = Fase(), 0.0, []
+    for k in range(3000):
+        t += 60 / 142 / 24
+        if f.lista:
+            sale.append(f.t + f.T)
+        f.llega(t + az.random() * 0.001)
+    sd = statistics.pstdev([60 / (y - x) for x, y in zip(sale[600:], sale[624:])])
+    print(f"      con el tempo quieto, el BPM calculado se mueve ±{sd:.3f}")
+    revisa("con el tempo quieto el filtro casi no se mueve", sd < 0.03, sd)
     revisa("el filtro sigue el tempo", peor["firme"] < 0.5 and peor["salto"] < 6 and peor["paulatino"] < 1.5, peor)
 
 
@@ -197,6 +206,11 @@ def main():
     crudo = 1.0
     print(f"      el reloj reenviado a la cadena: p99 ±{r[1]:.2f} ms (llega con {crudo:.0f} ms de temblor)")
     revisa("el reloj de la cadena sale más parejo de lo que llega", r[1] < 0.6, r)
+    # El BPM que ve la máquina que sigue el reloj (medido en cada negra) no baila
+    ts = [t for t, _, x in a["log"] if x == [0xF8] and a["inicio"] + 2 <= t <= a["fin"]]
+    bpms = [60 / (y - x) for x, y in zip(ts, ts[24:])]
+    print(f"      BPM que ve la cadena, por negra: ±{statistics.pstdev(bpms):.3f}")
+    revisa("el BPM de la cadena se queda quieto", statistics.pstdev(bpms) < 0.09, statistics.pstdev(bpms))
     n = len([1 for t, _, x in b["log"] if x == [0xF8] and b["inicio"] <= t <= b["fin"]])
     revisa("no se pierde ni sobra un pulso del reloj", abs(n - 960) <= 1, n)
     # En un mismo pulso y puerto: el reloj y las notas antes que los CC

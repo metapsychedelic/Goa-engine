@@ -3,6 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## El reloj de la cadena (0.305.1)
+
+- [ ] Con todo tocando, mira el BPM en la MC-101 un par de minutos: ¿se queda quieto?
+- [ ] Cambia el tempo en la máquina maestra mientras suena: ¿las demás lo siguen bien?
+
 ## El molde de la batería (0.305.0)
 
 - [ ] Batería → Molde → Partir de «Clásico»: ¿suena tal cual lo que se ve?
