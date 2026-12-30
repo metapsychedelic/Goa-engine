@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
+from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, pareja, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
 from . import lector_circuit, patches_circuit
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
@@ -807,6 +807,7 @@ def crear_servidor(ctx, puerto):
                 "/api/obra/ver": self._obra_ver,
                 "/api/obra/ir": self._obra_ir,
                 "/api/obra/probar": self._obra_probar,
+                "/api/obra/pareja": self._obra_pareja,
                 "/api/obra/idea": self._obra_idea,
                 "/api/estudio/capturar": self._estudio_capturar,
                 "/api/estudio/puente": self._estudio_puente,
@@ -2127,6 +2128,42 @@ def crear_servidor(ctx, puerto):
             tipo = obra.tipo_de(fila)
             self._json({"ok": True, "seeds": [{"seed": s, "notas": [[x, n + 12 * r["oct"], v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, c, tipo)],
                                                **({"filtro": ns.filtro} if getattr(ns, "filtro", ()) else {})} for s, ns in zip(seeds, salen)]})
+
+        def _obra_pareja(self, datos):
+            """Prueba muchas seeds de una receta y deja las que mejor calzan con otra secuencia de la escena:
+            {escena, fila, r, pareja, desde, compases}."""
+            c, desde = max(1, min(16, int(datos.get("compases", 8)))), max(0, int(datos.get("desde", 0)))
+            r, pj, fila = obra._receta(datos.get("r")), pareja.validar(datos.get("pareja")), str(datos.get("fila", ""))
+            with ctx.candado:
+                cfg, base = copy.deepcopy(ctx.config), ctx.estudio.arreglo
+            if not pj or not base.get("obra"):
+                raise ValueError("Elige primero con quién va")
+            _, hecho, _ = self._obra_armar(base["obra"], {}, base)
+            donde = (str(datos.get("escena", "")), pj.pop("con"))
+            madre = hecho["hechas"].get(donde) or hecho["calladas"].get(donde) or []
+            hecha = hecho["obra"]
+            esc = next((e for e in hecha["escenas"] if e["id"] == donde[0]), None)
+            madre = obra.como_se_oye(hecha, esc, donde[1], madre, hecha["casa"]) if esc and madre and isinstance(madre, list) else []
+            madre = [[t - desde * 96, n, v, d] for t, n, v, d in madre if desde * 96 <= t < (desde + c) * 96]
+            if not madre:
+                raise ValueError("Esa secuencia no tiene notas en esta escena")
+            if pj["manera"] == "responde" and not pareja.huecos(madre, c, pj.get("hueco", 4)):
+                return self._json({"ok": True, "seeds": [], "sin_huecos": True})
+            casa = base["obra"]["casa"]
+            t, ton = obra.Taller(cfg, casa), estudio._ton(casa["tonica"], casa["escala"])
+            P = r["comp"] if 0 < r["comp"] < c else c        # con un patrón más corto, calza como va a sonar: repetido
+            seeds = ["%04X-%04X" % (random.randrange(65536), random.randrange(65536)) for _ in range(24)]
+            for _ in range(2):
+                salen = [t.notas(fila, {**r, "seed": s}, P) for s in seeds]
+                if not t.resolver():
+                    break
+            cands = []
+            for s, ns in zip(seeds, salen):
+                una = [[x, n, v, d] for _, x, n, v, d, _h in obra.trozo(ns or [], {}, r, P, "sec")]
+                cands.append((s, [[x + k * 96, *y] for k in range(0, c, P) for x, *y in una if x + k * 96 < c * 96]))
+            hay = pareja.buscar(madre, cands, c, ton.notas, 8, casa=ton.tonica, **pj)
+            self._json({"ok": True, "seeds": [{"seed": x["seed"], "notas": [[a, b + 12 * r["oct"], *y] for a, b, *y in x["notas"]],
+                                               **{k: round(v, 3) for k, v in x["datos"].items()}} for x in hay]})
 
         def _obra_idea(self, datos):
             """Las ideas de siempre (sección, otro ritmo, todo nuevo) sobre una receta."""

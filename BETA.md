@@ -3,6 +3,13 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Pareja (0.306.0)
+
+- [ ] Secuencia B → Pareja → «Va con» Secuencia A → Buscar, y ▶ con la escena sonando: ¿alguna calza perfecto?
+- [ ] Responde: ¿habla mucho o poco? Prueba «Contesta desde» y «Imita su ritmo».
+- [ ] Encaja con un arp: ¿queda muy cortado? Prueba «Se pisan».
+- [ ] ¿Cuánto tarda «Buscar» en la Raspberry?
+
 ## El reloj de la cadena (0.305.1)
 
 - [ ] El BPM de Yantra, mientras editas y suena: ¿queda igual al de la MC-101? (0.305.2)

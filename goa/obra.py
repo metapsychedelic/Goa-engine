@@ -21,7 +21,7 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import beats, calculo, cierres, estudio, fin_frase, goapsy, modulacion
+from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, modulacion
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
@@ -127,6 +127,9 @@ def _secuencia(q, largo):
                          "golpes": [[_n(x, 0, 0, 256 * COMPAS) for x in g[:4]] for g in (tc.get("golpes") or [])[:2000] if isinstance(g, list) and len(g) >= 4]}
     if isinstance(q.get("modula"), dict) and q["modula"].get("filas"):
         res["modula"] = modulacion.validar(q["modula"])
+    pj = pareja.validar(q.get("pareja"))
+    if pj:                                           # se acomoda a otra secuencia de la escena (goa/pareja.py)
+        res["pareja"] = pj
     fl = q.get("fills")
     if isinstance(fl, dict) and _n(fl.get("cada"), 0, 0, 64):
         res["fills"] = {"cada": _n(fl.get("cada"), 8, 1, 64), "tipo": fl.get("tipo") if fl.get("tipo") in beats.FILLS else "",
@@ -998,6 +1001,34 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     hechas, crudas, a_mano, filtros = {}, [], {}, {}
     orden = sorted(filas, key=lambda f: f["tipo"] == "bajo")          # el bajo al final: puede conversar con el lead
 
+    def madre_de(e, fid):
+        """La fila a la que se acomoda `fid` en esa escena. None si no está, o si se persiguen en círculo."""
+        def con(x):
+            c = ((obra["secs"].get(secuencia_en(obra, e, x)[0]) or {}).get("pareja") or {}).get("con")
+            return c if tipos.get(c) in ("sec", "otro") and obra["secs"].get(secuencia_en(obra, e, c)[0]) else None
+        visto, x = {fid}, con(fid)
+        while x:
+            if x in visto:
+                return None
+            visto.add(x)
+            x = con(x)
+        return con(fid)
+
+    def cola(e):
+        """El orden en que se arma la escena: cada madre antes que su pareja, y el bajo al final."""
+        res, faltan = [], list(orden)
+        while faltan:
+            quedan = {x["id"] for x in faltan}
+            f = next((f for f in faltan if madres[e["id"]].get(f["id"]) not in quedan), faltan[0])
+            faltan.remove(f)
+            res.append(f)
+        return res
+
+    tipos = {f["id"]: f["tipo"] for f in filas}
+    madres = {e["id"]: {f["id"]: m for f in filas if f["tipo"] in ("sec", "otro") and (m := madre_de(e, f["id"]))} for e in escenas}
+    calladas = {}                                    # una madre apagada no suena, pero su pareja la sigue escuchando
+    ton_casa = estudio._ton(casa["tonica"], casa["escala"])
+
     def pasada():
         """Expande todo lo que ya tiene notas; lo que falta queda pedido."""
         falta = False
@@ -1006,14 +1037,18 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             if rel:                                  # se escuchan entre todas: si una sigue cambiando, todas van a su vuelta
                 suyas = [obra["secs"][secuencia_en(obra, e, x)[0]]["r"] for x in rel]
                 a_su_vuelta = lambda en, suyas=suyas: max(avance_de("sec", r, en) for r in suyas)   # noqa: E731
-            for f in orden:
+            for f in cola(e):
                 fid, tipo = f["id"], f["tipo"]
-                if (e["id"], fid) in hechas:
+                if (e["id"], fid) in hechas or (e["id"], fid) in calladas:
                     continue
                 i, on = secuencia_en(obra, e, fid)
                 q = obra["secs"].get(i)
-                if q is None or not on or tipo == "looper":
+                if q is None or tipo == "looper" or not on and fid not in madres[e["id"]].values():
                     continue
+                con = madres[e["id"]].get(fid)
+                if con and (e["id"], con) not in hechas and (e["id"], con) not in calladas:
+                    falta = True
+                    continue                         # primero la madre
                 es_foco = foco == (e["id"], fid)
                 if tipo == "bat":
                     res = {}
@@ -1059,7 +1094,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 def dame(r, L, en, avance=0):   # noqa: E306
                     if tipo == "golpes":              # samples y otros kits: solo lo que pones a mano
                         return []
-                    if r is q["r"] and fid in rel:
+                    if (r is q["r"] or r is sola["r"]) and fid in rel:
                         todas = juntas(e, avance)[fid] if avance else rel[fid]
                         res = Notas(x for x in todas if x[0] < L * COMPAS)
                         res.filtro = [x for x in todas.filtro if x[0] < L * COMPAS]
@@ -1067,15 +1102,25 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     ld = lead and {"notas": [[t - en * COMPAS, *y] for t, *y in lead["notas"] if en * COMPAS <= t < (en + L) * COMPAS], "compases": L}
                     return taller.notas(fid, r, L, lead=ld, avance=avance)
                 a_mano[(e["id"], fid)], filtros[(e["id"], fid)] = [], []
-                notas, ids, ff = expandir(q, C, tipo, dame, es_foco, casa, a_mano[(e["id"], fid)], filtros[(e["id"], fid)], a_su_vuelta if fid in rel else None)
+                sola = _sin_manos(q) if con else q       # con pareja: primero como sería sola, después acomodada, y lo tuyo encima
+                notas, ids, ff = expandir(sola, C, tipo, dame, es_foco and not con, casa, a_mano[(e["id"], fid)], filtros[(e["id"], fid)], a_su_vuelta if fid in rel else None)
                 if ff:
                     falta = True
+                    continue
+                if con:
+                    madre = como_se_oye(obra, e, con, hechas.get((e["id"], con), calladas.get((e["id"], con))), casa)
+                    todas = pareja.ajustar(madre, notas, C, ton_casa.notas, q["r"]["seed"], casa=ton_casa.tonica, **{k: v for k, v in q["pareja"].items() if k != "con"})
+                    corta = lambda r, L, en, _av=0, ns=todas: [[t - en * COMPAS, *y] for t, *y in ns if en * COMPAS <= t < (en + L) * COMPAS]   # noqa: E731
+                    a_mano[(e["id"], fid)] = []
+                    notas, ids, _ = expandir(_ya_puesta(q), C, tipo, corta, es_foco, None, a_mano[(e["id"], fid)])
+                if not on:
+                    calladas[(e["id"], fid)] = notas
                     continue
                 hechas[(e["id"], fid)] = notas
                 crudas.extend(ids or [])
         return falta
 
-    for _ in range(6):                               # lead → bajo que conversa → sus remates: a lo más unas pocas vueltas
+    for _ in range(6 + max((len(set(m.values())) for m in madres.values()), default=0)):                               # lead → bajo que conversa → sus remates: a lo más unas pocas vueltas
         if not pasada():
             break
         if not taller.resolver():
@@ -1230,7 +1275,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if i == "pads":
             p["vivo"] = False
     a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, fines=fines, obra=obra)
-    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "hechas": hechas, "filtros": curvas_motor}
+    return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "obra": obra, "hechas": hechas, "calladas": calladas, "filtros": curvas_motor}
 
 
 REPOSO = 110        # donde la app deja el filtro de una secuencia cuando nadie lo mueve (`filtro_reposo`)
@@ -1286,6 +1331,30 @@ def _sin_repetir(xs):
 def _nombre(i, d):
     p, _, n = i.partition(".")
     return f"{p}.{d}{n}"
+
+
+def como_se_oye(obra, e, fid, notas, casa):
+    """Las notas de una madre con sus modificadores y tarjetas, que se aplican recién al sonar: la pareja calza con eso."""
+    q, C = obra["secs"][secuencia_en(obra, e, fid)[0]], e["compases"]
+    ctx = {"tonica": casa["tonica"], "escala": casa["escala"], "tono": 0, "raices": [0]}
+    if q.get("mods"):
+        notas = estudio.aplicar_mods(notas, C, q["mods"], ctx)
+    if q.get("tarjetas"):
+        notas = estudio.aplicar_tarjetas(notas, C, q["tarjetas"], ctx)
+    return [list(x[:4]) for x in notas]
+
+
+def _sin_manos(q):
+    """La secuencia como la hace su receta: sin lo hecho a mano ni la octava (se ponen después de acomodarla)."""
+    quita = lambda r: {k: v for k, v in r.items() if k != "oct"}   # noqa: E731
+    return {**q, "ed": {}, "r": {**q["r"], "oct": 0}, "tm": [{**t, "ed": {}, "r": quita(t["r"])} for t in q["tm"]]}
+
+
+def _ya_puesta(q):
+    """Para poner encima lo tuyo cuando las notas ya vienen acomodadas a toda la escena: nada se repite ni se vuelve a formar."""
+    r = {**q["r"], "comp": 0, "motivo": 0, "ambito": 0, "control": {}, "extra": {}}
+    return {**{k: v for k, v in q.items() if k != "fijo"}, "r": r,
+            "tm": [{**t, "r": {k: v for k, v in t["r"].items() if k in ("oct", "calla", "seed")}} for t in q["tm"]]}
 
 
 def _drum(q, d):

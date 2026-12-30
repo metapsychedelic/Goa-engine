@@ -154,3 +154,5 @@ body.sin #tema,body.sin #fijo,body.sin #div,body.sin #abajo,body.sin #m-escena,b
 @media(max-width:560px){.mol{grid-template-columns:repeat(8,minmax(0,1fr))}.mol>span{grid-column:1/-1}.mol .mp{min-height:42px}}
 .pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:4px 26px;margin-top:6px}.pad{align-content:start;display:grid;grid-template-columns:30px minmax(0,1fr) 28px 56px 28px 150px 30px;gap:4px 6px;align-items:center;min-height:31px;font-size:13px}.pad input,.pad select{min-height:27px;background:var(--panel);width:100%;min-width:0}.pad .dup{grid-column:2/-1;color:var(--mano)}
 @media(max-width:560px){.pad{grid-template-columns:42px minmax(0,1fr) 42px 56px 42px}.pad select{grid-column:2/5}.pad .mini,.pad input,.pad select{min-height:42px}}
+
+.bl .f button[id^="pj-"][aria-pressed=true]{background:var(--accbg)}
