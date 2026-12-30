@@ -5,6 +5,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 
 ## El reloj de la cadena (0.305.1)
 
+- [ ] El BPM de Yantra, mientras editas y suena: ¿queda igual al de la MC-101? (0.305.2)
 - [ ] Con todo tocando, mira el BPM en la MC-101 un par de minutos: ¿se queda quieto?
 - [ ] Cambia el tempo en la máquina maestra mientras suena: ¿las demás lo siguen bien?
 

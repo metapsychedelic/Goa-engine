@@ -328,6 +328,7 @@ def main():
         mido.get_output_names, mido.get_input_names = (lambda: list(listar[1])), (lambda: list(listar[0]))
     if aparte:
         motor.reloj_aparte = True
+        motor.t_pulso_de = lambda: enlace.T
         puertos.thru = lambda: (ctx.config["thru"], motor.canales_disparo)
         puertos.del_tema = lambda: salidas_ruteadas(ctx.config, sorted({p["salida"] for e in (ctx.estudio, ctx.vivo) if e is not None
                                                                         for p in (e.arreglo or {}).get("pistas", []) if p.get("salida") not in (None, "", "DAC")}))

@@ -59,6 +59,8 @@ def _pads_del_viaje(pads, viaje):
 
 
 class Motor(FormaMotor, BateriaMotor, FiltroMotor):
+    t_pulso_de = None        # quién mide cuánto dura un pulso (main lo conecta al mensajero)
+    bpm_visto = None
     relojes_n = -1           # el último pulso que llegó de la Circuit
     reloj_aparte = False     # True: los pulsos los cuenta y los manda goa/mensajero.py
 
@@ -513,12 +515,22 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
     def canales_disparo(self):
         return set(self.disparos)
 
+    def bpm(self):
+        """El tempo que se muestra, en BPM enteros. Lo mide el proceso del reloj (`t_pulso_de`, goa/mensajero.py): si se
+        mide con la hora en que el motor alcanza a atender cada pulso, el número baila cada vez que la app guarda.
+        Y no cambia por menos de 0,6: con la maestra en 142,5 no va y viene entre 142 y 143. Nada toca con este número."""
+        T = self.t_pulso_de() if self.t_pulso_de else None
+        if not T and len(self.relojes) >= 24:            # sin proceso aparte
+            T = (self.relojes[-1] - self.relojes[0]) / (len(self.relojes) - 1)
+        if not T or T <= 0:
+            return None
+        real = 60 / (T * 24)
+        if self.bpm_visto is None or abs(real - self.bpm_visto) > 0.6:
+            self.bpm_visto = round(real)
+        return self.bpm_visto
+
     def estado(self):
-        bpm = None
-        if len(self.relojes) >= 24:
-            intervalo = (self.relojes[-1] - self.relojes[0]) / (len(self.relojes) - 1)
-            if intervalo > 0:
-                bpm = round(60 / (intervalo * 24), 1)
+        bpm = self.bpm()
         paso = max(self.tick, 0) // TICKS_POR_PASO
         raices = {c + 1: nombre_midi(d.raiz) for c, d in sorted(self.disparos.items()) if d.raiz is not None}
         return {

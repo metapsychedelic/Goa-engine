@@ -69,7 +69,16 @@ def correr(carga, temblor=1.0, pulsos=960, ajuste=None, bpm=142, botar=False):
         o["obra"]["secs"] = secs
         rev = pide("/api/obra", {"obra": o["obra"], "rev": o["rev"]})["rev"]
         pide("/api/obra/ir", {"loop": [0, 4], "sonar": True})
-        sigue, n = [True], [0]
+        sigue, n, bpms = [True], [0], []
+
+        def mira():                        # el BPM que muestran la app y el Estudio
+            while sigue[0]:
+                try:
+                    bpms.extend(x for x in (pide("/api/estado").get("bpm"), pide("/api/estudio/estado").get("bpm")) if x)
+                except (OSError, ValueError):
+                    pass
+                time.sleep(0.2)
+        threading.Thread(target=mira, daemon=True).start()
 
         def web():
             r = rev
@@ -102,7 +111,7 @@ def correr(carga, temblor=1.0, pulsos=960, ajuste=None, bpm=142, botar=False):
         except subprocess.TimeoutExpired:
             p.kill()
     r = json.loads(salida.read_text())
-    r.update(guardados=n[0], estado=est, errores=[x for x in (d / "err.txt").read_text().splitlines() if "ERROR" in x or "Traceback" in x or "tarde" in x])
+    r.update(guardados=n[0], bpms=bpms, estado=est, errores=[x for x in (d / "err.txt").read_text().splitlines() if "ERROR" in x or "Traceback" in x or "tarde" in x])
     shutil.rmtree(d, ignore_errors=True)
     return r
 
@@ -228,6 +237,9 @@ def main():
         if x[0] >> 4 in (8, 9):
             (viva.add if nota(x) else viva.discard)((puerto, x[0] & 15, x[1]))
     revisa("al parar no queda ninguna nota pegada", not viva and not tarde, (list(viva)[:4], tarde[:3]))
+    revisa("guardando sin parar, el BPM que se muestra no se mueve", len(b["bpms"]) > 20 and set(b["bpms"]) == {142}, {x: b["bpms"].count(x) for x in set(b["bpms"])})
+    x = correr(True, pulsos=480, bpm=142.5)["bpms"]
+    revisa("con la maestra en 142,5 tampoco va y viene", len(x) > 10 and len(set(x)) == 1, {y: x.count(y) for y in set(x)})
     c = correr(False, ajuste={"FM-1": 12, "CH345": -8}, pulsos=480)
     fm, ch, ci = (resumen(desfases(c, nota, x))[0] for x in ("FM-1", "CH345", "Circuit"))
     print(f"      ajuste por máquina: FM-1 {(fm - ci) % (c['T'] * 1000):+.1f} ms (pedí +12) · CH345 {(ch - ci):+.1f} ms (pedí −8)")
