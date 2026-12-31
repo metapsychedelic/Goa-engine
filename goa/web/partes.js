@@ -37,7 +37,7 @@
   function correrMarcas(a, c, n) {
     const P = c * 16, N = n * 16;
     for (const x of a.tonica || []) { if (x.desde >= c) x.desde += n; else if (x.desde + x.compases > c) x.compases += n; }
-    for (const x of a.mezcla || []) { if (x.desde >= P) { x.desde += N; x.hasta += N; } else if (x.hasta > P) x.hasta += N; }
+    for (const x of [...(a.mezcla || []), ...(a.freak_fx || [])]) { if (x.desde >= P) { x.desde += N; x.hasta += N; } else if (x.hasta > P) x.hasta += N; }
     for (const t of a.transiciones || []) if (t.hasta >= P) { t.desde += N; t.hasta += N; }
     for (const p of a.pistas) {
       for (const x of p.patches || []) if (x[0] >= P) x[0] += N;
@@ -49,7 +49,7 @@
   function quitarMarcas(a, c, n) {
     const P = c * 16, N = n * 16, Q = P + N;
     const corre = (v) => (v <= P ? v : v >= Q ? v - N : P);
-    if (a.mezcla) a.mezcla = a.mezcla.map((x) => Object.assign({}, x, {desde: corre(x.desde), hasta: corre(x.hasta)})).filter((x) => x.hasta > x.desde);
+    for (const k of ["mezcla", "freak_fx"]) if (a[k]) a[k] = a[k].map((x) => Object.assign({}, x, {desde: corre(x.desde), hasta: corre(x.hasta)})).filter((x) => x.hasta > x.desde);
     if (a.tonica) a.tonica = a.tonica.map((x) => {
       const ini = x.desde < c ? x.desde : Math.max(c, x.desde - n), fin = x.desde + x.compases;
       return Object.assign(x, {desde: ini, compases: (fin <= c ? fin : Math.max(c, fin - n)) - ini});
@@ -216,8 +216,10 @@
       t.hasta = nh * 16; t.desde = Math.max(0, t.hasta - d);
       return nh > 0 && largoX > 0;
     });
-    for (const x of a.mezcla || []) { const d = x.hasta - x.desde; x.desde = enPasos(x.desde); x.hasta = x.desde + d; }
-    (a.mezcla || []).sort((u, v) => u.desde - v.desde);
+    for (const k of ["mezcla", "freak_fx"]) {
+      for (const x of a[k] || []) { const d = x.hasta - x.desde; x.desde = enPasos(x.desde); x.hasta = x.desde + d; }
+      (a[k] || []).sort((u, v) => u.desde - v.desde);
+    }
     for (const p of a.pistas) {
       for (const g of p.golpes || []) g[0] = enPasos(g[0]);
       (p.golpes || []).sort((u, v) => u[0] - v[0]);
@@ -327,7 +329,7 @@
       else if (hasta > e2) hasta = e2;
       return hasta > desde ? Object.assign(x, {desde, hasta}) : null;
     };
-    for (const k of ["transiciones", "mezcla"]) if (a[k]) a[k] = a[k].map((x) => mover(x, S, E, N, 16)).filter(Boolean);
+    for (const k of ["transiciones", "mezcla", "freak_fx"]) if (a[k]) a[k] = a[k].map((x) => mover(x, S, E, N, 16)).filter(Boolean);
     if (a.tonica) a.tonica = a.tonica.map((x) => {
       const m = mover({desde: x.desde, hasta: x.desde + x.compases}, c0, C, n, 1);
       return m ? Object.assign(x, {desde: m.desde, compases: m.hasta - m.desde}) : null;

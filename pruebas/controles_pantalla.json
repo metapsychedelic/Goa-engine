@@ -47,7 +47,8 @@
 "n": "mz_evolucion",
 "js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'evolucion'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
 "exc": [
-"Largo"
+"Largo",
+"Solo antes"
 ]
 },
 {
@@ -55,7 +56,8 @@
 "js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'suave'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
 "exc": [
 "Cuál",
-"Largo"
+"Largo",
+"Solo antes"
 ]
 },
 {
@@ -63,7 +65,8 @@
 "js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'meta'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
 "exc": [
 "Cuál",
-"Largo"
+"Largo",
+"Solo antes"
 ]
 },
 {
@@ -71,7 +74,8 @@
 "js": "(() => { const s = T.escenas[0]; U.esc = s.id; U.sel = null; U.fila = 'sec0'; const x = Paneles.bloqueNuevo('mz', 128, 256, s); x.id = 'xx'; x.d.tipo = 'llamada'; ; cambia(() => { s.bl = [x]; }); U.que = 'bloque'; U.bl = 'xx'; todo(); })()",
 "exc": [
 "Cuál",
-"Largo"
+"Largo",
+"Solo antes"
 ]
 },
 {
@@ -298,7 +302,9 @@
 {
 "n": "sec0_sonido",
 "js": "(() => { U.esc = T.escenas[0].id; U.que = 'pista'; U.sel = null; U.fila = 'sec0'; U.pag[FI().tipo] = 'sonido'; ; todo(); })()",
-"exc": []
+"exc": [
+"Suena en la MicroFreak"
+]
 },
 {
 "n": "sec0_mod",

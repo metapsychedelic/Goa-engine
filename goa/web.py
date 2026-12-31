@@ -8,6 +8,7 @@ import logging
 import os
 import random
 import re
+import secrets
 import threading
 import time
 import unicodedata
@@ -16,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, pareja, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
-from . import acidotd3, lector_circuit, patches_circuit, td3
+from . import acidotd3, lector_circuit, microfreak, patches_circuit, td3
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -567,6 +568,11 @@ def crear_servidor(ctx, puerto):
                     self.send_header("Content-Length", str(len(datos)))
                     self.end_headers()
                     self.wfile.write(datos)
+            elif self.path.split("?")[0] == "/api/microfreak":
+                lib = microfreak.libreria()
+                freak = getattr(ctx.puertos, "freak", None)
+                self._json({"opciones": microfreak.opciones(), "parches": lib["parches"], "ajustes": lib["ajustes"],
+                            "estado": freak.estado() if freak else {}})
             elif self.path.split("?")[0] == "/api/estudio/beats":
                 self._json({"beats": libreria_beats.todos()})
             elif self.path.split("?")[0] == "/api/estudio/temas":
@@ -834,6 +840,12 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/idea": self._estudio_idea,
                 "/api/estudio/formacion": self._estudio_formacion,
                 "/api/estudio/juntas": self._estudio_juntas,
+                "/api/microfreak/generar": self._freak_generar,
+                "/api/microfreak/probar": self._freak_probar,
+                "/api/microfreak/guardar": self._freak_guardar,
+                "/api/microfreak/borrar": self._freak_borrar,
+                "/api/microfreak/ajustes": self._freak_ajustes,
+                "/api/microfreak/ritmo": self._freak_ritmo,
                 "/api/estudio/beats/subir": self._beats_subir,
                 "/api/estudio/exportar": self._estudio_exportar,
                 "/api/vivo/modo": self._vivo_modo,
@@ -2974,6 +2986,56 @@ def crear_servidor(ctx, puerto):
                         e.compilar()
                     activo = e.activo
                 self._json({"ok": True, "activo": activo})
+
+        # --- El módulo de la MicroFreak (goa/microfreak.py) ---
+
+        def _freak_generar(self, datos):
+            """Un parche por seed ({tipo, seed, aventura, patch, candados}) o uno cercano ({mutar: 1-100, patch})."""
+            seed = str(datos.get("seed") or "")[:20] or f"{secrets.token_hex(4).upper()}"
+            base = datos.get("patch") if isinstance(datos.get("patch"), dict) else None
+            if datos.get("mutar") and base:
+                p = microfreak.mutar(base, seed, datos.get("mutar"))
+            else:
+                candados = [c for c in datos.get("candados") or [] if c in microfreak.GRUPOS] if isinstance(datos.get("candados"), list) else []
+                p = microfreak.generar(str(datos.get("tipo") or "lead"), seed, datos.get("aventura", 50), base, candados)
+            self._json({"patch": p})
+
+        def _freak_probar(self, datos):
+            """Carga el parche en la máquina al tiro. `forzar`: entero, aunque Yantra crea que ya está puesto."""
+            p = microfreak.validar(datos.get("patch"))
+            if p is None:
+                raise ValueError("Falta el parche")
+            salida, canal = "", 0
+            with ctx.candado:
+                pista = next((x for x in (ctx.estudio.arreglo or {}).get("pistas", []) if x["id"] == str(datos.get("pista") or "")), None)
+                if pista:
+                    salida, canal = pista["salida"], pista["canal"] - 1
+                ctx.motor._enviar_crudo(salida, "freak", canal, microfreak.pares(p), 1 if datos.get("forzar") else 0)
+            self._json({"ok": True})
+
+        def _freak_guardar(self, datos):
+            pid = microfreak.guardar(datos.get("patch"), str(datos.get("nombre") or ""), datos.get("fav"), str(datos.get("id") or "") or None)
+            self._json({"ok": True, "id": pid, "parches": microfreak.libreria()["parches"]})
+
+        def _freak_borrar(self, datos):
+            microfreak.borrar(str(datos.get("id") or ""))
+            self._json({"ok": True, "parches": microfreak.libreria()["parches"]})
+
+        def _freak_ajustes(self, datos):
+            microfreak.ajustar(str(datos.get("via") or ""))
+            freak = getattr(ctx.puertos, "freak", None)
+            if freak:
+                freak.cambiar_via(str(datos["via"]))
+            self._json({"ok": True, "ajustes": microfreak.libreria()["ajustes"], "estado": freak.estado() if freak else {}})
+
+        def _freak_ritmo(self, datos):
+            """Las notas de la percusión: {ritmo, compases, raiz, escala, ocupados (pasos 0-15 del beat)}."""
+            esc = datos.get("escala") if isinstance(datos.get("escala"), list) else [0, 1, 3, 5, 7, 8, 10]
+            ocup = {int(x) for x in datos.get("ocupados") or [] if isinstance(x, (int, float)) and 0 <= x < 16}
+            r = datos.get("ritmo") if isinstance(datos.get("ritmo"), dict) else {}
+            compases = max(1, min(64, int(datos.get("compases") or 8)))
+            self._json({"notas": microfreak.ritmo(r, compases, max(24, min(96, int(datos.get("raiz") or 50))),
+                                                  [int(x) for x in esc if isinstance(x, (int, float))], ocup)})
 
         def _estudio_partes(self, datos):
             """Pone al día las partes de la regla con las del tema (no mueve las regiones)."""

@@ -3,6 +3,15 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## MicroFreak y cambios de escena (0.310)
+
+- [ ] MicroFreak por USB a la Raspberry. Secuencia → Sonido → «Suena en la MicroFreak» → página MicroFreak → Lead psicodélico → «Cargar en el sinte». ¿Cambia el sonido?
+- [ ] «Otro sonido» varias veces: ¿se oye distinto y la secuencia queda igual?
+- [ ] Percusión: ¿calza con el beat?
+- [ ] Botón MF: un rise de 4 y uno de 8 compases. ¿Termina justo en el cambio y vuelve el lead?
+- [ ] Mezcla → Evolución: «Solo antes», «Cruza» y «Después».
+- [ ] Con todo sonando, ¿bombo y bajo siguen firmes?
+
 ## TD-3 y Ácido TD-3 (0.308 y 0.309)
 
 - [ ] **0.309.0:** Una pantalla → la secuencia → Sonido → Máquina: TD-3. ¿Aparece la tarjeta? «Dejarla lista» y «Probar».

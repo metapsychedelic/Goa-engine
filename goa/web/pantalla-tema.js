@@ -49,7 +49,7 @@ function arma() {
     el("div", {className: "e"}, [el("b", {textContent: "Escenas"}), bt("+ Escena", () => escenaNueva(), {id: "mas"})]),
     el("div", {className: "k"}, [el("span", {textContent: "Entre escenas"}), bt(U.plega ? "▸ Pistas" : "▾ Pistas", () => { U.plega = !U.plega; localStorage.setItem("yantra-plega", U.plega ? "1" : ""); todo(); }, {id: "lt-plega", ariaExpanded: String(!U.plega)})]),
     cab("Armonía", Paneles.textoArm(T.arm), 1, mas("+", "arm", `Bloque de armonía en ${s.nombre}`)), cab("Tónica", D.tema.tonica, 1, mas("+", "ton", `Recorrido de tónica en ${s.nombre}`)),
-    cab("Cambios", "", capas, mas("Trans.", "tr", `Transición al final de ${s.nombre} (T): fill, hueco, crash, FX, filtro…`), mas("Mezcla", "mz", `Las 20 herramientas de Mezcla, en ${s.nombre}`), mas("Voces", "vo", `Qué hace cada pista en un tramo de ${s.nombre}`)),
+    cab("Cam.", "", capas, mas("Trans.", "tr", `Transición al final de ${s.nombre} (T): fill, hueco, crash, FX, filtro…`), mas("Mezcla", "mz", `Las 20 herramientas de Mezcla, en ${s.nombre}`), mas("MF", "mf", `Un rise o FX de la MicroFreak en ${s.nombre}`), mas("Voces", "vo", `Qué hace cada pista en un tramo de ${s.nombre}`)),
     ...(U.plega ? [] : D.filas.map((f) => el("button", {type: "button", className: "t", ariaPressed: String(f.id === U.fila), style: {borderLeftColor: colorDe(f), height: ALTO + "px"}, textContent: f.nombre, onclick: () => { U.fila = f.id; U.que = "pista"; todo(); }}))));
 }
 const AYUDA = {arm: "Arrastra para poner otra armonía aquí", ton: "Arrastra para mover la tónica aquí", cam: "Arrastra para poner un bloque: una transición si termina donde cambia la escena; si no, Mezcla"};
@@ -61,7 +61,7 @@ function bloques(w) {
   const r = {arm: [], ton: [], cam: []}, libre = []; let ini = 0;
   for (const e of T.escenas) {
     for (const x of (e.bl || []).slice().sort((a, b) => a.a - b.a)) {
-      const c = capa(x.k), a = (ini + x.a / 16) * w, W = Math.max(12, (x.b - x.a) / 16 * w - 1); let f = 0; if (c === "cam") { while (libre[f] > a + 1) f++; libre[f] = a + W; }
+      const c = capa(x.k), a = (ini + x.a / 16) * w, W = Math.max(12, (x.b - x.a + Paneles.masDe(x)) / 16 * w - 1); let f = 0; if (c === "cam") { while (libre[f] > a + 1) f++; libre[f] = a + W; }
       r[c].push({f, el: el("button", {type: "button", id: "b-" + x.id, className: `bq${U.que === "bloque" && U.bl === x.id ? " sel" : ""}${x.on === false ? " off" : ""}`, data: {b: x.id, e: e.id}, style: {"--k": COL[x.k], left: a + "px", width: W + "px", top: f * FILA + 1 + "px"}, title: `${nomB(x)} · ${nl(x.b - x.a)} en ${e.nombre}`, onclick: (ev) => { if (!ev.detail) { U.bl = x.id; abre(e.id, "bloque"); } }}, [el("i", {className: "i"}), el("span", {textContent: nomB(x)}), el("i", {className: "d"})])});
     }
     ini += e.compases;
@@ -79,7 +79,7 @@ function bloqueAbajo(ev, l, b) {
       let uno = null, llevo = 0; cambia(() => ps.forEach(([e, x, y], i) => { const n = i && fijo ? sigueEn(Object.assign(cl(uno), {id: uid().slice(0, 12), a: x, b: y}), llevo) : Paneles.bloqueNuevo(tipo, x, y, e); if (!i) { uno = n; U.bl = n.id; } llevo += y - x; poneB(e, n); if (tipo === "arm") Paneles.sueltaTon(e, n); }), "", true); abre(e0.id, "bloque");
     }}; return;
   }
-  const e = T.escenas.find((x) => x.id === b.dataset.e), x = e && e.bl.find((y) => y.id === b.dataset.b); if (!x) return; const i0 = inicio(e) * 16, o = [i0 + x.a, i0 + x.b], p0 = compasEn(ev) * 16, que = ev.target.className === "i" ? "a" : ev.target.className === "d" ? "b" : "m", x0 = ev.clientX; let r = null;
+  const e = T.escenas.find((x) => x.id === b.dataset.e), x = e && e.bl.find((y) => y.id === b.dataset.b); if (!x) return; const i0 = inicio(e) * 16, o = [i0 + x.a, i0 + x.b + Paneles.masDe(x)], p0 = compasEn(ev) * 16, que = ev.target.className === "i" ? "a" : ev.target.className === "d" ? "b" : "m", x0 = ev.clientX; let r = null;
   G = {q: "bloque", mueve: (e2) => {
     if (!r && Math.abs(e2.clientX - x0) < 4) return; const g = e2.shiftKey && !fijo ? 1 : rej();
     if (que === "a") r = [Math.min(en(e2), o[1] - Math.min(g, o[1] - o[0])), o[1]]; else if (que === "b") r = [o[0], Math.max(en(e2), o[0] + Math.min(g, o[1] - o[0]))];
@@ -89,9 +89,13 @@ function bloqueAbajo(ev, l, b) {
     if (!r) { U.bl = x.id; return abre(e.id, "bloque"); }
     if (r[0] === o[0] && r[1] === o[1]) return todo();
     // Armonía y tónica pueden seguir en la escena de al lado; un cambio vive entero en la escena donde termina.
-    let ps = reparte(...r); if (!fijo) { const [f] = ps[que === "a" ? ps.findIndex((y) => y[0] === e) : que === "b" ? ps.findIndex((y) => y[0] === e) : ps.length - 1], i = inicio(f) * 16, n = Math.min(r[1] - r[0], f.compases * 16), fin = que === "m" ? Math.min(r[1] - i, f.compases * 16) : Math.min(r[1] - i, f.compases * 16), a = que === "m" ? Math.max(0, fin - n) : Math.max(0, r[0] - i); ps = [[f, a, fin]]; }
+    let ps = reparte(...r), mas_ = 0; const C2 = ps.length > 1 && Paneles.cruza(x);
+    if (C2) {      // cruza el cambio de escena: vive en la de antes y guarda cuánto sigue en la otra
+      const me = (r[0] + r[1]) / 2, cor = bordes().filter((f) => f > r[0] && f < r[1]).reduce((p, f) => (Math.abs(f - me) < Math.abs(p - me) ? f : p)), f = T.escenas[bordes().indexOf(cor)], i = inicio(f) * 16;
+      mas_ = Math.min(r[1] - cor, T.escenas[idx(f) + 1].compases * 16 - 16); ps = [[f, Math.max(0, r[0] - i), f.compases * 16]];
+    } else if (!fijo) { const [f] = ps[que === "a" ? ps.findIndex((y) => y[0] === e) : que === "b" ? ps.findIndex((y) => y[0] === e) : ps.length - 1], i = inicio(f) * 16, n = Math.min(r[1] - r[0], f.compases * 16), fin = que === "m" ? Math.min(r[1] - i, f.compases * 16) : Math.min(r[1] - i, f.compases * 16), a = que === "m" ? Math.max(0, fin - n) : Math.max(0, r[0] - i); ps = [[f, a, fin]]; }
     const k0 = Math.max(0, ps.findIndex((y) => y[0] === e));
-    cambia(() => { const y = e.bl.find((z) => z.id === x.id); e.bl = e.bl.filter((z) => z !== y); let llevo = 0; ps.forEach(([f, a, c], i) => { const n = sigueEn(Object.assign(cl(y), {a, b: c}), llevo); llevo += c - a; if (i !== k0) n.id = uid().slice(0, 12); poneB(f, n); }); U.bl = y.id; }); abre(ps[k0][0].id, "bloque");
+    cambia(() => { const y = e.bl.find((z) => z.id === x.id); e.bl = e.bl.filter((z) => z !== y); let llevo = 0; ps.forEach(([f, a, c], i) => { const n = sigueEn(Object.assign(cl(y), {a, b: c}), llevo); if (n.k === "mz") { delete n.d.mas; if (mas_ > 0) n.d.mas = mas_; if (n.a) delete n.d.viene; } llevo += c - a; if (i !== k0) n.id = uid().slice(0, 12); poneB(f, n); }); U.bl = y.id; }); abre(ps[k0][0].id, "bloque");
   }};
 }
 const bordes = () => { let i = 0; return T.escenas.map((e) => (i += e.compases * 16)); };

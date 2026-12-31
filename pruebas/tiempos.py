@@ -28,7 +28,7 @@ def revisa(nombre, ok, detalle=""):
         fallas.append(nombre)
 
 
-def correr(carga, temblor=1.0, pulsos=960, ajuste=None, bpm=142, botar=False):
+def correr(carga, temblor=1.0, pulsos=960, ajuste=None, bpm=142, botar=False, cambia=None):
     """Una corrida completa; devuelve lo que anotaron los puertos."""
     d = Path(tempfile.mkdtemp())
     (d / "beta").mkdir()
@@ -67,6 +67,8 @@ def correr(carga, temblor=1.0, pulsos=960, ajuste=None, bpm=142, botar=False):
         for e in o["obra"]["escenas"]:
             e["q"] = {k: k for k in secs}
         o["obra"]["secs"] = secs
+        if cambia:
+            cambia(o["obra"])
         rev = pide("/api/obra", {"obra": o["obra"], "rev": o["rev"]})["rev"]
         pide("/api/obra/ir", {"loop": [0, 4], "sonar": True})
         sigue, n, bpms = [True], [0], []

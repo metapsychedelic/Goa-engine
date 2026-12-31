@@ -15,7 +15,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 MOTOR = ("silencios", "arpegio", "ancla", "bajo", "clasico", "lead", "goapsy", "acidotd3", "psygoa", "zenon", "mutaciones", "dejavu", "evolucion_app",
          "cierres_sec", "armonia_app", "tonicas", "combinaciones", "conversa", "vinculo", "director", "pureza", "kit_mc", "simular", "huella_sonora")
 ESTUDIO = ("obra", "pareja", "estudio", "taller", "transiciones", "mezcla", "modulacion", "modula_escena", "clips", "energia_estudio")
-PANTALLA = ("modulo_bajo", "armonia_pantalla", "pantalla")
+PANTALLA = ("modulo_bajo", "armonia_pantalla", "pantalla", "microfreak", "freak_pantalla")
 LARGAS = ("secuencias", "pantalla_mas", "controles_pantalla", "obra_web")
 
 

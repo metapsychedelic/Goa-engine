@@ -14,13 +14,14 @@ import time
 import mido
 
 from .config import ConfigError, cargar, entrada_puerto, salidas
+from .salida_freak import SalidaFreak
 from .ruteo import Ruteo, salidas_ruteadas
 from .control import Control
 from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo, datos_beta, mensajero, td3, tiempos
+from . import calculo, datos_beta, mensajero, microfreak, td3, tiempos
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -82,6 +83,7 @@ class Puertos:
         self.envios_candado = threading.Lock()
         self.avisados = set()
         self.disponibles = []
+        self.freak = SalidaFreak(self)               # los parches de la MicroFreak (goa/microfreak.py)
 
     def envio(self, clave):
         candado = self.envios.get(clave)
@@ -131,9 +133,16 @@ class Puertos:
                     log.warning("No encuentro la salida %r. Revisa el cable o corre goa-ports.", clave)
 
     def enviar(self, clave, tipo, canal, nota, velocidad):
+        if tipo == "freak":                 # una lista de parámetros: los manda su propio hilo
+            self.freak.poner(nota, clave, canal, bool(velocidad), self.falta())
+            return
         for t, n, v in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
             for tipo, nota, velocidad in self.td3.traducir(clave, t, canal, n, v):
                 self._mandar(clave, tipo, canal, nota, velocidad)
+
+    def falta(self):
+        """Cuánto falta (s) para que suene lo que se está preparando. Aquí nada: sale ya."""
+        return 0.0
 
     def sysex(self, clave, mensaje):
         """Un mensaje de sistema completo (F0 … F7). Dice si esa salida está conectada."""
@@ -187,6 +196,7 @@ class Puertos:
                     pass
 
     def cerrar(self):
+        self.freak.cerrar()
         for p in self.abiertos.values():
             p.close()
 
@@ -208,6 +218,7 @@ class PuertosAparte(Puertos):
 
     def __init__(self, salidas, ruteo, enlace):
         self.enlace, self.thru = enlace, None
+        self.usa_freak = False
         self.del_tema = lambda: []        # las salidas de las pistas del tema abierto (aunque en vivo no se usen)
         super().__init__(salidas, ruteo)
 
@@ -227,7 +238,21 @@ class PuertosAparte(Puertos):
         self.poner_thru()
 
     def _quiero(self):
-        return {clave: buscar_puerto(self.disponibles, clave) for clave in sorted({*self.salidas, *self.del_tema()})}
+        suya = [self.ruteo.microfreak] if self.usa_freak else []
+        return {clave: buscar_puerto(self.disponibles, clave) for clave in sorted({*self.salidas, *self.del_tema(), *suya})}
+
+    def falta(self):
+        """El motor va adelantado: un parche espera en su hilo a que llegue el pulso para el que se preparó."""
+        e = self.enlace
+        if e.pulso is None or threading.get_ident() != e.hilo:
+            return 0.0
+        d = e.donde()
+        return max(0.0, d[1] + (e.pulso - d[0]) * d[2] - time.monotonic()) if d else 0.0
+
+    def pedir_freak(self):
+        """El USB de la MicroFreak, aunque ninguna pista salga por ahí (sus notas pueden ir por el dongle)."""
+        self.usa_freak = True
+        self.revisar(self.disponibles or None)
 
     def revisar(self, disponibles=None):
         self.disponibles = sin_propios(mido.get_output_names()) if disponibles is None else disponibles
@@ -277,6 +302,7 @@ class PuertosAparte(Puertos):
                 self.enlace.manda(clave, (0xB0 | canal, 123, 0))
 
     def cerrar(self):
+        self.freak.cerrar()
         self.enlace.cerrar()
 
 
@@ -359,6 +385,10 @@ def main():
                 return motor.relojes_n, motor.relojes[-1], enlace.T
             return None
         enlace.donde = donde
+    try:
+        puertos.freak.cambiar_via(microfreak.libreria()["ajustes"]["via"])
+    except Exception:  # noqa: BLE001 — sin la librería de parches el motor arranca igual
+        log.exception("No pude leer la librería de parches de la MicroFreak")
     servidor = None
     try:
         servidor = crear_servidor(ctx, config["app"]["puerto"])

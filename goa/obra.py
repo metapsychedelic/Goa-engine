@@ -21,7 +21,7 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, modulacion
+from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, microfreak, modulacion
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
@@ -127,6 +127,9 @@ def _secuencia(q, largo):
                          "golpes": [[_n(x, 0, 0, 256 * COMPAS) for x in g[:4]] for g in (tc.get("golpes") or [])[:2000] if isinstance(g, list) and len(g) >= 4]}
     if isinstance(q.get("modula"), dict) and q["modula"].get("filas"):
         res["modula"] = modulacion.validar(q["modula"])
+    fk = microfreak.validar(q.get("freak"))
+    if fk and fk["tipo"] not in microfreak.DE_FX:    # su sonido en la MicroFreak (goa/microfreak.py)
+        res["freak"] = fk
     pj = pareja.validar(q.get("pareja"))
     if pj:                                           # se acomoda a otra secuencia de la escena (goa/pareja.py)
         res["pareja"] = pj
@@ -154,7 +157,7 @@ def _secuencia(q, largo):
 
 def _bloque(x, pasos):
     k = x.get("k")
-    if k not in ("arm", "ton", "tr", "mz", "vo"):
+    if k not in ("arm", "ton", "tr", "mz", "vo", "mf"):
         return None
     a = _n(x.get("a"), 0, 0, pasos - 1)
     b = _n(x.get("b"), pasos, a + 1, pasos)
@@ -960,11 +963,26 @@ def cc_filtro(pista):
     return f, next((c for n, c in dest if "resonancia" in n), 71)
 
 
+CRUZAN = ("evolucion", "suave", "meta", "llamada")        # las de Mezcla que pueden seguir después del cambio
+
+
+def ritmo_freak(p, compases, casa, bat, C):
+    """La percusión de la MicroFreak: su propio ritmo. Escucha el beat: toca menos donde caen la caja y los golpes fuertes."""
+    cuenta = [0] * 16
+    if (p.get("ritmo") or {}).get("escucha", True):
+        for ns in bat.values():
+            for t, n, v, _d in ns:
+                if n % 128 in CAJAS or v >= 112 and n % 128 not in BOMBOS:
+                    cuenta[t // PASO % 16] += 1
+    ton = estudio._ton(casa["tonica"], casa["escala"])
+    return microfreak.ritmo(p["ritmo"], compases, 48 + ton.tonica, ton.intervalos, [i for i, x in enumerate(cuenta) if x >= C * 0.75])
+
+
 def compilar(obra, arreglo, cfg, foco=None, solo=None):
     """El arreglo que toca el reproductor. `arreglo`: de ahí quedan el tema, las pistas (salida, canal, mute, sidechain,
     fin de frase…) y el loop. `foco`: (escena, fila) cuyas notas van con nombre para el editor.
     Devuelve (arreglo sin validar, {"crudas": [...], "falta": bool})."""
-    a = {k: v for k, v in arreglo.items() if k not in ("clips", "regiones", "partes", "armonia", "armonia_tema", "tonica", "transiciones", "mezcla", "taller", "obra")}
+    a = {k: v for k, v in arreglo.items() if k not in ("clips", "regiones", "partes", "armonia", "armonia_tema", "tonica", "transiciones", "mezcla", "freak_fx", "taller", "obra")}
     pistas = {p["id"]: copy.deepcopy(p) for p in arreglo["pistas"]}
     a["pistas"] = list(pistas.values())
     tema, filas = arreglo["tema"], filas_de(arreglo["pistas"])
@@ -1107,6 +1125,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 def dame(r, L, en, avance=0):   # noqa: E306
                     if tipo == "golpes":              # samples y otros kits: solo lo que pones a mano
                         return []
+                    if tipo == "sec" and (q.get("freak") or {}).get("tipo") == "perc" and microfreak.es_freak(pistas[fid]):
+                        return Notas(ritmo_freak(q["freak"], L, casa, hechas.get((e["id"], "bat")) or {}, C))
                     if (r is q["r"] or r is sola["r"]) and fid in rel:
                         todas = juntas(e, avance)[fid] if avance else rel[fid]
                         res = Notas(x for x in todas if x[0] < L * COMPAS)
@@ -1142,7 +1162,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if not taller.resolver():
             break
 
-    clips, regiones, partes, armonia, tonica, trans, mezcla = {}, [], [], [], [], [], []
+    clips, regiones, partes, armonia, tonica, trans, mezcla, freak_fx = {}, [], [], [], [], [], [], []
     patches = {i: [] for i in pistas}
     autos = {i: {} for i in pistas}
     fines, movidos, curvas_motor = {}, {}, {}
@@ -1189,7 +1209,14 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     d = {**d, "bateria": {**bt, "crash_en": next((i for i, p in pistas.items() if p.get("tipo") == "kit"), "")}}
                 trans.append({**d, "id": b["id"], "on": b["on"], "desde": base + b["a"], "hasta": base + b["b"], "_sil": sil})
             elif b["k"] == "mz" and b["on"]:
-                mezcla.append({**d, "id": b["id"], "desde": base + b["a"], "hasta": base + b["b"]})
+                mas = min(_n(d.get("mas"), 0, 0, 4096), sig["compases"] * 16 - 16) if sig and d.get("tipo") in CRUZAN and b["b"] >= C * 16 else 0
+                corte = base + C * 16 if mas > 0 else base if d.get("viene") and k and not b["a"] and b["b"] < C * 16 else -1
+                mezcla.append({**d, "id": b["id"], "desde": base + b["a"], "hasta": base + b["b"] + max(0, mas), "corte": corte})
+            elif b["k"] == "mf" and b["on"] and isinstance(d.get("p"), dict):
+                x, y = b["a"], b["b"]
+                if d["p"].get("tipo") == "rise":         # termina siempre en el cambio de escena
+                    x, y = max(0, C * 16 - (y - x)), C * 16
+                freak_fx.append({"id": b["id"], "desde": base + x, "hasta": base + y, "on": True, "p": d["p"]})
         raiz_b = None
         if sig:
             b0 = arms[sig["id"]][0]
@@ -1232,7 +1259,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 c = {"nombre": f"{pistas[pid]['nombre']} · {e['nombre']}", "motor": pid, "compases": L, "notas": notas, "contexto": ctx, "estilo": estilo, "seed": q["r"]["seed"]}
                 if ctx is not None or f["tipo"] != "bat":
                     c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo, **({"remates": True} if f["tipo"] == "bajo" and remata(q) else {}), **(gestos_bajo(q["r"]) if f["tipo"] == "bajo" else {}), **_de_la_capa(q, f)}}
-                for x in ("mods", "tarjetas", "modula"):
+                for x in ("mods", "tarjetas", "modula", "freak"):
                     if q.get(x):
                         c[x] = q[x]
                 if q["r"]["estilo"] == "goapsy" and fid.startswith("sec"):      # su curva de filtro viaja con el clip
@@ -1292,7 +1319,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         p["auto"] = autos[i]
         if i == "pads":
             p["vivo"] = False
-    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, fines=fines, obra=obra)
+    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, freak_fx=freak_fx, fines=fines, obra=obra)
     return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "obra": obra, "hechas": hechas, "calladas": calladas, "colores": colores, "tablas": tablas, "filtros": curvas_motor}
 
 
@@ -1602,6 +1629,8 @@ def desde_arreglo(a):
                     src = estudio.aplicar_mods(cl["notas"], cl["compases"], cl.get("mods"), cl.get("contexto")) if cl.get("mods") else cl["notas"]
                     if cl.get("tarjetas"):
                         src = estudio.aplicar_tarjetas(src, cl["compases"], cl["tarjetas"], cl.get("contexto"))
+                    if cl.get("freak") and "freak" not in sec:
+                        sec["freak"] = cl["freak"]
                     if cl.get("modula") and "modula" not in sec:
                         sec["modula"] = cl["modula"]
                     V, x0 = cl["compases"] * COMPAS, r["desde"] * PASO

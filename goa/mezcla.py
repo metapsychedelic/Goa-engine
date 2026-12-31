@@ -69,7 +69,9 @@ def validar(datos, total):
                     "forma": x.get("forma") if x.get("forma") in filtro_grupal.FORMAS else "cierra",
                     "fondo": _n(x.get("fondo"), 75, 10, 100), "paso": "altos" if x.get("paso") == "altos" else "bajos",
                     "beat": x.get("beat", True) is not False, "bajo": x.get("bajo", True) is not False,
-                    "pad": _n(x.get("pad"), 1, 1, 16)})
+                    "pad": _n(x.get("pad"), 1, 1, 16),
+                    # «Una pantalla» dice qué cambio de escena cruza (en pasos), o -1: ninguno. Sin decirlo, se busca solo.
+                    **({"corte": _n(x["corte"], -1, -1, 65536)} if x.get("corte") is not None else {})})
         fin[tipo] = hasta
     return res
 
@@ -350,7 +352,104 @@ def _platillo(b, tema, A, Z):
     tema.crash(A, Z - A, 70)
 
 
-def aplicar(bloques, eventos, mensajes, pistas, hay_solo, ajustar, cortes, scatter):
+def corte_dentro(A, Z, cortes, fin=None):
+    """El cambio de escena que el bloque cruza (o donde parte), o None. Si termina justo en un cambio, o cubre la última
+    escena hasta el final del tema (`fin`), va como siempre."""
+    if Z in cortes:
+        return None
+    return next((c for c in cortes if c and A <= c < Z and not (Z == fin and c == A)), None)
+
+
+def _cruza(b, tema, A, X, Z, cortes, ajustar):
+    """Una transformación que cruza el cambio de escena (en X) o que parte en él. Antes de X suena A y va apareciendo B;
+    después suena B y quedan restos de A, cada vez menos. El avance es uno solo, de A a Z: arrastrar los bordes decide
+    cuánto pasa a cada lado. Bajo y pad no se tocan."""
+    tipo, L = b["tipo"], Z - A
+    ini_a = max([c for c in cortes if c < X] or [0])
+    fin_b = min([c for c in cortes if c > X] or [X + max(COMPAS, Z - X)])
+    vuelta = lambda disponible: next(n * COMPAS for n in (4, 2, 1) if n * COMPAS <= max(COMPAS, disponible))   # noqa: E731
+    P, Q = vuelta(X - ini_a), vuelta(fin_b - X)
+    umbral = [_dado("cruza", b["seed"], k) for k in range(COMPAS // PASO)]
+
+    def materiales(d):
+        """(A, B) de punta a punta del bloque: cada una sigue sonando, repetida, del otro lado del cambio."""
+        frase_a, frase_b = tema.zona(d, X - P, X), tema.zona(d, X, X + Q)
+        a, z = tema.zona(d, A, X), tema.zona(d, X, Z)
+
+        def copia(t, e, u):
+            nota = e[2] if d in tema.drums else ajustar(e[2], t // COMPAS, u // COMPAS)
+            return (u, (e[0], e[1], nota, e[3], e[4]))
+        for o in range(X, Z, P):
+            a += [copia(t, e, o + t - (X - P)) for t, e in frase_a if o + t - (X - P) < Z]
+        o = X - Q
+        antes = []
+        while o > A - Q:
+            antes += [copia(t, e, o + t - X) for t, e in frase_b if A <= o + t - X < X]
+            o -= Q
+        return a, sorted(antes, key=lambda x: x[0]) + z
+
+    def dejar(d, notas):
+        notas.sort(key=lambda x: x[0])
+        res = []
+        for i, (t, e) in enumerate(notas):
+            sig = next((u for u, _e in notas[i + 1:i + 9] if u > t), Z)
+            largo = e[4] if d in tema.drums else min(e[4], sig - t)
+            res.append((t, e[:4] + (max(1, min(largo, Z - t)),)))
+        tema.poner(d, A, Z, res)
+
+    todo = {d: materiales(d) for d in tema.voces + (tema.drums if tipo in ("suave", "llamada") else [])}
+    voces = [d for d in tema.voces if any(todo[d])]
+    if tipo == "llamada":
+        tramos, t = [], A
+        while t < Z:
+            paso = 2 * COMPAS if t + 2 * COMPAS <= A + L // 2 else COMPAS
+            tramos.append((t, min(Z, t + paso)))
+            t += paso
+        for d, (a, z) in todo.items():
+            notas = []
+            for k, (u, w) in enumerate(tramos):
+                notas += [x for x in (z if (len(tramos) - 1 - k) % 2 == 0 or u >= A + L * 3 // 4 else a) if u <= x[0] < w]
+            if a or z:
+                dejar(d, notas)
+        return
+    if tipo == "suave":
+        for k, d in enumerate(voces):                       # cambian una a una, repartidas en el bloque
+            cuando = A + round(L * (0.2 + 0.6 * k / max(1, len(voces) - 1) if len(voces) > 1 else 0.35) / COMPAS) * COMPAS
+            a, z = todo[d]
+            dejar(d, [x for x in a if x[0] < cuando] + [x for x in z if x[0] >= cuando])
+        agudos = relevo._agudos(tema.baterias)
+        c1, c2 = (A + round(L * k / COMPAS) * COMPAS for k in (0.25, 0.65))
+        for d in tema.drums:
+            a, z = todo[d]
+            cambia = lambda e: X if ((e[0], e[1]), e[2]) in tema.bombos else c1 if ((e[0], e[1]), e[2]) in agudos else c2   # noqa: E731
+            if a and z:
+                dejar(d, [x for x in a if x[0] < cambia(x[1])] + [x for x in z if x[0] >= cambia(x[1])])
+        return
+    S = max(COMPAS, min(2 * COMPAS, L // 4 // COMPAS * COMPAS))
+    for d in voces:
+        a, z = todo[d]
+        if tipo == "meta":
+            de_b = lambda t: (t - A) / L >= 0.05 + 0.9 * umbral[(t % COMPAS) // PASO]   # noqa: E731
+            dejar(d, [x for x in a if not de_b(x[0])] + [x for x in z if de_b(x[0])])
+            continue
+        notas = []                                          # evolución: por etapas, primero el ritmo y después las notas
+        n = max(1, L // S)
+        for c in range(A, Z, COMPAS):
+            p = (min(n - 1, (c - A) // S) + 1) / (n + 1)
+            ritmo, alturas = min(1.0, p * 1.7), max(0.0, p * 1.7 - 0.6)
+            ra = {t - c: e for t, e in a if c <= t < c + COMPAS}
+            rb = {t - c: e for t, e in z if c <= t < c + COMPAS}
+            for t in sorted(set(ra) | set(rb)):
+                base = (rb if _dado("ritmo", b["seed"], t) < ritmo else ra).get(t)
+                if base is None or c + t >= Z:
+                    continue
+                otra = rb if _dado("nota", b["seed"], t) < alturas else ra
+                nota = otra[min(otra, key=lambda u: abs(u - t))][2] if otra else base[2]
+                notas.append((c + t, (base[0], base[1], nota, base[3], base[4])))
+        dejar(d, notas)
+
+
+def aplicar(bloques, eventos, mensajes, pistas, hay_solo, ajustar, cortes, scatter, fin=None):
     """`cortes` = pulsos donde empieza cada parte; `scatter` = (salida, canal 0-15) de la MC-101."""
     tema = _Tema(eventos, pistas, hay_solo)
     orden = {t: i for i, t in enumerate(("teaser", "evolucion", "suave", "eco", "meta", "crece", "mutacion", "llamada", "medio", "sinbombo", "roll", "echo",
@@ -359,6 +458,14 @@ def aplicar(bloques, eventos, mensajes, pistas, hay_solo, ajustar, cortes, scatt
         tipo, A, Z = b["tipo"], b["desde"] * PASO, b["hasta"] * PASO
         if tipo in RELEVOS + ("evolucion", "llamada"):      # van por compases enteros: B empieza en un uno
             A, Z = A // COMPAS * COMPAS, -(-Z // COMPAS) * COMPAS
+            X = corte_dentro(A, Z, cortes, fin) if "corte" not in b else b["corte"] * PASO if b["corte"] >= 0 else None
+            if X is not None:                                # cruza el cambio de escena, o parte en él
+                if tipo == "eco":                            # el eco ya nace en el cambio: solo cuánto dura
+                    relevo.aplicar([{"id": b["id"], "en": X // COMPAS, "compases": max(1, 2 * (Z - X) // COMPAS), "estilo": tipo, "filtro": False}],
+                                   eventos, mensajes, pistas, hay_solo, ajustar)
+                else:
+                    _cruza(b, tema, A, X, Z, cortes, ajustar)
+                continue
         if tipo in RELEVOS:
             relevo.aplicar([{"id": b["id"], "en": Z // COMPAS, "compases": (Z - A) // COMPAS, "estilo": tipo, "filtro": b["filtro"]}],
                            eventos, mensajes, pistas, hay_solo, ajustar)

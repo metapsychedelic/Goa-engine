@@ -142,7 +142,7 @@ function separar(e = S(), f = U.fila) {
 }
 
 // ---- Cambios, deshacer y guardado ----
-const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec"];
+const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec", "freak"];
 let atras = [], adelante = [], ultK = "", ultT = 0, servidor = null;
 const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena, fb: D.fb});
 function cambia(fn, k = "", callado) {
@@ -253,7 +253,7 @@ function nuevaNota(t, s, d) {
 }
 
 // ---- Dibujo ----
-const COL = {tm: "#a5d48a", arm: "#7fa8f5", ton: "#7fcfc6", tr: "#ee9fc6", mz: "#b9a6ff", vo: "#d8c88a"};
+const COL = {tm: "#a5d48a", arm: "#7fa8f5", ton: "#7fcfc6", tr: "#ee9fc6", mz: "#b9a6ff", vo: "#d8c88a", mf: "#e8a06b"};
 const CV = (c) => { const r = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== (w * r | 0) || c.height !== (h * r | 0)) { c.width = w * r | 0; c.height = h * r | 0; } const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; };
 const movil = () => innerWidth <= 860, LANE = 46;
 const abierta = (f) => f.id === U.fila && U.que === "pista" && !!Q(S(), f.id) && f.tipo !== "looper";
@@ -301,14 +301,14 @@ function pintaRegla(s) {
   for (let b = Math.floor(U.b0); b <= U.b0 + U.vb && b < n; b++) { const x = (b - U.b0) / U.vb * w; g.fillStyle = "#443e63"; g.fillRect(x, 32, 1, h - 32); if (b % cada === 0) { g.fillStyle = U.sel && b >= U.sel[0] && b <= U.sel[1] ? "#fff" : "#aea8c8"; g.fillText(b + 1, x + 5, 49); } }
   const [a, b] = brazo(s), on = U.loop && U.modo === "escena", x = (a - U.b0) / U.vb * w, W = (b - a + 1) / U.vb * w;
   g.fillStyle = "#1a1730"; g.fillRect(0, 16, w, 13); g.fillStyle = on ? "#b9a6ff" : "#544d78"; g.beginPath(); g.roundRect(x + 1, 17, Math.max(4, W - 2), 11, 4); g.fill(); g.fillStyle = "#14111f"; g.fillRect(x + 6, 20, 2, 5); g.fillRect(x + W - 8, 20, 2, 5);
-  for (const y of s.bl || []) if ("trmzvo".includes(y.k) && y.on !== false) { g.fillStyle = COL[y.k]; g.fillRect(y.a / (n * 16) * w, 9.5, Math.max(2, (y.b - y.a) / (n * 16) * w - 1), 2.5); }
+  for (const y of s.bl || []) if ("trmzvomf".includes(y.k) && y.on !== false) { g.fillStyle = COL[y.k]; g.fillRect(y.a / (n * 16) * w, 9.5, Math.max(2, (y.b - y.a) / (n * 16) * w - 1), 2.5); }
   if (pos && pos.id === s.id) { g.fillStyle = "#fff"; g.fillRect(pos.t / (n * 96) * w, 1, 2, 13); }
 }
 const brazo = (s) => { const b = U.br[s.id]; return b && b[0] < s.compases ? [b[0], Math.min(b[1], s.compases - 1)] : [0, s.compases - 1]; };
 function rejilla(g, X, h, px, t0, nt) { const p = px * 6, paso = p > 9 ? 1 : p > 2.2 ? 4 : 16; for (let k = Math.floor(t0 / 6 / paso) * paso; k <= (t0 + nt) / 6; k += paso) { g.fillStyle = k % 16 === 0 ? "#544d78" : k % 4 === 0 ? "#2f2a48" : "#1f1b34"; g.fillRect(X(k * 6), 0, 1, h); } }
 function zonas(g, X, h, q, s, ab) {
   for (const x of q ? q.tm : []) { g.fillStyle = COL.tm; g.fillRect(X(x.a * 6) + 1, 0, X(x.b * 6) - X(x.a * 6) - 2, ab ? 2 : 3); g.globalAlpha = .5; g.fillRect(X(x.a * 6), 0, 1, h); g.fillRect(X(x.b * 6) - 1, 0, 1, h); g.globalAlpha = 1; }
-  for (const x of s.bl || []) if ("trmzvo".includes(x.k) && x.on !== false) { g.fillStyle = COL[x.k] + (x.id === U.bl && U.que === "bloque" ? "30" : x.k === "tr" ? "18" : "0c"); g.fillRect(X(x.a * 6), 0, X(x.b * 6) - X(x.a * 6), h); }
+  for (const x of s.bl || []) if ("trmzvomf".includes(x.k) && x.on !== false) { g.fillStyle = COL[x.k] + (x.id === U.bl && U.que === "bloque" ? "30" : x.k === "tr" ? "18" : "0c"); g.fillRect(X(x.a * 6), 0, X(x.b * 6) - X(x.a * 6), h); }
 }
 function pintaFila(c, s, f) {
   const [g, w, h] = CV(c), q = Q(s, f.id), t0 = U.b0 * 96, nt = U.vb * 96, px = w / nt, X = (t) => (t - t0) * px;
@@ -380,7 +380,7 @@ function todo() {
   $("reloj").textContent = textoReloj(); const x = fo && $(fo); if (x) x.focus({preventScroll: true});
   pinta(); mira();
 }
-const alFinal = (e) => (e.bl || []).filter((x) => "trmzvo".includes(x.k) && x.on !== false && x.b >= e.compases * 16);
+const alFinal = (e) => (e.bl || []).filter((x) => "trmzvomf".includes(x.k) && x.on !== false && x.b >= e.compases * 16);
 function abre(id, que) { const c = U.esc !== id; U.esc = id; if (que) U.que = que; else if (["bloque", "cambio"].includes(U.que)) U.que = "pista"; if (c) { U.sel = null; U.b0 = 0; U.llevar = null; if (typeof ponLoop === "function") ponLoop(true); } todo(); }
 function escenaNueva() { const s = S(), i = idx(); let id; cambia(() => { id = uid(); T.escenas.splice(i + 1, 0, {id, nombre: `Escena ${T.escenas.length + 1}`, compases: 16, tipo: "", energia: s.energia, q: {}, on: {}, bl: []}); }); abre(id, "escena"); }
 function barra(s) {
@@ -412,13 +412,16 @@ function ubica() {
 // Dos del mismo tipo no se enciman: el nuevo recorta al que estaba.
 const sigueEn = (x, pasos) => { if ((x.k === "arm" || x.k === "ton") && pasos > 0) x.d.fase = (x.d.fase || 0) + pasos / 16; return x; };      // el trozo que sigue no parte de nuevo: sus acordes van donde iban
 function poneB(s, x) {
-  const ig = (y) => y.id !== x.id && y.k === x.k && (x.k === "arm" || x.k === "ton" || (x.k === "mz" && (y.d || {}).tipo === (x.d || {}).tipo)), o = [];
+  const ig = (y) => y.id !== x.id && y.k === x.k && (x.k === "arm" || x.k === "ton" || x.k === "mf" || (x.k === "mz" && (y.d || {}).tipo === (x.d || {}).tipo)), o = [];
+  Paneles.fijaRise(s, x);
   for (const y of s.bl || []) { if (y.id === x.id) continue; if (!ig(y) || y.b <= x.a || y.a >= x.b) { o.push(y); continue; } if (y.a < x.a) o.push(Object.assign({}, y, {b: x.a})); if (y.b > x.b) o.push(sigueEn(Object.assign(cl(y), {id: y.a < x.a ? uid() : y.id, a: x.b}), x.b - y.a)); }
   o.push(x); s.bl = o;
 }
 function nuevoB(k, a, b) {
+  if (k === "mf" && !Freak.datos(() => nuevoB(k, a, b))) return;
+  if (k === "mf" && !D.pistas.some(Paneles.esFreak)) return di("Primero di qué secuencia suena en la MicroFreak: elige su pista → Sonido → «Suena en la MicroFreak».", true);
   const s = S(), tot = s.compases * 16;
-  if (a == null) { const c = barras(), y = U.que === "bloque" && BL(); if (c) { a = c[0] * 16; b = (c[1] + 1) * 16; } else if (y && "trmzvo".includes(y.k) && "trmzvo".includes(k)) { a = y.a; b = y.b; } else { b = tot; a = k === "arm" || k === "ton" ? 0 : tot - Math.min(tot, k === "tr" ? 16 : k === "vo" ? 64 : 128); } }
+  if (a == null) { const c = barras(), y = U.que === "bloque" && BL(); if (c) { a = c[0] * 16; b = (c[1] + 1) * 16; } else if (y && "trmzvomf".includes(y.k) && "trmzvomf".includes(k)) { a = y.a; b = y.b; } else { b = tot; a = k === "arm" || k === "ton" ? 0 : tot - Math.min(tot, k === "tr" ? 16 : k === "vo" || k === "mf" ? 64 : 128); } }
   const x = Paneles.bloqueNuevo(k, a, b, s); cambia(() => { poneB(s, x); if (k === "arm") Paneles.sueltaTon(s, x); }, "", true); U.que = "bloque"; U.bl = x.id; todo();
 }
 function largoEscena(s, n) {
