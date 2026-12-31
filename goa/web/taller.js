@@ -645,8 +645,8 @@ function controlGoapsy(t) {
 // Ácido TD-3 (goa/acidotd3.py): línea nueva por seed, o una madre que la seed varía.
 function controlAcidoTd3(t) {
   const d = listaDe("/api/acidotd3"), c = t.control || {};
-  return [["atd3_madre", "Parte de", "", [["", "Una línea nueva"], ...(d.madres || (c.atd3_madre ? [[c.atd3_madre, "…"]] : []))]],
-    c.atd3_madre ? ["atd3_cambia", "Cuánto cambia la madre", 0.3] : ["atd3_locura", "Locura", 0.5],
+  return [["atd3_madre", "Parte de", "", [["", "Una línea nueva"], ["maros", "Una línea al estilo MarOS"], ...(d.madres || (c.atd3_madre && c.atd3_madre !== "maros" ? [[c.atd3_madre, "…"]] : []))]],
+    c.atd3_madre === "maros" ? ["atd3_octavas", "Saltos de octava", 0.3] : c.atd3_madre ? ["atd3_cambia", "Cuánto cambia la madre", 0.3] : ["atd3_locura", "Locura", 0.5],
     ["atd3_slides", "Slides", 0.5], ["atd3_acentos", "Acentos", 0.5],
     ["atd3_pulso", "Pulso", "recto", [["recto", "Recto (16 notas, sin silencios)"], ["aire", "Con aire (como en las rondas)"]]],
     ["atd3_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "Tal como se escribió (♭2 siempre)"]]],

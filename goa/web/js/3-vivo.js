@@ -688,11 +688,13 @@ function renderTd3() {
   const on = el("input", {type: "checkbox", className: "switch", id: "td3_activo", checked: t.activo, "aria-label": "Usar la TD-3", onchange: () => cambia("activo", on.checked)});
   const canal = el("input", {type: "number", id: "td3_canal", min: 1, max: 16, value: t.canal, onchange: () => cambia("canal", Math.max(1, Math.min(16, parseInt(canal.value) || 1)))});
   const desde = el("input", {type: "number", id: "td3_acento", min: 1, max: 127, value: t.acento_desde, onchange: () => cambia("acento_desde", Math.max(1, Math.min(127, parseInt(desde.value) || 110)))});
+  const corta = el("input", {type: "checkbox", className: "switch", id: "td3_corta", checked: t.corta !== false, "aria-label": "Notas cortas", onchange: () => cambia("corta", corta.checked)});
   const cable = t.salida === (cfg.ruteo || {}).dongle;
   c.replaceChildren(el("label", {className: "fila", style: "min-height:44px"}, [el("span", {textContent: "Usar la TD-3"}), on]), ...(t.activo ? [
     el("div", {className: "campo"}, ["Puerto (USB, o el dongle si va por cable)", puertoSelect("salida", t.salida, (v) => cambia("salida", v))]),
     el("label", {className: "campo"}, ["Canal", canal]),
     el("label", {className: "campo"}, ["Acentúa desde esta fuerza", desde]),
+    el("label", {className: "fila", style: "min-height:44px"}, [el("span", {textContent: "Notas cortas, como su secuenciador (más ataque)"}), corta]),
     el("div", {className: "dos"}, [el("button", {type: "button", id: "td3_probar", textContent: "Probar", onclick: () => manda("probar", "¿Se oyó un slide de octava y dos acentos?")}),
       el("button", {type: "button", id: "td3_preparar", textContent: "Dejarla lista", disabled: cable, onclick: () => manda("preparar", "Ajustes enviados a la TD-3")})]),
     el("span", {className: "mut", textContent: cable ? "Por el dongle los ajustes se ponen en SynthTribe: Key Priority Last, Multi-Trigger Off, Accent 96, Clock Internal."

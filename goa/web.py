@@ -501,7 +501,7 @@ def crear_servidor(ctx, puerto):
                                 + [{"id": "samples", "nombre": "Samples (Raspberry)", "salida": "DAC", "canal": 1, "tipo": "samples"}],
                                 "partes_tema": [{"i": i, "nombre": p.get("nombre", f"Parte {i + 1}"), "compases": p.get("compases", 16)}
                                                 for i, p in enumerate(cfg.get("parte", []))],
-                                "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg))),
+                                "salidas": sorted({m[2] for m in estudio.motores_de(cfg)} | set(salidas(cfg)) | {(cfg.get("td3") or {}).get("salida") or "TD-3"}), "td3": cfg.get("td3") or {},
                                 "escala": mutar.tonalidad_de(cfg).notas, "opciones": estudio.opciones(),
                                 "escalas": {k: list(v) for k, v in estudio._escalas().items()}, "notas": list(estudio.NOTAS),
                                 "progresiones": {k: v for k, v in pads.PROGRESIONES.items() if k != "aleatoria"},
@@ -2450,7 +2450,15 @@ def crear_servidor(ctx, puerto):
             self._json({"ok": True})
 
         def _td3(self, datos):
-            """{preparar: true}: deja los ajustes en la TD-3 (goa/td3.py). {probar: true}: un compás con slides y acentos."""
+            """{preparar: true}: deja los ajustes en la TD-3 (goa/td3.py). {probar: true}: un compás con slides y acentos.
+            {usar: {activo, salida, canal, corta}}: qué pista es la TD-3, desde «Una pantalla»."""
+            if isinstance(datos.get("usar"), dict):
+                with ctx.candado:
+                    nueva = copy.deepcopy(ctx.config)
+                    nueva["td3"].update({k: v for k, v in datos["usar"].items() if k in ("activo", "salida", "canal", "corta")})
+                    self._aplicar(normalizar(nueva), "config")
+                    self._json({"ok": True, "td3": ctx.config["td3"]})
+                return
             with ctx.candado:
                 t = ctx.config["td3"]
                 salida, canal = t["salida"], t["canal"] - 1

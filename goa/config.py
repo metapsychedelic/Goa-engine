@@ -50,6 +50,7 @@ ESQUEMA_SECCIONES = {
         "salida": (str, "TD-3", None, None),
         "canal": (int, 1, 1, 16),
         "acento_desde": (int, 110, 1, 127),      # fuerza de Yantra desde la que la TD-3 acentúa
+        "corta": (bool, True, None, None),       # notas de media semicorchea, como las de su secuenciador
     },
     "thru": {
         "activo": (bool, False, None, None),
@@ -867,12 +868,13 @@ ESQUEMA_SECUENCIA = {
     "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
     # Ácido TD-3 (estilo «acidotd3», goa/acidotd3.py): línea de 303 por seed, o una madre que la seed varía.
-    "atd3_madre": (str, "", None, ("",) + tuple(m[0] for m in acidotd3.MADRES)),   # "" = línea nueva por seed
+    "atd3_madre": (str, "", None, ("", "maros") + tuple(m[0] for m in acidotd3.MADRES)),   # "" = línea nueva por seed
     "atd3_cambia": (float, 0.3, 0.0, 1.0),                       # con madre: cuánto se aleja (0 = tal cual)
     "atd3_slides": (float, 0.5, 0.0, 1.0),                       # 0.5 = como se escribió
     "atd3_acentos": (float, 0.5, 0.0, 1.0),
     "atd3_locura": (float, 0.5, 0.0, 1.0),                       # línea nueva: hipnótica ↔ desatada
     "atd3_pulso": (str, "recto", None, acidotd3.PULSOS),         # recto: 16 semicorcheas, corto y sin silencios; aire: como se votó
+    "atd3_octavas": (float, 0.3, 0.0, 1.0),                      # estilo MarOS: saltos de octava (1 = como en el x0xb0x)
     "atd3_guia": (str, "yantra", None, acidotd3.GUIAS),          # la escala del tema o los semitonos escritos
     # Goa to Psytrance (estilo «goapsy», goa/goapsy.py): una línea de molde y su variación según el tipo.
     "goapsy_tipo": (str, "", None, ("",) + goapsy.TIPOS),        # "" = lo elige la seed

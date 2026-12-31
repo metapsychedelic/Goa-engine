@@ -3,8 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
-## TD-3 y Ácido TD-3 (0.308.0)
+## TD-3 y Ácido TD-3 (0.308 y 0.309)
 
+- [ ] **0.309.0:** Una pantalla → la secuencia → Sonido → Máquina: TD-3. ¿Aparece la tarjeta? «Dejarla lista» y «Probar».
+- [ ] Ácido TD-3 → Parte de «Una línea al estilo MarOS», con «Saltos de octava» en 0, 30 y 100 %.
+- [ ] Rolling o Arp en la TD-3, con «Notas cortas» prendido y apagado: ¿cuál golpea mejor?
 - [ ] **0.308.1:** Ácido TD-3 en «Recto» contra «Con aire»: ¿ahora empuja? ¿Se oyen los slides y los acentos? ¿Falta o sobra alguno?
 - [ ] En la TD-3: perilla ACCENT sobre la mitad, ENV MOD sobre la mitad y DECAY corto. Con ACCENT abajo los acentos no se oyen.
 - [ ] Conecta la TD-3 por USB. Ajustes → Conexión MIDI → Behringer TD-3: préndela, «Dejarla lista» y «Probar». ¿Se oye el slide de octava y dos acentos?

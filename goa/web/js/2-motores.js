@@ -662,9 +662,10 @@ function panelAcidoTd3(s) {
   const pc = (v) => `${Math.round(v * 100)} %`;
   const madre = el("select", {"aria-label": "Parte de", onchange: () => { s.atd3_madre = madre.value; renderMotores(); guardar(); }}, [
     el("option", {value: "", textContent: "Una línea nueva", selected: !s.atd3_madre}),
+    el("option", {value: "maros", textContent: "Una línea al estilo MarOS", selected: s.atd3_madre === "maros"}),
     ...MADRES_TD3.map(([id, n]) => el("option", {value: id, textContent: n, selected: id === s.atd3_madre}))]);
   return [campo("Parte de", madre),
-    s.atd3_madre ? deslizador(s, "atd3_cambia", "Cuánto cambia la madre", 0, 1, 0.05, pc) : deslizador(s, "atd3_locura", "Locura", 0, 1, 0.05, pc),
+    s.atd3_madre === "maros" ? deslizador(s, "atd3_octavas", "Saltos de octava", 0, 1, 0.05, pc) : s.atd3_madre ? deslizador(s, "atd3_cambia", "Cuánto cambia la madre", 0, 1, 0.05, pc) : deslizador(s, "atd3_locura", "Locura", 0, 1, 0.05, pc),
     deslizador(s, "atd3_slides", "Slides", 0, 1, 0.05, pc), deslizador(s, "atd3_acentos", "Acentos", 0, 1, 0.05, pc),
     campo("Pulso", segmentado([["recto", "Recto, sin silencios"], ["aire", "Con aire"]], s.atd3_pulso || "recto", (v) => { s.atd3_pulso = v; renderMotores(); guardar(); }, 2)),
     campo("Escala", segmentado([["yantra", "La del tema"], ["original", "Como se escribió"]], s.atd3_guia || "yantra", (v) => { s.atd3_guia = v; renderMotores(); guardar(); }, 2))];

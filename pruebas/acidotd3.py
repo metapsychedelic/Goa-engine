@@ -91,6 +91,24 @@ def lineas():
     print("ok   slides y acentos: 0 los saca, 50 % como se escribió, más suma")
 
 
+def maros():
+    vistas = set()
+    for k in range(200):
+        for oct_ in (0.0, 0.3, 1.0):
+            op = acidotd3.opciones({"atd3_madre": "maros", "atd3_octavas": oct_})
+            L = acidotd3.linea(f"m{k}", op)
+            assert L == acidotd3.linea(f"m{k}", op) and len(L) == 128 and all(p and not p["t"] and -12 <= p["g"] <= 24 for p in L), (k, oct_)
+            for i, p in enumerate(L):
+                assert not p["s"] or abs(L[(i + 1) % 128]["g"] - p["g"]) >= acidotd3.SE_OYE
+                assert not p["a"] or i % 16 and not L[i - 1]["s"] and not L[i - 1]["a"], (k, oct_, i)
+            assert [p["g"] for p in L[:12]] == [p["g"] for p in L[16:28]] == [p["g"] for p in L[48:60]], "el compás se repite; cambia el final"
+            vistas.add(str(L))
+    assert len(vistas) > 580, len(vistas)
+    saltos = [sum(acidotd3.medir(acidotd3.linea(f"m{k}", acidotd3.opciones({"atd3_madre": "maros", "atd3_octavas": x})))["salto"] for k in range(60)) for x in (0, .3, 1)]
+    assert saltos[0] < saltos[1] < saltos[2], saltos
+    print("ok   al estilo MarOS: lleno, acentos en el ataque, slides que se oyen, y «Saltos de octava» hace lo que dice")
+
+
 def motor():
     ev = tocar(config())
     L = acidotd3.linea("A", acidotd3.opciones({}))
@@ -133,6 +151,14 @@ def maquina():
     cfg["td3"]["activo"] = True
     td3.configurar(cfg)
     try:
+        fin = lambda i, d: td3.fin("TD-3", 0, i, i + d) - i   # noqa: E731
+        assert [fin(0, d) for d in (1, 2, 3, 4, 5, 6)] == [1, 2, 3, 3, 3, 3] and fin(6, 12) == 9 and (fin(0, 8), fin(0, 14)) == (8, 14), "media semicorchea; los slides quedan"
+        assert fin(2, 4) >= 2, "con swing no se achica de más"
+        cfg["td3"]["corta"] = False
+        td3.configurar(cfg)
+        assert [fin(0, d) for d in (3, 4, 5, 6)] == [3, 4, 4, 4]
+        cfg["td3"]["corta"] = True
+        td3.configurar(cfg)
         assert a.traducir("FM-1", "note_on", 0, 10, 5) == [("note_on", 10, 5)] and a.traducir("TD-3", "note_on", 1, 10, 5) == [("note_on", 10, 5)]
         assert a.traducir("TD-3", "note_on", 0, 41, 109) == [("note_on", 41, 80)] and a.traducir("TD-3", "note_on", 0, 53, 124) == [("note_on", 53, 127)]
         assert a.traducir("TD-3", "note_off", 0, 41, 0) == [("note_off", 41, 0)] and a.traducir("TD-3", "note_off", 0, 53, 0) == [("note_off", 53, 0)]
@@ -183,6 +209,7 @@ def cable():
 
 if __name__ == "__main__":
     lineas()
+    maros()
     motor()
     maquina()
     cable()

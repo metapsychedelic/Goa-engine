@@ -4,6 +4,8 @@ Medido con su firmware oficial 1.3.7 corriendo en un emulador (30-12-2026), no e
 - El acento es la fuerza: sobre 96 acentúa, sin término medio. Sale 80 o 127.
 - Desliza si la nota nueva llega con la anterior sonando (Multi-Trigger apagado, prioridad «Last»).
 - Si no se pisan, pide 22 ms de silencio: con menos, la nota nueva ataca tarde. Aquí termina 2 pulsos antes.
+- En su propio secuenciador cada nota suena media semicorchea (3 de 6 pulsos), y una larga corta a la mitad de su
+  última semicorchea. Con «corta», lo que llega de Yantra termina igual: es de donde sale su ataque.
 - Solo toca de la nota 24 a la 72; las demás las ignora: se llevan por octavas.
 - La misma nota encima de sí misma no vuelve a atacar, y hay que soltarla tantas veces como se apretó.
 - Sin filtro ni patches por MIDI (la TD-3 normal).
@@ -13,18 +15,20 @@ Con `[td3] activo = false` (de fábrica) nada de esto actúa.
 
 NORMAL, ACENTO = 80, 127
 GRAVE, AGUDA = 24, 72
-PULSOS_PASO, SILENCIO = 6, 2
+PULSOS_PASO, SILENCIO, MEDIA = 6, 2, 3
 CABEZA = (0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A)
 
 _clave = None            # (salida, canal 0-15) o None
 _desde = 110             # fuerza de Yantra desde la que es acento
+_corta = True            # las notas terminan a media semicorchea, como en su secuenciador
 
 
 def configurar(cfg):
-    global _clave, _desde
+    global _clave, _desde, _corta
     t = cfg.get("td3") or {}
     _clave = (t["salida"], int(t.get("canal", 1)) - 1) if t.get("activo") and t.get("salida") else None
     _desde = int(t.get("acento_desde", 110))
+    _corta = bool(t.get("corta", True))
 
 
 def es(salida, canal):
@@ -36,6 +40,10 @@ def fin(salida, canal, inicio, termina):
     próxima ataque a tiempo; la que se pasa (un slide) queda igual."""
     if not es(salida, canal):
         return termina
+    if _corta:
+        pasa = (termina - inicio) % PULSOS_PASO or PULSOS_PASO
+        if pasa > MEDIA:
+            termina -= pasa - MEDIA
     sobra = {0: SILENCIO, PULSOS_PASO - 1: SILENCIO - 1}.get(termina % PULSOS_PASO, 0)
     return max(inicio + 1, termina - sobra)
 

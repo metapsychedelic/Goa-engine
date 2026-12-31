@@ -1233,9 +1233,9 @@ function controlesGoapsy(aj, sel, repintar) {
 function controlesAcidoTd3(aj, sel, rango, repintar) {
   const d = listaE("/api/acidotd3", repintar), par = (...x) => selPares(sel, aj, ...x), pc = (v) => `${Math.round(v * 100)} %`;
   if (!d.madres) return [el("p", {className: "es-ayuda", textContent: "Cargando las madres…"})];
-  for (const [k, v] of [["atd3_cambia", .3], ["atd3_locura", .5], ["atd3_slides", .5], ["atd3_acentos", .5]]) if (aj[k] == null) aj[k] = v;
-  return [par("Parte de", "atd3_madre", "", [["", "Una línea nueva"], ...d.madres]),
-    aj.atd3_madre ? rango("Cuánto cambia la madre", "atd3_cambia", 0, 1, 0.05, pc) : rango("Locura", "atd3_locura", 0, 1, 0.05, pc),
+  for (const [k, v] of [["atd3_cambia", .3], ["atd3_locura", .5], ["atd3_slides", .5], ["atd3_acentos", .5], ["atd3_octavas", .3]]) if (aj[k] == null) aj[k] = v;
+  return [par("Parte de", "atd3_madre", "", [["", "Una línea nueva"], ["maros", "Una línea al estilo MarOS"], ...d.madres]),
+    aj.atd3_madre === "maros" ? rango("Saltos de octava", "atd3_octavas", 0, 1, 0.05, pc) : aj.atd3_madre ? rango("Cuánto cambia la madre", "atd3_cambia", 0, 1, 0.05, pc) : rango("Locura", "atd3_locura", 0, 1, 0.05, pc),
     rango("Slides", "atd3_slides", 0, 1, 0.05, pc), rango("Acentos", "atd3_acentos", 0, 1, 0.05, pc),
     par("Pulso", "atd3_pulso", "recto", [["recto", "Recto (16 notas, sin silencios)"], ["aire", "Con aire (como en las rondas)"]]),
     par("Escala", "atd3_guia", "yantra", [["yantra", "La del tema (sigue la armonía de Yantra)"], ["original", "Tal como se escribió (♭2 siempre)"]])];

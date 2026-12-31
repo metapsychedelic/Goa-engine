@@ -6,7 +6,7 @@ Hecho con el usuario en tres rondas a ciegas (30-12-2026). Lo que votó, y que a
 - Los acentos van en las notas que muerden, nunca en el 1. Un solo gesto por línea.
 Se compone como Alexander Robotnick: la grilla llena de la casa, y se talla con ligados, octavas y acentos.
 
-Dos formas de partir: una seed nueva, o una «madre» (las 20 líneas que le gustaron), que la seed varía.
+Tres formas de partir: una seed nueva, una al estilo MarOS (el sorteo del x0xb0x), o una «madre» (las 20 líneas que le gustaron), que la seed varía.
 Sale con el formato del PsyGoaEngine (goa/psygoa), como goa/goapsy.py: el motor respeta largos, fuerza y slides.
 """
 
@@ -356,6 +356,71 @@ def _hija(madre, seed, cambia):
     return _limpiar([dict(p) if p else None for x in forma for p in cs[x]])
 
 
+# --- Al estilo MarOS ------------------------------------------------------------------------------
+# El sorteo del firmware MarOS 1.5 para el x0xb0x (randomizer.c; NeoB0x usa el mismo), pasado a Python y adaptado.
+# Licencia MIT, (c) 2005 Limor Fried; MarOS: mario1089 y Nordcore. Se permite usar, copiar y modificar conservando este
+# aviso; se entrega «tal cual», sin garantías.
+# Probabilidades en %: otra nota, octava, y que sea abajo, silencio, larga, de 3, de 4, acento, slide, repetir, media escala, «waup»
+MAROS = ((20, 20, 20, 0, 0, 0, 0, 25, 0, 35, 40, 10), (20, 20, 20, 0, 0, 0, 0, 25, 25, 30, 30, 20), (50, 40, 20, 0, 0, 0, 0, 25, 35, 25, 30, 15),
+         (30, 20, 20, 20, 10, 0, 0, 25, 25, 25, 30, 10), (50, 40, 0, 30, 30, 0, 0, 35, 35, 25, 30, 10), (35, 25, 20, 15, 30, 30, 30, 25, 25, 25, 30, 10))
+LLENAS = 3                      # las primeras no llevan silencios ni largas
+
+
+def _maros_compas(r, receta, octavas, tope):
+    otra, sube, abajo, calla, larga, tres, cuatro, acento, slide, _, _, waup = receta
+    si = lambda p: r.random() * 100 < p                                                      # noqa: E731
+    c, i, antes = [], 0, None
+    while len(c) < PASOS:
+        i = len(c)
+        hay_waup = i < PASOS - 1 and si(waup)
+        largo = 1 if hay_waup or not si(larga) else 3 if si(tres) else 4 if si(cuatro) else 2
+        if not hay_waup and si(calla):
+            c += [None] * largo
+            antes = None
+            continue
+        g = r.choice([x for x in FRIGIO[1:] if x <= tope]) if si(otra) else 0
+        if si(sube * octavas):
+            g += -12 if si(abajo) else 12
+        if g in (0, 8, 10) and si(50 * octavas):    # allá también baja la mitad de las raíces
+            g -= 12
+        if hay_waup:                                # la nota salta arriba, acentuada, y se desliza una octava abajo
+            g -= 12 * (g > 3)                       # sin pasarse de dos octavas sobre la más grave
+            c += [_n(g + 12, 1, 1), _n(g)]
+            antes = g
+            continue
+        c.append(_n(g, int(si(acento)), int(antes is not None and g != antes and si(slide))))
+        c += [_n(g, t=1) for _ in range(largo - 1)]
+        antes = g
+    return c[:PASOS]
+
+
+def _maros(seed, octavas, aire):
+    """Un compás sorteado que se repite, como en el x0xb0x; cada cuatro, el último tiempo se sortea de nuevo."""
+    r = random.Random(f"td3:maros:{seed}")
+    receta = r.choice(MAROS if aire else MAROS[:LLENAS])
+    tope = 6 if r.random() * 100 < receta[10] else 12
+    A = _maros_compas(r, receta, octavas, tope)
+    if r.random() * 100 < receta[9]:                # una célula de 4 pasos, o medio compás, que se repite
+        cuanto, hasta = r.choice(((4, 8), (4, 12), (8, 16)))
+        for i in range(cuanto, hasta):
+            A[i] = dict(A[i % cuanto]) if A[i % cuanto] else None
+    A[0] = _n(A[0]["g"] if A[0] else 0)             # el 1 siempre suena, sin acento
+    faltan = 2 - sum(bool(p and p["a"]) for p in A)
+    if faltan > 0:                                  # alguno tiene que llevar: sin acentos no muerde
+        libres = [i for i in (2, 3, 6, 7, 10, 11, 14) if A[i] and not A[i]["a"] and not A[i]["t"]]
+        for i in r.sample(libres, min(faltan, len(libres))):
+            A[i]["a"] = 1
+    if not aire:                                    # su slide va en la parte que se repite
+        A = _con_slide(_llenar(A), seed, True, 12)
+    L = []
+    for k in range(COMPASES):
+        c = _copia(A)
+        if k % 4 == 3:
+            _pega(c, 12, _maros_compas(r, receta, octavas, tope)[:4])
+        L += c
+    return _limpiar(L)
+
+
 # --- Cuántos slides y acentos ---------------------------------------------------------------------
 
 def _dosis(L, seed, slides, acentos):
@@ -389,18 +454,21 @@ def _llenar(L):
     return L
 
 
-def _con_slide(L, seed, nueva):
+def _con_slide(L, seed, nueva, hasta=PASOS):
     """Al menos un slide que se oiga por compás: el salto que la línea ya tiene, en el mismo lugar cada vez. Si una línea
     nueva no tiene ninguno, un salto de octava."""
     orden = random.Random(f"td3:recto:{seed}").sample([i for i in range(1, PASOS - 1) if i % 4 != 3], 11)
+    orden = [i for i in orden if i < hasta - 1]
     for c in range(0, len(L), PASOS):
-        if any(p["s"] for p in L[c:c + PASOS]):
+        if any(p["s"] for p in L[c:c + min(hasta, PASOS)]):
             continue
         k = next((c + i for i in orden if abs(L[c + i + 1]["g"] - L[c + i]["g"]) >= 7), None)
         if k is None and nueva:
             k = next((c + i for i in orden if L[c + i]["g"] == L[c + i + 1]["g"] == 0 and not L[c + i]["a"] and not L[c + i + 1]["a"]), None)
+            if k is None:                   # nada quieto donde ponerlo: la misma nota, una octava arriba
+                k = next((c + i for i in orden if L[c + i]["g"] <= 7 and not L[c + i + 1]["a"]), None)
             if k is not None:
-                L[k + 1]["g"] = 12
+                L[k + 1]["g"] = L[k]["g"] + 12
         if k is not None:
             L[k]["s"] = 1
     return L
@@ -431,15 +499,15 @@ def opciones(cfg):
             return d
     madre = str(cfg.get("atd3_madre", "") or "")
     guia = cfg.get("atd3_guia", "yantra")
-    return {"madre": madre if any(m[0] == madre for m in MADRES) else "", "cambia": num("atd3_cambia", .3), "slides": num("atd3_slides", .5),
-            "acentos": num("atd3_acentos", .5), "locura": num("atd3_locura", .5), "guia": guia if guia in GUIAS else "yantra",
+    return {"madre": madre if madre == "maros" or any(m[0] == madre for m in MADRES) else "", "cambia": num("atd3_cambia", .3), "slides": num("atd3_slides", .5),
+            "acentos": num("atd3_acentos", .5), "locura": num("atd3_locura", .5), "guia": guia if guia in GUIAS else "yantra", "octavas": num("atd3_octavas", .3),
             "pulso": "aire" if cfg.get("atd3_pulso") == "aire" else "recto"}
 
 
 @functools.lru_cache(maxsize=256)
-def _linea(seed, madre, cambia, slides, acentos, locura, pulso):
+def _linea(seed, madre, cambia, slides, acentos, locura, pulso, octavas):
     m = next((x for x in MADRES if x[0] == madre), None)
-    L = _hija(m, seed, cambia) if m else _nueva(seed, locura)
+    L = _maros(seed, octavas, pulso == "aire") if madre == "maros" else _hija(m, seed, cambia) if m else _nueva(seed, locura)
     if pulso == "aire":
         return tuple(_dosis(L, seed, slides, acentos))
     L = _acentos_claros(_con_slide(_llenar(L), seed, not m))
@@ -452,7 +520,7 @@ def _linea(seed, madre, cambia, slides, acentos, locura, pulso):
 
 def linea(seed, op):
     """Los 128 pasos: None o {g: semitonos desde la casa, a: acento, s: slide, t: ligada}."""
-    return _linea(str(seed), op["madre"], op["cambia"], op["slides"], op["acentos"], op["locura"], op.get("pulso", "recto"))
+    return _linea(str(seed), op["madre"], op["cambia"], op["slides"], op["acentos"], op["locura"], op.get("pulso", "recto"), op.get("octavas", .3))
 
 
 def patron(seed, op):

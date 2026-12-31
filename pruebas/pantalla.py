@@ -75,6 +75,22 @@ def main():
             pg.click(f"#p-{f}")
             pg.click("#crea")
             quieto()
+        # La TD-3: elegirla en «Máquina» prende su modo, y cambiar de máquina lo apaga.
+        pg.click("#p-sec0")
+        pg.click("#pg-sonido")
+        maq = "#abajo select:has(option:text-is('TD-3'))"
+        pg.wait_for_selector(maq, timeout=8000)
+        otra = pg.locator(maq).first.input_value()
+        pg.locator(maq).first.select_option(label="TD-3")
+        pg.wait_for_selector("#td3-lista", timeout=8000)
+        t = ctx.config["td3"]
+        revisa("elegir la TD-3 en «Máquina» la prende sola", t["activo"] and t["salida"] == "TD-3", t)
+        if FOTO:
+            pg.screenshot(path=FOTO + ".td3.png")
+        pg.locator(maq).first.select_option(otra)
+        pg.wait_for_selector("#td3-lista", state="detached", timeout=8000)
+        revisa("y elegir otra máquina la apaga", not ctx.config["td3"]["activo"], ctx.config["td3"])
+        pg.click("#pg-idea")
         revisa("crear cinco pistas con una seed", js("['bat','sec0','sec1','bajo','pads'].every((f) => V[U.esc+'|'+f].n.length > 5)"), aviso_malo())
 
         # Seeds y lo hecho a mano
