@@ -12,13 +12,14 @@ import threading
 import mido
 
 from .config import ConfigError, cargar, entrada_puerto, salidas
+from .salida_freak import SalidaFreak
 from .ruteo import Ruteo
 from .control import Control
 from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo
+from . import calculo, microfreak
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -79,6 +80,7 @@ class Puertos:
         self.envios_candado = threading.Lock()
         self.avisados = set()
         self.disponibles = []
+        self.freak = SalidaFreak(self)               # los parches de la MicroFreak (goa/microfreak.py)
 
     def envio(self, clave):
         candado = self.envios.get(clave)
@@ -128,6 +130,9 @@ class Puertos:
                     log.warning("No encuentro la salida %r. Revisa el cable o corre goa-ports.", clave)
 
     def enviar(self, clave, tipo, canal, nota, velocidad):
+        if tipo == "freak":                 # una lista de parámetros: los manda su propio hilo
+            self.freak.poner(nota, clave, canal, bool(velocidad))
+            return
         for tipo, nota, velocidad in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
             self._mandar(clave, tipo, canal, nota, velocidad)
 
@@ -173,6 +178,7 @@ class Puertos:
                     pass
 
     def cerrar(self):
+        self.freak.cerrar()
         for p in self.abiertos.values():
             p.close()
 
@@ -232,6 +238,10 @@ def main():
     log.info("Secuencias: %s", ", ".join(f"{s.nombre} -> {s.salida} canal {s.canal + 1}" for s in motor.secuencias))
 
     ctx = Contexto(motor, puertos, candado, args.config, config)
+    try:
+        puertos.freak.cambiar_via(microfreak.libreria()["ajustes"]["via"])
+    except Exception:  # noqa: BLE001 — sin la librería de parches el motor arranca igual
+        log.exception("No pude leer la librería de parches de la MicroFreak")
     servidor = None
     try:
         servidor = crear_servidor(ctx, config["app"]["puerto"])

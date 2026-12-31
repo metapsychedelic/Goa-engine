@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 from . import delay_circuit, fx_circuit
-from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
+from . import beats, filtro_grupal, fin_frase, forma, mezcla as dj, microfreak, modulacion
 from . import goapsy
 from .patches_circuit import Reposo
 
@@ -271,6 +271,8 @@ def _validar(datos, salidas_validas=None):
         pistas[-1]["patches"] = validar_patches(p.get("patches"))
         pistas[-1]["auto"] = validar_auto(p.get("auto"))
         pistas[-1]["mod"] = modulacion.validar(p.get("mod"))
+        if p.get("freak"):
+            pistas[-1]["freak"] = True      # esta pista suena en la MicroFreak (aunque salga por el dongle)
         if pistas[-1]["tipo"] == "samples":
             slots = []
             for x in (p.get("slots") or [])[:MAX_SLOTS]:
@@ -317,6 +319,9 @@ def _validar(datos, salidas_validas=None):
             clips[str(cid)[:24]]["mods"] = mods
         if isinstance(c.get("modula"), dict) and c["modula"].get("filas"):
             clips[str(cid)[:24]]["modula"] = modulacion.validar(c["modula"])      # LFO y matriz de la escena (Taller)
+        fk = microfreak.validar(c.get("freak"))
+        if fk and fk["tipo"] not in microfreak.DE_FX:
+            clips[str(cid)[:24]]["freak"] = fk      # su parche de la MicroFreak
         gen = c.get("gen")
         if isinstance(gen, dict) and isinstance(gen.get("ajustes"), dict):
             # Con qué se generó (motor y ajustes, con su seed): para rehacerlo igual si cambia la armonía.
@@ -377,6 +382,7 @@ def _validar(datos, salidas_validas=None):
     return {"version": 1, "activo": bool(datos.get("activo")), "tema": tema, "armonia": armonia, "partes": partes,
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
+            **({"freak_fx": fx_mf} if (fx_mf := microfreak.validar_fx(datos.get("freak_fx"), sum(p["compases"] for p in partes) or 128)) else {}),
             "energia_suena": bool(datos.get("energia_suena")),   # los temas de antes suenan igual hasta activarla
             "cria": validar_cria(datos.get("cria")),
             # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
@@ -2525,7 +2531,7 @@ class Estudio:
             cfg_sc = (getattr(self, "cfg", None) or {}).get("scatter") or {}
             cortes = [0] + finales[:-1]
             dj.aplicar(bloques_mz, eventos, mensajes, pistas, hay_solo, a_la_armonia_de_a, cortes,
-                           (cfg_sc.get("salida", "MC-101"), int(cfg_sc.get("canal", 16)) - 1))
+                           (cfg_sc.get("salida", "MC-101"), int(cfg_sc.get("canal", 16)) - 1), finales[-1] if finales else None)
         fills = [] if limpio else fills_de_tonica(a, pistas)
         transiciones = [] if limpio else a.get("transiciones") or []
         if transiciones or fills:
@@ -2533,6 +2539,13 @@ class Estudio:
         if not limpio:
             anunciar_cambios(a, eventos, pistas)
         aplicar_delay(a, getattr(self, "cfg", None), mensajes)
+
+        def tono_en(pulso):
+            arm = armonia_en(pulso // TICKS_POR_COMPAS)
+            if arm is None:
+                return 2, (0, 1, 3, 5, 7, 8, 10)
+            return arm[0], tuple(sorted({(n - arm[0]) % 12 for n in arm[2].notas}))
+        microfreak.aplicar(dict(a, freak_fx=[]) if limpio else a, eventos, mensajes, pistas, hay_solo, tono_en)
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
         self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
@@ -2827,6 +2840,8 @@ class Estudio:
                 self._patch(enviar, salida, canal, a)
                 continue
             enviar(salida, tipo, canal, a, b)
+            if tipo == "freak":
+                continue
             abierto = getattr(self, "filtro_claves", {}).get((salida, canal, a))
             if tipo == "control_change" and abierto is not None:
                 if not hasattr(self, "filtro_movido"):
@@ -2913,6 +2928,8 @@ class Estudio:
         """Al empezar a tocar o al saltar (loop, vuelta al comienzo): los samples del kit de las
         baterías, el patch y el valor de cada automatización que valen en este punto."""
         from .bateria import CC_SAMPLE
+        for (salida, canal), lista in microfreak.estado_en(self.mensajes, self.pos).items():
+            enviar(salida, "freak", canal, lista, 0)     # la MicroFreak, como tiene que estar en este punto
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
