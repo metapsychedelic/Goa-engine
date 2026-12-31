@@ -443,13 +443,13 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None, avance=0):
         gate = (r.get("control") or {}).get("gate")
         gate = None if gate is None or abs(gate - 0.55) < 0.01 else gate
     aj["seed"] = r["seed"] or "1"
-    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None, avance), (dens, gate, genera != motor, r["seed"])
+    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None, avance), (dens, gate, genera != motor, r["seed"], r["estilo"] == "acidotd3")
 
 
 def terminar(clip, compases, luego):
-    dens, gate, baja, seed = luego
+    dens, gate, baja, seed, *slides = luego
     notas = [[t, max(0, n - 12), v, d] for t, n, v, d in clip["notas"]] if baja else clip["notas"]
-    res = Notas(estudio.exacto(notas, compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, clip.get("frase", 0)))
+    res = Notas(estudio.exacto(notas, compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, clip.get("frase", 0), bool(slides and slides[0])))
     res.filtro = clip.get("filtro") or ()
     return res
 
@@ -995,7 +995,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         k = _huella("j", taller.hcfg, [p for p, _ in ped], L, vin, casa, avance)
         if k not in _memo:
             r = calculo.ejecutar(estudio.capturar_juntas, cfg, [p for p, _ in ped], L, vin, taller.base(), avance)
-            _recuerda(k, {p["motor"]: terminar({**r[p["motor"]], "compases": L}, L, (None, g, False, p["ajustes"]["seed"])) for p, g in ped if p["motor"] in r})
+            _recuerda(k, {p["motor"]: terminar({**r[p["motor"]], "compases": L}, L, (None, g, False, p["ajustes"]["seed"], p["ajustes"].get("estilo") == "acidotd3")) for p, g in ped if p["motor"] in r})
         return _memo[k]
 
     hechas, crudas, a_mano, filtros = {}, [], {}, {}

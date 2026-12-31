@@ -2329,7 +2329,7 @@ def crear_servidor(ctx, puerto):
                         clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
-                                               clip.get("frase", 0))
+                                               clip.get("frase", 0), ajustes.get("estilo") == "acidotd3")
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
                     salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
@@ -2742,9 +2742,10 @@ def crear_servidor(ctx, puerto):
             out = {}
             for m, r in res.items():
                 dens, gate, seed = extra[m]
-                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0))
-                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
                 aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
+                notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0),
+                                       aj.get("estilo") == "acidotd3")
+                out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
                 if aj.get("estilo") == "goapsy" and m.startswith("sec"):
                     out[m]["modula"] = goapsy.modula(seed, aj, cfg["secuencia"][int(m[3:])]["salida"])
             self._json({"pistas": out})

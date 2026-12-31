@@ -803,6 +803,8 @@ def aplicar_sidechain(eventos, pistas, hay_solo):
     for p in pistas.values():
         sc = p.get("sidechain") or {}
         fuente = pistas.get(sc.get("fuente"))
+        if td3.es(p["salida"], p["canal"] - 1):   # en la TD-3 la fuerza solo decide el acento: bajarla los borra
+            continue
         if not sc.get("on") or fuente is None or fuente is p or p.get("tipo") != "notas":
             continue
         if p.get("mute") or (hay_solo and not p.get("solo")):
@@ -1849,7 +1851,7 @@ def aplicar_tarjetas(notas, compases, tarjetas, contexto=None):
     return sorted(res)
 
 
-def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
+def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0, slides=False):
     """Densidad y largo de nota exactos sobre lo generado (el motor los usa al azar por frase).
     densidad 0-1: quedan exactamente esa parte de las notas. En una línea se van notas sueltas y repartidas
     (`fraseo.raleo`); en acordes quedan primero las fuertes y, entre iguales, la seed decide. (Las secuencias no pasan
@@ -1864,7 +1866,7 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
         if quedan < len(res) < 1.5 * len(ataques):            # una línea: notas sueltas repartidas, como los motores
             from .fraseo import raleo
             corte = raleo([(k, 0) for k in ataques], f"fijas:{seed}", compases * 16)
-            return exacto(sorted(sorted(res, key=lambda n: corte[n[0] // TICKS_PASO])[:quedan]), compases, None, largo, seed, frase)
+            return exacto(sorted(sorted(res, key=lambda n: corte[n[0] // TICKS_PASO])[:quedan]), compases, None, largo, seed, frase, slides)
         rng = random.Random(f"densidad:{seed}")
 
         def fuerza(n):
@@ -1884,6 +1886,8 @@ def exacto(notas, compases, densidad=None, largo=None, seed="", frase=0):
         res.sort(key=lambda n: n[0])
         for i, n in enumerate(res):
             sig = next((m[0] for m in res[i + 1:] if m[0] > n[0]), total)
+            if slides and n[3] > sig - n[0]:       # Ácido TD-3: la nota que pisa a la siguiente es un slide, y sigue siéndolo
+                continue
             # 55 % (el de fábrica) deja los largos del estilo tal cual (mantra largo, riff con cortas y
             # largas…); más o menos los estira o acorta en proporción; desde 95 %, ligadas.
             n[3] = sig - n[0] if largo >= 0.95 else max(1, min(max(sig - n[0], n[3]), round(n[3] * largo / 0.55)))

@@ -54,8 +54,15 @@ def lineas():
     vistas = set()
     for k in range(60):
         for loc in (0.0, 0.5, 1.0):
-            L = acidotd3.linea(f"s{k}", acidotd3.opciones({"atd3_locura": loc}))
-            assert L == acidotd3.linea(f"s{k}", acidotd3.opciones({"atd3_locura": loc})) and len(L) == 128
+            recta = acidotd3.linea(f"s{k}", acidotd3.opciones({"atd3_locura": loc}))
+            for i, p in enumerate(recta):
+                sigue, antes = recta[(i + 1) % 128], recta[i - 1]
+                assert p and not p["t"], "recto: las 16 atacan"
+                assert not p["s"] or abs(sigue["g"] - p["g"]) >= acidotd3.SE_OYE, "recto: todo slide se oye"
+                assert not p["a"] or i % 16 and not antes["s"] and not antes["a"], "recto: el acento, en un ataque y sin otro pegado"
+            assert all(any(p["s"] for p in recta[c * 16:c * 16 + 16]) and sum(p["a"] for p in recta[c * 16:c * 16 + 16]) >= 1 for c in range(8)), (k, loc)
+            L = acidotd3.linea(f"s{k}", acidotd3.opciones({"atd3_locura": loc, "atd3_pulso": "aire"}))
+            assert L == acidotd3.linea(f"s{k}", acidotd3.opciones({"atd3_locura": loc, "atd3_pulso": "aire"})) and len(L) == 128
             vistas.add(str(L))
             m = acidotd3.medir(L)
             assert m["casa"] > .6 and m["primera"] > .8 and m["dens"] > 12.5 and m["color"] < .1, (k, loc, m)
@@ -63,17 +70,20 @@ def lineas():
                 assert L[c * 16] and not L[c * 16]["a"] and not L[c * 16]["t"], "el 1 siempre suena, sin acento"
                 assert max(len(x) for x in "".join("x" if p else "." for p in L[c * 16:c * 16 + 16]).split("x")) <= 2, "sin huecos"
     assert len(vistas) >= 178, len(vistas)
+    print("ok   recto (de fábrica): 16 ataques por compás, todo slide se oye, acentos separados y nunca al llegar deslizando")
     print("ok   línea nueva: 8 compases, la casa manda, el 1 limpio, sin huecos y cada seed es otra")
     for m in acidotd3.MADRES:
-        tal = acidotd3.linea("x", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": 0}))
+        tal = acidotd3.linea("x", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": 0, "atd3_pulso": "aire"}))
         escrita = [p for x in m[2] for p in acidotd3._leer(m[3]["ABCDEFGH".index(x)])]
         assert list(tal) == escrita, m[1]
+        recta = acidotd3.linea("x", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": 0}))
+        assert all(p and not p["t"] for p in recta) and all(r["g"] == e["g"] for r, e in zip(recta, escrita) if e), ("recta: las mismas alturas", m[1])
         hijas = {str(acidotd3.linea(f"h{k}", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": .5}))) for k in range(12)}
         assert len(hijas) >= 8, (m[1], len(hijas))
         for k in range(12):
-            h = acidotd3.linea(f"h{k}", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": 1}))
+            h = acidotd3.linea(f"h{k}", acidotd3.opciones({"atd3_madre": m[0], "atd3_cambia": 1, "atd3_pulso": "aire"}))
             assert all((h[c * 16 + i] or {}).get("g") == (tal[c * 16 + i] or {}).get("g") for c in range(8) for i in range(8)), "la primera mitad no se toca"
-    print("ok   20 madres: en 0 % suenan tal cual; al cambiar, la primera mitad del compás no se toca")
+    print("ok   20 madres: «Con aire» en 0 % suenan tal cual y «Recto» toca sus mismas alturas; al cambiar, la primera mitad del compás no se toca")
     cuenta = lambda k, **o: sum(p[k] for p in acidotd3.linea("d", acidotd3.opciones(o)) if p)   # noqa: E731
     for clave, op in (("s", "atd3_slides"), ("a", "atd3_acentos")):
         v = [cuenta(clave, **{op: x}) for x in (0, .25, .5, .75, 1)]
@@ -105,6 +115,11 @@ def motor():
     assert [n for t, x, n, _ in tocar(menor) if x == "note_on"] == [n for _, n, _ in on]
     clip = estudio.capturar(config(), "sec0", 8, ajustes={"estilo": "acidotd3", "seed": "A"})
     assert len(clip["notas"]) == len(on), (len(clip["notas"]), len(on))
+    normales = [fin[t] - t for t, _, _ in on if not L[t // 6]["s"]]
+    assert set(normales) == {3}, "cada nota dura media semicorchea, como en el secuenciador de la TD-3"
+    pisan = lambda ns: sum(b[0] < a[0] + a[3] for a, b in zip(ns, ns[1:]))   # noqa: E731
+    for largo in (.2, .55, .8, 1.0):
+        assert pisan(sorted(estudio.exacto(clip["notas"], 8, None, largo, "A", 0, True))) == pisan(sorted(clip["notas"])) > 5, "mover «Largo» no borra slides"
     print("ok   el motor y el Estudio tocan la línea: alturas, acentos, slides y la escala del tema")
 
 
@@ -143,6 +158,11 @@ def maquina():
                     abiertas.pop(n, None)
                     suelta = t if not abiertas else suelta
             assert len(ev) > 20 and not malas, (estilo, malas[:5])
+        ev = {0: [("K", 9, 36, 127, 3), ("TD-3", 0, 41, 124, 3), ("FM-1", 0, 41, 124, 3)]}
+        sc = {"tipo": "notas", "canal": 1, "sidechain": {"on": True, "fuente": "b", "profundidad": 60, "recuperacion": 4}}
+        fuente = {"tipo": "kit", "salida": "K", "canal": 10, "filas": [{"nota": 36, "papel": "bombo"}]}
+        estudio.aplicar_sidechain(ev, {"b": fuente, "x": {**sc, "salida": "TD-3"}, "y": {**sc, "salida": "FM-1"}}, False)
+        assert ev[0][1][3] == 124 and ev[0][2][3] < 110, ("el sidechain por fuerza no le borra acentos a la TD-3", ev)
     finally:
         td3.configurar({})
     print("ok   modo TD-3: apagado no cambia nada; prendido, acento, rango, ligadas y aire entre notas en cualquier estilo")

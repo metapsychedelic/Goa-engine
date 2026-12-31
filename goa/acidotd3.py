@@ -21,6 +21,10 @@ FRIGIO = (0, 1, 3, 5, 7, 8, 10)
 NOTA, LIGADO = 4, 2             # pulsos de una nota normal; cuánto pisa un slide a la siguiente
 NORMAL, ACENTO = 96, 124
 GUIAS = ("yantra", "original")
+PULSOS = ("recto", "aire")
+# «Recto» (31-12-2026, el usuario probándolo: «le falta ataque», «más straight», «los slides y acentos no son muy claros»):
+CORTA = 3                       # media semicorchea: lo que dura cada nota en el secuenciador de la propia TD-3 (3 de 6 pulsos)
+SE_OYE = 5                      # un slide de menos semitonos casi no se nota: mejor que la nota ataque
 
 # Las que votó «Me gusta»: (id, nombre, orden de los compases, compases distintos).
 # Semitonos desde la casa · a = acento · ~ = slide a la siguiente · - = ligada · . = silencio
@@ -374,6 +378,49 @@ def _dosis(L, seed, slides, acentos):
     return _limpiar(L)
 
 
+# --- Recto: la grilla llena ------------------------------------------------------------------------
+
+def _llenar(L):
+    """Las 16 semicorcheas atacan: donde había un silencio va la casa, y lo ligado vuelve a atacar."""
+    L = [_n(0) if p is None else _n(p["g"]) if p["t"] else dict(p) for p in L]
+    for i, p in enumerate(L):
+        if p["s"] and abs(L[(i + 1) % len(L)]["g"] - p["g"]) < SE_OYE:
+            p["s"] = 0
+    return L
+
+
+def _con_slide(L, seed, nueva):
+    """Al menos un slide que se oiga por compás: el salto que la línea ya tiene, en el mismo lugar cada vez. Si una línea
+    nueva no tiene ninguno, un salto de octava."""
+    orden = random.Random(f"td3:recto:{seed}").sample([i for i in range(1, PASOS - 1) if i % 4 != 3], 11)
+    for c in range(0, len(L), PASOS):
+        if any(p["s"] for p in L[c:c + PASOS]):
+            continue
+        k = next((c + i for i in orden if abs(L[c + i + 1]["g"] - L[c + i]["g"]) >= 7), None)
+        if k is None and nueva:
+            k = next((c + i for i in orden if L[c + i]["g"] == L[c + i + 1]["g"] == 0 and not L[c + i]["a"] and not L[c + i + 1]["a"]), None)
+            if k is not None:
+                L[k + 1]["g"] = 12
+        if k is not None:
+            L[k]["s"] = 1
+    return L
+
+
+def _acentos_claros(L):
+    """El acento se oye en el ataque: si cae en una nota a la que se llega deslizando, pasa a la que parte. Y nunca dos
+    seguidos: el segundo no contrasta con nada. El 1 va siempre sin acento."""
+    for i, p in enumerate(L):
+        antes = L[i - 1]
+        if p["a"] and antes["s"]:
+            p["a"] = 0
+            if (i - 1) % PASOS and not L[i - 2]["s"]:
+                antes["a"] = 1
+    for i, p in enumerate(L):
+        if p["a"] and L[i - 1]["a"]:
+            (L[i - 1] if p["s"] else p)["a"] = 0    # se queda el que parte un slide: ahí es donde más se oye
+    return L
+
+
 # --- Para el motor --------------------------------------------------------------------------------
 
 def opciones(cfg):
@@ -385,23 +432,33 @@ def opciones(cfg):
     madre = str(cfg.get("atd3_madre", "") or "")
     guia = cfg.get("atd3_guia", "yantra")
     return {"madre": madre if any(m[0] == madre for m in MADRES) else "", "cambia": num("atd3_cambia", .3), "slides": num("atd3_slides", .5),
-            "acentos": num("atd3_acentos", .5), "locura": num("atd3_locura", .5), "guia": guia if guia in GUIAS else "yantra"}
+            "acentos": num("atd3_acentos", .5), "locura": num("atd3_locura", .5), "guia": guia if guia in GUIAS else "yantra",
+            "pulso": "aire" if cfg.get("atd3_pulso") == "aire" else "recto"}
 
 
 @functools.lru_cache(maxsize=256)
-def _linea(seed, madre, cambia, slides, acentos, locura):
+def _linea(seed, madre, cambia, slides, acentos, locura, pulso):
     m = next((x for x in MADRES if x[0] == madre), None)
-    return tuple(_dosis(_hija(m, seed, cambia) if m else _nueva(seed, locura), seed, slides, acentos))
+    L = _hija(m, seed, cambia) if m else _nueva(seed, locura)
+    if pulso == "aire":
+        return tuple(_dosis(L, seed, slides, acentos))
+    L = _acentos_claros(_con_slide(_llenar(L), seed, not m))
+    L = _dosis(L, seed, slides, acentos)
+    if slides > .5:                         # los que se sumaron, solo si se oyen
+        for i, p in enumerate(L):
+            p["s"] = int(p["s"] and abs(L[(i + 1) % len(L)]["g"] - p["g"]) >= SE_OYE)
+    return tuple(L)
 
 
 def linea(seed, op):
     """Los 128 pasos: None o {g: semitonos desde la casa, a: acento, s: slide, t: ligada}."""
-    return _linea(str(seed), op["madre"], op["cambia"], op["slides"], op["acentos"], op["locura"])
+    return _linea(str(seed), op["madre"], op["cambia"], op["slides"], op["acentos"], op["locura"], op.get("pulso", "recto"))
 
 
 def patron(seed, op):
     L = linea(seed, op)
     pasos = [_silencio() for _ in L]
+    larga = NOTA if op.get("pulso") == "aire" else CORTA
     for i, x in enumerate(L):
         if not x or x["t"]:
             continue
@@ -409,7 +466,7 @@ def patron(seed, op):
         while k < len(L) and L[k] and L[k]["t"]:
             k += 1
         desliza = bool(L[k - 1]["s"]) and k < len(L)
-        dur = (k - i) * TICKS_PASO + LIGADO if desliza else (k - i - 1) * TICKS_PASO + NOTA
+        dur = (k - i) * TICKS_PASO + LIGADO if desliza else (k - i - 1) * TICKS_PASO + larga
         nota = RAIZ + x["g"]
         pasos[i].update(suena=True, acento=bool(x["a"]), psygoa_raiz=RAIZ, psygoa_guia=op["guia"], psygoa=[
             {"nota": nota, "ini": 0, "dur": dur, "vel": ACENTO if x["a"] else NORMAL, "slide": desliza, "acento": bool(x["a"]),

@@ -648,6 +648,7 @@ function controlAcidoTd3(t) {
   return [["atd3_madre", "Parte de", "", [["", "Una línea nueva"], ...(d.madres || (c.atd3_madre ? [[c.atd3_madre, "…"]] : []))]],
     c.atd3_madre ? ["atd3_cambia", "Cuánto cambia la madre", 0.3] : ["atd3_locura", "Locura", 0.5],
     ["atd3_slides", "Slides", 0.5], ["atd3_acentos", "Acentos", 0.5],
+    ["atd3_pulso", "Pulso", "recto", [["recto", "Recto (16 notas, sin silencios)"], ["aire", "Con aire (como en las rondas)"]]],
     ["atd3_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "Tal como se escribió (♭2 siempre)"]]],
     ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]]];
 }

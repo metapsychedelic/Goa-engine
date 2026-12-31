@@ -5,6 +5,8 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 
 ## TD-3 y Ácido TD-3 (0.308.0)
 
+- [ ] **0.308.1:** Ácido TD-3 en «Recto» contra «Con aire»: ¿ahora empuja? ¿Se oyen los slides y los acentos? ¿Falta o sobra alguno?
+- [ ] En la TD-3: perilla ACCENT sobre la mitad, ENV MOD sobre la mitad y DECAY corto. Con ACCENT abajo los acentos no se oyen.
 - [ ] Conecta la TD-3 por USB. Ajustes → Conexión MIDI → Behringer TD-3: préndela, «Dejarla lista» y «Probar». ¿Se oye el slide de octava y dos acentos?
 - [ ] ¿Mete ruido por USB? Si mete, se puede pasar al cable del dongle.
 - [ ] Una secuencia con salida TD-3 y estilo Ácido TD-3: ¿los slides enganchan? ¿Va pegada al bombo?

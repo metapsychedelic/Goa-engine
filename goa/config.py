@@ -872,6 +872,7 @@ ESQUEMA_SECUENCIA = {
     "atd3_slides": (float, 0.5, 0.0, 1.0),                       # 0.5 = como se escribió
     "atd3_acentos": (float, 0.5, 0.0, 1.0),
     "atd3_locura": (float, 0.5, 0.0, 1.0),                       # línea nueva: hipnótica ↔ desatada
+    "atd3_pulso": (str, "recto", None, acidotd3.PULSOS),         # recto: 16 semicorcheas, corto y sin silencios; aire: como se votó
     "atd3_guia": (str, "yantra", None, acidotd3.GUIAS),          # la escala del tema o los semitonos escritos
     # Goa to Psytrance (estilo «goapsy», goa/goapsy.py): una línea de molde y su variación según el tipo.
     "goapsy_tipo": (str, "", None, ("",) + goapsy.TIPOS),        # "" = lo elige la seed
