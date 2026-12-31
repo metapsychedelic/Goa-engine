@@ -89,4 +89,9 @@ for (const n of [4, -4]) {
   as.strictEqual(a.clips["tl-x-bajo"].notas[0][1], 40); as.strictEqual(a.regiones[1].clip, "tl-y-bajo"); as.strictEqual(a.regiones[1].transponer, 12);
   as.strictEqual(a.partes[1].escena, "y"); as.deepStrictEqual(a.taller.y, a.taller.x); as.strictEqual(a.regiones[0].clip, "tl-x-bajo");
 }
+{ // Los rises y FX de la MicroFreak se corren con las partes
+  const as = require("assert"), a = {partes: [{compases: 8}, {compases: 8}], armonia: [], pistas: [], clips: {}, regiones: [], freak_fx: [{id: "f", desde: 64, hasta: 128, p: {tipo: "rise"}}, {id: "g", desde: 192, hasta: 200, p: {tipo: "fx"}}]};
+  P.cambiarLargo(a, 0, 4);
+  as.deepStrictEqual(a.freak_fx.map((x) => [x.desde, x.hasta]), [[128, 192], [256, 264]]);
+}
 console.log("partes (largo): TODO OK");

@@ -122,7 +122,7 @@ function silenciosRegion(r, p) {
 // Las regiones elegidas (clic = una, Ctrl+clic suma o quita). E.sel es la principal (el inspector).
 const elegidas = () => E.arreglo.regiones.filter((r) => E.sels.has(r.id));
 function elegir(ids, principal) {
-  if (ids.length) E.trans = E.mzSel = null;
+  if (ids.length) E.trans = E.mzSel = E.ffSel = null;
   // Elegir otra cosa descarta la opción que se estaba probando (si no, quedaba dibujada encima).
   if (P && P.enLugar && !ids.includes(P.enLugar.rid)) { P = null; api("/api/estudio/escuchar", {}).catch(() => {}); }
   E.sels = new Set(ids);
@@ -414,7 +414,7 @@ function pintarRegla(ancho) {
       };
       const up = () => {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
-        E.trans = t.id; E.mzSel = null; P = null;
+        E.trans = t.id; E.mzSel = E.ffSel = null; P = null;
         if (!movio) return pintar();
         cambio((x) => { const y = (x.transiciones || []).find((z) => z.id === t.id); if (y) { y.desde = na; y.hasta = nb; } });
         aviso(`Transición: ${pasoTexto(na)} → el uno en ${pasoTexto(nb)}`);
@@ -526,7 +526,7 @@ function pintarPistas(ancho) {
         if (propias.some((r) => r.desde < b0 && a0 < r.desde + r.pasos)) return;
         const d = el("div", {className: "es-padvivo", style: {left: xp(a0) + "px", width: Math.max(4, xp(b0 - a0) - 2) + "px", borderColor: p.color},
           title: "Pad en vivo (clic: su armonía)"}, [el("span", {textContent: b.modo === "viaje" ? `Pad en vivo · viaje ${b.viaje}` : `Pad en vivo · ${caminoBloque(b).map(romano).join("–")}${b.propia === false ? " · del tema" : ""}`})]);
-        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = E.mzSel = null; elegir([]); E.rango = null; pintar(); });
+        d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); E.armSel = bi; E.tab = "armonia"; E.trans = E.mzSel = E.ffSel = null; elegir([]); E.rango = null; pintar(); });
         carril.append(d);
       });
     }
@@ -644,6 +644,8 @@ function cabPista(p) {
             [0, 2, 4, 8, 16].map((n) => el("option", {value: n, textContent: n ? `${n} pasos` : "no", selected: (p.calla_antes || 0) === n})))]),
     p.tipo === "notas" && p.id !== "pads" ? sidechainPista(p) : null,
     p.tipo === "notas" && p.id !== "pads" ? modulacionPista(p) : null,
+    p.tipo === "notas" && !/microfreak/i.test(p.salida || "") ? el("label", {className: "antes", title: "Yantra maneja su sonido: pestaña «MicroFreak» con un clip elegido, y rises y FX arriba"}, [
+      el("input", {type: "checkbox", checked: !!p.freak, onchange: (ev) => cambio((a) => { for (const q of a.pistas) delete q.freak; if (ev.target.checked) p.freak = true; })}), "Suena en la MicroFreak"]) : null,
     p.tipo === "notas" && p.id !== "pads"
       ? el("label", {className: "antes", title: "Remates, resolución y adornos en cada fin de frase, al sonar (no cambian el clip). Ajustes: pestaña Pista"}, [
           el("input", {type: "checkbox", checked: !!(p.fin && p.fin.activo), onchange: (ev) => cambio(() => { capaFin(p).activo = ev.target.checked; }),
@@ -3192,7 +3194,7 @@ function agregarTransicion() {
   else return aviso("Marca una zona en la línea de tiempo (el tramo antes del cambio) y aprieta T", true);
   const t = defectosReceta({id: id("x"), desde: a, hasta: b, seed: Math.floor(Math.random() * 65536), on: true}, b - a >= 64 ? "rise_largo" : "redoble_crash");
   cambio((x) => { x.transiciones = (x.transiciones || []).concat([t]); });
-  E.trans = t.id; E.mzSel = null; E.rango = null; pintar();
+  E.trans = t.id; E.mzSel = E.ffSel = null; E.rango = null; pintar();
   aviso("Transición agregada · ← → cambia la seed · el crash cae en el uno, justo después de la zona");
 }
 function cambiarTrans(fn) {
@@ -3488,7 +3490,7 @@ function pintarBloquesMezcla(r) {
       };
       const up = () => {
         window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
-        E.mzSel = t.id; E.trans = null; P = null;
+        E.mzSel = t.id; E.trans = E.ffSel = null; P = null;
         if (!movio) return pintar();
         if (E.mzAntes) delete E.mzAntes[t.id];      // lo moviste a mano: ese es su largo
         cambio((a) => ponerMezcla(a, Object.assign({}, t, {desde: na, hasta: nb})));
@@ -3498,9 +3500,135 @@ function pintarBloquesMezcla(r) {
     });
     r.append(n);
   }
-  const alto = 64 + 20 * Math.max(1, finFila.length);
+  const conFreak = pintarBloquesFreak(r, 46 + 20 * finFila.length);
+  const alto = 64 + 20 * Math.max(1, finFila.length + (conFreak ? 1 : 0));
   r.style.height = alto + "px";
   document.documentElement.style.setProperty("--regla-alto", (alto + 5) + "px");
+}
+// --- La MicroFreak: rises y FX en su propia fila de la regla, aparte de transiciones y Mezcla (goa/microfreak.py), y
+// el sonido del clip elegido en la pestaña «MicroFreak». El panel es el mismo del Taller (freak.js).
+const esFreak = (p) => !!p && p.tipo === "notas" && (!!p.freak || /microfreak/i.test(p.salida || ""));
+const pistaFreak = () => E.arreglo.pistas.find(esFreak);
+const ffSel = () => (E.arreglo.freak_fx || []).find((x) => x.id === E.ffSel) || null;
+const cortesPasos = () => inicioPartes().slice(1).concat(totalCompases()).map((c) => Math.round(c * 16)).filter((c, i, l) => c > 0 && l.indexOf(c) === i);
+const corteCerca = (paso) => cortesPasos().reduce((m, c) => (Math.abs(c - paso) < Math.abs(m - paso) ? c : m), cortesPasos()[0] ?? paso);
+// Un rise termina siempre en un cambio de escena: se elige cuándo empieza.
+function ajustarFreak(x, desde, hasta) {
+  if (x.p.tipo !== "rise") return [desde, hasta];
+  const c = corteCerca(hasta);
+  return [Math.max(0, Math.min(c - 4, desde)), c];
+}
+function ponerFreak(a, x) {      // la máquina hace un sonido a la vez: el nuevo recorta a los que pisa
+  const res = [x];
+  for (const y of a.freak_fx || []) {
+    if (y.id === x.id) continue;
+    if (y.hasta <= x.desde || y.desde >= x.hasta) res.push(y);
+    else if (y.desde < x.desde && y.p.tipo !== "rise") res.push(Object.assign({}, y, {hasta: x.desde}));
+    else if (y.hasta > x.hasta) res.push(Object.assign({}, y, {desde: x.hasta}));
+  }
+  a.freak_fx = res.sort((u, v) => u.desde - v.desde);
+}
+function pintarBloquesFreak(r, top) {
+  const lista = E.arreglo.freak_fx || [];
+  for (const t of lista) {
+    const nombre = t.p.nombre || (t.p.tipo === "rise" ? "Rise" : "FX");
+    const n = el("div", {className: "es-trans es-mz es-ff" + (t.id === E.ffSel ? " sel" : "") + (t.on === false ? " off" : ""),
+      style: {left: xp(t.desde) + "px", width: Math.max(14, xp(t.hasta - t.desde)) + "px", top: top + "px"},
+      title: `MicroFreak · ${nombre} · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} (clic: editarlo · arrastra: mover · bordes: largo)${t.p.tipo === "rise" ? " · un rise termina siempre en un cambio de escena" : ""}`},
+      [el("div", {className: "tr-borde izq"}), el("span", {textContent: `MF ${nombre}`}), el("div", {className: "tr-borde der"})]);
+    n.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation(); ev.preventDefault();
+      const modo = ev.target.classList.contains("izq") ? "izq" : ev.target.classList.contains("der") ? "der" : "mover";
+      const x0 = ev.clientX, a0 = t.desde, b0 = t.hasta, porPaso = E.zoom / 16, tope = totalCompases() * 16;
+      let movio = false, na = a0, nb = b0;
+      const mv = (e) => {
+        if (!movio && Math.abs(e.clientX - x0) < 4) return;
+        movio = true;
+        const d = ajustar((e.clientX - x0) / porPaso);
+        if (modo === "izq") na = Math.max(0, Math.min(b0 - 1, a0 + d));
+        else if (modo === "der") nb = Math.max(a0 + 1, Math.min(tope, b0 + d));
+        else { na = Math.max(0, Math.min(tope - (b0 - a0), a0 + d)); nb = na + (b0 - a0); }
+        if (t.p.tipo === "rise" && modo !== "izq") { nb = corteCerca(nb); if (modo === "mover") na = Math.max(0, nb - (b0 - a0)); else na = Math.min(a0, nb - 4); }
+        n.style.left = xp(na) + "px"; n.style.width = Math.max(14, xp(nb - na)) + "px";
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        E.ffSel = t.id; E.mzSel = null; E.trans = null; P = null;
+        if (!movio) return pintar();
+        cambio((a) => ponerFreak(a, Object.assign({}, t, {desde: Math.max(0, na), hasta: nb})));
+        aviso(`${nombre}: ${pasoTexto(na)} → ${pasoTexto(nb)}`);
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    r.append(n);
+  }
+  return lista.length > 0;
+}
+function agregarFreak() {
+  if (!pistaFreak()) return aviso("Primero marca qué pista suena en la MicroFreak: en la cabecera de la pista, «Suena en la MicroFreak»", true);
+  if (!Freak.datos(() => agregarFreak())) return;
+  let a, b;
+  if (E.rango) { a = E.rango.a; b = E.rango.b; }
+  else {
+    const p = E.punto ? E.punto.paso : inicioPartes()[E.parteSel ?? 0] * 16 + 1, c = cortesPasos().find((x) => x > p) ?? totalCompases() * 16;
+    b = c; a = Math.max(0, c - 64);
+  }
+  const x = {id: id("ff"), desde: a, hasta: Math.min(totalCompases() * 16, b), on: true, p: Freak.fabrica("rise")};
+  if (E.rango && !cortesPasos().includes(x.hasta)) x.p = Freak.fabrica("fx");      // no termina en un cambio: parte como FX
+  E.ffSel = x.id; E.mzSel = null; E.trans = null; E.rango = null;
+  cambio((y) => ponerFreak(y, x)); pintar();
+  aviso("Agregado: elige abajo el sonido o busca otro con «Otro sonido»");
+}
+function borrarFreak() {
+  const x = E.ffSel; E.ffSel = null;
+  cambio((a) => { a.freak_fx = (a.freak_fx || []).filter((y) => y.id !== x); });
+}
+function pintarFreakFx(cuerpo, t) {
+  const boton = (txt, fn, extra) => el("button", Object.assign({type: "button", textContent: txt, onclick: fn}, extra || {}));
+  const mio = () => (E.arreglo.freak_fx || []).find((x) => x.id === t.id);
+  const largos = t.p.tipo === "rise" ? [1, 2, 4, 8, 16, 32] : [0.5, 1, 2, 4, 8];
+  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
+    el("div", {className: "ed-grupo"}, [el("span", {textContent: `MicroFreak · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`}), el("div", {className: "x-chips"}, [
+      ...largos.map((n) => boton(n === 0.5 ? "½ compás" : `${n} comp`, () => cambio((a) => ponerFreak(a, t.p.tipo === "rise" ? Object.assign({}, mio(), {desde: Math.max(0, mio().hasta - n * 16)})
+        : Object.assign({}, mio(), {hasta: Math.min(totalCompases() * 16, mio().desde + n * 16)}))), {"aria-pressed": t.hasta - t.desde === n * 16 ? "true" : "false", title: t.p.tipo === "rise" ? "Cuántos compases antes del cambio empieza" : "Cuánto dura"})),
+      boton(t.on === false ? "Encender" : "Apagar", () => cambio(() => { mio().on = mio().on === false; })),
+      boton("Loop para oírlo", () => cambio((a) => { a.loop = {activo: true, desde: Math.max(0, Math.floor(t.desde / 16) - 1), hasta: Math.min(totalCompases(), Math.ceil(t.hasta / 16) + 2)}; })),
+      boton("Copiar (Ctrl+C)", copiarFreak), boton("Borrar (Supr)", borrarFreak), boton("Cerrar (Esc)", () => { E.ffSel = null; pintar(); })])]),
+    el("small", {className: "es-ayuda", textContent: "Mientras suena, la secuencia de la MicroFreak calla y después vuelve con su sonido. Arrastra los bordes del bloque para cambiar cuándo empieza."}),
+    Freak.panel(t.p, {clave: "fx:" + t.id, pista: (pistaFreak() || {}).id, modo: "fx", aviso, pintar,
+      cambio: (p) => cambio((a) => { const x = mio(); if (!x) return; const [d, h] = ajustarFreak({p}, x.desde, x.hasta); ponerFreak(a, Object.assign({}, x, {p, desde: d, hasta: h})); })})]));
+}
+function copiarFreak() { E.copiaFf = JSON.parse(JSON.stringify(ffSel())); E.copiaMz = E.copiaTrans = null; aviso("Copiado: haz clic donde termina y Ctrl+V"); }
+function pegarFreak() {
+  const c = E.copiaFf, largo = c.hasta - c.desde;
+  let b = Math.min(totalCompases() * 16, Math.round(E.punto.paso / 4) * 4);
+  if (c.p.tipo === "rise") b = corteCerca(b);
+  if (b <= 0) return aviso("Haz clic donde quieres que termine y pega", true);
+  const x = Object.assign(JSON.parse(JSON.stringify(c)), {id: id("ff"), desde: Math.max(0, b - largo), hasta: b});
+  E.ffSel = x.id; E.mzSel = null; E.trans = null; cambio((a) => ponerFreak(a, x));
+}
+// La pestaña «MicroFreak»: el sonido del clip elegido.
+function pintarFreakClip(cuerpo, r) {
+  const p = r && E.arreglo.pistas.find((x) => x.id === r.pista), clip = r && E.arreglo.clips[r.clip];
+  if (!clip || !esFreak(p)) {
+    cuerpo.append(el("p", {className: "es-ayuda", textContent: pistaFreak() ? "Elige un clip de la pista que suena en la MicroFreak para ver y cambiar su sonido." : "Marca en la cabecera de la pista «Suena en la MicroFreak» y después elige uno de sus clips."}));
+    return;
+  }
+  const delTaller = r.clip.startsWith("tl-");
+  cuerpo.append(el("div", {className: "ed-campos ancho"}, [
+    el("small", {className: "es-ayuda", textContent: `Sonido de «${clip.nombre}». La seed del sonido es aparte de la seed de la secuencia.${delTaller ? " El Taller lo toma de aquí al abrir la escena." : ""}`}),
+    Freak.panel(clip.freak || null, {clave: "clip:" + r.clip, pista: p.id, modo: "sinte", aviso, pintar, cambio: (q, op) => {
+      cambio((a) => { a.clips[r.clip].freak = q; });
+      if (op && op.ritmo && q.tipo === "perc") ritmoFreak(r.clip, q);
+    }}),
+    clip.freak ? el("div", {className: "x-chips"}, [el("button", {type: "button", textContent: "Quitar el sonido (como esté en la máquina)", onclick: () => cambio((a) => { delete a.clips[r.clip].freak; })})]) : null]));
+}
+async function ritmoFreak(cid, q) {
+  const clip = E.arreglo.clips[cid], t = E.arreglo.tema, base = 48 + E.notasNombres.indexOf(t.tonica);
+  try {
+    const r = await api("/api/microfreak/ritmo", {ritmo: q.ritmo, compases: clip.compases, raiz: base, escala: (E.escalas || {})[t.escala]});
+    cambio((a) => { const c = a.clips[cid]; if (!c) return; c.notas = r.notas; c.contexto = {tonica: t.tonica, escala: t.escala, tono: 0, raices: Array(c.compases).fill(0), pura: true}; });
+  } catch (e) { aviso(e.message, true); }
 }
 // Zona para un bloque nuevo: la marcada, la de la transición elegida o los últimos 8 compases de la parte.
 function zonaMezcla() {
@@ -3523,7 +3651,7 @@ function agregarMezcla(tipo) {
   const libre = [tipo, E.mzUltimo, ...Object.keys(INFO_MZ)].find((k) => k && !puestas.has(k)) || "evolucion";
   const x = {id: id("mz"), desde: a, hasta: b, tipo: libre, seed: Math.floor(Math.random() * 65536), fuerza: 75, filtro: false,
     forma: "cierra", fondo: 75, paso: "bajos", beat: true, bajo: true, pad: 1};
-  E.mzSel = x.id; E.trans = null; E.rango = null;
+  E.mzSel = x.id; E.trans = E.ffSel = null; E.rango = null;
   cambio((y) => ponerMezcla(y, x));
   pintar();
   aviso("Bloque de Mezcla agregado: elige la herramienta abajo");
@@ -3534,7 +3662,7 @@ function pegarMezcla(en) {
   const largo = c.hasta - c.desde, b = en ?? (E.rango ? E.rango.b : E.punto ? Math.round(E.punto.paso / 16) * 16 : null);
   if (b == null) return aviso("Haz clic donde quieres que termine el bloque y pega", true);
   const x = Object.assign({}, c, {id: id("mz"), desde: Math.max(0, b - largo), hasta: Math.min(totalCompases() * 16, b)});
-  E.mzSel = x.id; E.trans = null;
+  E.mzSel = x.id; E.trans = E.ffSel = null;
   cambio((y) => ponerMezcla(y, x));
   pintar();
 }
@@ -3545,10 +3673,10 @@ function mezclaEnTodosLosCambios() {
   cambio((a) => { for (const c of cortes) if (c !== t.hasta) ponerMezcla(a, Object.assign({}, t, {id: id("mz"), desde: Math.max(0, c - largo), hasta: c})); });
   pintar(); aviso(`${nombreMz(t)} en los ${cortes.length} cambios de parte`);
 }
-function copiarMezcla() { E.copiaMz = Object.assign({}, mzSel()); E.copiaTrans = null; aviso("Bloque copiado: haz clic donde termina y Ctrl+V"); }
+function copiarMezcla() { E.copiaMz = Object.assign({}, mzSel()); E.copiaTrans = E.copiaFf = null; aviso("Bloque copiado: haz clic donde termina y Ctrl+V"); }
 function borrarMezcla() {
   const x = E.mzSel;
-  E.mzSel = null;
+  E.mzSel = E.ffSel = null;
   cambio((a) => { a.mezcla = (a.mezcla || []).filter((y) => y.id !== x); });
   pintar();
 }
@@ -3562,6 +3690,20 @@ function pintarMezcla(cuerpo, t) {
   const chips = (k, lista) => el("div", {className: "x-chips"}, lista.map(([v, n]) => boton(n, () => set(k, v), {"aria-pressed": t[k] === v ? "true" : "false"})));
   const propios = [];
   if (["suave", "meta"].includes(t.tipo)) propios.push(grupo("Sinte que cambia", el("div", {className: "x-chips"}, [boton("Con filtro (CC 74)", () => set("filtro", !t.filtro), {"aria-pressed": t.filtro ? "true" : "false"})])));
+  if (["evolucion", "suave", "meta", "llamada", "eco"].includes(t.tipo)) {
+    const dentro = cortesPasos().filter((c) => c >= t.desde && c <= t.hasta && c < totalCompases() * 16), medio = (t.desde + t.hasta) / 2;
+    const c = dentro.length ? dentro.reduce((m, x) => (Math.abs(x - medio) < Math.abs(m - medio) ? x : m)) : null;
+    if (c != null) {
+      const antes = Math.round((c - t.desde) / 16), despues = Math.round((t.hasta - c) / 16);
+      const pon = (x, y) => { if (x + y <= 0) return; cambio((a) => ponerMezcla(a, Object.assign({}, t, {desde: Math.max(0, c - x * 16), hasta: Math.min(totalCompases() * 16, c + y * 16)}))); };
+      const cuantos = (v, fn, rot) => el("select", {"aria-label": rot, onchange: (ev) => fn(+ev.target.value)}, [...new Set([0, 1, 2, 4, 6, 8, 12, 16, v])].sort((x, y) => x - y).map((n) => el("option", {value: n, textContent: n ? `${n} comp` : "nada", selected: n === v})));
+      propios.push(grupo("Alrededor del cambio de escena", el("div", {className: "x-chips"}, [
+        ...(t.tipo === "eco" ? [] : [el("span", {textContent: "Antes"}), cuantos(antes, (n) => pon(n, despues), "Compases antes del cambio")]), el("span", {textContent: "Después"}), cuantos(despues, (n) => pon(antes, n), "Compases después del cambio"),
+        ...(t.tipo === "eco" ? [] : [boton("Solo antes", () => pon(Math.max(1, antes + despues), 0), {"aria-pressed": antes && !despues ? "true" : "false"}),
+          boton("Cruza", () => { const n = Math.max(1, Math.round((antes + despues) / 2)); pon(n, n); }, {"aria-pressed": antes && despues ? "true" : "false"}),
+          boton("Solo después", () => pon(0, Math.max(1, antes + despues)), {"aria-pressed": !antes && despues ? "true" : "false"})])])));
+    }
+  }
   if (["evolucion", "mutacion"].includes(t.tipo)) propios.push(grupo("Variante", el("div", {className: "ce-seed"}, [boton("←", () => set("seed", (t.seed + 65535) % 65536)), el("b", {textContent: hexSeed(t.seed)}), boton("→", () => set("seed", (t.seed + 1) % 65536))])));
   if (t.tipo === "mutacion") propios.push(grupo("Cuánto muta", chips("fuerza", [25, 50, 75, 100].map((n) => [n, `${n} %`]))));
   if (t.tipo === "scatter") propios.push(grupo("Pad de Scatter", el("select", {"aria-label": "Pad de Scatter", onchange: (ev) => set("pad", +ev.target.value)},
@@ -3585,7 +3727,7 @@ function pintarMezcla(cuerpo, t) {
     (E.arreglo.filtro_bajo_cc ?? 80) === 80 ? grupo("Neutro del knob", el("div", {className: "x-chips"}, [64, 127].map((v) =>
       boton(String(v), () => { cambio((a) => { a.filtro_bajo_reposo = v; }); pintar(); }, {"aria-pressed": (E.arreglo.filtro_bajo_reposo ?? 64) === v ? "true" : "false"})))) : el("span", {hidden: true}));
   cuerpo.append(el("div", {className: "ed-campos ancho"}, [
-    grupo(`Mezcla · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.mzSel = null; pintar(); })])),
+    grupo(`Mezcla · ${pasoTexto(t.desde)} → ${pasoTexto(t.hasta)} · ${largoTexto(t.hasta - t.desde)}`, el("div", {className: "x-chips"}, [boton("Cerrar (Esc)", () => { E.mzSel = E.ffSel = null; pintar(); })])),
     ...MEZCLA.map(([titulo, lista]) => grupo(titulo, chips("tipo", lista.map(([k, n]) => [k, n])))),
     el("small", {className: "es-ayuda", textContent: INFO_MZ[t.tipo].d}),
     ...propios,
@@ -4484,7 +4626,7 @@ const DIRS = {
 const VAR = Object.assign({densidad: "igual", largo: "igual", velocidad: 1, ritmo: "igual", que: ["notas", "ritmo"], intensidad: 0.35,
   primero: true, raiz: true, remate: false}, JSON.parse(localStorage.getItem("estudio:variar") || "{}"));
 // Generar, mutar y editar notas viven juntos en «Secuencia» (las pestañas viejas llevan ahí).
-const TABS = [["secuencia", "Clip", "E"], ["auto", "Pista", "A"], ["ajustes", "Región", ""], ["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""]];
+const TABS = [["secuencia", "Clip", "E"], ["auto", "Pista", "A"], ["ajustes", "Región", ""], ["freak", "MicroFreak", ""], ["estructura", "Tema y partes", ""], ["armonia", "Armonía", ""]];
 const TAB_VIEJA = {generar: "secuencia", variar: "secuencia", explorar: "secuencia", notas: "secuencia"};
 let P = null;          // la propuesta que suena en su lugar: {tipo, pista, a, b, opciones, i}
 let ayudaAbierta = false;
@@ -4790,6 +4932,7 @@ function pintarEditor0() {
       herr("Partir", "S", dividir, rs.length > 0 && !!E.punto, "Parte la región en el punto marcado"),
       herr("Transición", "T", agregarTransicion, !!E.rango || !!E.punto, "Abre el hueco en la zona marcada y mete fill, crash en el uno, FX y sinte"),
       herr("Mezcla", "", () => agregarMezcla(), true, "Herramientas de DJ en la zona marcada, encima de la transición elegida o al final de la parte"),
+      herr("FX MicroFreak", "", agregarFreak, true, "Un rise o un FX con el sonido de la MicroFreak, en su propia fila de arriba"),
       herr("Duplicar", "Ctrl+D", duplicar, !!E.rango || rs.length > 0),
       herr("Copiar", "Ctrl+C", copiar, !!E.rango || rs.length > 0),
       herr("Pegar", "Ctrl+V", () => pegar(), !!E.portapapeles && !!E.punto),
@@ -4803,6 +4946,8 @@ function pintarEditor0() {
   if (TAB_VIEJA[E.tab]) E.tab = TAB_VIEJA[E.tab];
   if (transSel() && !P) { pintarTransicion(cuerpo, transSel()); pintarAyuda(); return; }
   if (mzSel() && !P) { pintarMezcla(cuerpo, mzSel()); pintarAyuda(); return; }
+  if (ffSel() && !P) { pintarFreakFx(cuerpo, ffSel()); pintarAyuda(); return; }
+  if (E.tab === "freak" && !P) { pintarFreakClip(cuerpo, rs.length === 1 && !esLoop(rs[0]) ? rs[0] : null); pintarAyuda(); return; }
   if (E.tab === "secuencia") pintarTabSecuencia(cuerpo, obj);
   else if (E.tab === "auto") pintarTabAuto(cuerpo);
   else if (E.tab === "armonia") pintarTabArmonia(cuerpo);
@@ -5335,13 +5480,19 @@ async function iniciar() {
       if (!ctrl && k === "r" && hecho()) return seedTrans("dado");
       if (ev.key === "Escape" && hecho()) { E.trans = null; pintar(); return; }
       if ((ev.key === "Delete" || ev.key === "Backspace") && hecho()) { const id0 = E.trans; cambio((x) => { x.transiciones = x.transiciones.filter((y) => y.id !== id0); }); E.trans = null; pintar(); return; }
-      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); E.copiaMz = null; aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
+      if (ctrl && k === "c" && hecho()) { E.copiaTrans = JSON.parse(JSON.stringify(transSel())); E.copiaMz = E.copiaFf = null; aviso("Transición copiada: haz clic donde va el uno y Ctrl+V"); return; }
     }
     if (!P && mzSel()) {      // con un bloque de Mezcla elegido: las teclas van a él
-      if (ev.key === "Escape") { ev.preventDefault(); E.mzSel = null; pintar(); return; }
+      if (ev.key === "Escape") { ev.preventDefault(); E.mzSel = E.ffSel = null; pintar(); return; }
       if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); borrarMezcla(); return; }
       if (ctrl && k === "c") { ev.preventDefault(); copiarMezcla(); return; }
     }
+    if (!P && ffSel()) {      // un rise o FX de la MicroFreak elegido
+      if (ev.key === "Escape") { ev.preventDefault(); E.ffSel = null; pintar(); return; }
+      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); borrarFreak(); return; }
+      if (ctrl && k === "c") { ev.preventDefault(); copiarFreak(); return; }
+    }
+    if (ctrl && k === "v" && E.copiaFf && !E.portapapeles && E.punto) { ev.preventDefault(); pegarFreak(); return; }
     if (ctrl && k === "v" && E.copiaMz && !E.portapapeles && E.punto) { ev.preventDefault(); pegarMezcla(); return; }
     if (ctrl && k === "v" && E.copiaTrans && !E.portapapeles && E.punto) { ev.preventDefault(); pegarTrans(false); return; }
     if (!P && !ctrl && k === "t") { ev.preventDefault(); agregarTransicion(); return; }

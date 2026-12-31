@@ -247,6 +247,7 @@ async function generarPista(t, nueva, conservar) {
   if (!abriendo && !conservar) soltarReceta(t);
   soltarFijo(t);
   if (t.tocado) return clipTocado(t, nueva);   // lo tocado en la MicroFreak: tu ritmo con el estilo y la seed
+  if (conRitmoFreak(t)) return ritmoFreak(t, nueva);
   if (enRelacion(t)) { if (nueva) { recordar(t); t.seed = seedAlAzar(); } return generarJuntas(conservar); }
   // «Otra idea» sobre pasos escritos: mantiene su ritmo y la seed cambia las alturas (como un molde).
   const dePasos = nueva && conPasos(t);
@@ -1028,6 +1029,39 @@ function traducirModula(t, de) {
   t.modula.maquina = k;
   if (fuera) avisar(`${fuera} modulación(es) no existen en esa máquina: quedaron apagadas.`);
 }
+// ---- La MicroFreak: el sonido de la secuencia (freak.js, goa/microfreak.py). Va dentro de su clip, con su propia seed.
+let freakPista = null;      // la marca «suena en la MicroFreak» que falta guardar en el tema
+function marcarFreak(a) { if (!freakPista) return; for (const p of a.pistas) { delete p.freak; if (p.id === freakPista.id) p.freak = true; } }
+const freakDe = (t) => (t && t.freak && esFreak(t.pista) ? JSON.parse(JSON.stringify(t.freak)) : null);
+const pistaDe = (id) => (arreglo ? arreglo.pistas.find((p) => p.id === id) : null) || {};
+const esFreak = (pista) => tipoMotor(pista) === "secuencia" && (claveMaquina(pista) === "microfreak" || !!pistaDe(pista).freak);
+const conRitmoFreak = (t) => !!t.freak && t.freak.tipo === "perc" && esFreak(t.pista);
+function panelFreak(t) {
+  if (tipoMotor(t.pista) !== "secuencia") return null;
+  const suya = esFreak(t.pista), marca = (si) => hacer(async () => { freakPista = {id: si ? t.pista : null}; await guardarEscena(); });
+  if (!suya) return el("div", {className: "fila"}, [boton("Esta suena en la MicroFreak", () => marca(true), {title: "Abre el módulo de la MicroFreak: leads, morphs, ácidos y percusión con su seed y su librería de parches"})]);
+  return el("details", {open: t.abreFreak !== false, ontoggle: (ev) => { t.abreFreak = ev.target.open; }}, [
+    el("summary", {textContent: `MicroFreak${t.freak ? ` · ${t.freak.nombre || Freak.nombreTipo(t.freak.tipo)}${t.freak.seed ? ` · ${t.freak.seed}` : ""}` : " · elige un sonido"}`}),
+    Freak.panel(t.freak || null, {clave: `${escena ? escena.id : ""}:${t.uid}`, pista: t.pista, modo: "sinte", aviso: (x) => nota(x), pintar, cambio: (p, op) => hacer(async () => {
+      const era = conRitmoFreak(t);
+      t.freak = p;
+      if (conRitmoFreak(t) && ((op || {}).ritmo || !era)) await ritmoFreak(t, false);
+      else if (era && !conRitmoFreak(t)) await generarPista(t, false);
+    })}),
+    el("div", {className: "fila"}, [t.freak ? boton("Quitar el sonido", () => hacer(async () => { const era = conRitmoFreak(t); t.freak = null; if (era) await generarPista(t, false); }), {title: "La secuencia queda igual y la MicroFreak suena con lo que tenga puesto"}) : null,
+      claveMaquina(t.pista) !== "microfreak" ? boton("No es la MicroFreak", () => marca(false)) : null])]);
+}
+// La percusión trae su propio ritmo. Escucha el beat: toca menos donde ya están la caja y los hats fuertes.
+async function ritmoFreak(t, nueva) {
+  if (nueva) t.freak = Object.assign({}, t.freak, {ritmo: Object.assign({}, t.freak.ritmo, {seed: Freak.seedNueva()})});
+  const ctx = contextoEscena(), tema = arreglo.tema || {}, tonica = (ctx || tema).tonica || "D", escala = (ctx || tema).escala || "frigio";
+  const cuenta = new Array(16).fill(0);
+  if (t.freak.ritmo.escucha !== false) for (const [p, n, v] of [...notasBeat("c"), ...notasBeat("m")]) if (n === 62 || n === 38 || v >= 112 && n !== 60 && n !== 36) cuenta[Math.floor(p / 6) % 16]++;
+  const L = S.compases || 8;
+  const r = await api("/api/microfreak/ritmo", {ritmo: t.freak.ritmo, compases: t.compases || 8, raiz: 48 + Math.max(0, (E.notas || ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]).indexOf(tonica)),
+    escala: (E.escalas || {})[escala], ocupados: cuenta.flatMap((x, i) => (x >= L * 0.75 ? [i] : []))});
+  t.notas = r.notas; t.seed = t.freak.ritmo.seed; t.contexto = contextoDe(t, ctx);
+}
 function tarjetaInst(t) {
   const tipo = tipoMotor(t.pista), usados = new Set(S.inst.map((x) => x.pista)), estilos = estilosDe(t);
   const motores = E.motores.filter((x) => x.tipo === "notas" && (x.id === t.pista || !usados.has(x.id))).map((x) => [x.id, `${x.nombre} · ${x.salida} ch ${x.canal}`]);
@@ -1086,6 +1120,7 @@ function tarjetaInst(t) {
           (v) => hacer(async () => { t.ambito = +v; }), `Ámbito ${nombreInst(t)}`)])] : [])]),
     tipo !== "pads" ? panelSidechain(t) : null,
     panelFxSinte(t),
+    panelFreak(t),
     panelModula(t),
     tipo === "secuencia" ? filaIdeas(t) : el("div", {className: "fila"}, [filaFavs(t)]),
     filas.length ? control(t, filas, () => generarPista(t, false)) : null,
@@ -1217,7 +1252,7 @@ async function llevar(t, ids) {
     const L = arreglo.partes[k].compases, a0 = Partes.inicio(arreglo, k) * 16, a1 = a0 + L * 16, pre = prefijo(id);
     const notas = Ritmo.extender(patron, t.compases || 8, L, (st.entradas || {})[uid], ((st.tipos || {})[uid] || "directo") === "subida" ? "directo" : (st.tipos || {})[uid] || "directo").sort(orden);
     arreglo.regiones = arreglo.regiones.filter((r) => !(r.clip === pre + uid && r.desde >= a0 && r.desde < a1));
-    arreglo.clips[pre + uid] = {nombre: `${nombreInst(t)} · ${arreglo.partes[k].nombre}`, motor: t.pista, compases: L, notas, ...(t.contexto ? {contexto: ajustarContexto(t.contexto, L)} : {}), ...(t.modula && t.modula.filas.length ? {modula: JSON.parse(JSON.stringify(t.modula))} : {})};
+    arreglo.clips[pre + uid] = {nombre: `${nombreInst(t)} · ${arreglo.partes[k].nombre}`, motor: t.pista, compases: L, notas, ...(t.contexto ? {contexto: ajustarContexto(t.contexto, L)} : {}), ...(t.modula && t.modula.filas.length ? {modula: JSON.parse(JSON.stringify(t.modula))} : {}), ...(freakDe(t) ? {freak: freakDe(t)} : {})};
     arreglo.regiones.push({id: "r" + pre + uid, pista: t.pista, clip: pre + uid, desde: a0, pasos: L * 16, sigue: true});
     st.firmas = Object.assign({}, st.firmas, {[uid]: firma(notas)});
     for (const m of ["editadas", "quitadas"]) if (st[m]) delete st[m][uid];
@@ -1613,6 +1648,7 @@ async function rellenar(base, solo) {
       t.receta = rec[t.uid];
       sonidoEnTramo(t, S0, S1, id, true);
       if (t.modula && t.modula.filas.length && x.clips[pre + t.uid]) x.clips[pre + t.uid].modula = JSON.parse(JSON.stringify(t.modula));
+      if (freakDe(t) && x.clips[pre + t.uid]) x.clips[pre + t.uid].freak = freakDe(t);
     }
     Object.assign(st, {criada: {base: nombreBase}, compases: L, editadas: {}, quitadas: {}, entradas: {}, tipos: {},
       firmas: Object.fromEntries(Object.entries(notasDe).filter(([, v]) => v.length).map(([k, v]) => [k, firma(v)]))});
@@ -2405,6 +2441,7 @@ async function guardarEscenaYa() {
   }
   const i = (fresco.partes[escena.parte] || {}).escena === escena.id ? escena.parte : fresco.partes.findIndex((p) => p.escena === escena.id);
   if (i >= 0 && fxCambios.size) fresco.partes[i].fx = Object.fromEntries(Object.entries(Object.assign({}, fresco.partes[i].fx, Object.fromEntries(fxCambios))).filter(([, v]) => v >= 0));
+  marcarFreak(fresco);
   arreglo = fresco; leido = texto;
   if (i < 0) { escena = null; pintarEscenas(); throw new Error("La parte de esta escena ya no está en la línea de tiempo: elige otra arriba."); }
   Object.assign(escena, {parte: i, desde: inicioDe(i), largo: arreglo.partes[i].compases});
@@ -2435,10 +2472,12 @@ async function guardarEscenaYa() {
     return !!(pistas[k] && (S.editadas[k] || !S.conector && (ns[k] || []).length && r.pista === pistas[k][0]));
   });
   const modula = (k) => { const m = (S.inst.find((t) => t.uid === k) || {}).modula; return m && m.filas.length ? JSON.parse(JSON.stringify(m)) : null; };
+  const freak = (k) => freakDe(S.inst.find((t) => t.uid === k));
   for (const [k, [pista, titulo, motor]] of Object.entries(pistas)) {
     if (S.editadas[k] && arreglo.clips[pre + k]) {      // las notas son de la línea; la modulación sigue siendo del Taller
       const c = arreglo.clips[pre + k], m = modula(k);
       if (m) c.modula = m; else delete c.modula;
+      if (freak(k)) c.freak = freak(k); else delete c.freak;
     }
     if (S.editadas[k] || S.quitadas[k]) continue;
     if (!(ns[k] || []).length || !arreglo.pistas.some((p) => p.id === pista)) { delete S.firmas[k]; continue; }
@@ -2449,8 +2488,8 @@ async function guardarEscenaYa() {
     const ctx = tonal ? ((inst && inst.contexto) || contextoEscena()) : null;
     const antes = arreglo.clips[pre + k], intacta = antes && antes.origen === "cria" && antes.seed === Criar.firma(notas);
     const nuevo = Object.assign({nombre: `${titulo} · ${nombre}`, motor, compases: escena.largo, notas}, ctx ? {contexto: ajustarContexto(ctx, escena.largo)} : {}, intacta ? {origen: "cria", seed: antes.seed} : {},
-      antes && antes.mods ? {mods: antes.mods} : {}, antes && antes.tarjetas ? {tarjetas: antes.tarjetas} : {}, modula(k) ? {modula: modula(k)} : {});
-    if (!antes || !["nombre", "motor", "compases", "notas", "contexto", "modula"].every((c) => igual(antes[c] ?? null, nuevo[c] ?? null))) arreglo.clips[pre + k] = nuevo;
+      antes && antes.mods ? {mods: antes.mods} : {}, antes && antes.tarjetas ? {tarjetas: antes.tarjetas} : {}, modula(k) ? {modula: modula(k)} : {}, freak(k) ? {freak: freak(k)} : {});
+    if (!antes || !["nombre", "motor", "compases", "notas", "contexto", "modula", "freak"].every((c) => igual(antes[c] ?? null, nuevo[c] ?? null))) arreglo.clips[pre + k] = nuevo;
     if (!suyas(k).length) {      // nueva: ocupa la parte, menos donde ya hay algo tuyo en esa pista
       let huecos = [[a0, a1]];
       for (const r of arreglo.regiones.filter((r) => r.pista === pista && !vacia(r))) huecos = huecos.flatMap(([x, y]) => (r.desde >= y || r.desde + r.pasos <= x ? [[x, y]] : [[x, r.desde], [r.desde + r.pasos, y]].filter(([p, q]) => q > p)));
@@ -2466,7 +2505,7 @@ async function guardarEscenaYa() {
   arreglo.partes[i].escena = escena.id;
   arreglo.taller = Object.assign({}, arreglo.taller, {[escena.id]: estadoGuardable(), _favs: favs});
   await guardarArreglo();
-  scCambios.clear();
+  scCambios.clear(); freakPista = null;
   fxCambios.clear();
   try { localStorage.setItem("taller:escena", escena.id); } catch (e) { /* sin memoria del navegador */ }
   if (!nuevas && enLinea() !== linea0) pintar();
@@ -2499,6 +2538,10 @@ async function abrirEscena(i, reemplazar, yaFresco) {
     delete S.bajo; delete S.sinte;
   }
   S.inst = S.inst.map((t) => Object.assign(nuevoInst(t.uid, t.pista), t));
+  for (const t of S.inst) {      // el sonido de la MicroFreak pudo cambiar en la línea: manda lo último
+    const c = arreglo.clips[`tl-${id}-${t.uid}`];
+    if (guardado && c && c.freak) t.freak = JSON.parse(JSON.stringify(c.freak)); else if (guardado && c && t.freak && !copia) t.freak = null;
+  }
   escena = {id, parte: i, desde: inicioDe(i), largo: parte.compases};
   tramoSel = null; S.vista = -1; pasos = []; mirando = null;
   await guardarArreglo();   // la parte queda marcada como escena (y sin los clips reemplazados) antes de seguir

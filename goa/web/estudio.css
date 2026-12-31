@@ -435,3 +435,6 @@ body.finas .es-region .rt{height:12px;font-size:10px;line-height:12px}
 /* Los bloques de la regla pasan por debajo de los nombres de pista al desplazarse */
 .es-regla .es-cab,.es-filarm .es-cab{z-index:6}
 #es-taller-suena{border-color:#f0a46b;color:#f0a46b}
+
+/* Rises y FX de la MicroFreak: su propia fila en la regla */
+.es-trans.es-ff{background:#e8a06bcc}.es-trans.es-ff.off{opacity:.45}
