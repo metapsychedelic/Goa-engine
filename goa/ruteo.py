@@ -28,10 +28,12 @@ class Ruteo:
         self.mc101 = r.get("mc101", "MC-101")
         self.microfreak = r.get("microfreak", "MicroFreak")
         self.canales_mf = canales(r.get("microfreak_canales", "3"))
+        t = cfg.get("td3") or {}         # la TD-3 en el cable del dongle: lo suyo no se reparte
+        self.td3 = int(t.get("canal", 1)) - 1 if t.get("activo") and t.get("salida") == self.dongle else None
 
     def destino(self, clave, canal):
         """La salida real de un mensaje con canal."""
-        if self.usb and clave == self.dongle:
+        if self.usb and clave == self.dongle and canal != self.td3:
             return self.microfreak if canal in self.canales_mf else self.mc101
         return clave
 
@@ -46,7 +48,7 @@ def salidas_ruteadas(cfg, claves):
     r = Ruteo(cfg)
     if not r.usb or r.dongle not in claves:
         return claves
-    return [c for c in claves if c != r.dongle] + [r.mc101, r.microfreak]
+    return [c for c in claves if c != r.dongle or r.td3 is not None] + [r.mc101, r.microfreak]
 
 
 def octavas(texto):

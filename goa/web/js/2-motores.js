@@ -510,11 +510,11 @@ function panelBajo() {
 // --- Editor de secuencia, por intención: cada tarjeta junta lo que sirve para lo mismo y lo que
 // depende de un control aparece justo debajo de él, solo cuando ese control hace algo. Mismos
 // controles y rangos completos del motor (docs/rediseno-secuencia.md).
-const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance","goapsy"]],
+const FAMILIAS = [["Rodantes", ["rolling","galope","arpegio3","acido"]], ["Con frase", ["clasico","psytrance","goapsy","acidotd3"]],
   ["Con aire", ["psy_chill","euclidiano","marbles"]], ["Lentos", ["largas","ambient"]], ["Escrita (step sequencer y piano roll)", ["roll"]], ["De tus MIDIs", ["biblioteca"]], ["PsyGoaEngine v3.9 (14 especialistas)", ["psygoa"]]];
-const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca") && !f[1].includes("psygoa")).map(([n, l]) => [n, l.filter((x) => x !== "goapsy")]);   // el Tocado arma su melodía con tu ritmo
+const FAMILIAS_TOCADO = FAMILIAS.filter((f) => !f[1].includes("roll") && !f[1].includes("biblioteca") && !f[1].includes("psygoa")).map(([n, l]) => [n, l.filter((x) => x !== "goapsy" && x !== "acidotd3")]);   // el Tocado arma su melodía con tu ritmo
 const ORDEN_ESTILOS = FAMILIAS.flatMap((f) => f[1]);
-const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos", psygoa: "todos", goapsy: "todos"};  // = generos.POSICION_NECESARIA
+const POSICION_NECESARIA = {largas: "todos", ambient: "todos", clasico: "todos", psytrance: "todos", roll: "todos", biblioteca: "todos", psygoa: "todos", goapsy: "todos", acidotd3: "todos"};  // = generos.POSICION_NECESARIA
 const nombreEstilo = (v) => (ESTILOS.find((x) => x[0] === v) || [, v])[1];
 const gateTexto = (v) => v < 0.3 ? "corto" : v < 0.7 ? "medio" : "largo";
 const octavaTexto = (v) => v === 0 ? "en su lugar" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " octava" : " octavas");
@@ -561,7 +561,7 @@ function estiloDeSecuencia(s, clave) {
   const fig = figuraTexto(s);
   return bloqueEstilo(s, {familias: FAMILIAS, nombre: nombreEstilo, clave, detalle: anclada(s, "estilo") ? (fig ? fig + " · la seed" : "la seed") : fig, elegir: (v) => elegirEstilo(s, v),
     opciones: s.estilo === "clasico" ? panelClasico(s) : s.estilo === "psytrance" ? panelPsy(s) : s.estilo === "roll" ? panelRoll(s)
-      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : s.estilo === "psygoa" ? panelPsygoa(s) : s.estilo === "goapsy" ? panelGoapsy(s) : []});
+      : s.estilo === "acido" ? panelAcido(s) : s.estilo === "marbles" ? panelMarbles(s) : s.estilo === "biblioteca" ? panelBiblioteca(s) : s.estilo === "psygoa" ? panelPsygoa(s) : s.estilo === "goapsy" ? panelGoapsy(s) : s.estilo === "acidotd3" ? panelAcidoTd3(s) : []});
 }
 // Canon (idea de Fugue Machine): la secuencia lee a otra con retraso, velocidad, dirección,
 // transporte e inversión.
@@ -655,6 +655,19 @@ function panelRoll(s) {
   ];
 }
 
+// Ácido TD-3 (goa/acidotd3.py): línea nueva por seed, o una madre (las que votaste «Me gusta») que la seed varía.
+let MADRES_TD3 = null;
+function panelAcidoTd3(s) {
+  if (!MADRES_TD3) { MADRES_TD3 = []; fetch("/api/acidotd3").then((r) => r.json()).then((d) => { MADRES_TD3 = d.madres; renderMotores(); }).catch(() => { MADRES_TD3 = null; }); }
+  const pc = (v) => `${Math.round(v * 100)} %`;
+  const madre = el("select", {"aria-label": "Parte de", onchange: () => { s.atd3_madre = madre.value; renderMotores(); guardar(); }}, [
+    el("option", {value: "", textContent: "Una línea nueva", selected: !s.atd3_madre}),
+    ...MADRES_TD3.map(([id, n]) => el("option", {value: id, textContent: n, selected: id === s.atd3_madre}))]);
+  return [campo("Parte de", madre),
+    s.atd3_madre ? deslizador(s, "atd3_cambia", "Cuánto cambia la madre", 0, 1, 0.05, pc) : deslizador(s, "atd3_locura", "Locura", 0, 1, 0.05, pc),
+    deslizador(s, "atd3_slides", "Slides", 0, 1, 0.05, pc), deslizador(s, "atd3_acentos", "Acentos", 0, 1, 0.05, pc),
+    campo("Escala", segmentado([["yantra", "La del tema"], ["original", "Como se escribió"]], s.atd3_guia || "yantra", (v) => { s.atd3_guia = v; renderMotores(); guardar(); }, 2))];
+}
 // Goa to Psytrance (goa/goapsy.py): una línea de tus packs como molde y su variación según el tipo.
 let GOAPSY = null;
 const goapsyClave = {};
@@ -1142,6 +1155,7 @@ function pintarFila(caja, f) {
 function campoLargo(s) {
   if (s.estilo === "roll") return [ayuda("Con Piano roll el largo es el «Largo del loop» del editor.")];
   if (s.estilo === "biblioteca") return [ayuda("Con Biblioteca el largo lo da el clip (o el tramo que elijas en Estilo).")];
+  if (s.estilo === "acidotd3") return [ayuda("El Ácido TD-3 dura 8 compases, con sus propios largos, slides y acentos.")];
   if (s.estilo === "goapsy") return [ayuda("Goa to Psytrance dura 8 compases, con sus propios largos de nota.")];
   if (s.estilo === "psygoa") return [ayuda("Con PsyGoaEngine el largo son los compases que elijas en Estilo.")];
   if (FRASEADOS.includes(s.estilo)) return [ayuda(`Con ${nombreEstilo(s.estilo)} el largo lo da la frase (en Estilo).`)];
@@ -1172,8 +1186,8 @@ function panelSecuencia(i) {
     el("div", {className: "grupos"}, [
       grupo("sec-mas", "Más o menos notas", [porcentaje(s.densidad), pos, conFrase ? `frase de ${s.frase || 2}` : s.estilo === "biblioteca" ? "largo del clip" : `${s.largo} pasos`, `largo ${gateTexto(s.gate)}`, s.filtro ? "con filtro" : ""].filter(Boolean).join(" · "), [
         deslizador(s, "densidad", "Densidad", 0, 1, 0.05, (v) => v === 1 ? "todas las notas" : porcentaje(v)),
-        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
-        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" ? null : ayuda(POS_TEXTO[s.posicion]),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" || s.estilo === "acidotd3" ? null : campo("Dónde caen las notas", segmentado(POSICIONES, s.posicion, (v) => { s.posicion = v; renderMotores(); guardar(); }, 2)),
+        s.estilo === "roll" || s.estilo === "biblioteca" || s.estilo === "psygoa" || s.estilo === "goapsy" || s.estilo === "acidotd3" ? null : ayuda(POS_TEXTO[s.posicion]),
         ...campoLargo(s),
         deslizador(s, "gate", "Largo de las notas", 0.05, 1, 0.05, (v) => `${gateTexto(v)} (${porcentaje(v)})`),
         deslizador(s, "gate_random", "Variación del largo", 0, 1, 0.05, porcentaje),

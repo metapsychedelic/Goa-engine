@@ -33,6 +33,7 @@ from . import kit_mc, delay_circuit, fx_circuit
 from . import conjunto, guia
 from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, modulacion
 from . import goapsy
+from . import td3
 from .patches_circuit import Reposo
 
 log = logging.getLogger("goa.estudio")
@@ -1955,7 +1956,7 @@ def frase_de(c, motor_id):
                 largos.append(4)            # el piano gira en ciclos de 4 compases
         if s.get("estilo") == "psygoa":   # el clip empieza donde empieza el loop del original
             largos.append(int(s.get("psygoa_compases", 8)) * max(1, int(s.get("pulso", 1) or 1)))   # a ½ o ¼ el loop dura más
-        if s.get("estilo") in ("goapsy", "biblioteca"):   # su línea dura 8 compases (un clip de la biblioteca, 1, 2, 4 u 8)
+        if s.get("estilo") in ("goapsy", "biblioteca", "acidotd3"):   # su línea dura 8 compases (un clip de la biblioteca, 1, 2, 4 u 8)
             largos.append(8 * max(1, int(s.get("pulso", 1) or 1)))
         if s.get("fusas"):
             largos.append(int(s.get("fusas_frase", 4)))
@@ -3140,7 +3141,7 @@ class Estudio:
                 enviar(salida, "note_off", canal, nota, 0)
                 self.sonando.remove(s)
             enviar(salida, "note_on", canal, nota, vel)
-            self.sonando.append((self.pos + dur, salida, canal, nota))
+            self.sonando.append((td3.fin(salida, canal, self.pos, self.pos + dur), salida, canal, nota))
         self.historia.append(self.pos)
         self.pos += 1
 

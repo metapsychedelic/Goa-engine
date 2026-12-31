@@ -3,6 +3,16 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## TD-3 y Ácido TD-3 (0.308.0)
+
+- [ ] Conecta la TD-3 por USB. Ajustes → Conexión MIDI → Behringer TD-3: préndela, «Dejarla lista» y «Probar». ¿Se oye el slide de octava y dos acentos?
+- [ ] ¿Mete ruido por USB? Si mete, se puede pasar al cable del dongle.
+- [ ] Una secuencia con salida TD-3 y estilo Ácido TD-3: ¿los slides enganchan? ¿Va pegada al bombo?
+- [ ] Madres: «Pocos acentos», «Martillo» y «Atada» en 0 %, y después subiendo «Cuánto cambia».
+- [ ] Locura en 10, 50 y 90 %: ¿la baja hipnotiza o aburre?
+- [ ] Un tema en menor o Hijaz: ¿calza mejor «La del tema» o «Tal como se escribió»?
+- [ ] Rolling o arpegio a la TD-3: ¿atacan parejo?
+
 ## Pareja (0.306.0)
 
 - [ ] Secuencia B → Pareja → «Va con» Secuencia A → Buscar, y ▶ con la escena sonando: ¿alguna calza perfecto?

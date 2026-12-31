@@ -42,6 +42,13 @@ def variantes():
             sec(f"gemini {i}", "psygoa", {"psygoa_modo": i})
     except (ImportError, AttributeError):
         pass
+    try:
+        from goa import acidotd3   # desde la 0.308
+        sec("acido td3", "acidotd3", {})
+        for m in acidotd3.MADRES:
+            sec(f"acido td3 madre {m[1]}", "acidotd3", {"atd3_madre": m[0], "atd3_cambia": 0})
+    except ImportError:
+        pass
     for n, c in (("mutacion", {"mutacion": .5, "mutar_cada": 2}), ("mutacion ritmo", {"mutacion_ritmo": .6, "mutar_cada": 2}), ("dejavu", {"dejavu": True}),
                  ("varia al final", {"operadores": 1}), ("fusas", {"fusas": 1}), ("entre bombos", {"posicion": "offbeat"}), ("adornos raga", {"raga": "hijaz"})):
         for e, x in (("rolling", {}), ("arpegio3", {}), ("clasico", {"figura": "pedal"})):

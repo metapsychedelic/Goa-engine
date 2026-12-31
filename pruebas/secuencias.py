@@ -125,6 +125,8 @@ def main():
             # El remate, la resolución y la escala propia se ponen sobre la escena, no al generar (pruebas/cierres_sec.py)
             DE_LA_ESCENA = ("Cómo remata", "Dónde resuelve", "Frase de", "Cuánto dura", "En cuántas frases", "Su propia escala")
             muertos = [x for x in muertos if not (fila == "sec0" and x.partition(": ")[2] in DE_LA_ESCENA)]
+            if nom == "Ácido TD-3":                                   # la línea se escribe en frigio y este tema es frigio: da lo mismo (pruebas/acidotd3.py, en menor)
+                muertos = [x for x in muertos if x != "idea: Escala"]
             if nom in ("auto", "Descenso", "tresillo", "puntillo"):   # sus raíces vecinas son pocas: con esta seed hay que subir «Cuánto adorna»
                 muertos = [x for x in muertos if x not in ("notas: Adornos de raga", "notas: Cuánto adorna")]
             revisa(f"{fila} · {nom}: los controles actúan ({r['n']}, {r['notas']} notas)", not muertos, muertos)

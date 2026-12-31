@@ -23,7 +23,7 @@ import math
 import random
 
 from .azar import azar
-from . import fraseo
+from . import fraseo, td3
 from .dejavu import de_config as dejavu_de
 from dataclasses import dataclass, replace
 
@@ -946,7 +946,7 @@ class Bajo:
                 enviar(self.salida, "note_off", self.canal, vieja, 0)
                 del self.sonando[vieja]
         enviar(self.salida, "note_on", self.canal, nota, vel)
-        self.sonando[nota] = fin
+        self.sonando[nota] = td3.fin(self.salida, self.canal, inicio, fin)
 
     def heredar_notas(self, viejo, enviar):
         """Al reemplazar el bajo: la nota que suena termina sola (o se liga, en sub)."""

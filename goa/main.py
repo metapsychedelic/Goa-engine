@@ -20,7 +20,7 @@ from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo, datos_beta, mensajero, tiempos
+from . import calculo, datos_beta, mensajero, td3, tiempos
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -78,6 +78,7 @@ class Puertos:
         # que se manda a la MicroFreak por USB nunca hace esperar al reloj de la cadena.
         self.envios = {}
         self.circuit = patches_circuit.Adaptador()   # filtro, fuerza y octava según el patch de la Circuit
+        self.td3 = td3.Adaptador()                   # acento, rango y notas repetidas de la TD-3 (goa/td3.py)
         self.envios_candado = threading.Lock()
         self.avisados = set()
         self.disponibles = []
@@ -130,8 +131,18 @@ class Puertos:
                     log.warning("No encuentro la salida %r. Revisa el cable o corre goa-ports.", clave)
 
     def enviar(self, clave, tipo, canal, nota, velocidad):
-        for tipo, nota, velocidad in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
-            self._mandar(clave, tipo, canal, nota, velocidad)
+        for t, n, v in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
+            for tipo, nota, velocidad in self.td3.traducir(clave, t, canal, n, v):
+                self._mandar(clave, tipo, canal, nota, velocidad)
+
+    def sysex(self, clave, mensaje):
+        """Un mensaje de sistema completo (F0 … F7). Dice si esa salida está conectada."""
+        puerto = self.abiertos.get(clave)
+        if puerto is None:
+            return False
+        with self.envio(clave):
+            puerto.send(mido.Message("sysex", data=mensaje[1:-1]))
+        return True
 
     def _mandar(self, clave, tipo, canal, nota, velocidad):
         clave = self.ruteo.destino(clave, canal)
@@ -166,6 +177,7 @@ class Puertos:
 
     def panico(self):
         """All Notes Off en los 16 canales de cada salida abierta."""
+        self.td3.olvidar()
         for clave, puerto in list(self.abiertos.items()):
             for canal in range(16):
                 try:
@@ -252,7 +264,14 @@ class PuertosAparte(Puertos):
         clave = self.ruteo.destino_sin_canal(clave) if canal is None else self.ruteo.destino(clave, canal)
         self.enlace.manda(clave, tuple(msg.bytes()))
 
+    def sysex(self, clave, mensaje):
+        if clave not in self.abiertos:
+            return False
+        self.enlace.manda(clave, tuple(mensaje))
+        return True
+
     def panico(self):
+        self.td3.olvidar()
         for clave in list(self.abiertos):
             for canal in range(16):
                 self.enlace.manda(clave, (0xB0 | canal, 123, 0))
@@ -311,6 +330,7 @@ def main():
     enlace = mensajero.Enlace(lambda b, n: al_recibir(mido.Message.from_bytes(b), n), falso) if aparte else None
     puertos = PuertosAparte(salidas(config), Ruteo(config), enlace) if aparte else Puertos(salidas(config), Ruteo(config))
     candado = threading.RLock()
+    td3.configurar(config)
 
     def enviar(salida, tipo, canal, nota, velocidad):
         if args.debug and tipo == "note_on":

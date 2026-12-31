@@ -192,7 +192,7 @@ function ajustesDe(t) {
   if (tipo === "bajo") { a.aires = a.aires ?? 0; delete a.gestos; }
   else if (SIN_VIDA.includes(t.estilo)) delete a.gestos; else a.gestos = a.gestos ?? 0.5;
   if (!FIGURAS[t.estilo]) delete a.figura;
-  if (t.estilo === "goapsy" || t.estilo === "biblioteca")   // la línea trae su ritmo y sus largos
+  if (t.estilo === "goapsy" || t.estilo === "biblioteca" || t.estilo === "acidotd3")   // la línea trae su ritmo y sus largos
     for (const k of ["figura", "posicion", "raga", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete a[k];
   if (t.estilo === "psygoa") {
     // PsyGoaEngine (Gemini): el original trae su ritmo, sus largos y sus slides (como en el Estudio).
@@ -642,6 +642,15 @@ function controlGoapsy(t) {
     ["goapsy_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "La del molde"]]],
     ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]]];
 }
+// Ácido TD-3 (goa/acidotd3.py): línea nueva por seed, o una madre que la seed varía.
+function controlAcidoTd3(t) {
+  const d = listaDe("/api/acidotd3"), c = t.control || {};
+  return [["atd3_madre", "Parte de", "", [["", "Una línea nueva"], ...(d.madres || (c.atd3_madre ? [[c.atd3_madre, "…"]] : []))]],
+    c.atd3_madre ? ["atd3_cambia", "Cuánto cambia la madre", 0.3] : ["atd3_locura", "Locura", 0.5],
+    ["atd3_slides", "Slides", 0.5], ["atd3_acentos", "Acentos", 0.5],
+    ["atd3_guia", "Escala", "yantra", [["yantra", "La del tema (sigue la armonía)"], ["original", "Tal como se escribió (♭2 siempre)"]]],
+    ["pulso", "Velocidad", 1, [[1, "Completa"], [2, "½"], [4, "¼"]]]];
+}
 function controlBiblioteca(t) {
   const d = listaDe("/api/biblioteca"), c = t.control || {};
   if (!d.clips) return [];
@@ -688,6 +697,7 @@ function controlSinte(t) {
   if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "goapsy") return [...controlGoapsy(t), VIDA_FRASE];
+  if (t.estilo === "acidotd3") return controlAcidoTd3(t);
   if (t.estilo === "biblioteca") return [...controlBiblioteca(t), VIDA_FRASE];
   if (t.estilo === "psygoa") return [...controlPsygoa(t), VIDA_FRASE];   // sin figura, posición, velocidad ni largo: el original ya los trae
   return [FIGURAS[t.estilo] && ["figura", "Figura", "auto", [["auto", "La elige la seed"], ...nombres(o[FIGURAS[t.estilo]]).map(([v, x]) => [v, v === "melodia" ? "lead" : x])]],
@@ -855,9 +865,9 @@ const PATRONES = [1, 2, 4, 8, 16, 32].map((x) => [String(x), x === 1 ? "1 compá
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", roll: "Step sequencer (molde)", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", biblioteca: "Biblioteca (tus MIDIs)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", acidotd3: "Ácido TD-3", biblioteca: "Biblioteca (tus MIDIs)"};
 // Por intención: estilo y figura juntos (las figuras son del motor de secuencias de Yantra).
-const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Rolling", "rolling"], ["Galope", "galope"],
+const INTENCIONES = [["Riff", "psytrance", "riff"], ["Arp", "arpegio3"], ["Ácido", "acido"], ["Ácido TD-3", "acidotd3"], ["Rolling", "rolling"], ["Galope", "galope"],
   ["Pedal", "clasico", "pedal"], ["Ciclo", "clasico", "ciclo"], ["Lead", "psytrance", "melodia"], ["Lead 90s", "psytrance", "melodia", "noventa"], ["Lead Psy", "psytrance", "melodia", "psy"], ["Piano", "psytrance", "piano"], ["Mantra", "psytrance", "mantra"],
   ["Ráfaga", "psytrance", "rafaga"], ["Octavas", "psytrance", "octavas"], ["Descenso", "psytrance", "descenso"], ["Largas", "largas"],
   ["Euclídeo", "euclidiano"], ["Ambient", "ambient"], ["Gemini", "psygoa"], ["Goa to Psy", "goapsy"], ["Mis MIDIs", "biblioteca"]];
@@ -1891,7 +1901,7 @@ function tarjetaEntradas() {
 // sin volver a tocar (los golpes originales quedan guardados).
 const CUANTIZA = [["estricta", "Estricta (a la grilla)"], ["suave", "Suave (a mitad de camino)"], ["swing", "Swing"], ["libre", "Libre (como lo tocaste)"]];
 let tocadoVivo = null, sondeo = null;   // uid del instrumento que escuchan las teclas; el sondeo de la toma
-const estilosTocado = () => estilosDe({pista: "sec0", estilo: "rolling"}).filter(([e]) => !["roll", "biblioteca", "psygoa", "goapsy"].includes(e));
+const estilosTocado = () => estilosDe({pista: "sec0", estilo: "rolling"}).filter(([e]) => !["roll", "biblioteca", "psygoa", "goapsy", "acidotd3"].includes(e));
 function cfgTocado(t) {
   const k = t.tocado;
   return {activo: true, pista: t.pista, estilo: k.estilo, seed: k.seed, modo: k.modo, octava: t.octava + (k.octava || 0)};

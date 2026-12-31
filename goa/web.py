@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, pareja, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
-from . import lector_circuit, patches_circuit
+from . import acidotd3, lector_circuit, patches_circuit, td3
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -432,6 +432,8 @@ def crear_servidor(ctx, puerto):
                 with ctx.candado:
                     sonando = {str(i): s.goapsy_molde for i, s in enumerate(ctx.motor.secuencias) if s.goapsy_molde}
                 self._json(dict(goapsy.lista(), sonando=sonando))
+            elif self.path.split("?")[0] == "/api/acidotd3":
+                self._json(acidotd3.lista())     # las madres del Ácido TD-3
             elif self.path.split("?")[0] == "/api/biblioteca":
                 # Biblioteca de MIDIs: resumen y clips (filtrados por tipo y pack) y, con ?sec=i, cuál suena en esa secuencia.
                 q = parse_qs(urlparse(self.path).query)
@@ -842,6 +844,7 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/delay": self._estudio_delay,
                 "/api/circuit/fx": self._circuit_fx,
                 "/api/patches_circuit": self._patches_circuit,
+                "/api/td3": self._td3,
                 "/api/circuit/fx/restaurar": self._circuit_fx_restaurar,
                 "/api/estudio/beats/guardar": self._beats_guardar,
                 "/api/estudio/beats/borrar": self._beats_borrar,
@@ -1012,6 +1015,7 @@ def crear_servidor(ctx, puerto):
                 historia.anotar(ctx.historia, previa, nueva, origen, estado)
             if hasattr(ctx.puertos, "ruteo"):
                 ctx.puertos.ruteo.cambiar(nueva)
+                td3.configurar(nueva)
             ctx.puertos.cambiar_salidas(salidas(nueva))
             return self._guardar_activa()
 
@@ -1588,6 +1592,7 @@ def crear_servidor(ctx, puerto):
                     ctx.config = dict(ctx.config, dialogo=dialogo, llamada=llamada, respuesta=respuesta)
                     if hasattr(ctx.puertos, "ruteo"):
                         ctx.puertos.ruteo.cambiar(ctx.config)
+                        td3.configurar(ctx.config)
                     ctx.puertos.cambiar_salidas(salidas(ctx.config))
                     aviso = self._guardar_activa()
                 else:
@@ -1768,6 +1773,7 @@ def crear_servidor(ctx, puerto):
                     ctx.config = nueva
                     if hasattr(ctx.puertos, "ruteo"):
                         ctx.puertos.ruteo.cambiar(nueva)
+                        td3.configurar(nueva)
                     ctx.puertos.cambiar_salidas(salidas(nueva))
                     if datos.get("editar"):
                         ctx.editando = {"escena": indice, "original": copy.deepcopy(nueva["escena"][indice])}
@@ -2441,6 +2447,42 @@ def crear_servidor(ctx, puerto):
                 salida = (ctx.config.get("circuit") or {}).get("salida", "Circuit")
                 for cc, x in fx_circuit.ccs({f"s{n}_{clave}": v}, n):
                     ctx.motor._enviar_crudo(salida, "control_change", n - 1, cc, x)
+            self._json({"ok": True})
+
+        def _td3(self, datos):
+            """{preparar: true}: deja los ajustes en la TD-3 (goa/td3.py). {probar: true}: un compás con slides y acentos."""
+            with ctx.candado:
+                t = ctx.config["td3"]
+                salida, canal = t["salida"], t["canal"] - 1
+                if not t["activo"]:
+                    raise ValueError("Primero prende la TD-3 aquí arriba")
+                if salida not in ctx.puertos.abiertos:
+                    raise ValueError(f"No encuentro «{salida}»: revisa el cable y el nombre del puerto")
+            if datos.get("preparar"):
+                for m in td3.ajustes(canal + 1):
+                    with ctx.candado:
+                        ctx.puertos.sysex(salida, m)
+                    time.sleep(0.05)             # guarda cada uno en su memoria
+            elif datos.get("probar"):
+                with ctx.candado:
+                    if ctx.motor.corriendo:
+                        raise ValueError("Detén la música para probarla")
+                paso, abierta = 60 / 140 / 4, None
+                for g, vel, largo in ((42, 96, .6), (42, 96, 1), (54, 124, .6), (42, 96, .6), (43, 124, .6), (42, 96, 1), (54, 96, 1), (42, 96, .6)):
+                    with ctx.candado:
+                        ctx.puertos.enviar(salida, "note_on", canal, g, vel)
+                        if abierta is not None:
+                            ctx.puertos.enviar(salida, "note_off", canal, abierta, 0)
+                            abierta = None
+                    time.sleep(paso * largo)
+                    if largo < 1:
+                        with ctx.candado:
+                            ctx.puertos.enviar(salida, "note_off", canal, g, 0)
+                        time.sleep(paso * (1 - largo))
+                    else:
+                        abierta = g              # sigue sonando hasta que llega la otra: slide
+            else:
+                raise ValueError("¿preparar o probar?")
             self._json({"ok": True})
 
         def _adaptador(self):

@@ -7,7 +7,7 @@ import json
 import math
 import random
 
-from . import biblioteca, fraseo, generador, goapsy
+from . import acidotd3, biblioteca, fraseo, generador, goapsy
 from .psygoa import opciones as psygoa_opciones
 from .azar import azar as azar_fijo
 from .dejavu import de_config as dejavu_de
@@ -59,18 +59,19 @@ class Secuencia:
         self.canal = int(cfg.get("canal", 1)) - 1
         self.estilo = cfg.get("estilo", "rolling")
         self.posicion = cfg.get("posicion", "offbeat")
-        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa", "goapsy"):
+        if cfg.get("estilo") in ("roll", "biblioteca", "psygoa", "goapsy", "acidotd3"):
             self.posicion = "todos"   # el piano roll y los loops de la biblioteca ya dicen en qué paso va cada nota
         # Biblioteca: qué loop de tus MIDIs toca y cómo (goa/biblioteca.py).
         self.bib = biblioteca.opciones(cfg)
         self.psygoa = psygoa_opciones(cfg) if self.estilo == "psygoa" else None   # modo, compases, variación y macros del PsyGoaEngine
         self.psygoa_clip = None   # lo que dio el original (etiqueta, escala, macros), lo pone reiniciar
         self.goapsy = goapsy.opciones(cfg) if self.estilo == "goapsy" else None   # Goa to Psytrance: tipo, molde, cambio, filtro
+        self.acidotd3 = acidotd3.opciones(cfg) if self.estilo == "acidotd3" else None   # Ácido TD-3: madre, slides, acentos, locura
         self.goapsy_molde = None  # el molde que suena (lo pone reiniciar)
         self.bib_clip = None      # el clip que suena (lo pone reiniciar)
         self.escala_clip = None   # los intervalos del modo del clip, para «notas exactas»
         self.bib_exactas = self.estilo == "biblioteca" and self.bib["notas"] == "exactas"
-        self.tal_cual = self.estilo in ("psygoa", "goapsy") or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
+        self.tal_cual = self.estilo in ("psygoa", "goapsy", "acidotd3") or (self.estilo == "biblioteca" and self.bib["tal_cual"])   # psygoa: el original no se muta
         self.relacion = generador.RELACIONES[cfg.get("relacion", "unisono")]
         self.octava = int(cfg.get("octava", 0)) + int(cfg.get("octava_mano", 0))   # la de la seed + la tuya
         self.techo = int(cfg.get("techo", 127))   # nota más alta (127 = sin techo)
@@ -248,6 +249,9 @@ class Secuencia:
         elif self.estilo == "goapsy":
             self.patron, self.goapsy_molde = goapsy.patron(self.seed, self.goapsy)
             self.largo = len(self.patron)
+        elif self.estilo == "acidotd3":
+            self.patron = acidotd3.patron(self.seed, self.acidotd3)
+            self.largo = len(self.patron)
         elif self.estilo == "biblioteca":
             self.patron, self.bib_clip = biblioteca.patron(self.seed, self.bib)
             self.largo = len(self.patron)
@@ -304,6 +308,8 @@ class Secuencia:
             return (self.seed, self.estilo, json.dumps(self.psygoa, sort_keys=True))
         if self.estilo == "goapsy":
             return (self.seed, self.estilo, tuple(sorted(self.goapsy.items())), biblioteca.version())
+        if self.estilo == "acidotd3":
+            return (self.seed, self.estilo, tuple(sorted(self.acidotd3.items())))
         if self.estilo == "biblioteca":
             return (self.seed, self.estilo, tuple(sorted(self.bib.items())), biblioteca.version())
         if self.estilo == "marbles":

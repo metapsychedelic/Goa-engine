@@ -1,0 +1,421 @@
+"""Ácido TD-3: líneas ácidas de 8 compases escritas para una TB-303 (o una TD-3).
+
+Hecho con el usuario en tres rondas a ciegas (30-12-2026). Lo que votó, y que aquí es regla:
+- La casa manda (dos tercios de las notas o más) y muerden pocas: la b2, la octava, la b7. Casi nada de quintas.
+- La primera mitad del compás no cambia; contesta el final. Nada de compases con material ajeno.
+- Los acentos van en las notas que muerden, nunca en el 1. Un solo gesto por línea.
+Se compone como Alexander Robotnick: la grilla llena de la casa, y se talla con ligados, octavas y acentos.
+
+Dos formas de partir: una seed nueva, o una «madre» (las 20 líneas que le gustaron), que la seed varía.
+Sale con el formato del PsyGoaEngine (goa/psygoa), como goa/goapsy.py: el motor respeta largos, fuerza y slides.
+"""
+
+import functools
+import random
+
+from .psygoa import _grado, _silencio
+
+PASOS, COMPASES, TICKS_PASO = 16, 8, 6
+RAIZ = 42                       # F#2: donde se escribe; el motor la lleva a la raíz de la armonía
+FRIGIO = (0, 1, 3, 5, 7, 8, 10)
+NOTA, LIGADO = 4, 2             # pulsos de una nota normal; cuánto pisa un slide a la siguiente
+NORMAL, ACENTO = 96, 124
+GUIAS = ("yantra", "original")
+
+# Las que votó «Me gusta»: (id, nombre, orden de los compases, compases distintos).
+# Semitonos desde la casa · a = acento · ~ = slide a la siguiente · - = ligada · . = silencio
+MADRES = (
+    ("r1-05", "Colmillo", "AABCADBE", (
+        "0 1 1a 12a~ 7 0 . 12a 0 1 1 12 12 3 . 12",
+        "0 1 1a 12a~ 7 0 . 12a 0 1 0 12 12 3 . 1",
+        "0 1 1a 12a 12 3 . 12a 0 0 0 10 12 0~ 12a 0",
+        "0 1 1a 12a~ 7 0 . 12a 0 1 0 12 12 0~ 12a 0",
+        "0 1 1a 12a~ 7 0 . 12a 0 1 1 10a 10a 0a . .",
+    )),
+    ("r1-06", "Hipnótica", "ABACABCD", (
+        "0 0 12a 0 0 0~ 1a 0 0 0 12a 0 . 0 10~ 12a",
+        "0 0 12a 0 0 0~ 1a 0 0 0 12a 0 . 7~ 3~ 1a",
+        "0 0 12a 12a 0 0~ 1a 0 0 0 12a 15a~ 12 . 10~ 7a",
+        "0 0 12a 0 0 0~ 1a 0 12a 12a 12a - 10~ 7~ 1~ 0",
+    )),
+    ("r1-07", "Trepadora", "ABACBBCD", (
+        "0 . 0a~ 7~ 12~ 10 12a 8a 0 0 12 . 0 . 12 8",
+        "0 . 0a~ 7~ 12~ 10 12a 8a 0 0 12 . 0 . 12~ 8",
+        "0 . 12a 8 0 . 12a 8a 0 1 13 . 0 10a 10a 10a",
+        "0 . 0a~ 7~ 12~ 10 12a 8a 0 0 12 12a~ 7 0 12 .",
+    )),
+    ("r1-14", "Terca", "ABABCBCD", (
+        "0 0 0a 0 0 0 0a 3~ 0 0 0a 0 10a . 0 0",
+        "0 0 0a 0 0 0 0a 3~ 0 0 0a 0 10a . 12~ 0",
+        "0 0 12a 0 0 0 12a 3~ 0 0 12a 0 10a . 13a~ 12",
+        "0 0 12a 0 0 0 12a 15~ 12 10 8 7 12a 12a 12a .",
+    )),
+    ("r1-20", "Rasante", "ABBCCDDE", (
+        "0 0 0 1 0 3a 1 1a 0 0 0 1 0 3a~ 1~ 0a",
+        "0 0 0 1 0 3a 1 1a 0 3 1 0 0 3a~ 1~ 0a",
+        "0 0 0 12 0 3a 1 1a 0 0 1 0 0 3a~ 0 -",
+        "0 0 3 12 0 0a 1 1a 0 0 1 0 0 3a~ 0 -",
+        "0 3 3 12 0 0a 1 1a 0 0 1 0 0 3a~ 0 -",
+    )),
+    ("r2-02", "Vaivén", "ABACBBCD", (
+        "0 . 12a 12 12 1 0a 0 0 0~ 1a~ 0 12 1 0 0a",
+        "0 . 12a 12 12 1 12a 0 0 0~ 1a~ 0 12 1 0 0a",
+        "0 . 12a 12 12 1 13a~ 12~ 1~ 0 13 . 12 3 1 1",
+        "0 . 12a 12 12 1 0a 0 0 0~ 1a~ 12a~ 0 0 0 .",
+    )),
+    ("r2-03", "Sierra", "ABACABCD", (
+        "0 0 1a 0 0 0 12a 0 0 0 1a 0 0~ 12a 0 .",
+        "0 0 1a 0 0 0 12a 0 0 0 1a 0 0~ 13a~ 12 10",
+        "0 0 1a 0 0 0 12a 0 12 12 13a 12 0~ 12a 10 .",
+        "0 0 1a 0 0 0 12a 0 0 0 12a - 13~ 12~ 1a .",
+    )),
+    ("r2-10", "Aguijón", "ABACDBCE", (
+        "0 1 0 0a 0 1 0a 12a~ 7 0 0 0a . 1 0a 0",
+        "0 1 0 0 0 8 0a 12a~ 7 0 0 0a . 1 0a 0",
+        "0 1 0 0a 0 1 0a 0a 0 5 3 3 . 0~ 12a 0",
+        "0 1 0 0 0 8 0a 12a~ 7 0 0 0a . 0~ 12a 0",
+        "0 1 0 0a 0 1 0a 12a~ 7 0 0 0 0 0a 0a 0",
+    )),
+    ("r2-11", "Culebra", "ABACABCD", (
+        "0 0~ 1~ 0 0 0 10a 12a~ 0 0~ 1~ 0 . 0 0a 0",
+        "0 0~ 1~ 0 0 0 10a 12a~ 0 0 8a~ 7~ 1 0 0a 0",
+        "0 0~ 12~ 0 0 0 10a 12a~ 0 0~ 12~ 0 . 1 1a 0",
+        "0 0~ 1~ 0 0 0 10a 12a~ 13 12 10a 8~ 1a - 0 .",
+    )),
+    ("r2-13", "Doble filo", "ABACDBCE", (
+        "0 0 0a 13 0 0 0a - 0 1a 0a 13 0 0 . 13a",
+        "0 0 0a 13~ 0 0 0a - 0 1a 0a 13 0 0 . 13a",
+        "0 0 0a 13 0 0 0a . 0 3 0a~ 7~ 12~ 10 . 17",
+        "0 0 0a 13~ 0 0 0a - 0 1a 12a~ 10~ 1~ 0 . 13a",
+        "0 0 0a 13 0 0 0a - 0 1a 0a 0 0 0a . .",
+    )),
+    ("r2-14", "Martillo", "ABACACBD", (
+        "0 0 0 0a 0 0 0 1a~ 0 0 0 0a 0 . 12a 0",
+        "0 0 0 0a 0 0 0 1a~ 0 0 0 0a 12a 12a 12a 0",
+        "0 0 0 12a 0 0 0 13a~ 12 0 0 12a 0 . 10a~ 0",
+        "0 0 0 0a 0 0 0 1a~ 0 -2 0 0a 1a~ 3~ 1~ 0",
+    )),
+    ("r2-15", "Relámpago", "ABACBBCD", (
+        "0 . 1a 15a~ 7 0 1 0a 0 0 1 . 0 0 1a 0",
+        "0 . 1a 15a~ 7 0 1 0a 0 0 12 . 0 0 1a 0",
+        "0 . 1a 0a 0 0 1 0a 0 -2 0 . 0 12a 12a 0a",
+        "0 . 1a 15a~ 7 0 1 0a 0 0 1 0~ 12a 0 1a .",
+    )),
+    ("r3-01", "Goteo", "ABCDABDE", (
+        "0 0 0 0a 0 0~ 1~ 0 . 0 0 1a - 12a 0 10a",
+        "0 0 0 0a 0 0~ 1~ 0 . 0 0 1a 0 1a 0 12a",
+        "0 0 0 0a 0 0~ 1~ 0 . 0 0 0a 1 12a 0 1a",
+        "0 0 0 12a 0 0~ 1~ 0 . 0 0 13a 10a~ 12 0 .",
+        "0 0 0 0a 0 0~ 1~ 0 . 0 0 0a 1a~ 3~ 1~ 0",
+    )),
+    ("r3-02", "Resorte", "ABACABDE", (
+        "0 0 10a 0 0 3a~ 1~ 0 0 0 10a 0 0 . 0 1a",
+        "0 0 10a 0 0 3a~ 1~ 0 0 0 0a 0 0 . 0 10a",
+        "0 0 10a 0 0 3a~ 1~ 0 0 0 10a 0 0 0~ 12~ 0",
+        "0 0 10a 0 0 3a~ 1~ 0 0 0 10a 0 1a~ 0 0 0a",
+        "0 0 10a 0 0 3a~ 1~ 0 0 0 0 0a 1a~ 3~ 1~ 0",
+    )),
+    ("r3-03", "Remolino", "AABCADCE", (
+        "0 0~ 1~ 0a 0 0 1a 0 - 0 0 3a 0 0 12a 0",
+        "0 0~ 1~ 0a 0 0 1a 0 - 1 0 3a 0 0 12a 0",
+        "0 0~ 1~ 0a 0 0 1a 0 - 0 0 3a 0~ 13a~ 12 10",
+        "0 0~ 1~ 0a 0 0 13a 0 - 0 0 15a 0 0~ 12~ 0",
+        "0 0~ 1~ 0a 0 0 1a 0 - 0 0a 0 0a 0 . .",
+    )),
+    ("r3-04", "Pocos acentos", "ABACABCD", (
+        "0 0 0 0 0 0 12a 0 0 0 0 0 0 . 1a 0",
+        "0 0 0 0 0 0 12a 0 0 0 0 0 3~ 1~ 0 0",
+        "0 0 0 0 0 0 13a~ 12 0 0 0 0 0 . 10a 12",
+        "0 0 0 0 0 0 12a 0 0 0 0~ 12~ 0 0 1a .",
+    )),
+    ("r3-05", "Mordida", "ABCDABDE", (
+        "0 0 1a 0 0 0 0 12a . 0 3a~ 1~ 0 . 0 12a",
+        "0 0 1a 0 0 0 0 12a . 0 3a~ 1 1a~ 0 0 0a",
+        "0 0 1a 0 0 0 0 12a . 10 3a~ 1~ 0 . 1 12a",
+        "0 0 13a 0 0 0 0 12a . 0 3a~ 1~ 0 0 3a~ 1",
+        "0 0 1a 0 0 0 0 12a . 0 0a 0 0a 0 . .",
+    )),
+    ("r3-06", "Grave", "ABACABCD", (
+        "0 1a 0 0 -12 0 0a 0 0 1a 0 0 -12 0 12a 0",
+        "0 1a 0 0 -12 0 0a 0 0 1a 0 0 10a~ 12 12a 0",
+        "0 1a 0 0 -12 0 12a 0 0 13a 0 0 -12 0 12a 13",
+        "0 1a 0 0 -12 0 0a 0 0 1a 0~ 1~ 0 0a 0 .",
+    )),
+    ("r3-11", "Atada", "ABACABCD", (
+        "0 0 0~ 12~ 0 0 0 1a 0 0 0~ 12~ 0 . 0 10a",
+        "0 0 0~ 12~ 0 0 0 1a 0 0 0~ 12~ 0 13a~ 12 1a",
+        "0 0 0~ 12~ 0 0 0 13a 0 0 0~ 12~ 0 . 12a 10",
+        "0 0 0~ 12~ 0 0 0 1a 0 0 12a - 12~ 10~ 1a .",
+    )),
+    ("r3-13", "Zarpazo", "ABACABDE", (
+        "0 3a~ 1~ 0 0 0 0a . 0 0 1a 0 -12 12a 0 0",
+        "0 3a~ 1~ 0 0 0 0a . 1 0 1a 0 -12 12a 0 0",
+        "0 3a~ 1~ 0 0 0 0a . 0 0 1a 0 0 0 3a~ 1",
+        "0 3a~ 1~ 0 0 0 12a . 0 0 13a 0 0 0~ 12~ 0",
+        "0 3a~ 1~ 0 0 0 0a . 0 0 0 0a 1a~ 3~ 1~ 0",
+    )),
+)
+
+
+def _n(g, a=0, s=0, t=0):
+    return {"g": g, "a": a, "s": s, "t": t}
+
+
+def _leer(texto):
+    res = []
+    for x in texto.split():
+        if x == ".":
+            res.append(None)
+        elif x == "-":
+            res.append(_n(res[-1]["g"], t=1))
+        else:
+            res.append(_n(int(x.strip("a~")), int("a" in x), int("~" in x)))
+    return res
+
+
+def _copia(c):
+    return [dict(p) if p else None for p in c]
+
+
+# --- De la seed ------------------------------------------------------------------------------
+
+# Qué muerde en cada tiempo del compás, y en qué semicorchea del tiempo.
+RESPUESTAS = ((1, 12, 1, 12), (12, 1, 12, 1), (0, 1, 0, 12), (0, 0, 1, 10), (12, 12, 1, 12), (1, 1, 12, 1), (0, 12, 0, 1),
+              (10, 12, 10, 1), (0, 3, 0, 1), (1, 0, 1, 12), (12, 10, 12, 13), (0, 0, 0, 12), (3, 1, 3, 12))
+LUGARES = ((2, 2, 2, 2), (3, 3, 3, 3), (2, 3, 2, 3), (3, 2, 3, 2), (2, 2, 2, 1), (1, 3, 1, 3), (3, 3, 3, 2), (2, 1, 2, 3))
+# «cae» (13 -> 12 -> 1) quedó fuera: 4 de las 5 tibias de la última ronda lo llevaban y ninguna de las que gustaron.
+GESTOS = (("octava atada", 3), ("octava abajo", 1), ("muerde", 2), ("vecina", 2), ("larga", 1.5))
+COLAS = ("0 12a 12a 12a", "0~ 13a~ 12 10", "0 0 3a~ 1", "0 0~ 12~ 0", "12a . 0 1a", "0 1a 0 12a", "10a~ 12 0 .", "1a~ 0 0 0a", "0 0 0a 0a")
+REMATES = ("0 0 13~ 12~ 1a .", "0 0a 1a~ 3~ 1~ 0", "12a 12a 12a . 1a~ 0", "12a~ 10~ 1~ 0 0 .", "0 0 12a 13a~ 12 .", "0a 0 0a 0 . .")
+
+
+def _gesto(nombre, r):
+    if nombre == "octava atada":            # Robotnick: ligado de tres con la del medio en otra octava
+        b = r.choice((0, 0, 1))
+        return [_n(b, 0, 1), _n(b + 12, 0, 1), _n(b)]
+    if nombre == "octava abajo":
+        return [_n(0, 0, 1), _n(-12, 0, 1), _n(0)]
+    if nombre == "muerde":
+        return [_n(3, 1, 1), _n(1, 0, 1), _n(0)]
+    if nombre == "vecina":
+        return [_n(0, 0, 1), _n(1, 0, 1), _n(0)]
+    g = r.choice((0, 12))
+    return [_n(g, 1), _n(g, t=1), _n(0)]
+
+
+def _pega(c, lugar, pasos):
+    for i, p in enumerate(pasos):
+        if lugar + i < PASOS:
+            c[lugar + i] = dict(p) if p else None
+
+
+def _ata(c, i):
+    if c[i - 1]:
+        c[i - 1]["s"] = 0
+        c[i] = _n(c[i - 1]["g"], t=1)
+
+
+def _limpiar(L):
+    """Ninguna ligadura ni slide queda colgando, y nada desliza sobre la misma nota."""
+    for i, p in enumerate(L):
+        if not p:
+            continue
+        antes, sigue = L[i - 1] if i else None, L[(i + 1) % len(L)]
+        if p["t"] and (not antes or antes["g"] != p["g"]):
+            p["t"] = 0
+        if p["s"] and (not sigue or sigue["t"] or sigue["g"] == p["g"]):
+            p["s"] = 0
+    return L
+
+
+def _componer(r, locura):
+    manso = locura < 0.35
+    muerdes, lugar = r.choice(RESPUESTAS), r.choice(LUGARES)
+    A, bocas = [_n(0) for _ in range(PASOS)], []
+    for t in range(4):
+        if manso and t % 2 == 0:            # hipnótica: muerde una vez por medio compás
+            continue
+        i = t * 4 + lugar[t]
+        A[i]["g"] = muerdes[t]
+        bocas.append(i)
+    if r.random() < .3 * (not manso) + .3 * locura:
+        i = r.choice([x for x in range(1, PASOS) if x not in bocas and x % 4])
+        A[i]["g"] = r.choice((12, 1, 10))
+        bocas.append(i)
+    firma = r.choices([g for g, _ in GESTOS], [w for _, w in GESTOS])[0]
+    lg = r.choice((1, 5, 6, 9, 10))
+    _pega(A, lg, _gesto(firma, r))
+    firmes = set(range(lg, lg + 3))
+    libres = [i for i in (4, 7, 8, 11, 12, 13, 15) if i not in firmes and i not in bocas]
+    for i in r.sample(libres, min(len(libres), 1 if locura < .4 else r.choice((1, 2)))):   # respira: silencio, ligada o muy grave
+        q = r.random()
+        if q < .65:
+            A[i] = None
+        elif q < .85:
+            _ata(A, i)
+        else:
+            A[i]["g"] = -12
+    cuantos = 2 if manso else 4
+    puestos = [i for i in sorted(bocas) if A[i] and not A[i]["t"] and i not in firmes]
+    for i in puestos[:cuantos]:
+        A[i]["a"] = 1
+    faltan = cuantos - sum(bool(p and p["a"]) for p in A)
+    otros = [i for i in (3, 7, 11, 14, 15, 10, 6) if A[i] and not A[i]["a"] and not A[i]["t"]]
+    for i in r.sample(otros, max(0, min(faltan, len(otros)))):
+        A[i]["a"] = 1
+    cola1, cola2 = r.sample(COLAS, 2)
+    B = _copia(A)
+    _pega(B, 12, _leer(cola1))
+    G = _copia(A)                           # el giro: las mismas mordidas suben una octava
+    for i in bocas:
+        if G[i] and i not in firmes and not G[i]["t"] and G[i]["g"] < 10 and i >= 4 - 4 * (locura > .7):
+            G[i]["g"] += 12
+    if not manso:
+        _pega(G, 12, _leer(cola2))
+    D = _copia(A)                           # el detalle: cambia una nota de la segunda mitad (dos con locura)
+    cand = [i for i in range(8, PASOS) if D[i] and i not in firmes and not D[i]["t"]]
+    for i in r.sample(cand, min(len(cand), 1 + (locura > .6))):
+        D[i]["g"] = r.choice([x for x in (0, 1, 12, 10) if x != D[i]["g"]])
+    R = _copia(A)
+    _pega(R, 10, _leer(r.choice(REMATES)))
+    forma = r.choice(((A, B, A, G, A, B, G, R), (A, D, A, B, A, D, G, R), (A, A, D, B, A, G, B, R), (A, B, D, G, A, B, G, R)))
+    L = [dict(p) if p else None for c in forma for p in c]
+    if not manso and r.random() < .3 and L[63] and not L[63]["t"] and L[64]["g"] != L[63]["g"]:
+        L[63]["s"] = 1                      # una sola vez, el slide cruza la vuelta
+    return _limpiar(L)
+
+
+def _tramo(x, a, b, margen):
+    return max(0.0, 1 - max(a - x, x - b, 0) / margen)
+
+
+def medir(L):
+    cs = [L[i:i + PASOS] for i in range(0, len(L), PASOS)]
+    at = [p for p in L if p and not p["t"]]
+    g = [p["g"] for p in at]
+    N = len(at)
+    racha = m = 1
+    for a, b in zip(at, at[1:]):
+        racha = racha + 1 if (a["g"], a["a"], a["s"]) == (b["g"], b["a"], b["s"]) else 1
+        m = max(m, racha)
+    igual = lambda c: sum((a and a["g"]) == (b and b["g"]) for a, b in zip(cs[0][:8], c[:8])) / 8   # noqa: E731
+    return {"dens": N / len(cs), "acentos": sum(p["a"] for p in at) / len(cs), "slides": sum(p["s"] for p in at) / len(cs),
+            "casa": sum(x % 12 == 0 for x in g) / N, "b2": sum(x % 12 == 1 for x in g) / len(cs),
+            "color": sum(x % 12 not in (0, 1, 3, 10) for x in g) / N, "repite": sum(a == b for a, b in zip(g, g[1:])) / N,
+            "salto": sum(abs(a - b) for a, b in zip(g, g[1:])) / max(1, N - 1), "racha": m,
+            "primera": sum(igual(c) for c in cs[1:]) / (len(cs) - 1), "nuevos": sum(a != b for a, b in zip(cs, cs[1:]))}
+
+
+def juzgar(m, locura):
+    """Cuánto se parece a lo que votó. La hipnótica lleva menos acentos y más casa, a propósito."""
+    manso = locura < 0.35
+    return (2.0 * (_tramo(m["casa"], .76, .92, .1) if manso else _tramo(m["casa"], .66, .8, .1)) + 1.0 * _tramo(m["color"], 0, .05, .1)
+            + 1.8 * _tramo(m["primera"], .86, 1, .2) + 1.5 * _tramo(m["repite"], .34, .7 if manso else .58, .12)
+            + 1.4 * _tramo(m["b2"], .5 if manso else .9, 3.2, .8) + 1.2 * _tramo(m["acentos"], 1.6 if manso else 3, 3 if manso else 4.6, 1.2)
+            + 1.2 * _tramo(m["slides"], .9, 3.4, 1) + 1.0 * _tramo(m["dens"], 13.8, 15.6, 1.5) + .8 * _tramo(m["salto"], 1.5 if manso else 2.4, 5, 1.5)
+            + .8 * _tramo(m["racha"], 1, 8 if manso else 4, 2) + .8 * _tramo(m["nuevos"], 5, 7, 2))
+
+
+TOPE = 13.5     # el puntaje completo; con esto ya no hace falta seguir buscando
+
+
+def _nueva(seed, locura):
+    mejor = None
+    for k in range(120):
+        L = _componer(random.Random(f"td3:{seed}:{k}"), locura)
+        p = juzgar(medir(L), locura)
+        if mejor is None or p > mejor[0]:
+            mejor = (p, L)
+        if p >= TOPE - .05:
+            break
+    return mejor[1]
+
+
+# --- De una madre ------------------------------------------------------------------------------
+
+def _hija(madre, seed, cambia):
+    """La madre, con cambios solo en la segunda mitad del compás (0 = tal cual)."""
+    _, _, forma, compases = madre
+    cs = {letra: _leer(t) for letra, t in zip("ABCDEFGH", compases)}
+    if cambia > 0:
+        r = random.Random(f"td3:{seed}:{madre[0]}")
+        letras = [x for x in cs if x != "A"]
+        for x in r.sample(letras, max(1, round(len(letras) * cambia))) if letras else []:   # otra respuesta al final
+            _pega(cs[x], 12, _leer(r.choice(COLAS)))
+        cand = [i for i in range(8, PASOS) if all(c[i] and not c[i]["t"] and not c[i]["s"] and not (c[i - 1] or {"s": 1})["s"] for c in cs.values())]
+        for i in r.sample(cand, min(len(cand), round(3 * cambia))):                          # y una mordida nueva, igual en todos
+            g = r.choice((0, 1, 12, 10))
+            for c in cs.values():
+                c[i]["g"] = g
+        if cambia > .6:
+            _pega(cs[forma[-1]], 10, _leer(r.choice(REMATES)))
+    return _limpiar([dict(p) if p else None for x in forma for p in cs[x]])
+
+
+# --- Cuántos slides y acentos ---------------------------------------------------------------------
+
+def _dosis(L, seed, slides, acentos):
+    """0.5 = como se escribió. Menos: se sacan (siempre las mismas primero). Más: se suman donde calzan, igual en cada compás."""
+    r = random.Random(f"td3:dosis:{seed}")
+    orden = r.sample(range(PASOS), PASOS)
+    ataca = lambda i: L[i] and not L[i]["t"]                                                 # noqa: E731
+    for clave, cuanto in (("s", slides), ("a", acentos)):
+        if cuanto < .5:
+            fuera = set(orden[:round(PASOS * (1 - 2 * cuanto))])
+            for i, p in enumerate(L):
+                if p and i % PASOS in fuera:
+                    p[clave] = 0
+        elif cuanto > .5:
+            donde = [k for k in orden if k % 4 != 3] if clave == "s" else [k for k in orden if k % 4]   # el 1 y el bombo se atacan limpios
+            dentro = set(donde[:round(len(donde) * (cuanto - .5) * (1.6 if clave == "s" else 1.2))])
+            for i, p in enumerate(L):
+                if i % PASOS in dentro and ataca(i) and (clave == "a" or i + 1 < len(L) and ataca(i + 1)):
+                    p[clave] = 1
+    return _limpiar(L)
+
+
+# --- Para el motor --------------------------------------------------------------------------------
+
+def opciones(cfg):
+    def num(k, d):
+        try:
+            return max(0.0, min(1.0, float(cfg.get(k, d))))
+        except (TypeError, ValueError):
+            return d
+    madre = str(cfg.get("atd3_madre", "") or "")
+    guia = cfg.get("atd3_guia", "yantra")
+    return {"madre": madre if any(m[0] == madre for m in MADRES) else "", "cambia": num("atd3_cambia", .3), "slides": num("atd3_slides", .5),
+            "acentos": num("atd3_acentos", .5), "locura": num("atd3_locura", .5), "guia": guia if guia in GUIAS else "yantra"}
+
+
+@functools.lru_cache(maxsize=256)
+def _linea(seed, madre, cambia, slides, acentos, locura):
+    m = next((x for x in MADRES if x[0] == madre), None)
+    return tuple(_dosis(_hija(m, seed, cambia) if m else _nueva(seed, locura), seed, slides, acentos))
+
+
+def linea(seed, op):
+    """Los 128 pasos: None o {g: semitonos desde la casa, a: acento, s: slide, t: ligada}."""
+    return _linea(str(seed), op["madre"], op["cambia"], op["slides"], op["acentos"], op["locura"])
+
+
+def patron(seed, op):
+    L = linea(seed, op)
+    pasos = [_silencio() for _ in L]
+    for i, x in enumerate(L):
+        if not x or x["t"]:
+            continue
+        k = i + 1
+        while k < len(L) and L[k] and L[k]["t"]:
+            k += 1
+        desliza = bool(L[k - 1]["s"]) and k < len(L)
+        dur = (k - i) * TICKS_PASO + LIGADO if desliza else (k - i - 1) * TICKS_PASO + NOTA
+        nota = RAIZ + x["g"]
+        pasos[i].update(suena=True, acento=bool(x["a"]), psygoa_raiz=RAIZ, psygoa_guia=op["guia"], psygoa=[
+            {"nota": nota, "ini": 0, "dur": dur, "vel": ACENTO if x["a"] else NORMAL, "slide": desliza, "acento": bool(x["a"]),
+             "grado": _grado(nota, RAIZ, FRIGIO)}])
+    return pasos
+
+
+def lista():
+    return {"madres": [[m[0], m[1]] for m in MADRES]}

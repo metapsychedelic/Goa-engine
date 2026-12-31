@@ -18,6 +18,7 @@ si una prueba pide lo contrario de una regla, la que está mal es la prueba.
 | **En una pareja la madre no se toca nunca**: la otra se acomoda a ella, no sube más que ella y solo usa escalas que no la contradicen. | `pruebas/pareja.py` |
 | **Lo escrito en el molde de la batería no se borra ni se mueve**: las capas solo suman o cambian la fuerza. | `pruebas/molde.js` |
 | **Los beats de las familias vienen puros**, sin remates, fills ni crash: eso lo pone Yantra. «Con remates» queda como opción. | `pruebas/estudio.py`, `pruebas/pantalla_mas.py` |
+| **Ácido TD-3: la casa manda** (dos tercios de las notas o más), muerden pocas (♭2, octava, ♭7), casi sin quintas; la primera mitad del compás no cambia y el 1 va sin acento. Las madres en 0 % suenan tal cual. | `pruebas/acidotd3.py` |
 | **No se pierden funciones** al rediseñar, y cada control está en un solo lugar y muestra lo que de verdad suena. | `pruebas/secuencias.py`, `pruebas/controles_pantalla.py` |
 | **Lo nuevo va solo a la beta** (`develop/yantra-2`), nunca a `main`. | la rutina de `CLAUDE.md` |
 

@@ -335,7 +335,7 @@ def como_sigue(q, f, filas, manos):
     r = q["r"]
     c = r.get("control") or {}
     res = {"voz": [x["id"] for x in filas if x["tipo"] == "sec"].index(f["id"])} if f["tipo"] == "sec" else {}
-    if q.get("fijo") or _con_pasos(r) or r["estilo"] in ("roll", "biblioteca", "goapsy", "psygoa") or c.get("figura") == "melodia":
+    if q.get("fijo") or _con_pasos(r) or r["estilo"] in ("roll", "biblioteca", "goapsy", "psygoa", "acidotd3") or c.get("figura") == "melodia":
         return res
     # Una secuencia con su propio cierre ya decide dónde llega cada frase.
     return {**res, "guiada": True, **({} if c.get("cierre") else {"anticipa": True}), **({"manos": sorted(set(manos))} if manos else {})}
@@ -374,7 +374,7 @@ def ajustes_de(tipo, r, motor):
         a["operador_frase"] = a["fusas_frase"]
     if r["estilo"] not in FIGURAS:
         a.pop("figura", None)
-    if r["estilo"] in ("goapsy", "biblioteca", "psygoa"):
+    if r["estilo"] in ("goapsy", "biblioteca", "psygoa", "acidotd3"):
         for k in ("figura", "posicion", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"):
             a.pop(k, None)
     if r["estilo"] == "psygoa":
@@ -393,7 +393,7 @@ def _motor(pid, r):
     return "bajo" if tipo_de(pid) == "sec" and r["estilo"] == "goa90_alta" else pid
 
 
-SIN_VIDA = ("goapsy", "psygoa", "biblioteca")      # traen su propia frase: no mutan ni tienen gestos
+SIN_VIDA = ("goapsy", "psygoa", "biblioteca", "acidotd3")      # traen su propia frase: no mutan ni tienen gestos
 
 
 def avance_de(tipo, r, en):

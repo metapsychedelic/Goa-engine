@@ -24,6 +24,7 @@ from .motor_filtro import FiltroMotor
 from .motor_forma import FormaMotor
 from .pads import ACORDES, Pads, _cerca
 from .patches_circuit import Fijo, Reposo
+from . import td3
 from .secuencia import PASOS_POR_COMPAS, TICKS_POR_PASO, Secuencia, celda_molde
 from .obertura import Obertura
 from .texturas import Texturas
@@ -1762,7 +1763,7 @@ class Motor(FormaMotor, BateriaMotor, FiltroMotor):
         if nota in s.sonando:
             self.enviar(s.salida, "note_off", s.canal, nota, 0)
         self.enviar(s.salida, "note_on", s.canal, nota, velocidad)
-        s.sonando[nota] = fin
+        s.sonando[nota] = td3.fin(s.salida, s.canal, self.tick, fin)
 
     def _callar(self, s):
         for nota in list(s.sonando):
