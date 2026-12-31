@@ -25,7 +25,7 @@ from .app import PuertosFalsos, RAIZ
 
 SEL = "#abajo .cadena select, #abajo .cadena input, #abajo .cadena button"
 # Lo que no cambia notas porque es otra cosa: grabar, oír, navegar, guardar.
-NUNCA = ("Grabar perillas", "● Grabar", "Aprender", "Que mueva", "Al grabar", "Solo estas", "Oírlo", "› Oír ", "Cómo se hablan", "Buscar voces", "▶", "Dibujar", "Sumar archivos", "Filtrar", "Guardar", "Prender las teclas", "andado", "Medir", "Probar", "Volver", "Copiar", "Pegar", "Loop aquí", "Ver variaciones", "Formación", "Secciones", "Las vacías", "+ Versión", "Versiones › A", "Congelar", "Lo que hay en este cambio", "Directa", "Mutar lo que suena", "Hacia dónde", "Ocho", "Escribir sobre", "Cómo suenan tus teclas", "› Graba ", "Matriz", "Sonido › Cuál", "Otra idea solo")
+NUNCA = ("Otra secuencia aquí", "Grabar perillas", "● Grabar", "Aprender", "Que mueva", "Al grabar", "Solo estas", "Oírlo", "› Oír ", "Cómo se hablan", "Buscar voces", "▶", "Dibujar", "Sumar archivos", "Filtrar", "Guardar", "Prender las teclas", "andado", "Medir", "Probar", "Volver", "Copiar", "Pegar", "Loop aquí", "Ver variaciones", "Formación", "Secciones", "Las vacías", "+ Versión", "Versiones › A", "Congelar", "Lo que hay en este cambio", "Directa", "Mutar lo que suena", "Hacia dónde", "Ocho", "Escribir sobre", "Cómo suenan tus teclas", "› Graba ", "Matriz", "Sonido › Cuál", "Otra idea solo")
 CAMPOS = ("eventos", "mensajes", "autos", "curvas_mod", "dac", "reposos", "filtro_claves")
 
 
