@@ -7,7 +7,7 @@ si una prueba pide lo contrario de una regla, la que está mal es la prueba.
 |---|---|
 | **Nada abre medio compás de silencio por su cuenta**, ni en bajos ni en secuencias. De fábrica «Silencios» va en 0. | `pruebas/silencios.py` |
 | **La densidad solo saca notas**: sueltas y repartidas, sin silencios rítmicos que se repitan ni tiempos enteros vacíos. Vale para secuencias, bajos y notas congeladas. «Silencios», en los bajos, es aparte. | `pruebas/silencios.py` |
-| **Estilos con silencio por diseño: no se rellenan.** Lead Psy, Lead 90s «Locura», psytrance espacio y piano, los especialistas de Gemini, zenon y dub. | `herramientas/comparar.py` |
+| **Estilos con silencio por diseño: no se rellenan.** Lead Psy, Lead 90s «Locura», psytrance espacio y piano, los especialistas de Gemini, zenon, dub y las flautas (respiran). | `herramientas/comparar.py` |
 | **El arpegio es de tres notas**, también cuando muta. «Variado» queda como opción. | `pruebas/arpegio.py` |
 | **Los remates cierran cada frase de la escena**, con cualquier largo de patrón. | `pruebas/modulo_bajo.py`, `pruebas/cierres_sec.py` |
 | **Los adornos (Hijaz y demás) no cambian el tono** de la secuencia. | `pruebas/cierres_sec.py` |

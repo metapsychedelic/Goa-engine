@@ -197,6 +197,17 @@ def navegador(ruta, config):
         revisa("otro sonido: seed nueva, mismas notas", suyo()["tipo"] == "psico" and suyo()["seed"] and [c["notas"] for c in guardado()["clips"].values() if c["motor"] == "sec0"] == antes, suyo())
         if os.environ.get("FOTO"):
             pg.screenshot(path=os.environ["FOTO"] + "_sonido.png")
+        pg.click(".fk >> text=Mis samples")
+        quieto()
+        revisa("Mis samples: el sonido sale de un sample y las notas quedan", suyo()["osc"] in microfreak.DE_SAMPLES and suyo()["smp"] and [c["notas"] for c in guardado()["clips"].values() if c["motor"] == "sec0"] == antes, suyo())
+        pg.get_by_label("Sample", exact=True).select_option(label="12 · Bansuri")
+        quieto()
+        revisa("se elige por su nombre", suyo()["smp"] == 12, suyo())
+        if os.environ.get("FOTO"):
+            pg.screenshot(path=os.environ["FOTO"] + "_samples.png")
+        pg.locator(".fk").get_by_text("Síntesis", exact=True).click()
+        quieto()
+        revisa("Síntesis: vuelve a los osciladores", suyo()["osc"] not in microfreak.DE_SAMPLES and "smp" not in suyo(), suyo())
         pg.click(".fk >> text=Percusión")
         quieto()
         revisa("percusión: cambia el ritmo", [c["notas"] for c in guardado()["clips"].values() if c["motor"] == "sec0"] != antes)

@@ -48,7 +48,20 @@ OSCILADORES = [  # clave, nombre, valor, (Wave, Timbre, Shape)
     ("bass", "Bass", 22341, ("Saturación", "Plegado", "Ruido")), ("sawx", "SawX", 23831, ("SawMod", "Forma", "Ruido")),
     ("harm", "Harm", 25320, ("Apertura", "Rectificar", "Ruido")), ("wu", "WaveUser (tus tablas)", 26809, ("Tabla", "Posición", "Bits")),
 ]
-OSC_VALOR = {k: v for k, _n, v, _m in OSCILADORES}
+# Los que tocan los samples guardados en la máquina (desde el firmware 5). Van aparte para que las seeds de antes den lo mismo.
+GRANULARES = [
+    ("sample", "Sample", 28299, ("Inicio", "Largo (al centro, nada; a la izquierda, al revés)", "Repetir")), ("scan", "Scan Grains", 29788, ("Velocidad", "Densidad", "Caos")),
+    ("cloud", "Cloud Grains", 31278, ("Inicio", "Densidad", "Caos")), ("hit", "Hit Grains", 32767, ("Inicio", "Densidad", "Forma")),
+]
+DE_SINTESIS = [k for k, _n, _v, _m in OSCILADORES]
+DE_SAMPLES = tuple(k for k, _n, _v, _m in GRANULARES)
+OSC_VALOR = {k: v for k, _n, v, _m in OSCILADORES + GRANULARES}
+SMP, LUGARES = 0x009, 128                   # el sample que tocan: 0-127, un lugar cada 258, como los osciladores
+# El kit «Ritual» del usuario, en el orden en que va en la máquina (los audios no están en el repositorio).
+SAMPLES = ("Canto agudo", "Canto grave", "Voces de montaña", "Coro místico A", "Coro místico B", "Garganta", "Aah", "Formantes", "Cristal", "Alien",
+           "Tanpura", "Bansuri", "Cuerda", "Susurro (ella)", "Susurro (él)", "Respiración", "Fonemas", "Exhalación", "Murmullo", "Cueva", "Selva",
+           "Tambor de agua", "Madera", "Metal")
+CANTOS, NOTAS, SUSURROS, LUGAR_AIRE, GOLPES = (1, 2, 3, 4, 5), (6, 7, 8, 9, 10, 11, 12, 13), (14, 15, 16, 17, 18, 19), (20, 21), (22, 23, 24)
 FUENTES = [("ceg", "Env. cíclica"), ("env", "Envolvente"), ("lfo", "LFO"), ("press", "Presión"), ("key", "Tecla / arp")]
 DESTINOS = [("pitch", "Afinación"), ("wave", "Wave"), ("timbre", "Timbre"), ("cut", "Corte")]
 # La matriz tiene además tres destinos asignables: el módulo los deja en cero (no los ofrece todavía).
@@ -149,6 +162,56 @@ RECETAS = {
          "m": [("lfo>cut", 6, 18)], "mueve": [("timbre", 0, 80, "sube", 0), ("cut", 0, 48, "sube", 0)], "fx": ("escala", "golpes")},
     ],
 }
+# Las recetas de los samples. En Cloud y Hit, Wave es el lugar del sample (al final del todo no suena); la densidad va de
+# 2 granos por segundo a unos 50, y desde la mitad ya se oye continuo. En Scan, Wave es la velocidad: 75 es la original.
+RECETAS_SAMPLES = {
+    "lead": [
+        {"osc": ("cloud",), "smp": (12, 12, 7, 9, 13), "v": {"wave": R(18, 55), "timbre": R(82, 100), "shape": R(0, 16), "cut": R(56, 72), "reso": R(12, 30), "atk": R(0, 4), "dec": R(38, 52), "sus": R(45, 75), "glide": R(8, 24), "lforate": R(28, 42)},
+         "m": [("env>cut", 8, 20), ("key>cut", 5, 18), ("lfo>pitch", 0.4, 1.2)], "mueve": [("wave", 0, 18, "arco", 8)]},
+        {"osc": ("cloud", "hit"), "smp": NOTAS, "v": {"wave": R(12, 50), "timbre": R(78, 98), "shape": R(4, 24), "cut": R(48, 64), "reso": R(22, 42), "dec": R(30, 46), "sus": R(25, 55), "glide": R(0, 14)},
+         "m": [("env>cut", 14, 30), ("env>timbre", 5, 16), ("key>cut", 5, 18)], "mueve": [("wave", 0, 28, "arco", 4)]},
+    ],
+    "psico": [
+        {"osc": ("cloud",), "smp": (1, 3, 6, 7, 8, 10), "v": {"wave": R(10, 55), "timbre": R(60, 90), "shape": R(20, 50), "cut": R(44, 60), "reso": R(36, 56), "dec": R(24, 40), "sus": R(12, 40), "lforate": R(28, 62), "glide": R(0, 20)},
+         "m": [("env>cut", 18, 38), ("lfo>wave", 6, 24), ("ceg>timbre", 8, 28)], "mueve": [("wave", 0, 34, "vaiven", 4), ("shape", 0, 30, "arco", 8)]},
+        {"osc": ("hit",), "smp": (6, 7, 8, 9, 10, 17), "v": {"wave": R(8, 55), "timbre": R(45, 85), "shape": R(20, 75), "cut": R(42, 58), "reso": R(38, 60), "dec": R(22, 36), "sus": R(8, 30), "lforate": R(30, 66)},
+         "m": [("env>cut", 22, 40), ("env>timbre", 12, 34), ("lfo>wave", 6, 20)], "mueve": [("timbre", 0, 36, "arco", 4), ("wave", 0, 25, "sube", 8)]},
+    ],
+    "morph": [
+        {"osc": ("cloud",), "smp": CANTOS, "v": {"wave": R(3, 15), "timbre": R(80, 100), "shape": R(6, 28), "cut": R(46, 62), "reso": R(14, 36), "atk": R(12, 25), "dec": R(55, 78), "sus": R(60, 90), "glide": R(6, 26), "lforate": R(8, 22)},
+         "m": [("env>cut", 6, 18), ("lfo>cut", 3, 10), ("ceg>timbre", 4, 14)], "mueve": [("wave", 0, 68, "arco", 16), ("shape", 0, 24, "vaiven", 8)]},
+        {"osc": ("cloud",), "smp": (4, 5, 11, 6, 20, 21), "v": {"wave": R(8, 40), "timbre": R(70, 95), "shape": R(15, 45), "cut": R(40, 56), "reso": R(20, 42), "atk": R(10, 25), "dec": R(55, 80), "sus": R(60, 95), "glide": R(8, 30), "lforate": R(6, 18)},
+         "m": [("env>cut", 6, 18), ("lfo>wave", 4, 16), ("ceg>cut", 3, 12)], "mueve": [("wave", 0, 42, "arco", 16), ("timbre", 0, -30, "arco", 8)]},
+        {"osc": ("scan",), "smp": CANTOS + (19,), "v": {"wave": R(22, 60), "timbre": R(78, 100), "shape": R(0, 25), "cut": R(48, 64), "reso": R(14, 36), "atk": R(4, 18), "dec": R(55, 80), "sus": R(65, 95), "glide": R(0, 20), "lforate": R(8, 22)},
+         "m": [("env>cut", 6, 18), ("lfo>cut", 3, 12)], "mueve": [("shape", 0, 35, "arco", 8)]},
+    ],
+    "acido": [
+        {"osc": ("cloud", "hit"), "smp": CANTOS + (6, 8, 17), "v": {"wave": R(10, 50), "timbre": R(70, 95), "shape": R(5, 35), "cut": R(34, 48), "reso": R(48, 70), "dec": R(18, 32), "sus": R(0, 12), "lforate": R(18, 45)},
+         "m": [("env>cut", 28, 46), ("env>timbre", 8, 26)], "mueve": [("cut", 0, 18, "sube", 8)], "por_nota": {"wave": R(3, 85)}},
+        {"osc": ("hit",), "smp": (9, 10, 13, 24), "v": {"wave": R(8, 40), "timbre": R(55, 95), "shape": R(15, 70), "cut": R(30, 44), "reso": R(54, 74), "dec": R(16, 30), "sus": R(0, 8), "lforate": R(18, 45)},
+         "m": [("env>cut", 30, 48), ("lfo>timbre", 6, 22)], "mueve": [("cut", 0, 20, "arco", 8)], "por_nota": {"wave": R(3, 70), "timbre": R(45, 100)}},
+    ],
+    "perc": [
+        {"osc": ("hit",), "smp": GOLPES, "v": {"wave": R(0, 12), "timbre": R(25, 70), "shape": R(10, 60), "cut": R(54, 76), "reso": R(16, 40), "dec": R(12, 24), "sus": 0},
+         "m": [("env>cut", 8, 24), ("env>pitch", 1, 7)], "mueve": []},
+        {"osc": ("hit", "cloud"), "smp": SUSURROS, "v": {"wave": R(5, 70), "timbre": R(45, 90), "shape": R(10, 60), "cut": R(56, 78), "reso": R(22, 48), "dec": R(11, 20), "sus": 0},
+         "m": [("env>cut", 8, 24), ("env>timbre", 6, 24)], "mueve": [("wave", 0, 20, "azar", 1)], "filtros": ("filtro", (0, 1, 1))},
+    ],
+    "rise": [
+        {"osc": ("cloud",), "smp": CANTOS + (7, 14, 19), "v": {"wave": R(3, 20), "timbre": R(8, 30), "shape": R(10, 35), "cut": R(34, 46), "reso": R(28, 50), "atk": R(20, 45), "dec": R(28, 42), "sus": 100, "glide": R(8, 50), "lforate": R(8, 18)},
+         "m": [("lfo>cut", 4, 12), ("lfo>wave", 4, 14)], "mueve": [("timbre", 0, 72, "sube", 0), ("cut", 0, 46, "sube", 0), ("wave", 0, 60, "sube", 0)], "fx": ("larga", "golpes")},
+        {"osc": ("hit",), "smp": (9, 10, 17, 22, 24), "v": {"wave": R(3, 25), "timbre": R(5, 25), "shape": R(20, 70), "cut": R(32, 44), "reso": R(34, 54), "atk": R(10, 30), "dec": R(28, 42), "sus": 100, "glide": R(0, 40), "lforate": R(8, 20)},
+         "m": [("lfo>cut", 5, 14)], "mueve": [("timbre", 0, 76, "sube", 0), ("cut", 0, 50, "sube", 0), ("shape", 0, -20, "sube", 0)], "fx": ("golpes", "escala", "larga")},
+    ],
+    "fx": [
+        {"osc": ("cloud",), "smp": CANTOS + SUSURROS, "v": {"wave": R(10, 50), "timbre": R(80, 100), "shape": R(5, 20), "cut": R(60, 80), "reso": R(20, 42), "atk": R(0, 10), "dec": R(50, 75), "sus": R(75, 100), "glide": R(30, 70), "lforate": R(20, 50)},
+         "m": [("lfo>wave", 4, 14)], "mueve": [("timbre", 0, -78, "sube", 0), ("shape", 0, 65, "sube", 0), ("cut", 0, -26, "sube", 0)], "fx": ("larga", "caida")},
+        {"osc": ("scan",), "smp": CANTOS + (15, 18, 20, 21), "v": {"wave": R(35, 80), "timbre": R(80, 100), "shape": R(0, 30), "cut": R(54, 74), "reso": R(18, 40), "atk": R(0, 12), "dec": R(55, 80), "sus": 100, "lforate": R(8, 30)},
+         "m": [("lfo>cut", 5, 16)], "mueve": [("cut", 0, 20, "arco", 0)], "fx": ("larga", "golpe")},
+        {"osc": ("hit",), "smp": GOLPES, "v": {"wave": R(0, 10), "timbre": R(20, 60), "shape": R(0, 30), "cut": R(50, 70), "reso": R(20, 44), "atk": 0, "dec": R(50, 72), "sus": 0, "lforate": R(5, 25)},
+         "m": [("env>cut", 10, 28), ("env>timbre", 10, 35)], "mueve": [("wave", 0, 12, "sube", 0)], "fx": ("golpe", "caida")},
+    ],
+}
 
 
 def _n(v, defecto, lo, hi, tipo=int):
@@ -187,6 +250,8 @@ def validar(p):
     res = {"nombre": str(p.get("nombre") or "")[:40], "tipo": tipo, "seed": str(p.get("seed") or "")[:20],
            "aventura": _n(p.get("aventura"), 50, 0, 100), "osc": p.get("osc") if p.get("osc") in OSC_VALOR else "superw",
            "v": v, "m": m, "mueve": mueve, "candados": [g for g in GRUPOS if g in (p.get("candados") or [])]}
+    if res["osc"] in DE_SAMPLES:
+        res["smp"] = _n(p.get("smp"), 1, 1, LUGARES)          # el lugar del sample en la máquina
     pn = p.get("por_nota") if isinstance(p.get("por_nota"), dict) else {}
     pn = {k: [_n(x[0], 0, 0, 100), _n(x[1], 100, 0, 100)] for k, x in pn.items() if k in PARAMS and isinstance(x, (list, tuple)) and len(x) == 2}
     if pn:
@@ -215,15 +280,17 @@ def _entre(rng, r, ancho, lo=0.0, hi=100.0):
     return max(lo, min(hi, rng.uniform(c - w, c + w)))
 
 
-def generar(tipo, seed, aventura=50, base=None, candados=()):
+def generar(tipo, seed, aventura=50, base=None, candados=(), samples=False):
     """El parche que da esa seed. La aventura (0-100) dice qué tan lejos se va:
     hasta 40 se queda cerca de `base` (tu parche, o el de partida del tipo); de 40 a 90 recorre las recetas del tipo,
-    cada vez con rangos más anchos; desde 95 es «locura total»: cualquier oscilador, ruta y movimiento."""
+    cada vez con rangos más anchos; desde 95 es «locura total»: cualquier oscilador, ruta y movimiento.
+    `samples`: el sonido sale de los samples de la máquina (Sample, Scan, Cloud y Hit) y no de sus osciladores."""
     tipo = tipo if tipo in TIPOS else "lead"
     aventura = _n(aventura, 50, 0, 100)
-    rng = random.Random(f"freak:{tipo}:{seed}")
+    rng = random.Random(f"freak:{tipo}:{seed}" + (":samples" if samples else ""))
     loco = aventura >= 95
-    receta = rng.choice(RECETAS[tipo])
+    receta = rng.choice((RECETAS_SAMPLES if samples else RECETAS)[tipo])
+    smp = rng.choice(receta["smp"]) if samples else None
     ancho = 0.8 + max(0, aventura - 40) / 60 * 0.9
     osc = rng.choice(receta["osc"])
     v = dict(NEUTRO)
@@ -249,7 +316,8 @@ def generar(tipo, seed, aventura=50, base=None, candados=()):
     if tipo in ("lead", "psico", "morph"):
         movs = [x for x in movs if x[0] != "cut"] + list(rng.choice(_FILTROS_LEAD if tipo != "morph" else _FILTROS_LEAD[:2] + _FILTROS_LEAD[4:5]))
     if loco:
-        osc = rng.choice([k for k in OSC_VALOR if k != "chords"])
+        osc = rng.choice([k for k in DE_SINTESIS if k != "chords"]) if not samples else rng.choice(DE_SAMPLES)
+        smp = rng.randint(1, len(SAMPLES)) if samples else None
         for k in PARAMS:
             v[k] = rng.uniform(0, 100)
         for k, (_id, ops) in OPCIONES.items():
@@ -261,11 +329,13 @@ def generar(tipo, seed, aventura=50, base=None, candados=()):
                 for k in rng.sample(("wave", "timbre", "shape", "cut", "reso", "lforate"), rng.randint(1, 4))]
     # Con `base` y poca aventura, a mitad de camino entre la base y lo nuevo.
     ref = validar(base) if base else None
+    if ref is not None and (ref["osc"] in DE_SAMPLES) != bool(samples):
+        ref = None                              # se cambió de síntesis a samples, o al revés: la base ya no sirve de partida
     if ref is None and aventura < 40:
-        ref = validar(DE_FABRICA[tipo])
+        ref = validar((DE_FABRICA_SAMPLES if samples else DE_FABRICA)[tipo])
     if ref is not None and aventura < 40:
         k = 0.25 + aventura / 40 * 0.6
-        osc = ref["osc"]
+        osc, smp = ref["osc"], ref.get("smp")
         elige = ("filtro", "egmode", "lfoshape")
         for c in PARAMS:
             v[c] = ref["v"][c] + (v[c] - ref["v"][c]) * k if not (osc in ("wu", "wt") and c == "wave") else ref["v"][c]
@@ -282,6 +352,8 @@ def generar(tipo, seed, aventura=50, base=None, candados=()):
             d = v[x["p"]] - ref["v"][x["p"]]
             mueve.append(dict(x, de=x["de"] + d, a=x["a"] + d + rng.uniform(-12, 12) * k * 2))
     p = {"tipo": tipo, "seed": str(seed), "aventura": aventura, "osc": osc, "v": v, "m": m, "mueve": mueve, "candados": list(candados)}
+    if smp:
+        p["smp"] = smp
     if "por_nota" in receta and not loco:
         p["por_nota"] = {c: sorted((_entre(rng, r, 1) for _ in range(2))) for c, r in receta["por_nota"].items()}
         p["por_nota"] = {c: [a, max(b, min(100, a + 25))] for c, (a, b) in p["por_nota"].items()}
@@ -290,7 +362,7 @@ def generar(tipo, seed, aventura=50, base=None, candados=()):
                        "fantasma": {"cut": -rng.randint(6, 18), "timbre": -rng.randint(4, 28), "dec": -rng.randint(4, 9)}}
         p["ritmo"] = dict((ref or validar(base) or {}).get("ritmo") or {})
     if tipo in DE_FX:
-        p["fx"] = {"modo": rng.choice(receta["fx"]), "octava": rng.choice((2, 3, 3, 4)), "sube": rng.choice((0, 7, 12, 12, 19, 24)), "corte": 1 if tipo == "rise" else 0}
+        p["fx"] = {"modo": rng.choice(receta["fx"]), "octava": rng.choice((3, 4, 4) if samples else (2, 3, 3, 4)), "sube": rng.choice((0, 7, 12, 12, 19, 24)), "corte": 1 if tipo == "rise" else 0}
         if ref is not None and aventura < 40:
             p["fx"] = dict(ref.get("fx") or p["fx"])
     p = cuidar(validar(p))
@@ -303,7 +375,7 @@ def respetar(p, vieja, candados):
     for g in candados or ():
         for c in GRUPOS.get(g, ()):
             if c == "osc":
-                p["osc"] = vieja["osc"]
+                p["osc"], p["smp"] = vieja["osc"], vieja.get("smp")
             elif c == "m":
                 p["m"] = dict(vieja["m"])
             elif c == "mueve":
@@ -316,7 +388,7 @@ def respetar(p, vieja, candados):
                         if x["p"] == c:
                             x["de"], x["a"] = max(0, min(100, x["de"] + d)), max(0, min(100, x["a"] + d))
     if "timbre" in (candados or ()) and "osc" not in candados:
-        p["osc"] = vieja["osc"]                 # Wave, Timbre y Shape significan otra cosa en otro oscilador
+        p["osc"], p["smp"] = vieja["osc"], vieja.get("smp")     # Wave, Timbre y Shape significan otra cosa en otro oscilador
     if "osc" in (candados or ()) and "timbre" not in candados and p["osc"] == "wu":
         p["v"]["wave"] = vieja["v"]["wave"]     # la tabla es parte del oscilador
     p["candados"] = [g for g in GRUPOS if g in (candados or ())]
@@ -377,6 +449,15 @@ def cuidar(p):
         v["dec"] = 8.0
     if p["osc"] == "superw":
         v["shape"] = max(v["shape"], 45)         # Shape es el volumen de las voces de al lado
+    if p["osc"] in ("cloud", "hit", "sample"):   # Wave es el lugar del sample: al final ya no queda qué tocar
+        v["wave"] = min(v["wave"], 88)
+        for x in p["mueve"]:
+            if x["p"] == "wave":
+                x["de"], x["a"] = min(x["de"], 88), min(x["a"], 88)
+    if p["osc"] == "scan":                       # aquí es la velocidad: casi en cero no avanza
+        v["wave"] = max(v["wave"], 12)
+    if p["osc"] == "sample" and 35 < v["timbre"] < 65:
+        v["timbre"] = 65.0 if v["timbre"] >= 50 else 35.0        # al centro el largo es cero
     if tipo == "perc":
         v["sus"], v["dec"] = 0.0, min(v["dec"], 30)
     return validar(p)
@@ -389,7 +470,7 @@ def distancia(a, b):
     s = sum(peso.get(c, 0.3) * abs(a["v"][c] - b["v"][c]) / 100 for c in PARAMS) / sum(peso.get(c, 0.3) for c in PARAMS)
     m = sum(abs(a["m"].get(c, 0) - b["m"].get(c, 0)) for c in set(a["m"]) | set(b["m"])) / 200
     g = {(x["p"], x["forma"], x["compases"]) for x in a["mueve"]} ^ {(x["p"], x["forma"], x["compases"]) for x in b["mueve"]}
-    return min(1.0, 0.35 * (a["osc"] != b["osc"]) + 0.1 * (a["v"]["filtro"] != b["v"]["filtro"]) + s * 0.9 + min(0.2, m * 0.4) + min(0.2, len(g) * 0.05))
+    return min(1.0, 0.35 * (a["osc"] != b["osc"]) + 0.2 * (a.get("smp") != b.get("smp")) + 0.1 * (a["v"]["filtro"] != b["v"]["filtro"]) + s * 0.9 + min(0.2, m * 0.4) + min(0.2, len(g) * 0.05))
 
 
 # --- A la máquina --------------------------------------------------------------------------------------------
@@ -411,6 +492,8 @@ def pares(p, con_movimiento=True):
             if x["on"]:
                 v[x["p"]] = valor_mov(x, 0, COMPAS)
     res = [[i, 0] for i in APAGADOS] + [[OSC, OSC_VALOR[p["osc"]]]]
+    if "smp" in p:
+        res.append([SMP, (p["smp"] - 1) * 258])
     res += [[PARAMS[c][0], crudo(v[c])] for c in PARAMS] + [[n, ops[v[c]][1]] for c, (n, ops) in OPCIONES.items()]
     res += [[0x503, 0]]                                     # el LFO libre: su velocidad la da «lforate»
     res += [[n, con_signo(p["m"].get(c, 0))] for c, n in MATRIZ.items()] + [[n, 0] for n in MATRIZ_OTROS]
@@ -718,10 +801,25 @@ FABRICA = [
        {"env>cut": 25}, fx={"modo": "golpe", "octava": 1, "sube": 0, "corte": 0}),
     _f("Impacto que cae", "fx", "fm", {"wave": 30, "timbre": 30, "shape": 30, "cut": 35, "reso": 46, "atk": 0, "dec": 55, "sus": 0, "lforate": 20, "glide": 60},
        {"env>timbre": 40, "env>cut": 35}, fx={"modo": "caida", "octava": 1, "sube": 24, "corte": 0}),
+    # Con los samples de la máquina (no aprobados de oído en ella todavía)
+    _f("Flauta de nubes", "lead", "cloud", {"wave": 30, "timbre": 92, "shape": 6, "cut": 64, "reso": 18, "atk": 2, "dec": 46, "sus": 62, "glide": 14, "lforate": 34},
+       {"env>cut": 14, "key>cut": 10, "lfo>pitch": 0.8}, [("wave", 26, 46, "arco", 8)], smp=12),
+    _f("Garganta que gira", "psico", "cloud", {"wave": 25, "timbre": 74, "shape": 32, "cut": 50, "reso": 46, "dec": 32, "sus": 26, "rise": 40, "fall": 45, "lforate": 44, "egmode": 2},
+       {"env>cut": 28, "lfo>wave": 14, "ceg>timbre": 16}, [("wave", 20, 62, "vaiven", 4), ("shape", 25, 55, "arco", 8)], smp=6),
+    _f("Canto en la nube", "morph", "cloud", {"wave": 6, "timbre": 90, "shape": 14, "cut": 54, "reso": 24, "atk": 20, "dec": 66, "sus": 80, "rise": 60, "fall": 62, "glide": 14, "lforate": 14, "egmode": 2},
+       {"env>cut": 12, "lfo>cut": 5}, [("wave", 6, 78, "arco", 16), ("shape", 10, 34, "vaiven", 8)], smp=1),
+    _f("Canto picado", "acido", "cloud", {"wave": 30, "timbre": 86, "shape": 12, "cut": 42, "reso": 56, "dec": 26, "sus": 4, "lforate": 25},
+       {"env>cut": 36, "env>timbre": 10}, [("cut", 42, 60, "sube", 8)], por_nota={"wave": [4, 80]}, seed="CANTO-1", smp=2),
+    _f("Tambor de agua", "perc", "hit", {"wave": 2, "timbre": 40, "shape": 20, "cut": 64, "reso": 24, "dec": 20, "sus": 0},
+       {"env>cut": 14, "env>pitch": 3}, golpes={"acento": {"cut": 14, "timbre": 20, "dec": 7}, "fantasma": {"cut": -12, "timbre": -12, "dec": -7}}, smp=22),
+    _f("Coro que se junta", "rise", "cloud", {"wave": 5, "timbre": 14, "shape": 24, "cut": 40, "reso": 36, "atk": 30, "dec": 38, "sus": 100, "glide": 20, "lforate": 12},
+       {"lfo>cut": 7}, [("timbre", 14, 96, "sube", 0), ("cut", 40, 88, "sube", 0), ("wave", 5, 70, "sube", 0)], fx={"modo": "larga", "octava": 4, "sube": 12, "corte": 1}, smp=4),
+    _f("Voz que se deshace", "fx", "cloud", {"wave": 28, "timbre": 94, "shape": 8, "cut": 72, "reso": 28, "dec": 62, "sus": 90, "glide": 50, "lforate": 30},
+       {}, [("timbre", 94, 12, "sube", 0), ("shape", 8, 80, "sube", 0), ("cut", 72, 44, "sube", 0)], fx={"modo": "larga", "octava": 4, "sube": 0, "corte": 0}, smp=3),
 ]
-DE_FABRICA = {}
+DE_FABRICA, DE_FABRICA_SAMPLES = {}, {}
 for _x in FABRICA:
-    DE_FABRICA.setdefault(_x["tipo"], _x)
+    (DE_FABRICA_SAMPLES if _x["osc"] in DE_SAMPLES else DE_FABRICA).setdefault(_x["tipo"], _x)
 
 
 # --- Librería ------------------------------------------------------------------------------------------------
@@ -818,5 +916,5 @@ def opciones():
     """Lo que necesita la pantalla para dibujar el panel."""
     return {"tipos": [[k, NOMBRES[k]] for k in TIPOS], "de_fx": list(DE_FX), "params": {k: v[1] for k, v in PARAMS.items()},
             "opciones": {k: [n for n, _v in ops] for k, (_i, ops) in OPCIONES.items()},
-            "osc": [[k, n, list(m)] for k, n, _v, m in OSCILADORES], "fuentes": FUENTES, "destinos": DESTINOS, "formas": list(FORMAS),
+            "osc": [[k, n, list(m)] for k, n, _v, m in OSCILADORES + GRANULARES], "de_samples": list(DE_SAMPLES), "samples": list(SAMPLES), "lugares": LUGARES, "fuentes": FUENTES, "destinos": DESTINOS, "formas": list(FORMAS),
             "grupos": list(GRUPOS), "modos_fx": list(MODOS_FX), "fabrica": [dict(validar(x), id=f"f{i}", fabrica=True) for i, x in enumerate(FABRICA)]}

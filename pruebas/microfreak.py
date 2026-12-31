@@ -100,6 +100,17 @@ if __name__ == "__main__":
     s = F.sysex(0x0D02, -16384, 5)
     todo &= ok(bytes([0xF0, *s, 0xF7]).hex() == "f000206b0701051653" + "synth param 3330 49152".encode().hex() + "f7" and all(x < 128 for x in s), "el mensaje es el que se probó en el firmware 5.0 (los negativos, en complemento a dos)")
 
+    print("Samples de la máquina")
+    ps = [(t, F.generar(t, f"S{i}", av, samples=True)) for t in F.TIPOS for i in range(60) for av in (10, 50, 100)]
+    todo &= ok(all(p["osc"] in F.DE_SAMPLES and 1 <= p["smp"] <= len(F.SAMPLES) and p == F.validar(p) for _t, p in ps), "con «Mis samples» siempre suena un sample de la lista")
+    todo &= ok(not any(F.generar(t, f"S{i}", av)["osc"] in F.DE_SAMPLES for t in F.TIPOS for i in range(60) for av in (10, 50, 100)), "sin pedirlos, ninguna seed los usa")
+    todo &= ok(all(p["osc"] == "scan" or p["v"]["wave"] <= 88 and all(x["p"] != "wave" or max(x["de"], x["a"]) <= 88 for x in p["mueve"]) for _t, p in ps), "nunca parte en el final del sample, donde no queda nada")
+    g = F.validar({"osc": "cloud", "smp": 12})
+    orden = [n for n, _v in F.pares(g)]
+    todo &= ok(dict(map(tuple, F.pares(g)))[9] == 11 * 258 and orden.index(9) == orden.index(0) + 1 and 9 not in dict(map(tuple, F.pares(base))), "el sample se elige justo después del oscilador (lugar 12 = 2838, como en el firmware 5.0 emulado); la síntesis no manda nada nuevo")
+    c = F.generar("lead", "OTRA", 80, g, ["osc"], samples=True)
+    todo &= ok((c["osc"], c["smp"]) == ("cloud", 12) and F.mutar(g, "M", 60)["smp"] == 12, "el candado del oscilador y «Mutar» conservan el sample")
+
     print("Movimiento, percusión y FX")
     x = {"p": "cut", "de": 20, "a": 80, "forma": "rampa", "compases": 1}
     todo &= ok(F.valor_mov(x, 0, 999) == 20 == F.valor_mov(x, C, 999) and F.valor_mov(x, C - 1, 999) > 75, "la rampa sube en el compás y vuelve justo en el uno")

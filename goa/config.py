@@ -7,7 +7,7 @@ import tomllib
 import json
 
 from . import fx_circuit
-from . import acidotd3, armonia, bajo, biblioteca, conjunto, dialogo, forma, fx, generador, generos, goapsy, lead, lead90, leadpsy, pads, raga
+from . import acidotd3, armonia, bajo, biblioteca, conjunto, dialogo, flautas, forma, fx, generador, generos, goapsy, lead, lead90, leadpsy, pads, raga
 from .escalas import ESCALAS, ESCALAS_COLOR, nombre_a_clase
 
 MAX_SECUENCIAS = 8
@@ -867,6 +867,11 @@ ESQUEMA_SECUENCIA = {
     "bib_tal_cual": (bool, False, None, None),  # «como viene»: sin mutación ni variaciones (la armonía sí lo mueve)
     "bib_desde": (int, 0, 0, 7),              # compás del clip donde empieza el tramo
     "bib_compases": (int, 0, 0, 8),           # compases del tramo (0 = el clip entero)
+    # Flautas (estilo «flauta», goa/flautas.py): frases de 8 compases que respiran.
+    "flauta_tipo": (str, flautas.TIPOS[0], None, flautas.TIPOS),
+    "flauta_escala": (str, flautas.ESCALAS[0], None, flautas.ESCALAS),      # Hijaz, o la escala del tema
+    "flauta_adornos": (float, 0.5, 0.0, 1.0),                    # notas de gracia y trinos
+    "flauta_deslices": (float, 0.4, 0.0, 1.0),                   # notas ligadas (el sinte desliza si tiene glide)
     # Ácido TD-3 (estilo «acidotd3», goa/acidotd3.py): línea de 303 por seed, o una madre que la seed varía.
     "atd3_madre": (str, "", None, ("", "maros") + tuple(m[0] for m in acidotd3.MADRES)),   # "" = línea nueva por seed
     "atd3_cambia": (float, 0.3, 0.0, 1.0),                       # con madre: cuánto se aleja (0 = tal cual)

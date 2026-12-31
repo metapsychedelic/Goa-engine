@@ -1,5 +1,10 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.311.0 (solo beta)** — **Los samples de la MicroFreak y cinco flautas.** Pedidos del usuario.
+  - **Sample, Scan, Cloud y Hit** en el módulo (`microfreak.GRANULARES`, `RECETAS_SAMPLES`): «Síntesis / Mis samples» en el panel, el sample se elige por nombre (`p.smp`, lugar 1-128; `SAMPLES` son los 24 del kit «Ritual», en orden; los audios no están en el repositorio) y siete parches de fábrica nuevos. Las recetas salen de lo medido en el firmware 5.0 emulado. Las seeds de «Síntesis» dan lo mismo que en la 0.310 (5.250 parches comparados).
+  - Elegir el sample: parámetro 9 = 258 × (lugar − 1). Comprobado en el emulador con los lugares 2 a 4; el 1 sale mudo ahí por una falla conocida del emulador (pierde la primera lectura). **Falta confirmarlo en la máquina.** Por CC no se puede elegir.
+  - **Estilo «Flauta»** (`goa/flautas.py`, `python3 -m pruebas.flautas`): encantador, bansuri, danza, llamado y semicorcheas; 8 compases, Adornos, Deslices, Hijaz o la escala del tema. Pantalla, Taller, Estudio y app. Los silencios son la respiración: van por diseño.
+  - No cambia nada de lo que ya sonaba. **Sin probar en la máquina.**
 - **0.310.0 (solo beta)** — **La MicroFreak y las transformaciones que cruzan el cambio de escena.** Pedidos del usuario.
   - **Módulo MicroFreak** (`goa/microfreak.py`, `goa/salida_freak.py`, panel `goa/web/freak.js`; `python3 -m pruebas.microfreak` y `pruebas.freak_pantalla`), aparte de la matriz de modulación. En «Una pantalla»: Sonido → «Suena en la MicroFreak» (`pista.freak`; no hace falta si su salida ya se llama así) abre la página MicroFreak: lead melódico, psicodélico, morph, ácido y percusión (trae su propio ritmo, escucha el beat), con seed aparte de la de la secuencia, aventura, candados, mutar y librería (`microfreak_parches.json`). El parche va en la secuencia (`secs[].freak` → `clip.freak`). También en el Taller y el Estudio de siempre.
   - **Rises y FX**: botón MF en «Cambios», bloque `mf`; la secuencia de la MicroFreak calla mientras suenan. Un rise termina siempre en el cambio de escena.

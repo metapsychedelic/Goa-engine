@@ -3,7 +3,7 @@
 // los bloques de rises y FX). Solo dibuja y cambia el parche; lo que suena lo calcula goa/microfreak.py.
 const Freak = (() => {
 let D = null, pidiendo = null, relojProbar = null;
-const HIST = {}, ABIERTO = {}, AVENTURA = {};
+const HIST = {}, ABIERTO = {}, AVENTURA = {}, FUENTE = {};
 const copia = (x) => JSON.parse(JSON.stringify(x));
 function el(tag, props = {}, hijos = []) {
   const n = document.createElement(tag);
@@ -38,6 +38,7 @@ const FORMAS = {sube: "Sube", baja: "Baja", arco: "Abre y cierra", vaiven: "Vaiv
 const MODOS = {larga: "Nota larga que sube", golpes: "Golpes que se aceleran", golpe: "Un golpe", caida: "Caída", escala: "Escalera"};
 const LARGOS = [[0, "toda la zona"], [0.25, "1 tiempo"], [0.5, "½ compás"], [1, "1 compás"], [2, "2 compases"], [4, "4 compases"], [8, "8 compases"], [12, "12 compases"], [16, "16 compases"], [32, "32 compases"]];
 const nivel = (a) => (a >= 95 ? "Locura total" : a >= 70 ? "Lejos" : a >= 40 ? "Normal" : a >= 20 ? "Cerca" : "Muy cerca");
+const conSamples = (p) => D.opciones.de_samples.includes(p.osc);
 const esFx = (p) => D.opciones.de_fx.includes(p.tipo);
 
 function estilo() {
@@ -76,7 +77,7 @@ async function generar(p, ctx, cambios) {
   try {
     const mismo = p && p.tipo === tipo;
     const r = await api("/api/microfreak/generar", cambios.mutar ? {patch: p, mutar: cambios.mutar, seed: seedNueva()}
-      : {tipo, seed: cambios.seed || seedNueva(), aventura, patch: mismo ? p : undefined, candados: mismo ? p.candados : []});
+      : {tipo, seed: cambios.seed || seedNueva(), aventura, patch: mismo ? p : undefined, candados: mismo ? p.candados : [], samples: FUENTE[ctx.clave] ?? !!(p && conSamples(p))});
     poner(r.patch, ctx, {recordar: p || undefined, ritmo: r.patch.tipo === "perc" && !mismo});
   } catch (e) { ctx.aviso(e.message, true); }
 }
@@ -100,7 +101,11 @@ function panel(p, ctx) {
   const rotAv = el("output", {textContent: nivel(av), style: {minWidth: "84px"}});
   const seedIn = el("input", {type: "text", value: p.seed || "", maxLength: 20, size: 11, "aria-label": "Seed del parche", placeholder: "a mano",
     onchange: (ev) => { const v = ev.target.value.trim(); if (v && v !== p.seed) generar(p, ctx, {seed: v}); }});
+  const deSamples = FUENTE[ctx.clave] ?? conSamples(p);
+  const fuente = (v) => { FUENTE[ctx.clave] = v; if (v !== conSamples(p) && p.candados.some((g) => g === "osc" || g === "timbre")) { delete FUENTE[ctx.clave]; ctx.aviso("El oscilador o el timbre tienen candado: ábrelo primero", true); return; } if (v !== conSamples(p)) generar(p, ctx, {}); else ctx.pintar(); };
   const filaSeed = el("div", {className: "fk-f"}, [
+    boton("Síntesis", () => fuente(false), {"aria-pressed": deSamples ? "false" : "true", title: "El sonido sale de los osciladores de la MicroFreak"}),
+    boton("Mis samples", () => fuente(true), {"aria-pressed": deSamples ? "true" : "false", title: "El sonido sale de los samples cargados en la MicroFreak, en granos (firmware 5)"}),
     boton("Otro sonido", () => generar(p, ctx, {}), {className: "p", title: "Una seed nueva para el parche. La secuencia no cambia"}),
     boton("↶", () => { const v = h.pop(); if (v) { ctx.cambio(v, {}); probar(v, ctx); } }, {disabled: !h.length, title: "Volver al parche anterior"}),
     el("label", {}, ["Seed ", seedIn]),
@@ -146,7 +151,7 @@ function panel(p, ctx) {
     for (const x of q.mueve) if (x.p === c) { x.de = Math.max(0, Math.min(100, x.de + d)); x.a = Math.max(0, Math.min(100, x.a + d)); } }));
   const op = (c, rot) => el("label", {className: "fk-c"}, [el("span", {textContent: rot}), sel(p.v[c], O.opciones[c].map((n, i) => [i, n]), (v) => cambiar((q) => { q.v[c] = +v; }), rot)]);
   const cs = (...x) => el("div", {className: "fk-cs"}, x);
-  const osc = oscDe(p.osc), perillas = osc[2], esTabla = p.osc === "wu";
+  const osc = oscDe(p.osc), perillas = osc[2], esTabla = p.osc === "wu", esSample = conSamples(p);
   const tabla = Math.max(1, Math.min(16, Math.round(p.v.wave / 100 * 16 + 0.5)));
 
   const matriz = el("div", {style: {overflowX: "auto", marginTop: "8px"}}, [el("table", {}, [
@@ -197,7 +202,8 @@ function panel(p, ctx) {
       (v) => api("/api/microfreak/ajustes", {via: v}).then((r) => { D.ajustes = r.ajustes; D.estado = r.estado; probar(p, ctx, true); ctx.pintar(); }).catch((e) => ctx.aviso(e.message, true)), "Cómo se envía")]),
     boton("Revisar conexión", () => api("/api/microfreak").then((d) => { D = d; ctx.aviso(d.estado.error ? d.estado.error : d.estado.conectada ? `MicroFreak conectada${d.estado.puerto ? ": " + d.estado.puerto : ""}` : "Todavía no se le ha enviado nada: aprieta «Cargar en el sinte»", !!d.estado.error); ctx.pintar(); }).catch((e) => ctx.aviso(e.message, true)))]);
   return el("div", {className: "fk"}, [filaTipos, filaSeed, filaLibreria(p), ...propios,
-    grupo("osc", cs(el("label", {className: "fk-c"}, [el("span", {textContent: "Oscilador"}), sel(p.osc, O.osc.map(([k, n]) => [k, n]), (v) => cambiar((q) => { q.osc = v; }), "Oscilador")]),
+    grupo("osc", cs(el("label", {className: "fk-c"}, [el("span", {textContent: "Oscilador"}), sel(p.osc, O.osc.map(([k, n]) => [k, n]), (v) => { FUENTE[ctx.clave] = O.de_samples.includes(v); cambiar((q) => { q.osc = v; if (O.de_samples.includes(v)) q.smp = q.smp || 1; else delete q.smp; }); }, "Oscilador")]),
+      esSample ? el("label", {className: "fk-c"}, [el("span", {textContent: "Sample"}), sel(p.smp, Array.from({length: O.lugares}, (_, i) => [i + 1, `${i + 1} · ${O.samples[i] || "lugar " + (i + 1)}`]), (v) => cambiar((q) => { q.smp = +v; }), "Sample")]) : null,
       esTabla ? el("label", {className: "fk-c"}, [el("span", {textContent: "Tabla"}), sel(tabla, Array.from({length: 16}, (_, i) => [i + 1, `Lugar ${i + 1}`]), (v) => cambiar((q) => { q.v.wave = (+v - 0.5) / 16 * 100; for (const x of q.mueve) if (x.p === "wave") x.on = false; }), "Tabla")]) : null), true),
     grupo("timbre", cs(esTabla ? null : ctl("wave", perillas[0]), ctl("timbre", perillas[1]), ctl("shape", perillas[2])), true),
     grupo("filtro", cs(op("filtro", "Tipo"), ctl("cut"), ctl("reso")), true),

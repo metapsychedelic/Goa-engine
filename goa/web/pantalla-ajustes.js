@@ -124,7 +124,7 @@ BAJO.vel_random = ["Fuerza al azar", .1, "%"]; BAJO.acentos = ["Acentos", .2, "%
 const PADS = {textura: ["Textura", "acordes", [["acordes", "Acordes"], ["nota", "Una nota"], ["raiz_acorde", "Raíz y acorde"]]], voces: ["Voces", 4, [2, 6]], apertura: ["Apertura", "abierta", [["cerrada", "Cerrada"], ["abierta", "Abierta"], ["amplia", "Amplia"]]], profundo: ["Pad grave", false, "si", "Voces juntas, una octava abajo"], drone: ["Nota pedal", false, "si", "Una nota que no se mueve debajo"],
   variacion: ["Acordes sorpresa", .15, "%", "Cuántas veces el pad cambia un acorde de la progresión por uno emparentado. En 0 toca siempre el que pusiste"], suspensiones: ["Suspensiones", .3, "%", "En cuántos cambios de acorde"], pulso: ["Pulso", 0, [[0, "Sostenido"], [1, "Cada paso"], [2, "Corcheas"], [4, "Negras"], [8, "Blancas"]]], ritmo: ["Forma del pulso", "euclides", [["euclides", "Repartido"], ["stabs", "Stabs"]], "", "pulso"], golpe: ["Largo del golpe", .35, "%", "", "pulso"],
   ataque: ["Al cambiar de acorde", "ligado", [["ligado", "Liga lo común"], ["reatacar", "Ataca todo"]]], rasgueo: ["Entrada escalonada", 1, [0, 24], "Pulsos entre voz y voz"], velocidad: ["Fuerza", 80, [1, 127]]};
-const cual = (r) => { const c = r.control || {}, e = r.estilo; return e === "clasico" ? "clasico/" + (c.figura || "auto") : e !== "psytrance" ? (["biblioteca", "acidotd3"].includes(e) ? "goapsy" : e) : c.figura === "melodia" ? "psytrance/lead" + ({noventa: "90", psy: "psy"}[c.lead_tipo] || "") : "psytrance/" + (c.figura || "auto"); };
+const cual = (r) => { const c = r.control || {}, e = r.estilo; return e === "clasico" ? "clasico/" + (c.figura || "auto") : e !== "psytrance" ? (["biblioteca", "acidotd3", "flauta"].includes(e) ? "goapsy" : e) : c.figura === "melodia" ? "psytrance/lead" + ({noventa: "90", psy: "psy"}[c.lead_tipo] || "") : "psytrance/" + (c.figura || "auto"); };
 const MEDIDAS = ["auto", "riff", "rafaga", "octavas", "mantra", "piano", "lead", "lead90", "leadpsy", "descenso"];
 // Estos bajos no dejan lugar para una nota fantasma mientras suenen completos: aparece al bajar la densidad o con «Silencios».
 const LLENOS = "rolling fullon chillgressive goa90_303 goa90_capas goa90_alta".split(" ");
@@ -148,7 +148,7 @@ const tipoDe = (f) => (["bajo", "pads", "otro"].includes(f.tipo) ? f.tipo : "sec
 // Al fijar sus notas, su escala propia y cómo se apoya en los acordes van con ellas (lo mismo que `obra.como_sigue`): suena igual.
 const colorDe = (q) => {
   if (q.fijo) { const {color, guiada, anticipa, manos} = q.fijo.contexto || {}; return {...(color ? {color} : {}), ...(guiada ? {guiada} : {}), ...(anticipa ? {anticipa} : {}), ...(manos ? {manos} : {})}; }
-  const c = q.r.control || {}, sigue = !escrita(q.r) && !["roll", "biblioteca", "goapsy", "psygoa", "acidotd3"].includes(q.r.estilo) && c.figura !== "melodia";
+  const c = q.r.control || {}, sigue = !escrita(q.r) && !["roll", "biblioteca", "goapsy", "psygoa", "acidotd3", "flauta"].includes(q.r.estilo) && c.figura !== "melodia";
   return {...(c.escala_color ? {color: c.escala_color} : {}), ...(sigue ? {guiada: true, ...(c.cierre ? {} : {anticipa: true})} : {})};
 };
 const fijo = (q) => !!q.fijo && !U.sel;

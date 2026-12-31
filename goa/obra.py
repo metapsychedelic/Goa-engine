@@ -338,7 +338,7 @@ def como_sigue(q, f, filas, manos):
     r = q["r"]
     c = r.get("control") or {}
     res = {"voz": [x["id"] for x in filas if x["tipo"] == "sec"].index(f["id"])} if f["tipo"] == "sec" else {}
-    if q.get("fijo") or _con_pasos(r) or r["estilo"] in ("roll", "biblioteca", "goapsy", "psygoa", "acidotd3") or c.get("figura") == "melodia":
+    if q.get("fijo") or _con_pasos(r) or r["estilo"] in ("roll", "biblioteca", "goapsy", "psygoa", "acidotd3", "flauta") or c.get("figura") == "melodia":
         return res
     # Una secuencia con su propio cierre ya decide dónde llega cada frase.
     return {**res, "guiada": True, **({} if c.get("cierre") else {"anticipa": True}), **({"manos": sorted(set(manos))} if manos else {})}
@@ -377,7 +377,7 @@ def ajustes_de(tipo, r, motor):
         a["operador_frase"] = a["fusas_frase"]
     if r["estilo"] not in FIGURAS:
         a.pop("figura", None)
-    if r["estilo"] in ("goapsy", "biblioteca", "psygoa", "acidotd3"):
+    if r["estilo"] in ("goapsy", "biblioteca", "psygoa", "acidotd3", "flauta"):
         for k in ("figura", "posicion", "gate", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"):
             a.pop(k, None)
     if r["estilo"] == "psygoa":
@@ -396,7 +396,7 @@ def _motor(pid, r):
     return "bajo" if tipo_de(pid) == "sec" and r["estilo"] == "goa90_alta" else pid
 
 
-SIN_VIDA = ("goapsy", "psygoa", "biblioteca", "acidotd3")      # traen su propia frase: no mutan ni tienen gestos
+SIN_VIDA = ("goapsy", "psygoa", "biblioteca", "acidotd3", "flauta")      # traen su propia frase: no mutan ni tienen gestos
 
 
 def avance_de(tipo, r, en):
@@ -446,7 +446,7 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None, avance=0):
         gate = (r.get("control") or {}).get("gate")
         gate = None if gate is None or abs(gate - 0.55) < 0.01 else gate
     aj["seed"] = r["seed"] or "1"
-    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None, avance), (dens, gate, genera != motor, r["seed"], r["estilo"] == "acidotd3")
+    return (estudio.de_fabrica(cfg, genera), genera, compases, None, aj, armonia, en_bloque, pid != "pads", None, lead if genera == "bajo" else None, avance), (dens, gate, genera != motor, r["seed"], r["estilo"] in ("acidotd3", "flauta"))
 
 
 def terminar(clip, compases, luego):
@@ -1013,7 +1013,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         k = _huella("j", taller.hcfg, [p for p, _ in ped], L, vin, casa, avance)
         if k not in _memo:
             r = calculo.ejecutar(estudio.capturar_juntas, cfg, [p for p, _ in ped], L, vin, taller.base(), avance)
-            _recuerda(k, {p["motor"]: terminar({**r[p["motor"]], "compases": L}, L, (None, g, False, p["ajustes"]["seed"], p["ajustes"].get("estilo") == "acidotd3")) for p, g in ped if p["motor"] in r})
+            _recuerda(k, {p["motor"]: terminar({**r[p["motor"]], "compases": L}, L, (None, g, False, p["ajustes"]["seed"], p["ajustes"].get("estilo") in ("acidotd3", "flauta"))) for p, g in ped if p["motor"] in r})
         return _memo[k]
 
     hechas, crudas, a_mano, filtros = {}, [], {}, {}

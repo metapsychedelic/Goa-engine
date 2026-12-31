@@ -2341,7 +2341,7 @@ def crear_servidor(ctx, puerto):
                         clip["motor"] = motor_id
                 clip["notas"] = estudio.exacto(clip["notas"], clip.get("compases", compases),
                                                None if dens is None else float(dens), None if largo_nota is None else float(largo_nota), seed,
-                                               clip.get("frase", 0), ajustes.get("estilo") == "acidotd3")
+                                               clip.get("frase", 0), ajustes.get("estilo") in ("acidotd3", "flauta"))
                 clip["gen"] = {"motor": motor_id, "ajustes": dict(ajustes_pedidos, seed=seed)}
                 if ajustes.get("estilo") == "goapsy" and motor_id.startswith("sec"):
                     salida = cfg["secuencia"][int(motor_id[3:])]["salida"]
@@ -2764,7 +2764,7 @@ def crear_servidor(ctx, puerto):
                 dens, gate, seed = extra[m]
                 aj = next(p["ajustes"] for p in pedidos if p["motor"] == m)
                 notas = estudio.exacto(r["notas"], compases, None if dens is None else float(dens), None if gate is None else float(gate), seed, r.get("frase", 0),
-                                       aj.get("estilo") == "acidotd3")
+                                       aj.get("estilo") in ("acidotd3", "flauta"))
                 out[m] = {"seed": seed, "notas": notas, "compartido": r["compartido"], "contexto": r.get("contexto")}
                 if aj.get("estilo") == "goapsy" and m.startswith("sec"):
                     out[m]["modula"] = goapsy.modula(seed, aj, cfg["secuencia"][int(m[3:])]["salida"])
@@ -2997,7 +2997,7 @@ def crear_servidor(ctx, puerto):
                 p = microfreak.mutar(base, seed, datos.get("mutar"))
             else:
                 candados = [c for c in datos.get("candados") or [] if c in microfreak.GRUPOS] if isinstance(datos.get("candados"), list) else []
-                p = microfreak.generar(str(datos.get("tipo") or "lead"), seed, datos.get("aventura", 50), base, candados)
+                p = microfreak.generar(str(datos.get("tipo") or "lead"), seed, datos.get("aventura", 50), base, candados, datos.get("samples") is True)
             self._json({"patch": p})
 
         def _freak_probar(self, datos):

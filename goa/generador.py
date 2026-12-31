@@ -43,7 +43,7 @@ TRANSICIONES_ACIDO = {
 }
 
 ESTILOS = ("rolling", "galope", "arpegio3", "acido", "psy_chill", "euclidiano", "largas", "ambient", "clasico",
-           "psytrance", "roll", "marbles", "biblioteca", "psygoa", "goapsy", "acidotd3")
+           "psytrance", "roll", "marbles", "biblioteca", "psygoa", "goapsy", "acidotd3", "flauta")
 
 # Estilos que muestra cada género (el primero es el que pone al elegir el género).
 ESTILOS_POR_GENERO = {
@@ -1490,6 +1490,9 @@ def generar(seed, estilo="rolling", largo=16, pedal=0.5, clasico_opciones=None, 
     if estilo == "acidotd3":
         from . import acidotd3   # Ácido TD-3: líneas de 303 por seed o desde una madre (goa/acidotd3.py)
         return acidotd3.patron(seed, acidotd3.opciones(clasico_opciones or {}))
+    if estilo == "flauta":
+        from . import flautas    # frases de flauta que respiran (goa/flautas.py)
+        return flautas.patron(seed, flautas.opciones(clasico_opciones or {}))
     if estilo == "biblioteca":
         from . import biblioteca   # un loop de tus MIDIs (goa/biblioteca.py)
         return biblioteca.patron(seed, (clasico_opciones or {}).get("bib") or biblioteca.opciones({}))[0]

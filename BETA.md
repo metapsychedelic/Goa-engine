@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Samples de la MicroFreak y flautas (0.311)
+
+- [ ] Página MicroFreak → «Mis samples» → elige «1 · Canto agudo», después «12 · Bansuri» y «22 · Tambor de agua». ¿Suena el que dice? (Si está corrido, anotar cuál sonó.)
+- [ ] «Otro sonido» en lead, morph, ácido, percusión y en el botón MF: ¿cuáles sirven?
+- [ ] Librería → de fábrica: Flauta de nubes, Canto en la nube, Canto picado, Coro que se junta.
+- [ ] Secuencia → estilo Flauta, las cinco maneras. ¿Cuál se queda? ¿Muchos o pocos adornos?
+- [ ] Deslices: necesitan glide en el sinte.
+
 ## MicroFreak y cambios de escena (0.310)
 
 - [ ] MicroFreak por USB a la Raspberry. Secuencia → Sonido → «Suena en la MicroFreak» → página MicroFreak → Lead psicodélico → «Cargar en el sinte». ¿Cambia el sonido?

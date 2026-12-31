@@ -1081,7 +1081,7 @@ function zoomEn(factor, clientX) {
 const NOMBRES_ESTILO = {rolling: "Rolling", galope: "Galope", arpegio3: "Arpegio", acido: "Ácido", psy_chill: "Psy chill",
   euclidiano: "Euclidiano", largas: "Notas largas", ambient: "Ambient", clasico: "Goa clásico (figuras)", psytrance: "Psytrance (figuras)",
   marbles: "Marbles", fullon: "Full-on", offbeat: "Offbeat", saltado: "Saltado", chillgressive: "Chillgressive", sincopado: "Sincopado",
-  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", acidotd3: "Ácido TD-3", biblioteca: "Biblioteca (tus MIDIs)"};
+  trote: "Trote", zenon: "Zenonesque", dub: "Dub", sub: "Sub", goa90: "Goa 90 · du du dum", goa90_var: "Goa 90 · variado", goa90_mezcla: "Goa 90 · mezcla", goa90_lsd: "Goa 90 · ligado (LSD)", goa90_303: "Goa 90 · línea 303", goa90_capas: "Goa 90 · dos capas", goa90_grave: "Goa 90 · capa grave", goa90_alta: "Goa 90 · capa alta", psygoa: "PsyGoaEngine (Gemini)", goapsy: "Goa to Psytrance", acidotd3: "Ácido TD-3", flauta: "Flautas", biblioteca: "Biblioteca (tus MIDIs)"};
 const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "Todos los pasos", desplazado: "Desplazado"};
 // Densidad = fraseo (goa/fraseo.py): 100 % es la línea completa; al bajar se abren aires, no caen notas sueltas.
 const TXT_DENSIDAD = (v) => `${Math.round(v * 100)} % · ${v >= 0.98 ? "línea completa" : v >= 0.85 ? "respiros" : v >= 0.65 ? "pregunta y respuesta" : v >= 0.4 ? "frases con espacio" : "solo motivos"}`;
@@ -1144,12 +1144,12 @@ function pintarGenerar(cont, obj) {
     cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO), ...controlesPsygoa(aj, set, sel, grupo, repintar),
       sel("Octava", "octava", octavas, nombresOct),
       el("p", {className: "es-ayuda", textContent: "Con «Escala: la del tema» las notas siguen la escala y la armonía de Yantra (como las demás secuencias); con «la del original», las alturas tal cual, transpuestas a la tónica del tramo. Ritmo, largos y slides son siempre los del original. El clip empieza donde empieza el loop; si el loop es más corto que el clip, se repite. Hace falta Node en la Raspberry. La curva de filtro (CC74/71) del original no va en los clips."}));
-  } else if (tipo === "secuencia" && ["goapsy", "biblioteca", "acidotd3"].includes(aj.estilo) && !G.todo) {
+  } else if (tipo === "secuencia" && ["goapsy", "biblioteca", "acidotd3", "flauta"].includes(aj.estilo) && !G.todo) {
     cont.append(sel("Estilo", "estilo", (op.secuencia || {}).estilo || [], NOMBRES_ESTILO),
-      ...(aj.estilo === "acidotd3" ? controlesAcidoTd3(aj, sel, rango, repintar) : (aj.estilo === "goapsy" ? controlesGoapsy : controlesBiblioteca)(aj, sel, repintar)),
+      ...(aj.estilo === "flauta" ? controlesFlauta(aj, sel, rango) : aj.estilo === "acidotd3" ? controlesAcidoTd3(aj, sel, rango, repintar) : (aj.estilo === "goapsy" ? controlesGoapsy : controlesBiblioteca)(aj, sel, repintar)),
       sel("Velocidad", "pulso", [1, 2, 4], {1: "Completa", 2: "½", 4: "¼"}), sel("Octava", "octava", octavas, nombresOct),
       rango("Densidad", "densidad", 0, 1, 0.05, TXT_DENSIDAD), rango("Vida de la frase", "gestos", 0, 1, 0.05, TXT_VIDA),
-      el("p", {className: "es-ayuda", textContent: aj.estilo === "acidotd3" ? "Una línea de 303 de 8 compases con sus slides y acentos. Una madre es una de las que marcaste «Me gusta»; la seed la varía." : aj.estilo === "goapsy" ? "Una línea de tus packs y su variación: dura 8 compases y trae sus largos y su fuerza. El filtro queda en la modulación del clip (se oye al dejarlo en la pista)." : "Un clip de tus MIDIs en la escala del tema; si es más corto que el tramo, se repite."}));
+      el("p", {className: "es-ayuda", textContent: aj.estilo === "flauta" ? "Una frase de 8 compases que respira: se dice, se repite con otro final, sube y vuelve." : aj.estilo === "acidotd3" ? "Una línea de 303 de 8 compases con sus slides y acentos. Una madre es una de las que marcaste «Me gusta»; la seed la varía." : aj.estilo === "goapsy" ? "Una línea de tus packs y su variación: dura 8 compases y trae sus largos y su fuerza. El filtro queda en la modulación del clip (se oye al dejarlo en la pista)." : "Un clip de tus MIDIs en la escala del tema; si es más corto que el tramo, se repite."}));
   } else if (tipo === "secuencia") {
     const s = op.secuencia || {};
     const figuras = aj.estilo === "clasico" ? ["auto", ...(s.figura_clasico || [])] : aj.estilo === "psytrance" ? ["auto", ...(s.figura_psy || [])] : null;
@@ -1232,6 +1232,11 @@ function controlesGoapsy(aj, sel, repintar) {
     par("Nota más alta", "goapsy_techo", 24, [[12, "+1 octava"], [19, "+1 octava y quinta"], [24, "+2 octavas"], [36, "+3 octavas"]]),
     par("Escala", "goapsy_guia", "yantra", [["yantra", "La del tema (sigue la armonía de Yantra)"], ["original", "La del molde"]])];
 }
+function controlesFlauta(aj, sel, rango) {
+  const par = (...x) => selPares(sel, aj, ...x), pc = (v) => `${Math.round(v * 100)} %`; for (const [k, v] of [["flauta_adornos", .5], ["flauta_deslices", .4]]) if (aj[k] == null) aj[k] = v;
+  return [par("Cómo canta", "flauta_tipo", "encantador", [["encantador", "Encantador de serpientes"], ["bansuri", "Bansuri lenta, con deslices"], ["danza", "Flauta que baila"], ["llamado", "Llamado y respuesta"], ["semis", "En semicorcheas"]]),
+    par("Escala", "flauta_escala", "hijaz", [["hijaz", "Hijaz (la del encantador)"], ["tema", "La del tema (sigue la armonía)"]]), rango("Adornos", "flauta_adornos", 0, 1, 0.05, pc), rango("Deslices", "flauta_deslices", 0, 1, 0.05, pc)];
+}
 function controlesAcidoTd3(aj, sel, rango, repintar) {
   const d = listaE("/api/acidotd3", repintar), par = (...x) => selPares(sel, aj, ...x), pc = (v) => `${Math.round(v * 100)} %`;
   if (!d.madres) return [el("p", {className: "es-ayuda", textContent: "Cargando las madres…"})];
@@ -1313,7 +1318,7 @@ function ajustesGenerar(mid) {
     if (aj.psygoa_vincular !== false) { delete aj.psygoa_escala; delete aj.psygoa_macros; }
     return aj;
   }
-  if (tipo === "secuencia" && ["goapsy", "biblioteca", "acidotd3"].includes(aj.estilo) && !G.todo) {
+  if (tipo === "secuencia" && ["goapsy", "biblioteca", "acidotd3", "flauta"].includes(aj.estilo) && !G.todo) {
     for (const k of ["gate", "posicion", "raga", "fusas", "fusas_frase", "operadores", "operador_frase", "frase", "remate"]) delete aj[k];
     return aj;
   }
