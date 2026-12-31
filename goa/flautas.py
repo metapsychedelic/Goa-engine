@@ -28,6 +28,7 @@ TIPOS = ("encantador", "bansuri", "danza", "llamado", "semis")
 NOMBRES = {"encantador": "Encantador de serpientes", "bansuri": "Bansuri lenta, con deslices", "danza": "Flauta que baila",
            "llamado": "Llamado y respuesta", "semis": "Flauta en semicorcheas"}
 ESCALAS = ("hijaz", "tema")
+PARTE = {"tercera": 2, "quinta": 4, "octava": 7}      # «Parte desde»: en Hijaz lo pone la frase; en la escala del tema, el motor
 Q = 4                           # el grado de la quinta
 
 # Ritmos de dos compases, en semicorcheas; el negativo es aire.
@@ -53,6 +54,7 @@ def _num(cfg, k, d):
 def opciones(cfg):
     return {"tipo": cfg.get("flauta_tipo") if cfg.get("flauta_tipo") in TIPOS else TIPOS[0],
             "escala": cfg.get("flauta_escala") if cfg.get("flauta_escala") in ESCALAS else ESCALAS[0],
+            "parte": PARTE.get(cfg.get("relacion"), 0),
             "adornos": _num(cfg, "flauta_adornos", 0.5), "deslices": _num(cfg, "flauta_deslices", 0.4)}
 
 
@@ -160,7 +162,9 @@ def patron(seed, op):
     pasos = [_silencio() for _ in range(TOTAL)]
     escala = HIJAZ if op["escala"] == "hijaz" else FRIGIO      # «tema»: escrita en frigio y llevada, grado por grado, a la del tema
     guia = "original" if op["escala"] == "hijaz" else "yantra"
+    sube = op["parte"] if guia == "original" else 0
     for t, largo, g, v, desliza in notas(seed, op):
+        g += sube
         x = pasos[t // T]
         nota = RAIZ + _semis(g, escala)
         if "psygoa" not in x:

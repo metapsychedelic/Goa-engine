@@ -283,6 +283,8 @@ def _validar(datos, salidas_validas=None):
         pistas[-1]["mod"] = modulacion.validar(p.get("mod"))
         if p.get("freak"):
             pistas[-1]["freak"] = True      # esta pista suena en la MicroFreak (aunque salga por el dongle)
+        if p.get("comparte") and str(p["comparte"]) != pid:
+            pistas[-1]["comparte"] = str(p["comparte"])[:24]      # otra secuencia de la misma máquina: tocan por turnos (goa/obra.py)
         if pistas[-1]["tipo"] == "samples":
             slots = []
             for x in (p.get("slots") or [])[:MAX_SLOTS]:

@@ -2025,10 +2025,19 @@ def crear_servidor(ctx, puerto):
             cambios = datos.get("pistas") if isinstance(datos.get("pistas"), dict) else {}
             a["pistas"] = [{**p, **{k: v for k, v in (cambios.get(p["id"]) or {}).items() if k not in ("id", "tipo", "patches", "auto")}} for p in base["pistas"]]
             for x in (datos.get("sumar") or [])[:8]:         # una pista nueva: un motor, o los samples de la Raspberry
+                junto = None
+                if isinstance(x, dict):                      # {id, junto}: otra secuencia de la misma máquina, por turnos
+                    junto = next((p for p in a["pistas"] if p["id"] == x.get("junto")), None)
+                    x = str(x.get("id") or "")
                 if len(a["pistas"]) < 32 and not any(p["id"] == x for p in a["pistas"]):
                     m = next((m for m in estudio.motores_de(ctx.config, con_looper=True) if m[0] == x), ("samples", "Samples", "DAC", 1, "samples") if x == "samples" else None)
                     if m:
                         a["pistas"].append({"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4], "color": estudio.COLORES[len(a["pistas"]) % len(estudio.COLORES)], "nivel": 100})
+                        if junto:                            # va justo debajo de la primera, y suena donde ella
+                            nueva = a["pistas"].pop()
+                            nueva.update(comparte=junto["id"], salida=junto["salida"], canal=junto["canal"], **{k: junto[k] for k in ("freak",) if junto.get(k)})
+                            suyas = [i for i, p in enumerate(a["pistas"]) if p["id"] == junto["id"] or p.get("comparte") == junto["id"]]
+                            a["pistas"].insert(suyas[-1] + 1, nueva)
             a["pistas"] = [p for p in a["pistas"] if p["id"] not in (datos.get("quitar") or [])]
             for k in ("energia_suena", "loop", "aprender", "filtro_bajo", "filtro_bajo_cc", "filtro_bajo_reposo"):
                 if k in datos:

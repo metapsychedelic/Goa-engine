@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Bloques y dos secuencias por máquina (0.312)
+
+- [ ] Una secuencia → fila «Bloques»: ✂ y toca a la mitad; borra el primer trozo con Supr. ¿Entra a mitad de escena?
+- [ ] Arrastra un trozo, tira de sus bordes, cópialo con Ctrl. Con Shift va de a un paso.
+- [ ] Lo mismo en la línea de tiempo de arriba (tecla F: en grande).
+- [ ] «+2.ª» en la secuencia del FM-1: ponle otro patch. ¿Cambia el sonido a tiempo en cada turno, también al volver?
+- [ ] ¿Se corta bien la cola de la primera cuando entra la segunda?
+
 ## Samples de la MicroFreak y flautas (0.311)
 
 - [ ] Página MicroFreak → «Mis samples» → elige «1 · Canto agudo», después «12 · Bansuri» y «22 · Tambor de agua». ¿Suena el que dice? (Si está corrido, anotar cuál sonó.)

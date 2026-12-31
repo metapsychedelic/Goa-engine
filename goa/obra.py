@@ -9,6 +9,9 @@ partes, armonía, transiciones, mezcla) se *compila* desde ahí con `compilar`, 
   obra = {version, casa: {tonica, escala}, arm: armonía base, filas: [...], escenas: [...], secs: {id: secuencia}}
   escena = {id, nombre, compases, tipo, energia, q: {fila: id de secuencia}, on: {fila: bool}, bl: [bloques], rel,
             madre, propias: [fila], ver: {act, l: {letra: {q, on, bl, compases}}}, fx, delay}
+  En una escena, una fila puede ir en bloques (`blo[fila]`: [{id, a, b, o}], en pasos): suena de `a` a `b` y ahí se oye
+  desde el paso `o` de su secuencia. Sin bloques suena en toda la escena. Son de la escena, no de la secuencia: cortarla
+  en una no la corta en las otras que la usan.
   secuencia = {r: receta, tm: [{id, a, b (pasos), r, ed}], ed: {paso: None | nota}, cu: {cc: [[pulso, valor]]}, …}
 
 Las notas se generan siempre en la tónica y la escala de `casa` y al sonar siguen la armonía (contexto del clip):
@@ -24,7 +27,7 @@ from collections import OrderedDict
 from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, microfreak, modulacion
 
 COMPAS, PASO = 96, 6
-MAX_ESCENAS, MAX_TRAMOS, MAX_ED = 64, 64, 4000
+MAX_ESCENAS, MAX_TRAMOS, MAX_ED, MAX_TROZOS = 64, 64, 4000, 128
 VOCES = ("igual", "calla", "medio", "stutter", "gate", "sube", "insiste", "arpegio", "entra_b", "agudos", "redoble", "redoble_bombo", "bombo")
 COLAS = ("", "remate", "eco", "sostiene", "reversa")
 BOMBOS, CAJAS = (36, 60), (38, 62)
@@ -97,6 +100,23 @@ def _ediciones(ed):
                 res[k][c] = _n(x[c], d, a, b)
         if x.get("g"):
             res[k]["g"] = 1                          # retoca una generada (al borrarla queda en silencio, no vuelve)
+    return res
+
+
+def _trozos(xs):
+    """Los bloques de una secuencia, limpios: en orden y sin encimarse (el que llega después parte donde termina el otro)."""
+    res, fin, ids = [], 0, set()
+    for x in sorted((x for x in (xs if isinstance(xs, list) else [])[:MAX_TROZOS] if isinstance(x, dict)), key=lambda x: _n(x.get("a"), 0, 0, 65536)):
+        a0, b, o = _n(x.get("a"), 0, 0, 65536), _n(x.get("b"), 0, 0, 65536), _n(x.get("o"), 0, 0, 65536)
+        a = max(a0, fin)
+        if b <= a:
+            continue
+        i = str(x.get("id") or f"z{len(res)}")[:16]
+        while i in ids:
+            i = f"z{len(res)}_{len(ids)}"
+        ids.add(i)
+        res.append({"id": i, "a": a, "b": b, "o": o + a - a0})
+        fin = b
     return res
 
 
@@ -202,7 +222,8 @@ def validar(o, pistas):
         q = {f: str(i)[:16] for f, i in (x.get("q") or {}).items() if f in ids and str(i)[:16] in crudas}
         for i in q.values():
             usadas[i] = max(usadas.get(i, 1), compases)
-        return {"q": q, "on": {f: bool(v) for f, v in (x.get("on") or {}).items() if f in ids}, "bl": _bloques(x.get("bl"), compases * 16)}
+        blo = {f: z for f, v in (x["blo"] if isinstance(x.get("blo"), dict) else {}).items() if f in ids and (z := _trozos(v))}
+        return {"q": q, "on": {f: bool(v) for f, v in (x.get("on") or {}).items() if f in ids}, "bl": _bloques(x.get("bl"), compases * 16), **({"blo": blo} if blo else {})}
 
     for e in [e for e in o["escenas"] if isinstance(e, dict)][:MAX_ESCENAS]:
         eid = str(e.get("id") or "")[:16] or f"e{len(escenas)}"
@@ -695,6 +716,85 @@ def tramos_de(q, compases):
     return res
 
 
+def bloques_en(obra, escena, fila):
+    """Los bloques de una fila en una escena; una hija usa los de su madre mientras no tenga los suyos ni otra secuencia."""
+    e, vistas = escena, set()
+    while fila not in (e.get("blo") or {}) and e.get("madre") and fila not in (e.get("propias") or []) and e["id"] not in vistas:
+        vistas.add(e["id"])
+        e = next((x for x in obra["escenas"] if x["id"] == e["madre"]), e)
+    return (e.get("blo") or {}).get(fila)
+
+
+def ventanas(blo, compases, tipo="", ocupado=()):
+    """[(a, b, o)] en pasos: dónde suena la secuencia y desde qué paso suyo. None si suena en toda la escena.
+    `ocupado`: [(a, b)] donde ya toca otra secuencia de la misma máquina. Los pads se cortan, pero sus acordes son los
+    de la armonía de ese lugar: no se corren."""
+    C = compases * 16
+    if not blo and not ocupado:
+        return None
+    vs = [(x["a"], min(x["b"], C), x["a"] if tipo == "pads" else x["o"] % C) for x in blo or [] if x["a"] < C] if blo else [(0, C, 0)]
+    for x, y in ocupado:
+        quedan = []
+        for a, b, o in vs:
+            if a < min(b, x):
+                quedan.append((a, min(b, x), o))
+            if max(a, y) < b:
+                quedan.append((max(a, y), b, (o + max(a, y) - a) % C))
+        vs = quedan
+    return vs
+
+
+def piezas(vs, compases):
+    """[(a, b, fin del bloque, corrimiento)] en pulsos: el paso `t` suena lo que la secuencia toca en `t + corrimiento`.
+    Un bloque que pasa del final de la secuencia sigue desde su comienzo."""
+    C, res = compases * 16, []
+    for a, b, o in vs:
+        x = a
+        while x < b:
+            y = min(b, x + C - o)
+            res.append((x * PASO, y * PASO, b * PASO, (o - x) * PASO))
+            x, o = y, 0
+    return res
+
+
+def colocar(notas, ps):
+    """Las notas de la secuencia puestas en sus bloques: solo lo que empieza dentro, cortado donde el bloque termina."""
+    return sorted([t - d, n, v, min(largo, fin - (t - d))] for a, b, fin, d in ps for t, n, v, largo in notas if a + d <= t < b + d)
+
+
+def _valor(pts, t):
+    antes = None
+    for x, v in pts:
+        if x >= t:
+            return v if antes is None or x == t else round(antes[1] + (v - antes[1]) * (t - antes[0]) / (x - antes[0]))
+        antes = (x, v)
+    return antes[1]
+
+
+def curva_en(pts, ps):
+    """Una curva puesta en los bloques: [[pulso, valor]], un tramo por pieza. Entre bloques queda quieta."""
+    res = []
+    for a, b, _fin, d in ps if pts else ():
+        suya = [[a, _valor(pts, a + d)]] + [[t - d, v] for t, v in pts if a + d < t < b + d - 1] + [[b - 1, _valor(pts, b + d - 1)]]
+        if res and res[-1][0] < a - 1:
+            res.append([a - 1, res[-1][1]])
+        res += suya
+    return res
+
+
+def tramos_puestos(q, compases, vs):
+    """Como `tramos_de`, pero en el lugar de la escena donde caen los bloques (en compases, con fracción)."""
+    if vs is None:
+        return tramos_de(q, compases)
+    res = []
+    for a, b, _fin, d in piezas(vs, compases):
+        for x, y, tm in tramos_de(q, compases):
+            x, y = max(a, x * COMPAS - d), min(b, y * COMPAS - d)
+            if x < y:
+                res.append((x / COMPAS, y / COMPAS, tm))
+    return res
+
+
 def expandir(q, compases, tipo, pide, crudas=False, casa=None, manos=None, filtros=None, grupo=None):
     """Una secuencia a lo largo de su escena. `pide(receta, compases, donde, avance)` da las notas de un trozo o None
     (`avance` solo en las vueltas que siguen cambiando, `avance_de`). `filtros`: ahí deja las curvas de filtro de los
@@ -1060,6 +1160,38 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     calladas = {}                                    # una madre apagada no suena, pero su pareja la sigue escuchando
     ton_casa = estudio._ton(casa["tonica"], casa["escala"])
 
+    vent = {}
+
+    def ventanas_de(e, fid):
+        """Dónde suena esa fila en la escena. Si comparte máquina con otra (`pista.comparte`), donde la otra toca, calla."""
+        if (e["id"], fid) in vent:
+            return vent[(e["id"], fid)]
+        i, on = secuencia_en(obra, e, fid)
+        q, ocupado = obra["secs"].get(i), []
+        grupo = (pistas.get(fid) or {}).get("comparte")
+        if grupo and q:
+            for g in filas:
+                if g["id"] == fid:
+                    break
+                if g["id"] == grupo or (pistas.get(g["id"]) or {}).get("comparte") == grupo:
+                    j, suena = secuencia_en(obra, e, g["id"])
+                    if suena and obra["secs"].get(j):
+                        otras = ventanas_de(e, g["id"])
+                        ocupado += [(0, e["compases"] * 16)] if otras is None else [(a_, b_) for a_, b_, _ in otras]
+        vent[(e["id"], fid)] = ventanas(bloques_en(obra, e, fid), e["compases"], tipos.get(fid, ""), sorted(ocupado)) if q else None
+        return vent[(e["id"], fid)]
+
+    def crudas_en(ids, ps):
+        """Las notas del editor donde suenan. Si un trozo se oye dos veces, la segunda va como repetida."""
+        res, vistas = [], set()
+        for a, b, _fin, d in ps:
+            for tm, i, t, *y in ids or []:
+                if a + d <= t < b + d:
+                    k = (tm, i, t)
+                    res.append([tm, i, t - d, *y[:-1], 1 if k in vistas else y[-1]])
+                    vistas.add(k)
+        return res
+
     def pasada():
         """Expande todo lo que ya tiene notas; lo que falta queda pedido."""
         falta = False
@@ -1076,6 +1208,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 q = obra["secs"].get(i)
                 if q is None or tipo == "looper" or not on and fid not in madres[e["id"]].values():
                     continue
+                vs = ventanas_de(e, fid)
+                ps = None if vs is None else piezas(vs, C)
                 con = madres[e["id"]].get(fid)
                 if con and (e["id"], con) not in hechas and (e["id"], con) not in calladas:
                     falta = True
@@ -1091,6 +1225,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                         # los nombres de los golpes llevan su máquina: «paso.c60»
                         dame = lambda r, L, _en, _av=0, d=d: (r.get("golpes") or {}).get(d) or []   # noqa: E731
                         notas, ids, _ = expandir(_drum(qd, d), C, "bat", dame, es_foco)
+                        if ps is not None:
+                            notas, ids = colocar(notas, ps), crudas_en(ids, ps)
                         res[d] = notas
                         if es_foco:
                             crudas.extend([x[0], _nombre(x[1], d), *x[2:]] for x in ids)
@@ -1119,6 +1255,9 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     if ff:
                         falta = True
                         continue
+                    if ps is not None:
+                        trozos = [(x, L, [n for a_, b_, fin_, _ in ps for n in ([t, k_, v, min(d, fin_ - x * COMPAS - t)] for t, k_, v, d in ns if a_ <= x * COMPAS + t < b_)], ctx) for x, L, ns, ctx in trozos]
+                        ids = crudas_en(ids, ps)
                     hechas[(e["id"], fid)] = {"trozos": trozos}
                     crudas.extend(ids)
                     continue
@@ -1149,6 +1288,11 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     corta = lambda r, L, en, _av=0, ns=todas: [[t - en * COMPAS, *y] for t, *y in ns if en * COMPAS <= t < (en + L) * COMPAS]   # noqa: E731
                     a_mano[(e["id"], fid)] = []
                     notas, ids, _ = expandir(_ya_puesta(q), C, tipo, corta, es_foco, None, a_mano[(e["id"], fid)])
+                if ps is not None:                       # en sus bloques: lo que oyen el bajo, las parejas y el editor
+                    notas, ids = colocar(notas, ps), crudas_en(ids, ps)
+                    a_mano[(e["id"], fid)] = [t - d for a_, b_, _, d in ps for t in a_mano[(e["id"], fid)] if a_ + d <= t < b_ + d]
+                    filtros[(e["id"], fid)] = [(max(a_, x * COMPAS - d) / COMPAS, min(b_, y * COMPAS - d) / COMPAS, [[t - d, v] for t, v in pts])
+                                               for a_, b_, _, d in ps for x, y, pts in filtros[(e["id"], fid)] if x * COMPAS - d < b_ and y * COMPAS - d > a_]
                 if not on:
                     calladas[(e["id"], fid)] = notas
                     continue
@@ -1175,11 +1319,11 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         ocupado = cc in q["cu"] or any(x.get("on") and x.get("cc") == cf for m in (q.get("modula"), pistas[f["id"]].get("mod")) for x in (m or {}).get("filas", []))
         if ocupado:
             return
-        fijos = [(x, y) for x, y, tm in tramos_de(q, C) if (mezclada(q["r"], tm["r"]) if tm else q["r"])["filtro"] is not None]
+        fijos = [(x, y) for x, y, tm in tramos_puestos(q, C, vent.get((e["id"], f["id"]))) if (mezclada(q["r"], tm["r"]) if tm else q["r"])["filtro"] is not None]
         for a_, b_, pts in filtros.get((e["id"], f["id"])) or []:
             if any(x < b_ and a_ < y for x, y in fijos):
                 continue
-            x, y = (ini + a_) * COMPAS, (ini + b_) * COMPAS
+            x, y = round((ini + a_) * COMPAS), round((ini + b_) * COMPAS)
             pts = [[ini * COMPAS + t, v] for t, v in pts]
             antes = [v for t, v in pts if t <= x]
             pts = [[x, antes[-1] if antes else pts[0][1]]] + [p for p in pts if x < p[0] < y]
@@ -1228,6 +1372,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             if q is None or not on:
                 continue
             pre = f"o{k}.{fid}"[:20]
+            vs = vent.get((e["id"], fid))
             if f["tipo"] == "looper":
                 regiones.append({"id": pre, "pista": fid, "slot": q["r"]["slot"], "desde": base, "pasos": C * 16})
                 continue
@@ -1267,11 +1412,22 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                     if m and not any(x.get("semilla") == goapsy.MARCA for x in (q.get("modula") or {}).get("filas", [])):
                         c["modula"] = {"maquina": m["maquina"], "filas": m["filas"] + (q.get("modula") or {}).get("filas", [])}
                 clips[cid] = c
-                regiones.append({"id": cid, "pista": pid, "clip": cid, "desde": base + desde * 16, "pasos": L * 16, "sigue": True})
+                if vs is None:
+                    regiones.append({"id": cid, "pista": pid, "clip": cid, "desde": base + desde * 16, "pasos": L * 16, "sigue": True})
+                for j_, (x, y, _o) in enumerate(vs or []):      # las notas del clip ya van en su lugar: cada bloque es una ventana
+                    x, y = max(x, desde * 16), min(y, (desde + L) * 16)
+                    if x < y:
+                        regiones.append({"id": f"{cid}~{j_}"[:24], "pista": pid, "clip": cid, "desde": base + x, "pasos": y - x, "recorte": x - desde * 16, "sigue": True})
 
             def curva(pid, cc, pts):
                 pts = [p for p in pts if p[0] < C * COMPAS]
-                if pts:
+                if pts and vs is not None:
+                    va = autos[pid].setdefault(cc, [])
+                    for t, v in curva_en(pts, piezas(vs, C)):
+                        if va and va[-1][0] < ini * COMPAS + t - 1 and va[-1][1] != v and va[-1][0] < ini * COMPAS:
+                            va.append([ini * COMPAS + t - 1, va[-1][1]])
+                        va.append([ini * COMPAS + t, v])
+                elif pts:
                     pts = ([[0, pts[0][1]]] if pts[0][0] else []) + pts
                     if pts[-1][0] < C * COMPAS - 1:
                         pts = pts + [[C * COMPAS - 1, pts[-1][1]]]
@@ -1300,13 +1456,17 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 clip(pre, fid, encima(h, despues if isinstance(despues, list) else [], False), C, ctx, 0, q["r"]["estilo"])
             # El sonido: patch y filtro de la escena, y los de cada tramo.
             cf, cr = cc_filtro(pistas[fid])
-            for x, y, tm in tramos_de(q, C):
+            for x, y, tm in tramos_puestos(q, C, vs):
                 r = mezclada(q["r"], tm["r"]) if tm else q["r"]
                 if r["patch"]:
-                    patches[fid].append([base + x * 16, r["patch"], ""])
+                    patches[fid].append([base + round(x * 16), r["patch"], ""])
                 for cc, v in ((cf, r["filtro"]), (cr, r["reso"])):
                     if v is not None and str(cc) not in q["cu"]:
-                        autos[fid].setdefault(str(cc), []).extend([[(ini + x) * COMPAS, v], [(ini + y) * COMPAS - 1, v]])
+                        va = autos[fid].setdefault(str(cc), [])
+                        t0 = round((ini + x) * COMPAS)
+                        if vs is not None and va and va[-1][0] < t0 - 1:
+                            va.append([t0 - 1, va[-1][1]])      # entre dos bloques queda quieto: no va subiendo de uno a otro
+                        va.extend([[t0, v], [round((ini + y) * COMPAS) - 1, v]])
             for cc, pts in q["cu"].items():
                 curva(fid, cc, pts)
             filtro_del_motor(e, f, q, cf, C, ini)
@@ -1315,7 +1475,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         soltar_filtro(autos[fid], suyos, ini * COMPAS)
     trans = [x for t in trans for x in con_silencio(t, pistas)]
     for i, p in pistas.items():
-        p["patches"] = _sin_repetir(patches[i])
+        comparten = p.get("comparte") or any(x.get("comparte") == i for x in pistas.values())
+        p["patches"] = sorted(patches[i]) if comparten else _sin_repetir(patches[i])      # otra secuencia pudo cambiarle el sonido
         p["auto"] = autos[i]
         if i == "pads":
             p["vivo"] = False
@@ -1473,6 +1634,9 @@ def lo_que_suena(tocador, obra, filas, pistas):
         x += e["compases"] * COMPAS
     res = {e["id"]: {} for e in obra["escenas"]}
     tiene = {(e["id"], f["id"]): (lambda s: bool(s[0] and s[1]))(secuencia_en(obra, e, f["id"])) for e in obra["escenas"] for f in filas}
+    zonas = {}
+    for r in (tocador.arreglo or {}).get("regiones") or []:
+        zonas.setdefault(r["pista"], []).append((r["desde"] * PASO, (r["desde"] + r["pasos"]) * PASO))
     k = 0
     for t in sorted(tocador.eventos):
         while k < len(bordes) and t >= bordes[k][1]:
@@ -1483,6 +1647,8 @@ def lo_que_suena(tocador, obra, filas, pistas):
         for s, c, n, v, d in tocador.eventos[t]:
             ds = dueno.get((s, c)) or ()
             q = next((y for y in ds if tiene.get((e["id"], y[0]))), ds[0] if ds else None)   # dos pistas en el mismo canal
+            if len(ds) > 1 and any(por_id.get(y[0], {}).get("comparte") for y in ds):        # por turnos: la que toca ahí
+                q = next((y for y in ds if any(a_ <= t < b_ for a_, b_ in zonas.get(y[0], ()))), q)
             if q:
                 res[e["id"]].setdefault(q[0], []).append([t - a, n + (128 if q[1] else 0), v, d])
     return res
@@ -1508,7 +1674,12 @@ def mapa(obra, arreglo, escena, fila, cfg):
     a = {k: arreglo[k] for k in ("tema", "armonia", "tonica", "partes")}
     a["pistas"] = [{**p, "mute": False, "solo": False, "fin": None, "sidechain": None, "mod": None, "patches": [], "auto": {}, "vivo": False}]
     a["clips"], a["regiones"] = {}, []
+    enteras = {}                                     # en bloques, el clip va por partes: aquí se mira completo
     for r in (r for r in arreglo["regiones"] if r["pista"] == fila and ini * 16 <= r["desde"] < (ini + C) * 16):
+        if "~" in r["id"]:
+            r = {**r, "id": r["clip"], "desde": r["desde"] - r.get("recorte", 0), "pasos": arreglo["clips"][r["clip"]]["compases"] * 16, "recorte": 0}
+        enteras.setdefault(r["id"], r)
+    for r in enteras.values():
         L = r["pasos"] // 16
         ctx = arreglo["clips"][r["clip"]].get("contexto")
         ctx = ctx and {**{k: v for k, v in ctx.items() if k not in ("guiada", "anticipa", "manos")}, "por_compas": True}

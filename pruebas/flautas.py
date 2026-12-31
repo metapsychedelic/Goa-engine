@@ -63,6 +63,8 @@ def motor():
     casa = min(m for (t, m), y in zip(on, n) if y[2] == 0)
     assert [t for t, _ in on] == [x[0] for x in n] and casa % 12 == 5
     assert [m - casa for _, m in on] == [flautas._semis(x[2], flautas.HIJAZ) for x in n], "Hijaz sobre la tónica del tema"
+    quinta = [m for t, x, m, _ in tocar(config(relacion="quinta")) if x == "note_on"]
+    assert [m - casa for m in quinta] == [flautas._semis(x[2] + 4, flautas.HIJAZ) for x in n], "«Parte desde la quinta» sube cuatro grados de Hijaz"
     menor = copy.deepcopy(config(flauta_escala="tema"))
     menor["musica"]["escala"] = "menor"
     assert {(m - casa) % 12 for t, x, m, _ in tocar(menor) if x == "note_on"} <= {0, 2, 3, 5, 7, 8, 10}, "con «La del tema», no se sale de su escala"

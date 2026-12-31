@@ -694,14 +694,19 @@ def aplicar(a, eventos, mensajes, pistas, hay_solo, tono_en):
     for p in pistas.values():
         if not es_freak(p) or not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo") != "notas":
             continue
+        otra = pistas.get(p.get("comparte"))
+        if otra and es_freak(otra) and not otra.get("mute") and (not hay_solo or otra.get("solo")):
+            continue                                        # va con la otra secuencia de la máquina, abajo
         dest = (p["salida"], p["canal"] - 1)
+        suyas = {p["id"]} | {i for i, x in pistas.items() if x.get("comparte") == p["id"] and not x.get("mute") and not (hay_solo and not x.get("solo"))}
         zonas = []                                          # (ini, fin, parche, recorte en pulsos)
-        for r in sorted((r for r in a.get("regiones") or [] if r["pista"] == p["id"] and not r.get("inactiva")), key=lambda r: r["desde"]):
+        for r in sorted((r for r in a.get("regiones") or [] if r["pista"] in suyas and not r.get("inactiva")), key=lambda r: r["desde"]):
             fk = (clips.get(r["clip"]) or {}).get("freak")
             if fk:
-                zonas.append((r["desde"] * PASO, (r["desde"] + r["pasos"]) * PASO, fk, 0))
+                zonas.append((r["desde"] * PASO, (r["desde"] + r["pasos"]) * PASO, fk, r.get("recorte", 0) * PASO if a.get("obra") else 0))
         if not zonas and not fx:
             continue
+        cortadas = {(z[0], z[3]) for z in zonas if z[3]}
         for b in fx:
             A, B = b["desde"] * PASO, b["hasta"] * PASO
             cortar(eventos, dest, A, B)
@@ -725,7 +730,8 @@ def aplicar(a, eventos, mensajes, pistas, hay_solo, tono_en):
         for k, (ini, fin, fk, rec) in enumerate(zonas):
             clave = json.dumps(fk, sort_keys=True)
             if clave != previo or ini != fin_previo:
-                poner(ini - ANTES, pares(fk))
+                # el parche de otra secuencia, a la mitad: parte donde va su movimiento
+                poner(ini - ANTES, en_curso(fk, rec) if (ini, rec) in cortadas else pares(fk))
             previo, fin_previo = clave, fin
             porpulso = {}
             notas = sorted((t - ini, e[3]) for t in eventos if ini <= t < fin for e in eventos[t] if (e[0], e[1]) == dest)
@@ -738,6 +744,12 @@ def aplicar(a, eventos, mensajes, pistas, hay_solo, tono_en):
             for t, d in porpulso.items():
                 if t < hasta:
                     poner(t, [[n, v] for n, v in d.items()])
+
+
+def en_curso(fk, rec):
+    """El parche entero, con lo que se mueve en el valor que lleva a los `rec` pulsos."""
+    v = {PARAMS[x["p"]][0]: crudo(valor_mov(x, rec, COMPAS)) for x in fk["mueve"] if x["on"] and x["compases"]}
+    return [[n, v.get(n, y)] for n, y in pares(fk)]
 
 
 def cortar(eventos, dest, a, b):

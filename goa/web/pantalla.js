@@ -53,7 +53,9 @@ function recetaNueva(f, x = {}) {
 const secNueva = (r) => ({r, tm: [], ed: {}, cu: {}, hist: [], lock: false});
 
 // ---- Tramos: compases con su propia receta encima de la de la pista ----
-const barras = () => (U.sel ? [U.sel[0], Math.min(U.sel[1], S().compases - 1)] : null);
+// Los compases elegidos, contados en la secuencia: si un bloque la corrió, no son los mismos que en la escena.
+const barras = () => (U.sel ? Trozos.aSec([U.sel[0], Math.min(U.sel[1], S().compases - 1)]) : null);
+const eligeTm = (x) => { const v = Trozos.aVista(x.a, x.b); U.sel = v && v[1] - v[0] >= 16 ? [Math.floor(v[0] / 16), Math.ceil(v[1] / 16) - 1] : null; };
 const tmSel = () => { const b = barras(), q = Q(); return b && q ? q.tm.find((x) => x.a === b[0] * 16 && x.b === (b[1] + 1) * 16) : null; };
 const mezclada = (r, x) => { const m = Object.assign({}, r, x); for (const k of ["control", "extra"]) m[k] = Object.assign({}, r[k], x[k]); return m; };
 const efe = () => { const q = Q(), b = barras(), t = b && q.tm.find((x) => b[0] * 16 >= x.a && b[0] * 16 < x.b); return t ? mezclada(q.r, t.r) : q.r; };
@@ -137,12 +139,12 @@ function crea(r) {
   cambia(() => { const i = uid(); T.secs[i] = secNueva(r || recetaNueva(f)); if (s.madre) s.propias = [...new Set([...(s.propias || []), f.id])]; s.q[f.id] = i; s.on[f.id] = true; });
 }
 function separar(e = S(), f = U.fila) {
-  cambia(() => { const i = uid(); T.secs[i] = cl(T.secs[sid(e, f)]); if (e.madre) e.propias = [...new Set([...(e.propias || []), f])]; e.q[f] = i; });
+  cambia(() => { const i = uid(); T.secs[i] = cl(T.secs[sid(e, f)]); const z = Trozos.propios(e, f); if (e.madre) e.propias = [...new Set([...(e.propias || []), f])]; e.q[f] = i; if (z) Trozos.pon(e, f, cl(z)); });
   di("Ahora es suya: lo que cambies aquí no toca las otras escenas.");
 }
 
 // ---- Cambios, deshacer y guardado ----
-const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec", "freak"];
+const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec", "freak", "comparte"];
 let atras = [], adelante = [], ultK = "", ultT = 0, servidor = null;
 const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena, fb: D.fb});
 function cambia(fn, k = "", callado) {
@@ -153,6 +155,7 @@ function cambia(fn, k = "", callado) {
   limpia(); if (!callado) todo(); guardar();
 }
 function limpia() {
+  Trozos.limpia();
   const u = new Set();
   for (const e of T.escenas) for (const x of [e, ...Object.values((e.ver || {}).l || {})]) for (const i of Object.values(x.q || {})) u.add(i);
   for (const k in T.secs) if (!u.has(k)) delete T.secs[k];
@@ -234,7 +237,8 @@ function escribe(t, suenaEn) {   // la nota que hay que escribir para que ahí s
 
 // ---- Lo hecho a mano ----
 // El trozo donde vive una nota: el patrón de la pista (se repite) o su tramo.
-function trozoEn(t) {
+function trozoEn(t) { const d = Trozos.corre(t), z = trozoDe(t + d); z.ini -= d; return z; }      // el lugar donde se oye
+function trozoDe(t) {
   const q = Q(), b = Math.floor(t / 96), x = q.tm.find((y) => b * 16 >= y.a && b * 16 < y.b);
   if (x) { const L = (x.b - x.a) / 16, P = x.r.comp ? Math.min(L, x.r.comp) : L, k = Math.floor((b - x.a / 16) / P); return {q, x, ed: x.ed = x.ed || {}, oct: x.r.oct ?? q.r.oct, ini: (x.a / 16 + k * P) * 96, largo: P * 96}; }
   const P = q.fijo ? q.fijo.compases : q.r.comp || S().compases;
@@ -264,7 +268,7 @@ function carriles(f = FI()) {
   return [...(f.c ? Controles.CIRCUIT.map(([n, k]) => [n.replace(/^Drum \d · /, ""), k, "c", k]) : []), ...(f.m ? Controles.SONIDOS.map(([n, k]) => [n, k + 128, "m", k]) : [])].filter(([, s, d, k]) => !(b.off[d] || []).includes(k) || hay.has(s));
 }
 const ALTO = (f) => { const m = movil() ? 74 : 32; if (!abierta(f)) return m; if (golpes()) return Math.max(3, carriles(f).length) * 24 + 48; return movil() ? 290 : lim(cabe() - (D.filas.length - 1) * 37, lim(cabe(), 130, 230), 460); };
-const cabe = () => $("centro").clientHeight - $("fijo").offsetHeight - 31;   // lo que le queda a la pista abierta con su fila de Tramos
+const cabe = () => $("centro").clientHeight - $("fijo").offsetHeight - 58;   // lo que le queda a la pista abierta con sus filas de Bloques y Tramos
 let rang = null;
 function rango() {
   if (G && rang) return rang;
@@ -307,7 +311,7 @@ function pintaRegla(s) {
 const brazo = (s) => { const b = U.br[s.id]; return b && b[0] < s.compases ? [b[0], Math.min(b[1], s.compases - 1)] : [0, s.compases - 1]; };
 function rejilla(g, X, h, px, t0, nt) { const p = px * 6, paso = p > 9 ? 1 : p > 2.2 ? 4 : 16; for (let k = Math.floor(t0 / 6 / paso) * paso; k <= (t0 + nt) / 6; k += paso) { g.fillStyle = k % 16 === 0 ? "#544d78" : k % 4 === 0 ? "#2f2a48" : "#1f1b34"; g.fillRect(X(k * 6), 0, 1, h); } }
 function zonas(g, X, h, q, s, ab) {
-  for (const x of q ? q.tm : []) { g.fillStyle = COL.tm; g.fillRect(X(x.a * 6) + 1, 0, X(x.b * 6) - X(x.a * 6) - 2, ab ? 2 : 3); g.globalAlpha = .5; g.fillRect(X(x.a * 6), 0, 1, h); g.fillRect(X(x.b * 6) - 1, 0, 1, h); g.globalAlpha = 1; }
+  for (const x of q ? q.tm : []) { const v = ab ? Trozos.aVista(x.a, x.b) : [x.a, x.b]; if (!v) continue; const [a, b] = v; g.fillStyle = COL.tm; g.fillRect(X(a * 6) + 1, 0, X(b * 6) - X(a * 6) - 2, ab ? 2 : 3); g.globalAlpha = .5; g.fillRect(X(a * 6), 0, 1, h); g.fillRect(X(b * 6) - 1, 0, 1, h); g.globalAlpha = 1; }
   for (const x of s.bl || []) if ("trmzvomf".includes(x.k) && x.on !== false) { g.fillStyle = COL[x.k] + (x.id === U.bl && U.que === "bloque" ? "30" : x.k === "tr" ? "18" : "0c"); g.fillRect(X(x.a * 6), 0, X(x.b * 6) - X(x.a * 6), h); }
 }
 function pintaFila(c, s, f) {
@@ -320,7 +324,7 @@ function pintaFila(c, s, f) {
   const o = golpesDe(f) ? [...new Set(ns.map((n) => n[1]))].sort((x, y) => x - y) : null, ph = Math.max(2, Math.min(4, (h - 10) / Math.max(1, o ? o.length : b - a + 1)));
   g.fillStyle = colorDe(f);
   for (const [t, n, v, d] of ns) { if (t + d < t0 || t > t0 + nt) continue; const y = o ? o.indexOf(n) / Math.max(1, o.length - 1) : 1 - (n - a) / Math.max(1, b - a); g.globalAlpha = .4 + .6 * v / 127; g.fillRect(X(t) + .5, 5 + y * (h - 10 - ph), Math.max(2, d * px - 1), ph); }
-  g.globalAlpha = 1; if (!suena(s, f.id)) { g.fillStyle = "#8a84a8"; g.fillText("Callada en esta escena", 10, h / 2 + 4); }
+  g.globalAlpha = 1; Trozos.sombra(g, X, h, s, f.id); if (!suena(s, f.id)) { g.fillStyle = "#8a84a8"; g.fillText("Callada en esta escena", 10, h / 2 + 4); }
   cursor(g, X, h, s);
 }
 const golpesDe = (f) => f.tipo === "bat" || f.tipo === "golpes";
@@ -329,7 +333,7 @@ function pintaRoll(c, s, f) {
   const [g, w, h] = CV(c), q = Q(), z = geo(c, f), {X, Y, ph, H, px, t0, nt} = z, listo = F && F.escena === s.id && F.fila === f.id;
   if (z.g) z.cs.forEach((x, k) => { g.fillStyle = k % 2 ? "#ffffff05" : "#ffffff0b"; g.fillRect(0, 2 + k * ph, w, ph - 1); });
   else for (let n = z.r.a; n <= z.r.b; n++) { const t = Math.max(0, U.b0) * 96, casa = mod(n - NOTA.indexOf(T.casa.tonica), 12) === 0; if (listo && enEscala(t, n)) { g.fillStyle = casa ? "#b9a6ff22" : "#ffffff0a"; g.fillRect(0, Y(n), w, ph - .5); } if (casa) { g.fillStyle = "#6f6894"; g.font = "11px sans-serif"; g.fillText(nota(n), 3, Y(n) + ph / 2 + 4); } }
-  rejilla(g, X, h, px, t0, nt); zonas(g, X, H, q, s, true);
+  rejilla(g, X, h, px, t0, nt); Trozos.sombra(g, X, H, s, f.id); zonas(g, X, H, q, s, true);
   if (U.sel) { g.fillStyle = "#b9a6ff14"; g.fillRect(X(U.sel[0] * 96), 0, (U.sel[1] - U.sel[0] + 1) * 96 * px, H); }
   const P = q.fijo ? q.fijo.compases : q.r.comp; if (P && P < s.compases) for (let b = P; b < s.compases; b += P) { if (q.tm.some((x) => b * 16 >= x.a && b * 16 < x.b)) continue; g.fillStyle = "#b9a6ff"; g.fillRect(X(b * 96) - 1, 0, 2, H); g.font = "13px sans-serif"; g.fillText("↻", X(b * 96) + 5, 14); }
   if (X(s.compases * 96) < w) { g.fillStyle = "#0b0a14"; g.fillRect(X(s.compases * 96) + 1, 0, w, h); }
@@ -348,7 +352,7 @@ function pintaRoll(c, s, f) {
   } else { g.fillStyle = col; for (const [t, n, v, d] of su) if (t + d >= t0 && t <= t0 + nt) { g.globalAlpha = .6 * (.4 + .6 * v / 127); caja(t, n, d, true); } }
   g.globalAlpha = 1; g.fillStyle = "#0b0a14"; g.fillRect(0, H, w, LANE); g.fillStyle = "#443e63"; g.fillRect(0, H, w, 1);
   if (U.carril === "fuerza") for (const n of listo ? NE : []) { if (n.t < t0 || n.t > t0 + nt) continue; g.fillStyle = n.h ? "#f2b866" : col; const a = n.v / 127 * (LANE - 6); g.fillRect(X(n.t) + .5, h - a, Math.max(2, Math.min(px * 6 - 1, 8)), a); }
-  else { const pts = curvaDe(); g.strokeStyle = COL.mz; g.lineWidth = 2; g.beginPath(); if (pts.length) { g.moveTo(0, h - 4 - valorCurva(pts, t0) / 127 * (LANE - 8)); for (const [t, v] of pts) g.lineTo(X(t), h - 4 - v / 127 * (LANE - 8)); g.lineTo(w, h - 4 - valorCurva(pts, t0 + nt) / 127 * (LANE - 8)); } g.stroke(); }
+  else { const pts = curvaDe(); g.strokeStyle = COL.mz; g.lineWidth = 2; g.beginPath(); if (pts.length && Trozos.hay()) { let va = false; for (let x = 0; x <= w; x += 3) { const t = t0 + x / px, y = h - 4 - valorCurva(pts, t + Trozos.corre(t)) / 127 * (LANE - 8); va ? g.lineTo(x, y) : g.moveTo(x, y); va = true; } } else if (pts.length) { g.moveTo(0, h - 4 - valorCurva(pts, t0) / 127 * (LANE - 8)); for (const [t, v] of pts) g.lineTo(X(t), h - 4 - v / 127 * (LANE - 8)); g.lineTo(w, h - 4 - valorCurva(pts, t0 + nt) / 127 * (LANE - 8)); } g.stroke(); }
   g.fillStyle = "#aea8c8"; g.font = '13px "IBM Plex Sans",sans-serif'; g.fillText(U.carril === "fuerza" ? "Fuerza" : curvaDe().length ? nombreCC(ccActual()) : `${nombreCC(ccActual())}: dibuja aquí su curva`, 6, H + 15);
   cursor(g, X, h, s);
 }
@@ -369,7 +373,7 @@ const opc = (l, v) => l.map((x) => { const [a, b] = Array.isArray(x) ? x : [x, x
 function todo() {
   if (!T) return;
   const fo = document.activeElement && document.activeElement.id, s = S(), sx = $("tira").scrollLeft, k = U.esc + U.fila + U.que;
-  if (U.nk !== k) { U.nk = k; U.notas = []; }
+  if (U.nk !== k) { U.nk = k; U.notas = []; if (!Trozos.vista().some((x) => x.id === U.blq)) U.blq = null; }
   U.vb = Math.min(U.vb, s.compases); U.b0 = lim(U.b0, 0, s.compases - U.vb); if (U.sel && U.sel[0] >= s.compases) U.sel = null; if (U.sel) U.sel[1] = Math.min(U.sel[1], s.compases - 1);
   $("undo").disabled = !atras.length; $("redo").disabled = !adelante.length; $("loop").ariaPressed = String(U.loop); for (const m of ["escena", "tema"]) $("m-" + m).ariaPressed = String(U.modo === m);
   $("b-tema").ariaPressed = String(U.que === "tema"); $("salida").value = U.sal;
@@ -405,9 +409,10 @@ const nomTm = (x, q = Q()) => (x.r.calla ? "Callado" : [seedCorta(x.r.seed || q.
 const nomB = (x) => Paneles.nombre(x), BL = (id = U.bl) => (S().bl || []).find((x) => x.id === id);
 const boton = (x, top) => el("button", {type: "button", className: `bq${(x.k ? x.id === U.bl && U.que === "bloque" : (tmSel() || {}).id === x.id) ? " sel" : ""}${x.on === false || (x.r || {}).calla ? " off" : ""}`, id: "b-" + x.id, data: {b: x.id}, style: {"--k": COL[x.k || "tm"], top: top + "px"}, title: `${x.k ? nomB(x) : nomTm(x)} · ${donB(x)}`}, [el("i", {className: "i"}), el("span", {textContent: x.k ? nomB(x) : nomTm(x)}), el("i", {className: "d"})]);
 function ubica() {
-  const L = (Q() || {}).tm || [], k = U.b0 + "|" + U.vb + "|" + L.map((x) => x.id + x.a + "-" + x.b); if (k === U.fs) return; U.fs = k; const a0 = U.b0 * 16, n = U.vb * 16;
-  for (const x of L) { const e = $("b-" + x.id); if (!e) continue; const l = (x.a - a0) / n * 100, w = (x.b - x.a) / n * 100; e.style.left = l + "%"; e.style.width = `calc(${w}% - 2px)`; e.children[1].style.marginLeft = l < 0 ? `${-l / w * 100}%` : ""; }
-  for (const l of document.querySelectorAll(".ln")) l.querySelector(".va").hidden = L.some((x) => x.b > a0 && x.a < a0 + n);
+  const L = (Q() || {}).tm || [], k = U.b0 + "|" + U.vb + "|" + L.map((x) => x.id + x.a + "-" + x.b) + JSON.stringify(Trozos.propios() || 0); if (k === U.fs) return; U.fs = k; const a0 = U.b0 * 16, n = U.vb * 16;
+  Trozos.ubica();
+  for (const x of L) { const e = $("b-" + x.id); if (!e) continue; const v = Trozos.aVista(x.a, x.b); e.hidden = !v; if (!v) continue; const l = (v[0] - a0) / n * 100, w = (v[1] - v[0]) / n * 100; e.style.left = l + "%"; e.style.width = `calc(${w}% - 2px)`; e.children[1].style.marginLeft = l < 0 ? `${-l / w * 100}%` : ""; }
+  for (const l of document.querySelectorAll(".ln[data-l=tm]")) l.querySelector(".va").hidden = L.some((x) => x.b > a0 && x.a < a0 + n);
 }
 // Dos del mismo tipo no se enciman: el nuevo recorta al que estaba.
 const sigueEn = (x, pasos) => { if ((x.k === "arm" || x.k === "ton") && pasos > 0) x.d.fase = (x.d.fase || 0) + pasos / 16; return x; };      // el trozo que sigue no parte de nuevo: sus acordes van donde iban
@@ -421,11 +426,12 @@ function nuevoB(k, a, b) {
   if (k === "mf" && !Freak.datos(() => nuevoB(k, a, b))) return;
   if (k === "mf" && !D.pistas.some(Paneles.esFreak)) return di("Primero di qué secuencia suena en la MicroFreak: elige su pista → Sonido → «Suena en la MicroFreak».", true);
   const s = S(), tot = s.compases * 16;
-  if (a == null) { const c = barras(), y = U.que === "bloque" && BL(); if (c) { a = c[0] * 16; b = (c[1] + 1) * 16; } else if (y && "trmzvomf".includes(y.k) && "trmzvomf".includes(k)) { a = y.a; b = y.b; } else { b = tot; a = k === "arm" || k === "ton" ? 0 : tot - Math.min(tot, k === "tr" ? 16 : k === "vo" || k === "mf" ? 64 : 128); } }
+  if (a == null) { const c = U.sel, y = U.que === "bloque" && BL(); if (c) { a = c[0] * 16; b = (c[1] + 1) * 16; } else if (y && "trmzvomf".includes(y.k) && "trmzvomf".includes(k)) { a = y.a; b = y.b; } else { b = tot; a = k === "arm" || k === "ton" ? 0 : tot - Math.min(tot, k === "tr" ? 16 : k === "vo" || k === "mf" ? 64 : 128); } }
   const x = Paneles.bloqueNuevo(k, a, b, s); cambia(() => { poneB(s, x); if (k === "arm") Paneles.sueltaTon(s, x); }, "", true); U.que = "bloque"; U.bl = x.id; todo();
 }
 function largoEscena(s, n) {
   const v = s.compases * 16, t = n * 16; s.compases = n;
+  for (const xs of Object.values(s.blo || {})) for (const x of xs) if (x.b === v && t > v) x.b = t;      // lo que llegaba al final sigue llegando
   s.bl = (s.bl || []).map((x) => { if (x.a === 0 && x.b === v) x.b = t; else if (x.b === v || x.b > t) { const w = Math.min(t, x.b - x.a); x.b = t; x.a = x.k === "arm" || x.k === "ton" ? Math.min(x.a, t - 16) : t - w; } return x; }).filter((x) => x.b > x.a && x.a >= 0);
 }
 
@@ -434,6 +440,7 @@ function filas(s) {
   const out = [];
   for (const f of D.filas) {
     const q = Q(s, f.id), ab = abierta(f), p = pistaDe(f), e = dueno(s, f.id), u = q ? usos(sid(s, f.id)).length : 0, sel = f.id === U.fila && U.que === "pista", mudas = f.pistas.map((i) => D.pistas.find((x) => x.id === i));
+    if (ab) out.push(Trozos.fila());
     if (ab && f.tipo !== "golpes") out.push(filaTramos(s, q));
     const cab = el("div", {className: "nom"}, [el("button", {type: "button", className: "n", id: "p-" + f.id, onclick: () => { U.fila = f.id; U.que = "pista"; todo(); }}, [el("b", {textContent: f.nombre}), el("span", {textContent: f.tipo === "bat" ? "Circuit + MC-101" : `${p.salida} · ${p.canal}`})]),
       q ? bt(suena(s, f.id) ? "●" : "○", () => cambia(() => { s.on[f.id] = !suena(s, f.id); }), {className: "mini", sel: suena(s, f.id), title: "Suena en esta escena", ariaLabel: `${f.nombre} suena en esta escena`, id: "on-" + f.id}) : "",
@@ -454,7 +461,7 @@ function filas(s) {
 // La pista abierta se ve entera al elegirla o al cambiar el alto del panel, carril de fuerza o curva incluido.
 function aLaVista() {
   const C = $("centro"), c = $("cv-" + U.fila), k = [U.esc, U.fila, C.clientHeight, c && c.offsetHeight].join(); if (movil() || !c || U.vk === k) return;
-  U.vk = k; const R = C.getBoundingClientRect(), a = R.top + $("fijo").offsetHeight, r = c.getBoundingClientRect(), y = r.top - 29;
+  U.vk = k; const R = C.getBoundingClientRect(), a = R.top + $("fijo").offsetHeight, r = c.getBoundingClientRect(), y = r.top - 56;
   if (r.bottom > R.top + C.clientHeight) C.scrollTop += Math.min(r.bottom - R.top - C.clientHeight, y - a); else if (y < a) C.scrollTop += y - a;
 }
 function filaTramos(s, q) {
@@ -464,7 +471,7 @@ function filaTramos(s, q) {
     el("select", {id: "rep", className: "mini", style: {width: movil() ? "26px" : "96px", minHeight: "21px", height: "21px", padding: "0 2px"}, ariaLabel: "Repartir en tramos", onchange: (ev) => reparte(ev.target.value)}, [el("option", {value: "", textContent: "Repartir…"}), ...[["s", "Otra seed cada"], ["e", "Otra seed y estilo cada"], ["ed", "Seed, estilo, densidad y largo cada"], ["ab", "Alternar A y B cada"]].map(([k, n]) => el("optgroup", {label: n}, cada.map((x) => el("option", {value: `${k}|${x}`, textContent: `${n} ${nl(x * 16)}`})))), q.tm.length ? el("option", {value: "no", textContent: "Quitar todos los tramos"}) : ""])]),
     el("div", {className: "ln", data: {l: "tm"}, style: {height: "26px"}}, [el("span", {className: "va", textContent: "Una sola seed en toda la escena. Arrastra aquí para dar otra a un tramo"}), ...q.tm.map((x) => boton(x, 2))])]);
 }
-function nuevoTm(a, b) { let x; const q = Q(); cambia(() => { x = hazTm(q, a, b, {seed: nueva()}); if (FI().tipo === "bat") { x.r.bat = cl(q.r.bat || Controles.beatNuevo()); oyeBajo(x.r.bat, a, b, true); Controles.ideaBeat(x.r.bat, (b - a) / 16, [q.r.bat]); beatTm(q, x); } }, "", true); U.sel = [a / 16, b / 16 - 1]; todo(); di("Tramo con su seed. Lo que muevas abajo cambia solo este tramo."); }
+function nuevoTm(a, b) { let x; const q = Q(); cambia(() => { x = hazTm(q, a, b, {seed: nueva()}); if (FI().tipo === "bat") { x.r.bat = cl(q.r.bat || Controles.beatNuevo()); oyeBajo(x.r.bat, a, b, true); Controles.ideaBeat(x.r.bat, (b - a) / 16, [q.r.bat]); beatTm(q, x); } }, "", true); eligeTm(x); todo(); di("Tramo con su seed. Lo que muevas abajo cambia solo este tramo."); }
 // Al resortear, los tramos que comparten seed (A y B) la siguen compartiendo.
 function dado(q, f) { const m = {}; for (const x of q.tm) { const k = x.r.seed || "·"; m[k] = m[k] || {seed: nueva()}; x.r.seed = m[k].seed; if (f.tipo === "bat") { delete x.r.lib; x.r.bat = x.r.bat || cl(q.r.bat); oyeBajo(x.r.bat, x.a, x.b, true); if (!m[k].seeds) { Controles.ideaBeat(x.r.bat, (x.b - x.a) / 16, [q.r.bat]); m[k].seeds = cl(x.r.bat.seeds); } x.r.bat.seeds = cl(m[k].seeds); beatTm(q, x); } } }
 function parte(f, q, a, z, w, m) {
@@ -489,6 +496,7 @@ const refrescaEd = (n) => { if (!golpes()) n.s = lleva(n.t, n.n); };
 function rollAbajo(ev, c) {
   const z = geo(c), [x, y] = px(ev, c), q = Q(); if (!F || F.fila !== U.fila || F.escena !== U.esc) return; const t = lim(z.t0 + x / z.px, 0, S().compases * 96 - 1), base = foto();
   if (y > z.H) { G = {q: U.carril === "fuerza" ? "fuerza" : "curva", c, base, toca: new Map(), cu: cl(curvaDe())}; return rollMueve(ev); }
+  if (U.tool === "cortar") { const g = ev.shiftKey || z.px * 6 > 9 ? 1 : z.px * 6 > 2.2 ? 4 : 16; return Trozos.cortar(lim(Math.round(t / 6 / g) * g, 0, S().compases * 16)); }
   if (U.tool === "borrar") { G = {q: "borrar", c, base, idos: []}; return rollMueve(ev); }
   if (U.tool === "contorno" && !z.g) { G = {q: "contorno", c, base, toca: new Map()}; return rollMueve(ev); }
   const n = notaEn(z, x, y);
@@ -508,7 +516,7 @@ function rollMueve(ev) {
   if (g.q === "borrar") { const n = notaEn(z, x, y); if (n) { g.idos.push(n); NE = NE.filter((w) => w !== n); } }
   if (g.q === "contorno") { const x0 = g.x1 ?? x, a = z.t0 + Math.min(x0, x) / z.px, b = z.t0 + Math.max(x0, x) / z.px; for (const n of NE) if (!n.rep && n.t + 3 >= a - 3 && n.t <= b + 3) { n.n = escribe(n.t, z.S(y)); refrescaEd(n); n.mueve = 1; g.toca.set(n, n.t); } g.x1 = x; }
   if (g.q === "fuerza") { const v = lim(Math.round((z.h - y) / (LANE - 6) * 127), 1, 127); for (const n of NE) if (!n.rep && Math.abs(z.X(n.t) + 3 - x) < Math.max(4, z.px * 3)) { n.v = v; g.toca.set(n, n.t); } }
-  if (g.q === "curva") { const v = lim(Math.round((z.h - 4 - y) / (LANE - 8) * 127), 0, 127), k = Math.round(t / 12) * 12, k0 = g.k0 ?? k; g.cu = g.cu.filter((p) => !(p[0] >= Math.min(k, k0) && p[0] <= Math.max(k, k0))); g.cu.push([Math.min(k, S().compases * 96 - 1), v]); if (g.k0 != null && g.k0 !== k) g.cu.push([g.k0, g.v0]); g.k0 = k; g.v0 = v; g.cu.sort((a, b) => a[0] - b[0]); curvas()[ccActual()] = g.cu; }
+  if (g.q === "curva") { const v = lim(Math.round((z.h - 4 - y) / (LANE - 8) * 127), 0, 127), salto = Trozos.corre(t), k = Math.round((t + salto) / 12) * 12; if (g.salto !== salto) { g.k0 = null; g.salto = salto; } const k0 = g.k0 ?? k; g.cu = g.cu.filter((p) => !(p[0] >= Math.min(k, k0) && p[0] <= Math.max(k, k0))); g.cu.push([Math.min(k, S().compases * 96 - 1), v]); if (g.k0 != null && g.k0 !== k) g.cu.push([g.k0, g.v0]); g.k0 = k; g.v0 = v; g.cu.sort((a, b) => a[0] - b[0]); curvas()[ccActual()] = g.cu; }
   pinta();
 }
 function suelta() {
@@ -539,14 +547,15 @@ $("regla").addEventListener("pointerdown", (ev) => {
   const k0 = bar(x, w), solo = U.sel && U.sel[0] === k0 && U.sel[1] === k0; U.sel = solo ? null : [k0, k0]; G = {q: "elige", mueve: (e2) => { const k = bar(px(e2, c)[0], w); U.sel = [Math.min(k0, k), Math.max(k0, k)]; pinta(); }}; pinta();
 });
 function franjaAbajo(ev, l, b) {
+  if (l.dataset.l === "blo") return Trozos.abajo(ev, l, b);
   if (ev.button) return; const k = l.dataset.l, w = l.getBoundingClientRect().width, s = S(), tot = s.compases * 16, fino = k === "cam" ? U.rej : 16, paso = (e2) => Math.round((U.b0 * 16 + px(e2, l)[0] / w * U.vb * 16) / fino) * fino, base = foto(); ev.preventDefault();
-  if (!b) { const a0 = lim(Math.floor((U.b0 * 16 + px(ev, l)[0] / w * U.vb * 16) / fino) * fino, 0, tot - fino); let r = null; G = {q: "bnuevo", mueve: (e2) => { const p = lim(paso(e2), 0, tot); r = p > a0 ? [a0, Math.max(a0 + fino, p)] : [p, a0 + fino]; }, fin: () => { if (!r) return; if (k === "tm") nuevoTm(...r); else nuevoB(k === "cam" ? "mz" : k, ...r); }}; return; }
+  if (!b) { const a0 = lim(Math.floor((U.b0 * 16 + px(ev, l)[0] / w * U.vb * 16) / fino) * fino, 0, tot - fino); let r = null; G = {q: "bnuevo", mueve: (e2) => { const p = lim(paso(e2), 0, tot); r = p > a0 ? [a0, Math.max(a0 + fino, p)] : [p, a0 + fino]; }, fin: () => { if (!r) return; if (k === "tm") { const [y, z] = Trozos.aSec([r[0] / 16, r[1] / 16 - 1]); nuevoTm(y * 16, (z + 1) * 16); } else nuevoB(k === "cam" ? "mz" : k, ...r); }}; return; }
   const deTm = k === "tm", x = deTm ? Q().tm.find((y) => y.id === b.dataset.b) : BL(b.dataset.b); if (!x) return; const o = {a: x.a, b: x.b}, p0 = paso(ev), que = ev.target.className === "i" ? "a" : ev.target.className === "d" ? "b" : "m"; let movio = false;
   G = {q: "bloque", mueve: (e2) => { const d = paso(e2) - p0; if (!d && !movio) return; movio = true; if (que === "a") x.a = lim(o.a + d, 0, x.b - fino); else if (que === "b") x.b = lim(o.b + d, x.a + fino, tot); else { const n = lim(d, -o.a, tot - o.b); x.a = o.a + n; x.b = o.b + n; } ubica(); pinta(); },
     fin: () => {
-      if (!movio) { if (deTm) { const ya = tmSel() && tmSel().id === x.id; U.sel = ya ? null : [x.a / 16, x.b / 16 - 1]; } else { U.que = "bloque"; U.bl = x.id; } return todo(); }
+      if (!movio) { if (deTm) { const ya = tmSel() && tmSel().id === x.id; if (ya) U.sel = null; else eligeTm(x); } else { U.que = "bloque"; U.bl = x.id; } return todo(); }
       const f = {a: x.a, b: x.b}; T = JSON.parse(base).T;
-      cambia(() => { if (deTm) { const q = Q(), y = q.tm.find((z) => z.id === x.id); if (que === "a") y.ed = f.a > y.a ? recortaEd(y.ed, f.a - y.a, 1e6) : Object.fromEntries(Object.entries(y.ed || {}).map(([i, v]) => [i.replace(/^\d+/, parseInt(i) + y.a - f.a), v && Object.assign({}, v, {t: v.t + (y.a - f.a) * 6})])); Object.assign(y, f); if (y.r.bat) beatTm(q, y); pisa(q, y); U.sel = [f.a / 16, f.b / 16 - 1]; } else { const y = BL(x.id); Object.assign(y, f); poneB(S(), y); U.que = "bloque"; U.bl = y.id; } });
+      cambia(() => { if (deTm) { const q = Q(), y = q.tm.find((z) => z.id === x.id); if (que === "a") y.ed = f.a > y.a ? recortaEd(y.ed, f.a - y.a, 1e6) : Object.fromEntries(Object.entries(y.ed || {}).map(([i, v]) => [i.replace(/^\d+/, parseInt(i) + y.a - f.a), v && Object.assign({}, v, {t: v.t + (y.a - f.a) * 6})])); Object.assign(y, f); if (y.r.bat) beatTm(q, y); pisa(q, y); eligeTm(y); } else { const y = BL(x.id); Object.assign(y, f); poneB(S(), y); U.que = "bloque"; U.bl = y.id; } });
     }};
 }
 function sueltaEscena(g) { if (!g.va) return; g.c.classList.remove("lleva"); g.c.style.transform = ""; const cs = [...document.querySelectorAll(".es")]; let j = cs.findIndex((c) => { const r = c.getBoundingClientRect(); return g.x < r.left + r.width / 2; }); if (j < 0) j = cs.length; if (j > g.i) j--; addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, {capture: true, once: true}); setTimeout(() => dispatchEvent(new Event("nada")), 0); if (j !== g.i) cambia(() => { const [e] = T.escenas.splice(g.i, 1); T.escenas.splice(j, 0, e); }); else todo(); }
@@ -558,10 +567,11 @@ addEventListener("resize", () => { clearTimeout(U.rz); U.rz = setTimeout(todo, 1
 addEventListener("keydown", (ev) => {
   if (!T || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName) && !(ev.target.type === "range") || $("hoja").open) return; const k = ev.key.toLowerCase();
   if ((ev.ctrlKey || ev.metaKey) && k === "z") { ev.preventDefault(); return ev.shiftKey ? vuelve(adelante, atras) : vuelve(atras, adelante); }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && Trozos.tecla(ev, k)) return;
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (k === " ") { ev.preventDefault(); $("play").click(); } else if (k === "l") $("loop").click(); else if (k === "g") otraSeed(); else if (k === "t") nuevoB("tr"); else if (k === "f") Linea.grande(); else if (k === "+" || k === "-") Linea.zoom(k === "+" ? 1.6 : 1 / 1.6);
-  else if (k === "escape") { if (U.notas.length) U.notas = []; else if (U.sel) U.sel = null; else if (U.que !== "pista") U.que = "pista"; else U.grande = false; todo(); }
-  else if (k === "delete" || k === "backspace") { ev.preventDefault(); const n = elegidas(); if (n.length) cambia(() => { n.forEach(quitaEd); U.notas = []; }); else if (U.que === "bloque") cambia(() => { S().bl = S().bl.filter((x) => x.id !== U.bl); U.que = "pista"; }); else if (tmSel()) cambia(() => { const q = Q(), t = tmSel(); q.tm = q.tm.filter((x) => x !== t); U.sel = null; }); }
+  else if (k === "escape") { if (U.notas.length) U.notas = []; else if (U.tool === "cortar") U.tool = "nota"; else if (U.blq) U.blq = null; else if (U.sel) U.sel = null; else if (U.que !== "pista") U.que = "pista"; else U.grande = false; todo(); }
+  else if (k === "delete" || k === "backspace") { ev.preventDefault(); const n = elegidas(); if (n.length) cambia(() => { n.forEach(quitaEd); U.notas = []; }); else if (U.que === "bloque") cambia(() => { S().bl = S().bl.filter((x) => x.id !== U.bl); U.que = "pista"; }); else if (Trozos.elegido()) Trozos.borrar(); else if (tmSel()) cambia(() => { const q = Q(), t = tmSel(); q.tm = q.tm.filter((x) => x !== t); U.sel = null; }); }
 });
 const elegidas = () => NE.filter((n) => !n.rep && U.notas.includes(cn(n)));
 function pintaElegidas() { if (U.notas.length) { const hay = new Set(NE.map(cn)); U.notas = U.notas.filter((k) => hay.has(k)); } }

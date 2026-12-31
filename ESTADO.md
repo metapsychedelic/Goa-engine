@@ -1,5 +1,10 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.312.0 (solo beta)** — **Bloques: cortar y mover una secuencia dentro de la escena, y dos secuencias por turnos en la misma máquina.** Pedido del usuario («edición completa del bloque al estilo Ableton»).
+  - **Bloques** (`escena.blo[fila]` = [{id, a, b, o}] en pasos; `obra.ventanas`, `piezas`, `colocar`; pantalla en `goa/web/pantalla-bloques.js`; `python3 -m pruebas.bloques` y `pruebas.bloques_pantalla`). Fila «Bloques» sobre Tramos, y también arrastrando en la línea del tema: cortar (✂, Ctrl+E), mover, acortar de los dos lados, copiar (Ctrl al arrastrar, Ctrl+D, Ctrl+C y V), borrar (Supr), entera (⟷). Son de la escena: una secuencia enlazada no se corta en las otras.
+  - El borde izquierdo descubre o tapa: lo que suena no se corre. Un bloque movido toca lo suyo con la armonía de su nuevo lugar; los pads cortados tocan siempre los acordes de donde están. Notas a mano, tramos, curvas, patch y parche de la MicroFreak van con el bloque.
+  - **Por turnos** (`pista.comparte`): «+2.ª» o Sonido → «Otra secuencia aquí» agrega una pista en la misma máquina y canal, con su sonido. En la pantalla una recorta a la otra; al compilar, la de arriba manda. Cada bloque vuelve a mandar su patch.
+  - Un bloque no pasa a la escena de al lado. Sin bloques, nada cambia. **Sin probar en las máquinas.**
 - **0.311.0 (solo beta)** — **Los samples de la MicroFreak y cinco flautas.** Pedidos del usuario.
   - **Sample, Scan, Cloud y Hit** en el módulo (`microfreak.GRANULARES`, `RECETAS_SAMPLES`): «Síntesis / Mis samples» en el panel, el sample se elige por nombre (`p.smp`, lugar 1-128; `SAMPLES` son los 24 del kit «Ritual», en orden; los audios no están en el repositorio) y siete parches de fábrica nuevos. Las recetas salen de lo medido en el firmware 5.0 emulado. Las seeds de «Síntesis» dan lo mismo que en la 0.310 (5.250 parches comparados).
   - Elegir el sample: parámetro 9 = 258 × (lugar − 1). Comprobado en el emulador con los lugares 2 a 4; el 1 sale mudo ahí por una falla conocida del emulador (pierde la primera lectura). **Falta confirmarlo en la máquina.** Por CC no se puede elegir.

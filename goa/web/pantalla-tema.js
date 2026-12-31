@@ -122,9 +122,10 @@ function pinta_() {
   if (U.desde != null && !pos) { g.fillStyle = "#f2b866"; g.beginPath(); g.moveTo(X(U.desde) - 5, 2); g.lineTo(X(U.desde) + 6, 2); g.lineTo(X(U.desde) + .5, 11); g.fill(); }
   const p = pos && T.escenas.find((e) => e.id === pos.id), cur = p ? inicio(p) + pos.t / 96 : null; if (cur != null) { g.fillStyle = "#fff"; g.fillRect(X(cur), 0, 2, H); }
   if (U.plega || c2.clientHeight < 2 || W < 2) return;
-  const [q, W2, H2] = CV(c2), clave = [sc, w, W2, H2, U.esc, U.fila, devicePixelRatio, ...T.escenas.map((e) => e.id + e.compases + D.filas.map((f) => suena(e, f.id) ? 1 : 0).join(""))].join(), refs = T.escenas.flatMap((e) => D.filas.map((f) => V[`${e.id}|${f.id}`]));
+  const [q, W2, H2] = CV(c2), clave = [Trozos.huella(), sc, w, W2, H2, U.esc, U.fila, devicePixelRatio, ...T.escenas.map((e) => e.id + e.compases + D.filas.map((f) => suena(e, f.id) ? 1 : 0).join(""))].join(), refs = T.escenas.flatMap((e) => D.filas.map((f) => V[`${e.id}|${f.id}`]));
   if (!viejo || viejo.clave !== clave || refs.some((v, i) => v !== viejo.refs[i])) { dibujaNotas(X, w, W2, H2); viejo = {clave, refs}; }
   q.drawImage(copia, 0, 0, W2, H2); if (l) { q.fillStyle = "#b9a6ff14"; q.fillRect(X(l[0]), 0, (l[1] - l[0]) * w, H2); q.fillStyle = "#b9a6ff88"; q.fillRect(X(l[0]), 0, 1, H2); q.fillRect(X(l[1]) - 1, 0, 1, H2); }
+  const gu = Trozos.guia(); if (gu) { const i = D.filas.findIndex((f) => f.id === gu.f), a = alto(); q.fillStyle = "#b9a6ff55"; q.strokeStyle = "#fff"; q.lineWidth = 1.5; q.beginPath(); q.roundRect(X(gu.a / 16), i * a + 1, Math.max(3, (gu.b - gu.a) / 16 * w), a - 3, 3); q.fill(); q.stroke(); }
   if (cur != null) { q.fillStyle = "#ffffffcc"; q.fillRect(X(cur), 0, 1.5, H2); }
 }
 function dibujaNotas(X, w, W, H) {
@@ -135,7 +136,7 @@ function dibujaNotas(X, w, W, H) {
     D.filas.forEach((f, i) => {
       const y = i * ALTO, q = Q(e, f.id), on = q && suena(e, f.id), aq = e.id === U.esc && f.id === U.fila; g.globalAlpha = 1; g.fillStyle = "#12101f"; g.fillRect(x, y, n - 1, ALTO - 1);
       if (w > 26) for (let b = 1; b < e.compases; b++) { g.fillStyle = b % 4 ? "#1f1b34" : "#2f2a48"; g.fillRect(x + b * w, y, 1, ALTO - 1); }
-      if (q) { g.fillStyle = colorDe(f); g.globalAlpha = on ? .2 : .07; g.beginPath(); g.roundRect(x, y + .5, Math.max(1, n - 1), ALTO - 2, 3); g.fill(); g.globalAlpha = 1; if (f.tipo === "looper") { if (n > 40) { g.fillStyle = "#ece8f8"; g.font = "11px sans-serif"; g.fillText(`Slot ${q.r.slot}`, x + 5, y + 12); } } else { g.save(); g.beginPath(); g.rect(x, y, n - 1, ALTO); g.clip(); g.translate(x, 0); if (on) mini(g, n, ALTO - 3, e, f, y + 1, ALTO > 40 ? 3 : ALTO > 22 ? 2.2 : 1.6); g.restore(); } }
+      if (q) { g.fillStyle = colorDe(f); g.globalAlpha = on ? .2 : .07; for (const z of f.tipo === "looper" ? [{a: 0, b: e.compases * 16}] : Trozos.vista(e, f.id)) { g.beginPath(); g.roundRect(x + z.a / 16 * w, y + .5, Math.max(1, (z.b - z.a) / 16 * w - 1), ALTO - 2, 3); g.fill(); if (aq && z.id === U.blq) { g.globalAlpha = 1; g.strokeStyle = colorDe(f); g.lineWidth = 2; g.stroke(); g.globalAlpha = on ? .2 : .07; } } g.globalAlpha = 1; if (f.tipo === "looper") { if (n > 40) { g.fillStyle = "#ece8f8"; g.font = "11px sans-serif"; g.fillText(`Slot ${q.r.slot}`, x + 5, y + 12); } } else { g.save(); g.beginPath(); g.rect(x, y, n - 1, ALTO); g.clip(); g.translate(x, 0); if (on) mini(g, n, ALTO - 3, e, f, y + 1, ALTO > 40 ? 3 : ALTO > 22 ? 2.2 : 1.6); g.restore(); } }
       if (aq) { g.globalAlpha = 1; g.strokeStyle = "#fff"; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, n - 2, ALTO - 2); }
     });
   }
@@ -146,11 +147,15 @@ let mio = 0, ultC = null;
 function sigue() { if (!pos || !U.pb || G || performance.now() - mio < 4000) return; const p = T.escenas.find((e) => e.id === pos.id); if (!p) return; const x = (inicio(p) + pos.t / 96) * pb(), c = cont(); if (x < c.scrollLeft || x > c.scrollLeft + ancho() - 4) c.scrollLeft = x - 30; }
 
 // ---- Gestos ----
+function cursorDe(ev) {      // sobre un borde de bloque, la flecha de acortar
+  const c = compasEn(ev), p = donde(c), f = D.filas[Math.floor((ev.clientY - ev.target.getBoundingClientRect().top) / alto())], e = p && T.escenas.find((x) => x.id === p.id); if (!e || !f || !sid(e, f.id) || f.tipo === "looper") return "pointer"; if (U.tool === "cortar") return "col-resize";
+  const s = p.t / 6, x = Trozos.vista(e, f.id).find((y) => s >= y.a && s < y.b), w = pb() / 16; if (!x) return "pointer"; const z = Math.min(7, (x.b - x.a) * w / 4) / w; return s - x.a < z || x.b - s < z ? "ew-resize" : "grab";
+}
 cont().addEventListener("scroll", () => { if (T) pinta_(); });
 cont().addEventListener("wheel", (ev) => { if (!T) return; if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); zoom(ev.deltaY > 0 ? 1 / 1.35 : 1.35, ev.clientX); } else { mio = performance.now(); if (U.pb && !ev.deltaX) { ev.preventDefault(); cont().scrollLeft += ev.deltaY; } } }, {passive: false});
 cont().addEventListener("pointerdown", (ev) => {
   if (ev.button || !T) return; const id = ev.target.id;
-  if (id === "lt-pistas") { const c = compasEn(ev), p = donde(c), f = D.filas[Math.floor((ev.clientY - ev.target.getBoundingClientRect().top) / alto())]; if (p && f) { U.fila = f.id; const dos = ultC && ultC[0] === p.id + f.id && performance.now() - ultC[1] < 400; ultC = [p.id + f.id, performance.now()]; if (dos && U.grande) U.grande = false; abre(p.id, "pista"); } return; }
+  if (id === "lt-pistas") { const c = compasEn(ev), p = donde(c), f = D.filas[Math.floor((ev.clientY - ev.target.getBoundingClientRect().top) / alto())]; if (p && f) { const abrir = () => { U.fila = f.id; const dos = ultC && ultC[0] === p.id + f.id && performance.now() - ultC[1] < 400; ultC = [p.id + f.id, performance.now()]; if (dos && U.grande) U.grande = false; abre(p.id, "pista"); }; const e = T.escenas.find((x) => x.id === p.id); if (!Trozos.enLinea(ev, e, f, p.t / 6, pb(), abrir)) abrir(); } return; }
   if (id === "lt-regla") {
     const y = ev.clientY - ev.target.getBoundingClientRect().top, k0 = compasEn(ev); if (k0 < 0 || k0 > total()) return; ev.preventDefault();
     if (y < 21) return ir(Math.floor(k0));
@@ -172,6 +177,6 @@ cont().addEventListener("pointerdown", (ev) => {
   }
   if (ev.pointerType === "touch") return; G = {q: "escena", c, i, x0, mueve: (e2) => { if (Math.abs(e2.clientX - x0) > 8) { G.va = true; c.classList.add("lleva"); c.style.transform = `translateX(${e2.clientX - x0}px)`; G.x = e2.clientX; } }};
 });
-cont().addEventListener("pointermove", (ev) => { if (ev.target.id !== "lt-regla" || G) return; const y = ev.clientY - ev.target.getBoundingClientRect().top, l = rangoLoop() || rango(), k = compasEn(ev), z = 8 / pb(); ev.target.style.cursor = y < 21 ? "pointer" : l && (Math.abs(k - l[0]) < z || Math.abs(k - l[1]) < z) ? "ew-resize" : l && k > l[0] && k < l[1] ? "grab" : "crosshair"; });
-return {arma, pinta: () => { sigue(); pinta_(); }, rango, pon, ir, zoom, pb, grande, desde: (e) => inicio(e)};
+cont().addEventListener("pointermove", (ev) => { if (ev.target.id === "lt-pistas" && !G) ev.target.style.cursor = cursorDe(ev); if (ev.target.id !== "lt-regla" || G) return; const y = ev.clientY - ev.target.getBoundingClientRect().top, l = rangoLoop() || rango(), k = compasEn(ev), z = 8 / pb(); ev.target.style.cursor = y < 21 ? "pointer" : l && (Math.abs(k - l[0]) < z || Math.abs(k - l[1]) < z) ? "ew-resize" : l && k > l[0] && k < l[1] ? "grab" : "crosshair"; });
+return {arma, pinta: () => { sigue(); pinta_(); }, rango, pon, ir, zoom, pb, grande, desde: (e) => inicio(e), compas: compasEn};
 })();
