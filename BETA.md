@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Parches de sintes clásicos en la MicroFreak (0.313)
+
+- [ ] Página MicroFreak → Lead melódico → Librería: «303 diente», «SH-101 lead goa», «Virus lead full-on», «JP-8000 supersaw». ¿Se parecen? ¿Cuál se queda?
+- [ ] Lo mismo en psicodélico, morph, ácido y percusión; los FX y el rise, en el botón MF.
+- [ ] Ahora todos los parches van con su volumen al máximo. ¿Suena más fuerte? ¿Distorsiona alguno?
+- [ ] Anota los que suenen muy fuertes, muy apagados o desafinados.
+- [ ] Guarda uno en la MicroFreak (Save) y tócalo sin Yantra: ¿suena igual?
+
 ## Bloques y dos secuencias por máquina (0.312)
 
 - [ ] Una secuencia → fila «Bloques»: ✂ y toca a la mitad; borra el primer trozo con Supr. ¿Entra a mitad de escena?
