@@ -23,6 +23,7 @@ si una prueba pide lo contrario de una regla, la que está mal es la prueba.
 | **No se pierden funciones** al rediseñar, y cada control está en un solo lugar y muestra lo que de verdad suena. | `pruebas/secuencias.py`, `pruebas/controles_pantalla.py` |
 | **Lo nuevo va solo a la beta** (`develop/yantra-2`), nunca a `main`. | la rutina de `CLAUDE.md` |
 | **Cortar o mover un bloque no cambia sus notas**, ni toca las otras escenas; recortado por la izquierda no vuelve a empezar. Dos secuencias de una máquina nunca suenan a la vez. | `pruebas/bloques.py`, `pruebas/bloques_pantalla.py` |
+| **Los parches de la MicroFreak van siempre con su volumen al máximo** (1-1-2027): la máquina le suena baja. | `pruebas/freak_clasicos.py` |
 
 Oído y aceptado: el ácido de hoy le suena similar al antiguo (29-12-2026).
 Por decidir de oído: Goa ciclo, psytrance octavas, marbles y la energía del bajo en las partes calmas (ver `ESTADO.md`, 0.301.1).

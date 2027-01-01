@@ -1,5 +1,10 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.313.0 (solo beta)** — **48 parches de la MicroFreak inspirados en los sintes clásicos del goa y el psytrance.** Pedido del usuario.
+  - En `goa/freak_clasicos.py` (`python3 -m pruebas.freak_clasicos`), al final de los de fábrica: TB-303, SH-101, SH-5, MS-20, Mono/Poly, OSCar, Pro-One, Minimoog, Odyssey, Nord Lead, Virus, Supernova, JP-8000, Juno-106, Jupiter-8, JD-800, K2000, Wavestation, DX7, Microwave, Rave-O-Lution, VCS3 y System-100.
+  - Son aproximaciones originales, no copias de parches. Sin movimiento de Yantra: suenan igual guardados en la máquina.
+  - **Volumen a tope** en todos los parches que manda Yantra (`VOLUMEN`, parámetro 0x703; parte en la mitad en la máquina). Pedido del usuario: la MicroFreak le suena baja. Cambia el volumen de la MicroFreak en los temas ya hechos; el timbre no. Solo por SysEx.
+  - Las seeds siguen partiendo de los mismos parches. **Sin escuchar ni probar en la máquina.**
 - **0.312.0 (solo beta)** — **Bloques: cortar y mover una secuencia dentro de la escena, y dos secuencias por turnos en la misma máquina.** Pedido del usuario («edición completa del bloque al estilo Ableton»).
   - **Bloques** (`escena.blo[fila]` = [{id, a, b, o}] en pasos; `obra.ventanas`, `piezas`, `colocar`; pantalla en `goa/web/pantalla-bloques.js`; `python3 -m pruebas.bloques` y `pruebas.bloques_pantalla`). Fila «Bloques» sobre Tramos, y también arrastrando en la línea del tema: cortar (✂, Ctrl+E), mover, acortar de los dos lados, copiar (Ctrl al arrastrar, Ctrl+D, Ctrl+C y V), borrar (Supr), entera (⟷). Son de la escena: una secuencia enlazada no se corta en las otras.
   - El borde izquierdo descubre o tapa: lo que suena no se corre. Un bloque movido toca lo suyo con la armonía de su nuevo lugar; los pads cortados tocan siempre los acordes de donde están. Notas a mano, tramos, curvas, patch y parche de la MicroFreak van con el bloque.

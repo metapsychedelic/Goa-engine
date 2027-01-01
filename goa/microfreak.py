@@ -21,6 +21,8 @@ import random
 import tempfile
 import threading
 
+from .freak_clasicos import CLASICOS
+
 COMPAS, PASO = 96, 6
 
 # --- Parámetros: clave → (número, nombre, CC o None) ---------------------------------------------------------
@@ -67,6 +69,7 @@ DESTINOS = [("pitch", "Afinación"), ("wave", "Wave"), ("timbre", "Timbre"), ("c
 # La matriz tiene además tres destinos asignables: el módulo los deja en cero (no los ofrece todavía).
 MATRIZ = {f"{f}>{d}": ((10 + j) << 8) | i for i, (f, _a) in enumerate(FUENTES) for j, (d, _b) in enumerate(DESTINOS)}
 MATRIZ_OTROS = [((10 + j) << 8) | i for j in (4, 5, 6) for i in range(5)]
+VOLUMEN = 0x703                             # el volumen del parche (Preset Vol), después del filtro: siempre a tope
 APAGADOS = (0x400, 0x409, 0x700)            # arpegiador, secuenciador y parafónico: el parche parte limpio
 FORMAS = ("sube", "baja", "arco", "vaiven", "rampa", "cae", "azar")
 GRUPOS = {"osc": ("osc",), "timbre": ("wave", "timbre", "shape"), "filtro": ("cut", "reso", "filtro"),
@@ -491,7 +494,7 @@ def pares(p, con_movimiento=True):
         for x in p["mueve"]:
             if x["on"]:
                 v[x["p"]] = valor_mov(x, 0, COMPAS)
-    res = [[i, 0] for i in APAGADOS] + [[OSC, OSC_VALOR[p["osc"]]]]
+    res = [[i, 0] for i in APAGADOS] + [[VOLUMEN, 32767]] + [[OSC, OSC_VALOR[p["osc"]]]]
     if "smp" in p:
         res.append([SMP, (p["smp"] - 1) * 258])
     res += [[PARAMS[c][0], crudo(v[c])] for c in PARAMS] + [[n, ops[v[c]][1]] for c, (n, ops) in OPCIONES.items()]
@@ -829,6 +832,8 @@ FABRICA = [
     _f("Voz que se deshace", "fx", "cloud", {"wave": 28, "timbre": 94, "shape": 8, "cut": 72, "reso": 28, "dec": 62, "sus": 90, "glide": 50, "lforate": 30},
        {}, [("timbre", 94, 12, "sube", 0), ("shape", 8, 80, "sube", 0), ("cut", 72, 44, "sube", 0)], fx={"modo": "larga", "octava": 4, "sube": 0, "corte": 0}, smp=3),
 ]
+# Los inspirados en sintes clásicos van al final: el primero de cada tipo, del que parten las seeds, sigue siendo el de antes.
+FABRICA += [_f(n, t, o, dict({"sus": 0} if t in ("acido", "perc") else {}, **v), m, **mas) for n, t, o, v, m, mas in CLASICOS]
 DE_FABRICA, DE_FABRICA_SAMPLES = {}, {}
 for _x in FABRICA:
     (DE_FABRICA_SAMPLES if _x["osc"] in DE_SAMPLES else DE_FABRICA).setdefault(_x["tipo"], _x)
