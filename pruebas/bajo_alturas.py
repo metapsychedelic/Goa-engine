@@ -33,6 +33,14 @@ if __name__ == "__main__":
                            f"{e}: nada parte en el bombo")
             else:
                 todo &= ok(x == antes, f"{e}: ya entra después del bombo, no cambia")
+    base, x = tocar("goa90", 2), tocar("goa90", 2, tras_bombo=True)
+    todo &= ok([(p - 1, n, v > 105) for p, n, v in x] == [(p, n, v > 105) for p, n, v in base], "goa90: las tres notas de cada tiempo se corren un paso, sin borrar ninguna")
+    for e in ("goa90", "goa90_var", "goa90_mezcla", "goa90_lsd"):
+        por = [{}, {}]
+        for i, k in enumerate((False, True)):
+            for p, _, _ in tocar(e, 16, tras_bombo=k):
+                por[i][p // 4] = por[i].get(p // 4, 0) + 1
+        todo &= ok(all(por[1].get(t, 0) == min(3, n) for t, n in por[0].items()), f"{e}: solo pierde una nota el tiempo que traía cuatro")
     for e in sorted(gb.GOA90 - {"goa90_grave"}):
         s, _ = correr(armar("goa", modo="libre", estilo=e, tras_bombo=True, slide=1), compases=8)
         sonando, cruza = {}, 0

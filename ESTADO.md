@@ -1,9 +1,12 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.317.1 (solo beta)** — **Arreglo: «Después del bombo» corre las notas, no las borra.** El usuario lo oyó en la 0.317.0: borraba la primera de las tres.
+  - Las notas que parten en el bombo se corren un paso, hasta el primer hueco del tiempo: «du du dum» pasa de 1-2-3 a 2-3-4, completo y con su acento. El «dum» queda del largo de una semicorchea, para no tapar el bombo siguiente.
+  - Los tiempos con cuatro notas (línea 303, dos capas, capa alta y algunos del variado y la mezcla) se corren igual, pero la cuarta no cabe antes del bombo. Cambia los temas que ya usen este control; lo demás suena igual. `python3 -m pruebas.bajo_alturas`. **Sin escuchar en las máquinas.**
 - **0.317.0 (solo beta)** — **Bajo: hasta dónde sube y entrar después del bombo.** Pedido del usuario: los Goa parten en el 1, y lo que sube o se mueve salta una octava entera.
   - **Por qué**: los Goa 90 están escritos con nota en el bombo («du du dum»); Dub y Sub también parten en el 1. La octava es el grado que el motor usa en Movimiento, los remates y las respuestas.
   - «Hasta dónde sube» (`alto_max`, 0 a 12 semitonos sobre la raíz del acorde; 24 = como el estilo), **en todos los estilos de bajo** (pedido suyo). Lo que pase queda en la nota de la escala más alta que quepa; el ritmo no cambia. En las dos capas se cuenta desde donde descansa cada una. No limita lo que baja ni «Octava».
-  - «Entra: después del bombo» (`tras_bombo`), en los Goa 90, Dub y Sub; los demás ya entran después. Las notas largas parten una semicorchea más tarde y las cortas del bombo se callan. En Dub, Sub y la capa grave las largas siguen sonando por encima de los otros bombos.
+  - «Entra: después del bombo» (`tras_bombo`), en los Goa 90, Dub y Sub; los demás ya entran después. (Cómo corre las notas: ver 0.317.1.) En Dub, Sub y la capa grave las largas siguen sonando por encima de los otros bombos.
   - De fábrica no cambia nada. En «Una pantalla», Estudio, Taller y la app. `python3 -m pruebas.bajo_alturas`. **Sin escuchar en las máquinas.**
 - **0.316.0 (solo beta)** — **La FM-1 en «Una pantalla»: página «FM-1» dentro de su pista.** Pedido del usuario: probar los presets directamente en Yantra.
   - `goa/shrub_modulo.py` (validar, seeds con candados, mutar, librería `shrub_parches.json`, compilar), `goa/salida_shrub.py` (envío) y `goa/web/fm1.js`. `python3 -m pruebas.shrub_modulo`. El parche va en la secuencia (`secs[].shrub` → `clip.shrub`). La página sale sola si la pista va a la FM-1; por el dongle, Sonido → «Suena en la FM-1» (`pista.fm1`).

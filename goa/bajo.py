@@ -322,7 +322,7 @@ class Bajo:
         # nota larga lo cruza, la vuelve a atacar. Apagado = como lo escribe el estilo.
         self.nota_uno = (max(1, min(127, int(cfg.get("nota_uno_vel", 90))))
                          if self.estilo in GOA90 and cfg.get("nota_uno", False) else 0)
-        # Después del bombo (opcional): lo que el estilo toca en el tiempo entra una semicorchea más tarde.
+        # Después del bombo (opcional): las notas que parten en el tiempo se corren una semicorchea.
         self.tras_bombo = self.estilo in SOBRE_BOMBO and bool(cfg.get("tras_bombo", False))
         if self.tras_bombo:
             self.nota_uno = 0
@@ -625,17 +625,26 @@ class Bajo:
         return golpes
 
     def _tras_bombo(self, golpes):
-        """Nada empieza en el bombo: una nota larga entra una semicorchea más tarde y termina donde terminaba; una corta,
-        o la que ya tiene otra detrás, se calla. Las que llegaban al bombo siguiente paran justo antes."""
+        """Nada empieza en el bombo: en cada tiempo, las notas que parten en él se corren un paso, hasta el primer hueco
+        («du du dum» pasa de 1-2-3 a 2-3-4). Con el tiempo lleno (cuatro semicorcheas) se corren todas y la última, que
+        caería en el bombo siguiente, no cabe. Ninguna se alarga sobre la siguiente ni sobre el bombo (salvo en CRUZAN)."""
         if not self.tras_bombo:
             return golpes
         res = {}
-        for l, g in golpes.items():
-            if l % 4 == 0:
-                if g.dur <= TICKS_POR_PASO or l + 1 in golpes:
+        for t in range(0, PASOS_POR_COMPAS, 4):
+            hueco = next((k for k in range(t, t + 4) if k not in golpes), t + 4)
+            for l in range(t, t + 4):
+                if l not in golpes:
                     continue
-                l, g = l + 1, replace(g, dur=g.dur - TICKS_POR_PASO)
-            res[l] = g if self.estilo in CRUZAN else replace(g, dur=min(g.dur, (4 - l % 4) * TICKS_POR_PASO))
+                g = golpes[l]
+                if l < hueco:
+                    l, g = l + 1, (replace(g, dur=max(TICKS_POR_PASO, g.dur - TICKS_POR_PASO)) if self.estilo in CRUZAN else g)
+                if l < t + 4:
+                    res[l] = g
+        if self.estilo not in CRUZAN:
+            for l, g in res.items():
+                tope = next((k for k in range(l + 1, l // 4 * 4 + 4) if k in res), l // 4 * 4 + 4)
+                res[l] = replace(g, dur=min(g.dur, (tope - l) * TICKS_POR_PASO))
         return res
 
     def _topar(self, raiz, grado):
@@ -902,7 +911,7 @@ class Bajo:
             dur = min(dur, falta * TICKS_POR_PASO - retraso)  # una nota no cruza el cambio de acorde
         siguiente = next((l for l in sorted(golpes) if l > lugar), None)
         remate, largas = self._remate(compas)
-        en_remate = lugar in remate and self.estilo not in ("sub", "dub") and self.remate_marca >= 0.3
+        en_remate = (any(l // 4 == lugar // 4 for l in remate) if self.tras_bombo else lugar in remate) and self.estilo not in ("sub", "dub") and self.remate_marca >= 0.3
         anterior = max((l for l in golpes if l < lugar), default=None)
         desliza = False
         # Un slide no tapa el bombo que se acaba de dejar libre ni se come el ataque de una nota que el tope dejó igual.

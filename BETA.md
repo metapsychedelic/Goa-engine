@@ -6,7 +6,7 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 ## Bajo: alturas y entrada (0.317)
 
 - [ ] Bajo → Idea → Alturas → «Hasta dónde sube»: pasar de «Como el estilo» a 4.ª, ♭3 y ♭2 con «Movimiento» alto. ¿Cuál se queda?
-- [ ] Un Goa 90 → Ritmo → «Entra»: «Después del bombo». ¿Respira mejor con el bombo? ¿Debería venir así de fábrica?
+- [ ] Un Goa 90 → Ritmo → «Entra»: «Después del bombo». ¿Se oyen las tres notas, corridas un espacio? ¿Respira mejor con el bombo? ¿Debería venir así de fábrica?
 
 ## La FM-1 en «Una pantalla» (0.316)
 
