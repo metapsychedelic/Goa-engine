@@ -109,7 +109,7 @@ const P = (k, v) => cam(() => pon(k, v), k);
 let visto = "";       // al cambiar de bloque, pista o página, el panel parte desde arriba
 function pintar() {
   const clave = [U.que, U.esc, U.que === "bloque" ? U.bl : U.fila, U.pag[U.que === "tema" ? "tema" : (FI() || {}).tipo]].join(), A = $("abajo"), s = S(); if (U.que === "cambio" && idx() >= T.escenas.length - 1) U.que = "pista"; if (U.que === "bloque" && !BL()) U.que = "pista"; const y = A.scrollTop, x = (A.querySelector(".cadena") || {}).scrollLeft || 0;
-  A.replaceChildren(...{pista: pPista, escena: pEscena, cambio: pCambio, bloque: () => pBloque(BL()), tema: pTema}[U.que]().filter(Boolean)); A.scrollTop = clave === visto ? y : 0; visto = clave; const c = A.querySelector(".cadena"); if (c) c.scrollLeft = x;
+  A.replaceChildren(...{pista: pPista, escena: pEscena, cambio: pCambio, bloque: () => pBloque(BL()), tema: pTema, conversa: () => Conversa.panel()}[U.que]().filter(Boolean)); A.scrollTop = clave === visto ? y : 0; visto = clave; const c = A.querySelector(".cadena"); if (c) c.scrollLeft = x;
 }
 function paginas(f) {
   if (f.tipo === "bat") return [["prin", "Principal"], ["molde", "Molde"], ["groove", "Groove"], ["lib", "Librería"], ["fills", "Fills"], ["curvas", "Curvas"], ["voces", "Por sonido"], ["kit", "Máquinas"]];
@@ -590,6 +590,6 @@ function pistaNueva() {
   hoja(el("h2", {textContent: "Pista nueva"}), el("div", {className: "lista"}, l.map((m) => el("div", {}, [el("span", {textContent: `${m.nombre} · ${m.salida} ${m.canal}`}), bt("Agregar", () => suma(m.id))]))), el("h3", {textContent: "Otro instrumento"}), el("div", {style: {"--r": "70px", maxWidth: "380px"}}, [txt("Nombre", "", (x) => { v.nombre = x; }, {maxLength: 16}), sel("Máquina", v.salida, E.salidas || [], (x) => { v.salida = x; }), sel("Canal", 1, Array.from({length: 16}, (_, i) => i + 1), (x) => { v.canal = x; })]), fila(bt("Crear", () => hazlo(async () => { const n = (E.motores || []).filter((m) => /^sec/.test(m.id)).length; await api("/api/estudio/instrumento", v); E = await api("/api/estudio"); suma("sec" + n); }), {className: "p"}), bt("Cerrar", cierra)));
 }
 function quitaPista(f) { cam(() => { for (const e of T.escenas) { delete e.q[f.id]; delete e.on[f.id]; } for (const x of D.pistas) if (f.pistas.includes(x.comparte)) x.comparte = ""; quitar.push(...f.pistas); U.fila = D.filas.find((x) => x !== f).id; }); di(`${f.nombre} salió del tema.`); }
-return {esFreak, fijaRise, cruza, masDe, rapida, trNueva, sueltaTon, pintar, criar, nombre, textoArm, bloqueNuevo, sonido, otraVoz, pistaNueva, temas, inicio, ajena, quitaPista, hoja, cierra, hazlo, listo, piezas: {tarj, sel, des, si, txt, num, fila, rot, chip, capa, cadena, mut, cam, nomEsc, miniatura},
+return {esFreak, esFm1, fijaRise, cruza, masDe, rapida, trNueva, sueltaTon, pintar, criar, nombre, textoArm, bloqueNuevo, sonido, otraVoz, pistaNueva, temas, inicio, ajena, quitaPista, hoja, cierra, hazlo, listo, piezas: {tarj, sel, des, si, txt, num, fila, rot, chip, capa, cadena, mut, cam, nomEsc, miniatura},
   val, P, finos, vuelveIdea, idea, favs: tarjFavs, molde: tarjMolde, seeds: pgSeeds, pareja: pgPareja, mutar: pgMutar, pasos: pgPasos, fin: pgFin, sonidoDe, efectos: pgFx, mezcla: tarjMezcla, enEscena, largoEscena: largoEscena_, transponer, dibujar, patron: PATRON};
 })();

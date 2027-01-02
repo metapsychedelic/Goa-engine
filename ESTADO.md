@@ -1,5 +1,12 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.317.0 (solo beta)** — **Conversación de sintes: una frase corta repartida entre la MicroFreak, la FM-1 y dos sonidos de la MC-101, que muta mientras suena.** Pedido del usuario; el concepto lo aprobó de oído en demos sintetizados.
+  - Va por escena (`escena.conv`), **apagada de fábrica**: los temas hechos suenan igual. Botón «Conversación» en la barra de la escena. `goa/conversacion.py`, `goa/web/conversa.js`, `python3 -m pruebas.conversacion`.
+  - Un compás de pregunta y uno de respuesta en una sola línea de 32 pasos. Se hablan cada 2, 4 u 8 compases; aire, feedback (delay siempre a 1/4), brillo, «Otra» y «Fijar» por mitad.
+  - **En vivo**: muta cada 1, 2, 4 u 8 vueltas, «Muta ya», «Congelar», «Volver» y «Quedarme con esta». `Charla` (en el Estudio) arma la vuelta siguiente un compás antes; si falla, repite la que iba. Sigue mutando aunque la escena se repita en loop.
+  - **Bolsa de FX** en la MicroFreak y la FM-1, hasta 8: cada golpe queda fijo o se sortea. El parche cambia solo si cabe en un silencio (suelta antes sus propias repeticiones); si no, sigue con el que tiene. Con uno solo no se cambia nunca.
+  - Mientras conversan, las secuencias de esas pistas callan en esa escena y al salir vuelve su parche. Las repeticiones son notas más suaves; en la MicroFreak, además, baja el volumen del parche y vuelve al máximo en el golpe siguiente.
+  - Límites: no suena con «sintes de prueba» ni sale en lo que se exporta. Armar una vuelta toma menos de 1 ms en la nube; **sin medir en la Raspberry y sin probar en las máquinas.**
 - **0.316.0 (solo beta)** — **La FM-1 en «Una pantalla»: página «FM-1» dentro de su pista.** Pedido del usuario: probar los presets directamente en Yantra.
   - `goa/shrub_modulo.py` (validar, seeds con candados, mutar, librería `shrub_parches.json`, compilar), `goa/salida_shrub.py` (envío) y `goa/web/fm1.js`. `python3 -m pruebas.shrub_modulo`. El parche va en la secuencia (`secs[].shrub` → `clip.shrub`). La página sale sola si la pista va a la FM-1; por el dongle, Sonido → «Suena en la FM-1» (`pista.fm1`).
   - Manda solo lo que cambia, en su propio hilo, y parte un poco antes para llegar entero al cambio de escena. El mismo parche no se repite en la vuelta del loop, así no pisa lo que se mueve en vivo. Una curva o LFO de Yantra (CC) gana al parche. Una escena sin parche deja la máquina como esté.

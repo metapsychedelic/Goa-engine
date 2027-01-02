@@ -3,6 +3,16 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Conversación de sintes (0.317)
+
+- [ ] Elegir una escena → «Conversación» → «Apagada» para prenderla. Abajo, revisar en qué suena cada uno: MicroFreak, FM-1 y los dos canales de la MC-101.
+- [ ] Tocar con bombo y bajo: ¿se siente conversada? ¿Alguna repetición se pega a un golpe?
+- [ ] Dejarla 2 minutos mutando cada 1 vuelta: ¿cambia sin perder la frase? ¿Se corta o se atrasa algo del tema?
+- [ ] «Muta ya», «Congelar», «Volver» y «Quedarme con esta».
+- [ ] MicroFreak con 3 o 4 FX en su bolsa: ¿se oye algún clic o cola cortada al cambiar? Lo mismo en la FM-1.
+- [ ] Repeticiones: ¿bajan parejo en las cuatro? En la MC-101 depende de cuánto responda el sonido a la fuerza.
+- [ ] Al salir de la escena, ¿vuelve el sonido de cada pista?
+
 ## La FM-1 en «Una pantalla» (0.316)
 
 - [ ] Elegir la secuencia que suena en la FM-1 → página «FM-1». La primera vez, abajo: «Elegir mi banco» (`jaraluca5`).

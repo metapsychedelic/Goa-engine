@@ -23,14 +23,14 @@ async function toca() {
 const boton_ = () => { $("play").textContent = (maq() ? U.tocando : web) ? "■ Parar" : "▶ Tocar"; };
 function sigue() {
   if (tic) return; let n = 0;
-  tic = setInterval(async () => { if (document.hidden && n++ % 8) return; try { est = await api("/api/estudio/estado"); est.en = performance.now(); Mas.mira(est); if (!est.activo) { U.tocando = false; clearInterval(tic); tic = null; pos = null; boton_(); pinta(); } else pasoRecorrido(); } catch (e) { /* un momento sin servidor */ } }, 280);
+  tic = setInterval(async () => { if (document.hidden && n++ % 8) return; try { est = await api("/api/estudio/estado"); est.en = performance.now(); Mas.mira(est); Conversa.mira(est.conv); if (!est.activo) { U.tocando = false; clearInterval(tic); tic = null; pos = null; boton_(); pinta(); } else pasoRecorrido(); } catch (e) { /* un momento sin servidor */ } }, 280);
 }
 function donde(compas) { let a = 0; for (const e of T.escenas) { if (compas < a + e.compases) return {id: e.id, t: (compas - a) * 96}; a += e.compases; } return null; }
 function textoReloj() { const s = pos && T.escenas.find((x) => x.id === pos.id); return s ? `${s.nombre} · ${Math.floor(pos.t / 96) + 1}.${(Math.floor(pos.t / 24) & 3) + 1} de ${s.compases}` : `${D.tema.bpm} BPM · ${D.tema.tonica}`; }
 function cuadro() {
   requestAnimationFrame(cuadro); if (!T || document.hidden) return; let p = null;
   if (web) p = web.pos(); else if (est && est.activo && est.corriendo && U.tocando) p = donde(est.compas + Math.min(.6, (performance.now() - (est.en || 0)) / 1000 * (est.bpm || D.tema.bpm) / 240));
-  if (!p && !pos) return; pos = p; $("reloj").textContent = textoReloj();
+  if (!p && !pos) return; pos = p; $("reloj").textContent = textoReloj(); Conversa.cursor(pos);
   if (pos && pos.id === U.esc && !G && !U.sel && U.que !== "bloque") { const b = pos.t / 96; if (b < U.b0 || b >= U.b0 + U.vb) U.b0 = lim(Math.floor(b / U.vb) * U.vb, 0, S().compases - U.vb); }
   pinta();
 }

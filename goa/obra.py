@@ -24,7 +24,7 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, microfreak, modulacion, shrub_modulo
+from . import pareja, beats, calculo, cierres, conversacion, estudio, fin_frase, goapsy, microfreak, modulacion, shrub_modulo
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED, MAX_TROZOS = 64, 64, 4000, 128
@@ -256,6 +256,9 @@ def validar(o, pistas):
         for k in ("fx", "delay", "punto"):
             if e.get(k):
                 x[k] = _limpio(e[k], 4000) if k == "fx" else e[k]
+        conv = conversacion.validar(e.get("conv"), {p["id"] for p in pistas})
+        if conv:
+            x["conv"] = conv
         pedal = validar_pedal(e.get("stomp"))
         if pedal:
             x["stomp"] = pedal
@@ -1085,7 +1088,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
     """El arreglo que toca el reproductor. `arreglo`: de ahí quedan el tema, las pistas (salida, canal, mute, sidechain,
     fin de frase…) y el loop. `foco`: (escena, fila) cuyas notas van con nombre para el editor.
     Devuelve (arreglo sin validar, {"crudas": [...], "falta": bool})."""
-    a = {k: v for k, v in arreglo.items() if k not in ("clips", "regiones", "partes", "armonia", "armonia_tema", "tonica", "transiciones", "mezcla", "freak_fx", "taller", "obra")}
+    a = {k: v for k, v in arreglo.items() if k not in ("clips", "regiones", "partes", "armonia", "armonia_tema", "tonica", "transiciones", "mezcla", "freak_fx", "conv", "taller", "obra")}
     pistas = {p["id"]: copy.deepcopy(p) for p in arreglo["pistas"]}
     a["pistas"] = list(pistas.values())
     tema, filas = arreglo["tema"], filas_de(arreglo["pistas"])
@@ -1309,7 +1312,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         if not taller.resolver():
             break
 
-    clips, regiones, partes, armonia, tonica, trans, mezcla, freak_fx = {}, [], [], [], [], [], [], []
+    clips, regiones, partes, armonia, tonica, trans, mezcla, freak_fx, conv = {}, [], [], [], [], [], [], [], []
     patches = {i: [] for i in pistas}
     autos = {i: {} for i in pistas}
     fines, movidos, curvas_motor = {}, {}, {}
@@ -1343,6 +1346,8 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
             if e.get(c):
                 parte[c] = e[c]
         partes.append(parte)
+        if (e.get("conv") or {}).get("on"):
+            conv.append({"esc": e["id"], "desde": ini, "compases": C, "c": e["conv"]})
         armonia += [{**b, "desde": b["desde"] + ini, "propia": True} for b in arms[e["id"]]]
         fin_tr = any(b["k"] == "tr" and b["on"] and b["b"] >= C * 16 for b in e["bl"])
         for b in e["bl"]:
@@ -1483,7 +1488,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
         p["auto"] = autos[i]
         if i == "pads":
             p["vivo"] = False
-    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, freak_fx=freak_fx, fines=fines, obra=obra)
+    a.update(clips=clips, regiones=regiones, partes=partes, armonia=armonia, tonica=tonica, transiciones=trans, mezcla=mezcla, freak_fx=freak_fx, conv=conv, fines=fines, obra=obra)
     return a, {"crudas": sorted(crudas, key=lambda x: x[2]), "armonias": arms, "obra": obra, "hechas": hechas, "calladas": calladas, "colores": colores, "tablas": tablas, "filtros": curvas_motor}
 
 

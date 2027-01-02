@@ -135,5 +135,5 @@ function panel(p, ctx) {
   }
   return el("div", {className: "fm"}, [filaTipos, libreria, azar, vivo, grupo("filtro"), ...["osc", "env", "mueve", "fx"].map(grupo), tablas()]);
 }
-return {panel};
+return {panel, datos, probar, lista: () => (D ? [...D.opciones.fabrica, ...D.parches] : [])};
 })();

@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, pareja, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
-from . import acidotd3, lector_circuit, microfreak, patches_circuit, shrub, shrub_banco, shrub_modulo, td3
+from . import acidotd3, conversacion, lector_circuit, microfreak, patches_circuit, shrub, shrub_banco, shrub_modulo, td3
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -817,6 +817,7 @@ def crear_servidor(ctx, puerto):
                 "/api/obra/crear": self._obra_crear,
                 "/api/obra/ver": self._obra_ver,
                 "/api/obra/ir": self._obra_ir,
+                "/api/conversacion": self._conversacion,
                 "/api/obra/probar": self._obra_probar,
                 "/api/obra/pareja": self._obra_pareja,
                 "/api/obra/idea": self._obra_idea,
@@ -2146,6 +2147,16 @@ def crear_servidor(ctx, puerto):
                 return self._estudio_modo({"activo": bool(datos["sonar"])})
             with ctx.candado:
                 self._json(dict(self._estado_estudio(), ok=True))
+
+        def _conversacion(self, datos):
+            """Los botones en vivo {accion: muta | volver | congelar}, o {accion: otra, parte: q | r, antes, suelto}: una frase nueva."""
+            accion = str(datos.get("accion") or "")
+            if accion == "otra":
+                return self._json({"ok": True, "frase": conversacion.frase_nueva("r" if datos.get("parte") == "r" else "q", datos.get("suelto") is not False, datos.get("antes"))})
+            with ctx.candado:
+                e = ctx.estudio
+                ok = e.charla.hacer(accion, e.pos)
+                self._json(dict(self._estado_estudio(), ok=ok))
 
         def _obra_probar(self, datos):
             """Varias seeds de una receta para elegir mirando y escuchando: {fila, r, compases, seeds, arm?}."""
