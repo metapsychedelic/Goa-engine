@@ -3,6 +3,12 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Presets de la FM-1 y macro del filtro (0.315)
+
+- [ ] `goa-ports --fm1`, pasar los cuatro sonidos, y `p`: librería. Enter pasa al siguiente, 1 a 7 cambia de tipo, `g` guarda. ¿Cuáles se quedan? ¿Cuáles sobran?
+- [ ] `f` en varios: ¿la Macro 1 abre el filtro lo justo? ¿Muy cerrado sin ella?
+- [ ] ¿Alguno suena mucho más fuerte o más bajo que los demás?
+
 ## FM-1 con Shrub, desde cero (0.314.1)
 
 - [ ] Si la FM-1 tiene tablas tuyas, la primera vez con `--tablas` (tu banco o su código). ¿El sonido 3 es una voz de coro? Si no, el banco cargado es otro.

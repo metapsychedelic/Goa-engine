@@ -1,5 +1,10 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.315.0 (solo beta)** — **FM-1: 47 presets y la Macro 1 abre el filtro.** Pedidos del usuario.
+  - **Presets** (`goa/shrub_presets.py`, `python3 -m pruebas.shrub_presets`): desde cero, con los criterios de los de la MicroFreak (303, SH-101, Minimoog, Pro-One, Juno, Jupiter-8, Virus, JP-8000, Solina, coros, DX7…), solo tablas de fábrica. Aproximaciones originales. Volumen medido uno por uno en el motor del editor. En `goa-ports --fm1`: `p` librería, `a` azar, `f` repite abriendo la macro.
+  - **Macro 1** (`shrub.macro_filtro`, CC 16): se suma al corte, así convive con el corte automatizado (CC 74). Parte en cero. En el pasabanda abre menos. En los filtros de fase, peine y flanger del azar mueve el color, no abre.
+  - **Cambia los leads y psicodélicos al azar** de la 0.314: el filtro seguía la nota y quedaba siempre abierto, así que ni la envolvente ni la macro se oían. Ahora parten más cerrados. Además sale el filtro L+B 12 de los psicodélicos, que los dejaba casi mudos. Los demás tipos solo ganan la macro.
+  - Falta el panel con librería en «Una pantalla». **Sin escuchar ni probar en la máquina.**
 - **0.314.1 (solo beta)** — **FM-1: las tablas propias del usuario.** Pedido del usuario: usar las de su banco.
   - **Arregla la 0.314.0**: Shrub pone las tablas del usuario en su lista antes de la última de fábrica (USER 1, 2 y 3, en orden), así que con tablas propias el número de CADA tabla cambia. Sin saberlo, sonaban otras. Comprobado en el motor del editor con 35 tablas (lista de 101).
   - `goa/shrub_banco.py` lee de un `.shrubbank` nombre, nivel, brillo y en qué tipo de parche las usa él; `goa-ports --fm1 --tablas` recibe el archivo o un código corto y lo recuerda en `~/fm1_tablas.json` («no» las quita). El banco, las tablas y el código **no van al repositorio**.

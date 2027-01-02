@@ -153,9 +153,9 @@ def volumen(tipo, v, propias=()):
 def _lead(r, v, m, w):
     dos = r.random() < .7
     v.update(a_tabla=r.choice(CALIDAS), a_pos=r.uniform(.05, .6), a_voces=r.choice((2, 3, 4)), a_detune=r.uniform(.12, .28), a_nivel=.62, mono=1, legato=1,
-             glide=glide(r.uniform(.01, .05)), filtro=r.choice(("MG LOW 18", "MG LOW 24", "MG LADDER", "LP 12", "FRENCH LP")), corte=hz(r.uniform(500, 1500)), reso=r.uniform(.15, .38),
-             env2=.5 + r.uniform(.1, .2), e2_a=seg(r.choice((.0005, .0005, .03))), e2_d=seg(r.uniform(.18, .45)), e2_s=r.uniform(.05, .3), e2_r=seg(.2),
-             e1_a=seg(r.uniform(.001, .006)), e1_d=seg(r.uniform(.4, .9)), e1_s=r.uniform(.55, .8), e1_r=seg(r.uniform(.08, .2)), sigue=1, drive=r.uniform(.05, .3),
+             glide=glide(r.uniform(.01, .05)), filtro=r.choice(("MG LOW 18", "MG LOW 24", "MG LADDER", "LP 12", "FRENCH LP")), corte=hz(r.uniform(140, 420)), reso=r.uniform(.15, .38),
+             env2=.5 + r.uniform(.05, .1), e2_a=seg(r.choice((.0005, .0005, .03))), e2_d=seg(r.uniform(.18, .45)), e2_s=r.uniform(.05, .3), e2_r=seg(.2),
+             e1_a=seg(r.uniform(.001, .006)), e1_d=seg(r.uniform(.4, .9)), e1_s=r.uniform(.55, .8), e1_r=seg(r.uniform(.08, .2)), drive=r.uniform(.05, .3),
              l1=r.choice(("4 bar", "8 bar", "2 bar")), l2_bpm=0, l2_modo="RETRIG", dly=r.choice(("PING-PONG", "NORMAL")), dly_mix=r.uniform(.12, .24), dly_fb=r.uniform(.3, .48), rev=r.choice(("PLATE", "HALL")), rev_mix=r.uniform(.08, .18))
     v["l2_hz"] = r.uniform(4.6, 5.8)
     if dos:
@@ -166,8 +166,8 @@ def _lead(r, v, m, w):
 def _psico(r, v, m, w):
     _lead(r, v, m, w)
     v.update(a_tabla=r.choice(PSICO), a_pos=r.uniform(.1, .7), a_warp=r.choice(("SYNC", "BEND+/-", "ASYM+", "FM (B)", "PWM", "MIRROR", "REMAP 2SIN")), a_warp_q=r.uniform(.08, .4), a_voces=r.choice((1, 2, 2)),
-             b_tabla=r.choice(("BASIC SHAPES", "HARMONICS")), b_nivel=r.uniform(0, .25), b_oct=r.choice((0, 1)), filtro=r.choice(("MG LADDER", "BP 12", "PHS48 L6+", "FORMANT I", "L+B 12", "LP 24")),
-             corte=hz(r.uniform(500, 1400)), reso=r.uniform(.3, .55), l3=r.choice(("1/4", "1/8.", "1/2", "1/8")), l3_lado=r.uniform(.3, .7), phaser=int(r.random() < .45), pha_mix=r.uniform(.25, .5))
+             b_tabla=r.choice(("BASIC SHAPES", "HARMONICS")), b_nivel=r.uniform(0, .25), b_oct=r.choice((0, 1)), filtro=r.choice(("MG LADDER", "BP 12", "PHS48 L6+", "FORMANT I", "MG LOW 18", "LP 24")),
+             corte=hz(r.uniform(140, 390)), reso=r.uniform(.3, .55), l3=r.choice(("1/4", "1/8.", "1/2", "1/8")), l3_lado=r.uniform(.3, .7), phaser=int(r.random() < .45), pha_mix=r.uniform(.25, .5))
     m += [["LFO 3", "A WARP", r.uniform(.08, .26) * w, 1], ["ENV 2", "A WT POS", r.uniform(-.3, .35) * w, 0]]
 
 
@@ -227,6 +227,14 @@ def _con_propias(tipo, seed, v, propias):
         v["b_tabla"] = nb
 
 
+def macro_filtro(v):
+    """La Macro 1 abre el filtro: se suma a lo que ya lo mueva (envolvente, LFO o el corte automatizado) y en cero no cambia nada.
+    Llega a unos 6 kHz, como en los parches del usuario; el pasabanda menos, porque más arriba el sonido se adelgaza. En los filtros
+    de fase, peine y flanger el corte mueve el color, no abre."""
+    f, c = v.get("filtro", P["filtro"][1]), v.get("corte", 1)
+    return ["MACRO 1", "CUTOFF", round(max(.08, .68 - c) if f.startswith("BP") else max(.2, .84 - c), 3), 0]
+
+
 def generar(tipo, seed, aventura=50, propias=()):
     """Un parche desde cero. La misma seed (con las mismas tablas propias) da siempre el mismo. `aventura`: cuánto se mueve y,
     arriba de 70, tablas y warps raros."""
@@ -242,7 +250,7 @@ def generar(tipo, seed, aventura=50, propias=()):
         _con_propias(tipo, seed, v, propias)
     v["vol"] = volumen(tipo, v, propias)
     return {"tipo": tipo, "seed": str(seed), "aventura": aventura, "v": {k: round(x, 4) if isinstance(x, float) else x for k, x in v.items()},
-            "mods": [[a, b, round(max(-1.0, min(1.0, c)), 3), d] for a, b, c, d in m if c][:MAX_MODS]}
+            "mods": [[a, b, round(max(-1.0, min(1.0, c)), 3), d] for a, b, c, d in m if c][:MAX_MODS - 1] + [macro_filtro(v)]}
 
 
 def pares(p, propias=()):

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import mido
 
-from . import shrub
+from . import shrub, shrub_presets
 
 BPM = 142
 FAVORITOS = Path.home() / "fm1_favoritos.json"
@@ -35,16 +35,30 @@ def poner(out, canal, parche, base=0, propias=()):
     time.sleep(.15)
 
 
-def tocar(out, canal, tipo):
+def tocar(out, canal, tipo, abre=False):
+    """Toca la frase del tipo. Con `abre`, la Macro 1 (CC 16, la misma que automatiza Yantra) sube y vuelve a cero."""
     paso = 60 / BPM / 4
+    if abre:
+        hecho, total = 0.0, 64 if tipo in ("rise", "larga") else 32
+
+    def espera(pasos):
+        nonlocal hecho
+        if not abre:
+            return time.sleep(paso * pasos)
+        for _ in range(max(1, round(pasos * 4))):
+            hecho += pasos / max(1, round(pasos * 4))
+            x = min(1, hecho / total)
+            out.send(mido.Message("control_change", channel=canal, control=16, value=round(127 * (min(1, 2 * x) if x < .75 else 4 * (1 - x)))))
+            time.sleep(paso * pasos / max(1, round(pasos * 4)))
+
     notas = [(FRASE[0], 64)] if tipo in ("rise", "larga") else [(FRASE[0], 16), (FRASE[5], 16)] if tipo in ("morph", "fx") else [(n, 1) for n in FRASE * 2]
     for i, (n, largo) in enumerate(notas):
         out.send(mido.Message("note_on", channel=canal, note=n, velocity=112 if i % 4 == 0 else 92))
         try:
-            time.sleep(paso * largo * .75)
+            espera(largo * .75)
         finally:                                     # Ctrl+C a la mitad no deja la nota pegada
             out.send(mido.Message("note_off", channel=canal, note=n, velocity=0))
-        time.sleep(paso * largo * .25)
+        espera(largo * .25)
 
 
 def guardar(parche, ruta=FAVORITOS):
@@ -57,7 +71,7 @@ def guardar(parche, ruta=FAVORITOS):
     return len(lista)
 
 
-AYUDA = "Enter = otro · r = repetir · g = guardar · + o - = más o menos aventura · q = salir\n" + " · ".join(f"{i} {shrub.NOMBRES[t]}" for i, t in enumerate(shrub.TIPOS, 1))
+AYUDA = "Enter = otro · r = repetir · f = repetir abriendo el filtro (Macro 1) · p = librería de presets · a = volver al azar · g = guardar · + o - = más o menos aventura · q = salir\n" + " · ".join(f"{i} {shrub.NOMBRES[t]}" for i, t in enumerate(shrub.TIPOS, 1))
 
 
 def correr(out, canal, base=0, pide=input, propias=()):
@@ -73,14 +87,22 @@ def correr(out, canal, base=0, pide=input, propias=()):
             if pide("     Enter para seguir, q para salir: ").strip().lower() == "q":
                 return
         print("\nAhora, sonidos al azar.\n" + AYUDA)
-        tipo, aventura, parche = "lead", 50, None
+        tipo, aventura, parche, lugar = "lead", 50, None, None       # lugar: en la librería, el número del preset
+        abre = False
         while True:
-            if parche is None:
+            if parche is None and lugar is not None:
+                lista = shrub_presets.de_tipo(tipo)
+                lugar %= len(lista)
+                parche = lista[lugar]
+                poner(out, canal, parche, base, propias)
+                print(f"\n{shrub.NOMBRES[tipo]} · preset {lugar + 1} de {len(lista)} · «{parche['nombre']}»")
+            elif parche is None:
                 parche = shrub.generar(tipo, f"{random.randrange(16 ** 4):04X}", aventura, propias)
                 poner(out, canal, parche, base, propias)
                 print(f"\n{shrub.NOMBRES[tipo]} · seed {parche['seed']} · aventura {aventura} · {parche['v']['a_tabla']}"
                       + (" (tuya)" if parche["v"]["a_tabla"] in [t["n"] for t in propias] else ""))
-            tocar(out, canal, tipo)
+            tocar(out, canal, tipo, abre)
+            abre = False
             r = pide("> ").strip().lower()
             if r == "q":
                 return
@@ -88,11 +110,17 @@ def correr(out, canal, base=0, pide=input, propias=()):
                 print(f"Guardado ({guardar(parche)} en {FAVORITOS})")
             elif r in ("+", "-"):
                 aventura = max(0, min(100, aventura + (20 if r == "+" else -20)))
-                parche = None
+                parche, lugar = None, None
             elif r.isdigit() and 1 <= int(r) <= len(shrub.TIPOS):
-                tipo, parche = shrub.TIPOS[int(r) - 1], None
+                tipo, parche, lugar = shrub.TIPOS[int(r) - 1], None, None if lugar is None else 0
+            elif r == "f":
+                abre = True
+            elif r in ("p", "a"):
+                parche, lugar = None, 0 if r == "p" else None
+                if r == "p":
+                    print("Librería: " + " · ".join(f"{i} {shrub.NOMBRES[t]}: {len(shrub_presets.de_tipo(t))}" for i, t in enumerate(shrub.TIPOS, 1)))
             elif r == "":
-                parche = None
+                parche, lugar = None, None if lugar is None else lugar + 1
             elif r != "r":
                 print(AYUDA)
     except (KeyboardInterrupt, EOFError):

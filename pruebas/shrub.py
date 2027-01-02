@@ -94,6 +94,9 @@ def main():
                 assert p == S.generar(t, i, av) and json.loads(json.dumps(p)) == p
                 assert set(p["v"]) <= set(S.P) and {n for n, _ in q} == fijos and all(0 <= x <= 16383 for _, x in q), (t, i)
                 assert q[0] == [89, 0] and q[-1][0] == 89 and .28 <= p["v"]["vol"] <= .95, "calla mientras cambia"
+                m1 = p["mods"][-1]
+                assert m1[:2] == ["MACRO 1", "CUTOFF"] and m1[2] >= .08 and m1[3] == 0 and q and dict(map(tuple, q))[272] == 0, "la Macro 1 abre el filtro y parte en cero"
+                assert t not in ("lead", "psico") or not p["v"].get("sigue"), "siguiendo la nota, el filtro de los leads queda siempre abierto"
                 assert all(a in S.FUENTES and b in S.DESTINOS and -1 <= c <= 1 for a, b, c, _ in p["mods"])
             distintos.add(json.dumps(p["v"], sort_keys=True))
         assert len(distintos) == 300
@@ -104,7 +107,7 @@ def main():
     shrub_prueba.time = type("T", (), {"sleep": staticmethod(lambda s: None)})
     shrub_prueba.FAVORITOS = Path(tempfile.mkdtemp()) / "f.json"
     shrub_prueba.guardar.__defaults__ = (shrub_prueba.FAVORITOS,)
-    sale, teclas = Sale(), iter(["", "", "", "", "3", "g", "+", "7", "r", "x", "q"])
+    sale, teclas = Sale(), iter(["", "", "", "", "3", "g", "+", "7", "r", "x", "f", "p", "", "1", "f", "a", "q"])
     with contextlib.redirect_stdout(io.StringIO()):
         shrub_prueba.correr(sale, 3, 128, lambda _: next(teclas))
     suenan = set()
@@ -117,6 +120,8 @@ def main():
     assert not suenan and json.loads(shrub_prueba.FAVORITOS.read_text())[0]["tipo"] == "morph" and next(m for m in sale.m if m.type == "program_change").program == 127
     q = dict(map(tuple, S.pares(S.generar("morph", "A"))))
     assert all(q[S.aux(s)[2]] == q[S.aux(s)[3]] == 8192 for s in range(1, 17)), "las curvas de las conexiones van al centro: en 0 casi no modulan"
+    macro = [m.value for m in sale.m if m.type == "control_change" and m.control == 16]
+    assert max(macro) == 127 and macro[-1] == 0, "la macro abre y vuelve a cero"
     print("ok   la prueba en la máquina: canal, preset base, guardar, y ninguna nota pegada")
     propias()
     print("TODO OK")
