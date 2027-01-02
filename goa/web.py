@@ -2337,7 +2337,7 @@ def crear_servidor(ctx, puerto):
             genera = motor_id
             if motor_id == "bajo" and ajustes.get("estilo") == "roll":
                 genera = "sec0"
-                for k in ("conversa", "nota_uno", "nota_uno_vel"):
+                for k in ("conversa", "nota_uno", "nota_uno_vel", "tras_bombo", "alto_max"):
                     ajustes.pop(k, None)
             cfg = estudio.de_fabrica(cfg, genera)
             base = "%04X" % random.randrange(65536)

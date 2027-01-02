@@ -299,6 +299,11 @@ MOVIMIENTOS = {
 
 GRADOS_MUTACION = (0, 4, 7, 1, -1, 3)
 
+SIN_TOPE = 24   # «Hasta dónde sube», en semitonos sobre la raíz: en 24 cada estilo llega hasta donde está escrito
+# «Después del bombo»: los estilos con notas en el tiempo, y los que además dejan sonar sus largas por encima del bombo siguiente.
+SOBRE_BOMBO = GOA90 | {"dub", "sub"}
+CRUZAN = ("dub", "sub", "goa90_grave")
+
 
 
 class Bajo:
@@ -317,6 +322,12 @@ class Bajo:
         # nota larga lo cruza, la vuelve a atacar. Apagado = como lo escribe el estilo.
         self.nota_uno = (max(1, min(127, int(cfg.get("nota_uno_vel", 90))))
                          if self.estilo in GOA90 and cfg.get("nota_uno", False) else 0)
+        # Después del bombo (opcional): lo que el estilo toca en el tiempo entra una semicorchea más tarde.
+        self.tras_bombo = self.estilo in SOBRE_BOMBO and bool(cfg.get("tras_bombo", False))
+        if self.tras_bombo:
+            self.nota_uno = 0
+        # Hasta dónde sube (opcional): semitonos sobre la raíz del acorde. Lo que pase queda en la nota más alta que quepa.
+        self.alto_max = max(0, min(SIN_TOPE, int(cfg.get("alto_max", SIN_TOPE))))
         # En armonía (opcional): si su nota choca con lo que tocan los sintes, va a la raíz o a la quinta.
         # `suenan()` lo pone el motor: las notas que tienen los sintes en este paso.
         self.en_armonia = bool(cfg.get("en_armonia", False))
@@ -575,7 +586,7 @@ class Bajo:
             for lugar, grado in remate.items():
                 molde = (BASES[self.estilo] or self.base).get(lugar, Golpe(12 if self.estilo == "dub" else 6))
                 golpes[lugar] = replace(molde, grado=grado)
-        return self._con_uno(self._fusas(golpes, compas))
+        return self._tras_bombo(self._con_uno(self._fusas(golpes, compas)))
 
     def _con_aires(self, golpes, compas):
         """La densidad saca notas sueltas, repartidas (goa/fraseo.py). «Silencios», aparte y en 0 de fábrica, calla
@@ -612,6 +623,29 @@ class Bajo:
                 golpes[antes] = replace(golpes[antes], dur=golpes[antes].dur - sigue)
                 golpes[l] = Golpe(sigue, 0, golpes[antes].grado, fuerza=self.nota_uno)
         return golpes
+
+    def _tras_bombo(self, golpes):
+        """Nada empieza en el bombo: una nota larga entra una semicorchea más tarde y termina donde terminaba; una corta,
+        o la que ya tiene otra detrás, se calla. Las que llegaban al bombo siguiente paran justo antes."""
+        if not self.tras_bombo:
+            return golpes
+        res = {}
+        for l, g in golpes.items():
+            if l % 4 == 0:
+                if g.dur <= TICKS_POR_PASO or l + 1 in golpes:
+                    continue
+                l, g = l + 1, replace(g, dur=g.dur - TICKS_POR_PASO)
+            res[l] = g if self.estilo in CRUZAN else replace(g, dur=min(g.dur, (4 - l % 4) * TICKS_POR_PASO))
+        return res
+
+    def _topar(self, raiz, grado):
+        """El grado, o el más alto de la escala que no pase de `alto_max` semitonos sobre donde descansa la línea."""
+        if self.alto_max >= SIN_TOPE or grado is None:
+            return grado
+        casa = self._nota(raiz, self.casa, None, False, False)
+        while grado > self.casa and self._nota(raiz, grado, None, False, False) - casa > self.alto_max:
+            grado -= 1
+        return grado
 
     def zenon_en(self, compas):
         """Si este compás lleva la nota larga zenon: el anterior al que cierra la frase
@@ -820,7 +854,7 @@ class Bajo:
         base = base + 12 if nota - base > 6 else base
         quinta = base + 7
         en_escala = (quinta - self.tonalidad.tonica) % 12 in self.tonalidad.intervalos
-        return quinta if choca(base) and en_escala and not choca(quinta) else base
+        return quinta if choca(base) and self.alto_max >= 7 and en_escala and not choca(quinta) else base
 
     # --- Tiempo ---
 
@@ -846,12 +880,17 @@ class Bajo:
         if lugar not in golpes:
             return
         golpe = golpes[lugar]
+        escrito = golpe.grado
+        if self.alto_max < SIN_TOPE:
+            golpe = replace(golpe, grado=self._topar(raiz, golpe.grado), fusa=self._topar(raiz, golpe.fusa))
         falta = momento.falta if momento is not None and momento.falta is not None else None
         ultima = falta is not None and not any(lugar < l < lugar + falta for l in golpes)
         nota = self._nota(raiz, golpe.grado, momento, ultima, anticipar)
         if golpe.lead is not None:
             casa = self._nota(raiz, self.casa, None, False, False)
             nota = min(127, casa + (golpe.lead - casa) % 12)
+            if nota - casa > self.alto_max:
+                nota -= 12
         elif self.en_armonia and self.suenan is not None and not (ultima and anticipar and momento is not None and momento.cambia_pronto):
             nota = self._calzar(nota, raiz)
         retraso = golpe.retraso
@@ -866,6 +905,10 @@ class Bajo:
         en_remate = lugar in remate and self.estilo not in ("sub", "dub") and self.remate_marca >= 0.3
         anterior = max((l for l in golpes if l < lugar), default=None)
         desliza = False
+        # Un slide no tapa el bombo que se acaba de dejar libre ni se come el ataque de una nota que el tope dejó igual.
+        suelta = siguiente is not None and ((self.tras_bombo and siguiente // 4 != lugar // 4)
+                                            or (self.alto_max < SIN_TOPE and golpes[siguiente].grado != escrito
+                                                and self._topar(raiz, golpes[siguiente].grado) == golpe.grado))
         if lugar in largas and siguiente is not None:
             # Nota larga del remate: ocupa parte del hueco hasta la siguiente y termina
             # antes de que empiece (nunca se pisan).
@@ -878,7 +921,7 @@ class Bajo:
         elif self.estilo == "sub":
             fin = inicio + dur + 1  # sigue sonando cuando llega la próxima: se liga
         elif (siguiente is not None and self.estilo not in ("dub",) and (golpe.desliza or self._azar("slide", lugar) < self.slide)
-              and not ultima):
+              and not ultima and not suelta):
             # Slide: dura hasta pisar la siguiente; un sinte en legato con glide se desliza.
             fin = tick + (siguiente - lugar) * TICKS_POR_PASO + golpes[siguiente].retraso + 2
             desliza = True

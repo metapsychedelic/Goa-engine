@@ -7,6 +7,8 @@
 // Lo que no está en el orden (una secuencia nueva) va donde iría de fábrica; si renombraste
 // una secuencia, toma el lugar del nombre que ya no existe.
 const claveOrden = (m) => m[0].startsWith("sec") ? "sec:" + m[1] : m[0];
+// Hasta dónde sube el bajo: semitonos sobre la raíz (lo mismo que en controles.js)
+const ALTOS_BAJO = [[24, "Como el estilo"], [0, "Nada: solo la raíz"], [1, "♭2 (1 semitono)"], [2, "2.ª (2)"], [3, "♭3 (3)"], [4, "3.ª (4)"], [5, "4.ª (5)"], [6, "♭5 (6)"], [7, "5.ª (7)"], [8, "♭6 (8)"], [9, "6.ª (9)"], [10, "♭7 (10)"], [11, "7.ª (11)"], [12, "Octava (12)"]];
 function ordenar(lista) {
   const orden = String((cfg.app && cfg.app.orden) || "").split(",").filter(Boolean);
   if (!orden.length) return lista;
@@ -396,8 +398,10 @@ function panelBajo() {
       ["dub", "sub"].includes(b.estilo) ? null : campo("Ciclo de alturas", segmentado([["0","Sin ciclo"],["5","De 5"],["7","De 7"]], String(b.ciclo || 0),
         (v) => { b.ciclo = parseInt(v); guardar(); renderMotores(); }, 3)),
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
-      !b.estilo.startsWith("goa90") ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
-      b.estilo.startsWith("goa90") && b.nota_uno ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
+      campo("Hasta dónde sube", el("select", {onchange: (ev) => { b.alto_max = +ev.target.value; guardar(); }}, ALTOS_BAJO.map(([v, n]) => el("option", {value: v, textContent: n, selected: v === (b.alto_max ?? 24)})))),
+      !(b.estilo.startsWith("goa90") || ["dub", "sub"].includes(b.estilo)) ? null : casilla(b, "tras_bombo", "Después del bombo", "Lo que el estilo toca en el bombo entra justo después", () => renderMotores()),
+      !b.estilo.startsWith("goa90") || b.tras_bombo ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
+      b.estilo.startsWith("goa90") && b.nota_uno && !b.tras_bombo ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
       b.estilo === "sub" ? null : deslizador(b, "aires", "Silencios de la seed", 0, 1, 0.05, (x) => x === 0 ? "ninguno: el estilo tal cual" : `${porcentaje(x)} · tiempos completos`),
       casilla(b, "en_armonia", "En armonía con los sintes", "Si una nota del bajo choca con lo que tocan, va a la raíz o a la quinta del acorde"),
       ["dub", "sub", "zenon", "goa90_grave"].includes(b.estilo) ? null : deslizador(b, "conversa", "Conversa con el lead", 0, 1, 0.05, (x) => x === 0 ? "apagado" : porcentaje(x)),

@@ -3,7 +3,7 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
-## Conversación de sintes (0.317)
+## Conversación de sintes (0.318)
 
 - [ ] Elegir una escena → «Conversación» → «Apagada» para prenderla. Abajo, revisar en qué suena cada uno: MicroFreak, FM-1 y los dos canales de la MC-101.
 - [ ] Tocar con bombo y bajo: ¿se siente conversada? ¿Alguna repetición se pega a un golpe?
@@ -12,6 +12,11 @@ Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustan
 - [ ] MicroFreak con 3 o 4 FX en su bolsa: ¿se oye algún clic o cola cortada al cambiar? Lo mismo en la FM-1.
 - [ ] Repeticiones: ¿bajan parejo en las cuatro? En la MC-101 depende de cuánto responda el sonido a la fuerza.
 - [ ] Al salir de la escena, ¿vuelve el sonido de cada pista?
+
+## Bajo: alturas y entrada (0.317)
+
+- [ ] Bajo → Idea → Alturas → «Hasta dónde sube»: pasar de «Como el estilo» a 4.ª, ♭3 y ♭2 con «Movimiento» alto. ¿Cuál se queda?
+- [ ] Un Goa 90 → Ritmo → «Entra»: «Después del bombo». ¿Respira mejor con el bombo? ¿Debería venir así de fábrica?
 
 ## La FM-1 en «Una pantalla» (0.316)
 

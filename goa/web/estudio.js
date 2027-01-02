@@ -1086,6 +1086,8 @@ const NOMBRES_POS = {onbeat: "En el tiempo", offbeat: "Contratiempo", todos: "To
 // Densidad = fraseo (goa/fraseo.py): 100 % es la línea completa; al bajar se abren aires, no caen notas sueltas.
 const TXT_DENSIDAD = (v) => `${Math.round(v * 100)} % · ${v >= 0.98 ? "línea completa" : v >= 0.85 ? "respiros" : v >= 0.65 ? "pregunta y respuesta" : v >= 0.4 ? "frases con espacio" : "solo motivos"}`;
 const TXT_VIDA = (v) => v === 0 ? "todos los compases iguales" : Math.abs(v - 0.5) < 0.03 ? "algo distinto en cada compás" : v < 0.5 ? `menos cambios (${Math.round(v * 200)} %)` : `más cambios (${Math.round(v * 200)} %)`;
+// Hasta dónde sube el bajo: semitonos sobre la raíz (lo mismo que en controles.js)
+const ALTOS = [[24, "Como el estilo"], [0, "Nada: solo la raíz"], [1, "♭2 (1 semitono)"], [2, "2.ª (2)"], [3, "♭3 (3)"], [4, "3.ª (4)"], [5, "4.ª (5)"], [6, "♭5 (6)"], [7, "5.ª (7)"], [8, "♭6 (8)"], [9, "6.ª (9)"], [10, "♭7 (10)"], [11, "7.ª (11)"], [12, "Octava (12)"]];
 const GEN_FABRICA = {
   // Como una secuencia nueva de la app (pura): todas las posiciones; «offbeat» le sacaba los golpes
   // del tiempo a los riffs y figuras y sonaban a notas al azar.
@@ -1093,7 +1095,7 @@ const GEN_FABRICA = {
   secuencia: {estilo: "clasico", figura: "auto", posicion: "todos", pulso: 1, octava: 0, densidad: 1, gate: 0.55, raga: "",
     frase: 2, remate: 0.5, gestos: 0.5, fusas: 0, fusas_frase: 4, operadores: 0, operador_frase: 4},
   bajo: {estilo: "rolling", octava: 0, densidad: 1, gate: 0.55,
-    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, aires: 0, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90},
+    remates: true, frase: 4, remate_var: 0.3, remates_pack: 0, remate_largas: 0, remate_marca: 1, fusas: 0, aires: 0, conversa: 0, conversa_con: "", nota_uno: false, nota_uno_vel: 90, tras_bombo: false, alto_max: 24},
   pads: {progresion: "i_bII"},
 };
 const G = Object.assign({modo: "elegir", todo: false, motor: "", motorFijo: false, parte: "", aj: JSON.parse(JSON.stringify(GEN_FABRICA))},
@@ -1177,7 +1179,9 @@ function pintarGenerar(cont, obj) {
     if (!G.todo) cont.append(sel("Estilo", "estilo", (op.bajo || {}).estilo || [], NOMBRES_ESTILO));
     cont.append(sel("Octava", "octava", octavas, nombresOct), rango("Densidad", "densidad", 0, 1, 0.05, (v) => `${Math.round(v * 100)} % de las notas`),
       rango("Largo de nota", "gate", 0.05, 1, 0.05, (v) => v >= 0.95 ? "ligadas" : Math.abs(v - 0.55) < 0.03 ? "como el estilo" : v < 0.55 ? `más cortas (${Math.round(v / 0.55 * 100)} %)` : `más largas (${Math.round(v / 0.55 * 100)} %)`), todo);
-    if ((aj.estilo || "").startsWith("goa90") || G.todo) {
+    cont.append(sel("Hasta dónde sube", "alto_max", ALTOS.map((x) => x[0]), Object.fromEntries(ALTOS)));
+    if (/^(goa90|dub$|sub$)/.test(aj.estilo || "") || G.todo) cont.append(grupo("Entra", el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!aj.tras_bombo, onchange: (ev) => set("tras_bombo", ev.target.checked)}), "después del bombo"])));
+    if (((aj.estilo || "").startsWith("goa90") && !aj.tras_bombo) || G.todo) {
       cont.append(grupo("Nota en el 1", el("label", {className: "es-check"}, [el("input", {type: "checkbox", checked: !!aj.nota_uno, onchange: (ev) => set("nota_uno", ev.target.checked)}), "una nota en cada bombo"])));
       if (aj.nota_uno) cont.append(rango("Velocidad de la nota en el 1", "nota_uno_vel", 1, 127, 1, (v) => String(v)));
     }
