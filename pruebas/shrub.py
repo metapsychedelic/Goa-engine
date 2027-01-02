@@ -2,13 +2,16 @@
 
   python3 -m pruebas.shrub
 """
+import base64
 import contextlib
 import io
 import json
+import math
+import struct
 import tempfile
 from pathlib import Path
 
-from goa import shrub as S, shrub_prueba
+from goa import shrub as S, shrub_banco, shrub_prueba
 
 
 class Sale:
@@ -32,6 +35,49 @@ def leer(msgs):
         elif m.control == 38:
             res[n[0] * 128 + n[1]] = alto * 128 + m.value
     return res
+
+
+def banco(carpeta):
+    """Un banco inventado: dos tablas en USER 1, nada en USER 2 y una en USER 3, con un parche de lead que usa la segunda."""
+    def user(tablas):
+        cab, datos = b"", b""
+        for n, c in tablas:
+            cab += struct.pack("<6sHI", n.encode(), c, len(datos))
+            datos += b"".join(bytes(round(100 * math.sin(math.tau * (f + 1) * i / 256)) & 255 for i in range(256)) + bytes(288) for f in range(c))
+        return base64.b64encode((b"SHWT" + struct.pack("<HBB8sII8x", 1, len(tablas), 0, b"USER", len(datos), 0) + cab).ljust(512, b"\0") + datos).decode()
+    parche = bytes([0, 1, 9, 255, 6, 61]) + b"DOS  "
+    slot = bytes([3, 1]) + b"MI LEAD".ljust(16, b"\0") + struct.pack("<H", len(parche)) + parche
+    ruta = carpeta / "mio.shrubbank"
+    ruta.write_text(json.dumps({"format": "shrub-bank", "version": 1, "slots": [base64.b64encode(slot).decode(), None], "banks": [user([("UNO", 1), ("DOS", 6)]), None, user([("ACID", 9)])]}))
+    return ruta
+
+
+def propias():
+    d = Path(tempfile.mkdtemp())
+    ruta, guardado = banco(d), d / "t.json"
+    ts = shrub_banco.elegir(str(ruta), guardado)
+    assert [(t["n"], t["c"]) for t in ts] == [("UNO", 1), ("DOS", 6), ("ACID (2)", 9)] and ts[1]["p"] == ["lead", "psico"] and -20 < ts[0]["db"] < -10, ts
+    assert shrub_banco.elegir("", guardado) == ts == shrub_banco.de_codigo(shrub_banco.codigo(ts)), "se recuerda, y el código dice lo mismo que el archivo"
+    for malo in ("xx", str(d / "no.shrubbank"), "eJw"):
+        try:
+            shrub_banco.elegir(malo, guardado)
+            raise AssertionError("debió avisar")
+        except ValueError:
+            pass
+    assert shrub_banco.elegir("", guardado) == ts, "un código malo no borra lo que había"
+    assert S.tablas(ts)[64:] == ["SHRUBBY", "UNO", "DOS", "ACID (2)", "ADDITIVE"] and S.tablas() == S.TABLAS
+    lugar = lambda p: round(dict(map(tuple, S.pares(p, ts)))[0] / 16383 * 68)      # noqa: E731
+    assert lugar({"v": {"a_tabla": "OOH YAH OO"}, "mods": []}) == 29 and lugar({"v": {"a_tabla": "DOS"}, "mods": []}) == 66, "el número de cada tabla cuenta las propias"
+    for t in S.TIPOS:
+        usa = 0
+        for i in range(200):
+            a, b = S.generar(t, i), S.generar(t, i, 50, ts)
+            assert b == S.generar(t, i, 50, ts) and {k for k in a["v"] if a["v"][k] != b["v"][k]} <= {"a_tabla", "b_tabla", "vol"} and a["mods"] == b["mods"]
+            assert all(0 <= x <= 16383 for _, x in S.pares(b, ts))
+            usa += b["v"]["a_tabla"] in ("UNO", "DOS", "ACID (2)")
+        assert 80 < usa < 160, (t, usa)
+    assert shrub_banco.elegir("no", guardado) == [] == shrub_banco.elegir("", guardado)
+    print("ok   tablas propias: se leen del banco, corren la lista y entran en los parches sin tocar lo demás")
 
 
 def main():
@@ -72,6 +118,7 @@ def main():
     q = dict(map(tuple, S.pares(S.generar("morph", "A"))))
     assert all(q[S.aux(s)[2]] == q[S.aux(s)[3]] == 8192 for s in range(1, 17)), "las curvas de las conexiones van al centro: en 0 casi no modulan"
     print("ok   la prueba en la máquina: canal, preset base, guardar, y ninguna nota pegada")
+    propias()
     print("TODO OK")
 
 

@@ -27,11 +27,11 @@ def mandar(out, canal, ps):
             time.sleep(.001)
 
 
-def poner(out, canal, parche, base=0):
+def poner(out, canal, parche, base=0, propias=()):
     if base:
         out.send(mido.Message("program_change", channel=canal, program=max(1, min(128, base)) - 1))
         time.sleep(.25)
-    mandar(out, canal, shrub.pares(parche) + [[394, round((BPM - 20) / 280 * 16383)]])
+    mandar(out, canal, shrub.pares(parche, propias) + [[394, round((BPM - 20) / 280 * 16383)]])
     time.sleep(.15)
 
 
@@ -60,12 +60,14 @@ def guardar(parche, ruta=FAVORITOS):
 AYUDA = "Enter = otro · r = repetir · g = guardar · + o - = más o menos aventura · q = salir\n" + " · ".join(f"{i} {shrub.NOMBRES[t]}" for i, t in enumerate(shrub.TIPOS, 1))
 
 
-def correr(out, canal, base=0, pide=input):
-    print(f"FM-1 con Shrub, canal {canal + 1}" + (f", preset base {base}" if base else "") + ". Nada se guarda en la máquina.\n")
+def correr(out, canal, base=0, pide=input, propias=()):
+    print(f"FM-1 con Shrub, canal {canal + 1}" + (f", preset base {base}" if base else "") + ". Nada se guarda en la máquina.")
+    print(f"Con {len(propias)} tablas tuyas, de {propias[0]['n']} a {propias[-1]['n']}.\n" if propias else
+          "Sin tablas tuyas. Si la FM-1 tiene tablas cargadas por ti, agrega --tablas: sin eso suenan otras.\n")
     try:
         print("Primero, cuatro sonidos de prueba. ¿Se oye lo que dice?")
         for i, (que, v, mods) in enumerate(PRUEBAS, 1):
-            poner(out, canal, {"v": v, "mods": mods}, base)
+            poner(out, canal, {"v": v, "mods": mods}, base, propias)
             print(f"  {i}. {que}")
             tocar(out, canal, "larga" if i in (1, 3) else "lead")
             if pide("     Enter para seguir, q para salir: ").strip().lower() == "q":
@@ -74,9 +76,10 @@ def correr(out, canal, base=0, pide=input):
         tipo, aventura, parche = "lead", 50, None
         while True:
             if parche is None:
-                parche = shrub.generar(tipo, f"{random.randrange(16 ** 4):04X}", aventura)
-                poner(out, canal, parche, base)
-                print(f"\n{shrub.NOMBRES[tipo]} · seed {parche['seed']} · aventura {aventura} · {parche['v']['a_tabla']}")
+                parche = shrub.generar(tipo, f"{random.randrange(16 ** 4):04X}", aventura, propias)
+                poner(out, canal, parche, base, propias)
+                print(f"\n{shrub.NOMBRES[tipo]} · seed {parche['seed']} · aventura {aventura} · {parche['v']['a_tabla']}"
+                      + (" (tuya)" if parche["v"]["a_tabla"] in [t["n"] for t in propias] else ""))
             tocar(out, canal, tipo)
             r = pide("> ").strip().lower()
             if r == "q":

@@ -108,10 +108,15 @@ def glide(t):
     return max(0.0, min(1.0, (t / 8) ** .2))
 
 
-def valor(k, v):
+def tablas(propias=()):
+    """La lista de tablas como la tiene la máquina: las del usuario van antes de la última de fábrica (`shrub_banco`)."""
+    return TABLAS[:-1] + [t["n"] for t in propias] + TABLAS[-1:]
+
+
+def valor(k, v, propias=()):
     """El valor de un parámetro, de 0 a 1."""
     if k in LISTAS:
-        lista = LISTAS[k]
+        lista = tablas(propias) if k in ("a_tabla", "b_tabla") else LISTAS[k]
         return lista.index(v) / (len(lista) - 1)
     if k in ENTEROS:
         lo, hi = ENTEROS[k]
@@ -138,9 +143,10 @@ FILTRO_DB = (-20, -26, -26, -25, -25, -26, -26, -21, -25, -19, -30, -30, -35, -3
 TIPO_DB = {"lead": 4, "psico": 5, "morph": -5, "acido": 6, "perc": -3, "rise": -8, "fx": 0}
 
 
-def volumen(tipo, v):
+def volumen(tipo, v, propias=()):
     """El volumen que deja el parche parejo con los demás."""
-    db = TABLA_DB[TABLAS.index(v["a_tabla"])] + FILTRO_DB[FILTROS.index(v.get("filtro", "MG LOW 24"))] + 26 + TIPO_DB[tipo]
+    db = next((t["db"] for t in propias if t["n"] == v["a_tabla"]), None)
+    db = (TABLA_DB[TABLAS.index(v["a_tabla"])] if db is None else db) + FILTRO_DB[FILTROS.index(v.get("filtro", "MG LOW 24"))] + 26 + TIPO_DB[tipo]
     return max(.28, min(.95, .5 * 10 ** ((-20 - db) / 40)))
 
 
@@ -209,8 +215,21 @@ def _fx(r, v, m, w):
 RECETAS = {"lead": _lead, "psico": _psico, "morph": _morph, "acido": _acido, "perc": _perc, "rise": _rise, "fx": _fx}
 
 
-def generar(tipo, seed, aventura=50):
-    """Un parche desde cero. La misma seed da siempre el mismo. `aventura`: cuánto se mueve y, arriba de 70, tablas y warps raros."""
+def _con_propias(tipo, seed, v, propias):
+    """Cambia la tabla del oscilador A (y a veces la del B) por una del usuario. Con azar propio: lo demás del parche queda igual."""
+    r = random.Random(f"shrub-propias:{tipo}:{seed}")
+    # las que ya usa en parches de este tipo pesan el triple; las casi mudas no entran
+    bolsa = [t["n"] for t in propias if t["db"] > -45 for _ in range(3 if tipo in t["p"] else tipo in t["u"])]
+    a, b, na, nb = r.random(), r.random(), r.choice(bolsa or [""]), r.choice(bolsa or [""])
+    if bolsa and a < .6:
+        v["a_tabla"] = na
+    if bolsa and b < .35 and v.get("b_nivel", 0) > .1 and nb != v["a_tabla"]:
+        v["b_tabla"] = nb
+
+
+def generar(tipo, seed, aventura=50, propias=()):
+    """Un parche desde cero. La misma seed (con las mismas tablas propias) da siempre el mismo. `aventura`: cuánto se mueve y,
+    arriba de 70, tablas y warps raros."""
     r = random.Random(f"shrub:{tipo}:{seed}")
     v, m, w = {}, [], .4 + aventura / 83
     RECETAS[tipo](r, v, m, w)
@@ -219,12 +238,14 @@ def generar(tipo, seed, aventura=50):
         v.update(a_tabla=otra, a_warp=warp, a_warp_q=max(.15, v.get("a_warp_q", .2)))
     if v.get("l2_hz"):
         v["l2"] = (v.pop("l2_hz") / 100) ** .25        # suelto, en Hz: el vibrato no va con el pulso
-    v["vol"] = volumen(tipo, v)
+    if propias:
+        _con_propias(tipo, seed, v, propias)
+    v["vol"] = volumen(tipo, v, propias)
     return {"tipo": tipo, "seed": str(seed), "aventura": aventura, "v": {k: round(x, 4) if isinstance(x, float) else x for k, x in v.items()},
             "mods": [[a, b, round(max(-1.0, min(1.0, c)), 3), d] for a, b, c, d in m if c][:MAX_MODS]}
 
 
-def pares(p):
+def pares(p, propias=()):
     """[[NRPN, valor de 14 bits]]: el sonido entero. Primero calla el volumen y al final lo sube, para que el cambio no salte."""
     crudo = lambda x: round(max(0.0, min(1.0, x)) * 16383)      # noqa: E731
     res, v = [[P["vol"][0], 0]], p["v"]
@@ -233,7 +254,7 @@ def pares(p):
         if k == "vol":
             continue
         x = v.get(k, P[k][1])
-        res.append([P[k][0], crudo(x if k in LISTAS and not isinstance(x, str) else valor(k, x))])
+        res.append([P[k][0], crudo(x if k in LISTAS and not isinstance(x, str) else valor(k, x, propias))])
     for s in range(1, MAX_MODS + 1):
         f, d, q, b = p["mods"][s - 1] if s <= len(p["mods"]) else ("-", "-", 0, 0)
         n = ranura(s)

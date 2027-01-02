@@ -3,8 +3,9 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
-## FM-1 con Shrub, desde cero (0.314)
+## FM-1 con Shrub, desde cero (0.314.1)
 
+- [ ] Si la FM-1 tiene tablas tuyas, la primera vez con `--tablas` (tu banco o su código). ¿El sonido 3 es una voz de coro? Si no, el banco cargado es otro.
 - [ ] `goa-ports --fm1` (en la consola de la Raspberry, con Yantra detenido o sin tocar). ¿Los cuatro sonidos de prueba calzan con lo que dice?
 - [ ] Al azar: 1 lead, 2 psicodélico, 3 morph, 4 ácido, 5 percusión, 6 rise, 7 FX. Con `g` se guardan los buenos.
 - [ ] Con un preset base que tenga los efectos puestos (`--base 128`): ¿suenan delay y reverb?

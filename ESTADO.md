@@ -1,5 +1,10 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.314.1 (solo beta)** — **FM-1: las tablas propias del usuario.** Pedido del usuario: usar las de su banco.
+  - **Arregla la 0.314.0**: Shrub pone las tablas del usuario en su lista antes de la última de fábrica (USER 1, 2 y 3, en orden), así que con tablas propias el número de CADA tabla cambia. Sin saberlo, sonaban otras. Comprobado en el motor del editor con 35 tablas (lista de 101).
+  - `goa/shrub_banco.py` lee de un `.shrubbank` nombre, nivel, brillo y en qué tipo de parche las usa él; `goa-ports --fm1 --tablas` recibe el archivo o un código corto y lo recuerda en `~/fm1_tablas.json` («no» las quita). El banco, las tablas y el código **no van al repositorio**.
+  - Con tablas propias, 6 de cada 10 parches parten de una. Sus parches no se usan como punto de partida, solo dicen para qué le sirve cada tabla. Sin tablas propias, las seeds dan lo mismo que en la 0.314.0 (4.200 parches comparados).
+  - Si cambia de banco en la FM-1, hay que volver a dar las tablas. **Sin probar en la máquina.**
 - **0.314.0 (solo beta)** — **FM-1 con Shrub: parches armados desde cero, primera prueba.** Pedido del usuario: quiere inventarlos al azar, no variar uno hecho.
   - `goa/shrub.py` arma el sonido entero (tablas, warps, filtro, envolventes, LFO, 16 conexiones y efectos) y lo manda por NRPN; siete tipos, con seed y aventura. `goa-ports --fm1` (`goa/shrub_prueba.py`) toca cuatro sonidos de prueba y después al azar; los favoritos quedan en `~/fm1_favoritos.json`. `python3 -m pruebas.shrub`.
   - **Números**: leídos en el editor de Shrub (clic derecho). Steve Duda autorizó al usuario a usarlos y publicarlos, y a mirar su código si hacía falta (1-1-2027). Aquí no hay código de Shrub: no copiarlo.
