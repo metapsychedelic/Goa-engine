@@ -399,7 +399,7 @@ function panelBajo() {
         (v) => { b.ciclo = parseInt(v); guardar(); renderMotores(); }, 3)),
       (b.ciclo && !["dub", "sub"].includes(b.estilo)) ? ayuda(`Zenonesque: el ritmo queda igual y las notas de la raíz rotan por un ciclo de ${b.ciclo} grados (raíz, octava, ♭2…). Como no calza con el compás, cae distinto cada vez y se repite recién cada ${b.ciclo} compases.`) : null,
       campo("Hasta dónde sube", el("select", {onchange: (ev) => { b.alto_max = +ev.target.value; guardar(); }}, ALTOS_BAJO.map(([v, n]) => el("option", {value: v, textContent: n, selected: v === (b.alto_max ?? 24)})))),
-      !(b.estilo.startsWith("goa90") || ["dub", "sub"].includes(b.estilo)) ? null : casilla(b, "tras_bombo", "Después del bombo", "Lo que el estilo toca en el bombo entra justo después", () => renderMotores()),
+      !(b.estilo.startsWith("goa90") || ["dub", "sub"].includes(b.estilo)) ? null : casilla(b, "tras_bombo", "Después del bombo", "Las notas que parten en el bombo se corren un espacio", () => renderMotores()),
       !b.estilo.startsWith("goa90") || b.tras_bombo ? null : casilla(b, "nota_uno", "Nota en el 1", "Una nota junto a cada bombo, con su propia velocidad", () => renderMotores()),
       b.estilo.startsWith("goa90") && b.nota_uno && !b.tras_bombo ? deslizador(b, "nota_uno_vel", "Velocidad de la nota en el 1", 1, 127, 1, (x) => String(x)) : null,
       b.estilo === "sub" ? null : deslizador(b, "aires", "Silencios de la seed", 0, 1, 0.05, (x) => x === 0 ? "ninguno: el estilo tal cual" : `${porcentaje(x)} · tiempos completos`),
