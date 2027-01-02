@@ -380,7 +380,8 @@ def ajustes_de(tipo, r, motor):
         return {"estilo": "roll", "posicion": "todos", **extra, **({"densidad": dens} if dens < 1 else {})}
     if tipo == "sec" and motor == "bajo":
         return {"estilo": r["estilo"], "densidad": dens, "gate": c.get("gate", 0.55), "aires": c.get("aires", 0), "conversa": c.get("conversa", 0),
-                "nota_uno": bool(c.get("nota_uno")), "nota_uno_vel": c.get("nota_uno_vel") or 90}
+                "nota_uno": bool(c.get("nota_uno")), "nota_uno_vel": c.get("nota_uno_vel") or 90,
+                "tras_bombo": bool(c.get("tras_bombo")), "alto_max": c.get("alto_max", 24)}
     a = {**extra, **c, "estilo": r["estilo"], "densidad": dens}
     a.pop("seed", None)
     if tipo == "bajo":
@@ -457,7 +458,7 @@ def pedido(cfg, pid, r, compases, armonia, en_bloque=0, lead=None, avance=0):
                 aj.setdefault(k, armonia[k])
     genera = "sec0" if motor == "bajo" and aj.get("estilo") == "roll" else motor
     if genera != motor:
-        for k in ("conversa", "nota_uno", "nota_uno_vel"):
+        for k in ("conversa", "nota_uno", "nota_uno_vel", "tras_bombo", "alto_max"):
             aj.pop(k, None)
     dens, gate = aj.pop("densidad", None), aj.pop("gate", None)
     if dens is not None and (genera == "bajo" or genera.startswith("sec")) and aj.get("estilo") != "roll":

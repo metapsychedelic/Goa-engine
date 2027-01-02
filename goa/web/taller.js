@@ -186,7 +186,8 @@ function ajustesDe(t) {
   if (tipo === "pads") return {progresion: t.estilo, densidad: t.densidad / 100};
   if (tipo === "otro") return {densidad: t.densidad / 100};
   if (tipo === "secuencia" && motorGen(t) === "bajo") return {estilo: t.estilo, densidad: t.densidad / 100, gate: (t.control || {}).gate ?? 0.55, aires: (t.control || {}).aires ?? 0, conversa: (t.control || {}).conversa || 0,
-    nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90};
+    nota_uno: !!(t.control || {}).nota_uno, nota_uno_vel: (t.control || {}).nota_uno_vel || 90,
+    tras_bombo: !!(t.control || {}).tras_bombo, alto_max: (t.control || {}).alto_max ?? 24};
   const a = {...(t.extra || {}), ...t.control, estilo: t.estilo, densidad: t.densidad / 100};
   delete a.seed;
   if (tipo === "bajo") { a.aires = a.aires ?? 0; delete a.gestos; }
@@ -688,8 +689,13 @@ const vocesDe = (t) => S.inst.filter((x) => x !== t && tipoMotor(x.pista) === "s
 const leadDe = (t) => { const v = vocesDe(t); return v.find((x) => x.uid === (t.control || {}).conversa_con) || v.find((x) => x.papel === "protagonista") || v[0]; };
 // Solo los Goa 90: una nota en cada bombo, con su velocidad.
 const VELS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 127].map((v) => [v, String(v)]);
-const controlUno = (t) => (!String(t.estilo).startsWith("goa90") ? [] : [["nota_uno", "Nota en el 1", false, [[false, "Como el estilo"], [true, "Con nota en cada bombo"]]],
-  (t.control || {}).nota_uno && ["nota_uno_vel", "Velocidad de la nota en el 1", 90, VELS]].filter(Boolean));
+const ALTOS = [[24, "Como el estilo"], [0, "Nada: solo la raíz"], [1, "♭2 (1 semitono)"], [2, "2.ª (2)"], [3, "♭3 (3)"], [4, "3.ª (4)"], [5, "4.ª (5)"], [6, "♭5 (6)"], [7, "5.ª (7)"], [8, "♭6 (8)"], [9, "6.ª (9)"], [10, "♭7 (10)"], [11, "7.ª (11)"], [12, "Octava (12)"]];
+const EN_BOMBO = (e) => String(e).startsWith("goa90") || e === "dub" || e === "sub";
+const controlAlto = ["alto_max", "Hasta dónde sube", 24, ALTOS];
+const controlUno = (t) => { const c = t.control || {}, goa = String(t.estilo).startsWith("goa90"); return [
+  EN_BOMBO(t.estilo) && ["tras_bombo", "Entra", false, [[false, "En el bombo, como el estilo"], [true, "Después del bombo"]]],
+  goa && !c.tras_bombo && ["nota_uno", "Nota en el 1", false, [[false, "Como el estilo"], [true, "Con nota en cada bombo"]]],
+  goa && !c.tras_bombo && c.nota_uno && ["nota_uno_vel", "Velocidad de la nota en el 1", 90, VELS]].filter(Boolean); };
 function controlConversa(t) {
   if (SIN_CONVERSA.includes(t.estilo)) return [];
   const voces = vocesDe(t);
@@ -700,7 +706,7 @@ async function rehacerConversa(cambiados) {
   for (const b of S.inst) if (conversa(b) && b.seed && !b.fijo && !b.tocado && cambiados.includes(leadDe(b))) await generarPista(b, false, true);
 }
 function controlSinte(t) {
-  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)];
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), controlAlto, ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "goapsy") return [...controlGoapsy(t), VIDA_FRASE];
   if (t.estilo === "acidotd3") return controlAcidoTd3(t);
@@ -1084,7 +1090,7 @@ function tarjetaInst(t) {
     r.step = 1;
     return el("label", {className: "ctl"}, [el("span", {textContent: `${rotulo} (CC ${ccn})`}), r, out]);
   };
-  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)] : [];
+  const filas = tipo === "secuencia" ? controlSinte(t) : tipo === "bajo" ? [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), controlAlto, ...controlConversa(t)] : [];
   const editado = S.editadas[t.uid];
   return el("section", {className: "pista inst"}, [el("details", {open: t.abierto !== false, ontoggle: (ev) => { t.abierto = ev.target.open; }}, [
     el("summary", {}, [el("b", {textContent: nombreInst(t)}), el("span", {className: "mut", textContent: ` · ${textoEstilo(t)} · ${t.compases || 8} c · Oct ${t.octava > 0 ? "+" : ""}${t.octava}${t.patch ? ` · patch ${t.patch}` : ""}${prendidas(t.modula).length ? ` · ∿ ${prendidas(t.modula).length}` : ""}${t.candado ? " · 🔒" : ""}${editado ? " · editado en la línea" : ""}`})]),
