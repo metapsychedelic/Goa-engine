@@ -3,6 +3,13 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Conversación en una pista Drum (0.319)
+
+- [ ] Cargar el set en los 16 pads de una pista Drum de la MC-101, en la tonalidad del tema. «Conversación» → «Dónde suena» → «Todo en una pista Drum», con el canal de esa pista.
+- [ ] ¿Cada personaje sale en sus pads (Habla 1-4, Líquido 5-8, Cristal 9-12, Gesto 13-16)? Si no, mover «Nota del pad 1».
+- [ ] ¿Suenan enteros los largos (derrite, garganta)? ¿Las repeticiones bajan de volumen?
+- [ ] ¿Qué sonidos se quedan y cuáles se cambian?
+
 ## Conversación de sintes (0.318)
 
 - [ ] Elegir una escena → «Conversación» → «Apagada» para prenderla. Abajo, revisar en qué suena cada uno: MicroFreak, FM-1 y los dos canales de la MC-101.

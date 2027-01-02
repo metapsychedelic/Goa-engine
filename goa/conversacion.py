@@ -8,6 +8,8 @@ Dos partes:
   - Lo que se decide en vivo (`Charla`, dentro del Estudio): la frase de cada vuelta. La siguiente se arma un compás antes; si
     algo falla se repite la que iba. Un cambio de parche solo sale si cabe en un silencio: si no, sigue con el que tiene.
 
+También puede sonar entera en una sola pista Drum de la MC-101 (`pads`): 16 pads seguidos, 4 por personaje, uno por palabra.
+
 Reglas de oído (REGLAS.md): nunca dos golpes en pasos vecinos, ninguna repetición al lado de un golpe, el remate de la pregunta
 y el primer golpe de la respuesta no se mueven ni los quita el aire.
 
@@ -33,6 +35,9 @@ GRADOS = {"freak": (0, 4, 0, 2), "fm1": (4, 2, 5, 4), "mc1": (0, 2, 1, 0), "mc2"
 PREGUNTAS = ("10a* 12k", "7m 10a* 12k", "4a 7m 10f*", "1a 4m 7f 10m* 12k", "10m* 12k", "2k* 6f 10m*", "3m 6a 10f*", "0a 5f 10a*")
 RESPUESTAS = ("0m* 6k*", "0m* 6a* 10k", "0m* 6f* 8k", "0a* 6f* 8k", "0m* 2k", "10k*", "0m* 2k 10f*", "4a* 10m*")
 MAX_BOLSA = 8
+# En una sola pista Drum: el primer pad de cada uno. Un pad tiene su altura fija: no sigue los acordes.
+PADS = {"mc1": 0, "fm1": 4, "mc2": 8, "freak": 12}
+PAD_LARGO = 16            # pasos que se deja sonar un pad, para que salga entero aunque no esté en ONESHOT
 CALLA = 3                 # pulsos de silencio antes de cambiar un parche
 LARGA = 8                 # un FX dura hasta el próximo golpe, y no más que estos pasos
 
@@ -91,7 +96,8 @@ def validar(d, ids=None):
     for v, mod in (("freak", microfreak), ("fm1", shrub_modulo)):
         xs = (d.get("bolsas") or {}).get(v) if isinstance(d.get("bolsas"), dict) else None
         bolsas[v] = [p for p in (mod.validar(x) for x in (xs if isinstance(xs, list) else [])[:MAX_BOLSA]) if p]
-    return {"on": d.get("on") is True, "q": _mitad(d.get("q")), "r": _mitad(d.get("r")), "cada": _de(d.get("cada"), (2, 4, 8), 4), "espera": _de(d.get("espera"), (0, 1), 0),
+    y = d.get("pads") if isinstance(d.get("pads"), dict) else {}
+    return {"on": d.get("on") is True, "pads": {"canal": _n(y.get("canal"), 0, 0, 15), "desde": _n(y.get("desde"), 36, 0, 112)}, "q": _mitad(d.get("q")), "r": _mitad(d.get("r")), "cada": _de(d.get("cada"), (2, 4, 8), 4), "espera": _de(d.get("espera"), (0, 1), 0),
             "aire": _n(d.get("aire"), 0, 0, 100), "fb": _n(d.get("fb"), 80, 0, 95), "brillo": _n(d.get("brillo"), 50, 0, 100), "mcada": _de(d.get("mcada"), (0, 1, 2, 4, 8), 2),
             "cuanto": _n(d.get("cuanto"), 40, 0, 100), "scada": _de(d.get("scada"), (1, 2, 4, 8), 1), "seed": _n(d.get("seed"), 1, 0, 999999),
             "suelto": d.get("suelto", True) is not False, "lq": bool(d.get("lq")), "lr": bool(d.get("lr")), "voces": voces, "bolsas": bolsas}
@@ -241,19 +247,20 @@ def golpes(f, c, fx=None):
         if (x["k"], x["i"]) in fuera:
             continue
         ops, n = GRADOS[x["v"]], _nota0(x, j, c)
-        alto = lambda g: g + 7 * c["voces"][x["v"]]["oct"]   # noqa: E731,B023
-        if alto(ops[n]) == antes:
-            n = next((y for y in ((n + e) % 4 for e in (1, 2, 3)) if alto(ops[y]) != antes), n)
-        antes = alto(ops[n])
-        res.append({"s": x["i"] + (R if x["k"] == "r" else 0), "v": x["v"], "e": x["e"], "g": ops[n], "k": x["k"], "i": x["i"], "fx": (fx or {}).get(f"{x['k']}{x['i']}", 0)})
+        alto = lambda n: PADS[x["v"]] + n if c["pads"]["canal"] else ops[n] + 7 * c["voces"][x["v"]]["oct"]   # noqa: E731,B023
+        if alto(n) == antes:
+            n = next((y for y in ((n + e) % 4 for e in (1, 2, 3)) if alto(y) != antes), n)
+        antes = alto(n)
+        res.append({"s": x["i"] + (R if x["k"] == "r" else 0), "v": x["v"], "e": x["e"], "n": n, "g": ops[n], "k": x["k"], "i": x["i"], "fx": (fx or {}).get(f"{x['k']}{x['i']}", 0)})
     return sorted(res, key=lambda h: h["s"])
 
 
-def repeticiones(h, hits, L, fb, desde=0):
-    """Los pasos donde repite el delay de un golpe: [(paso, fuerza)], cada 1/4. Se corta antes de quedar al lado de otro golpe."""
+def repeticiones(h, hits, L, fb, desde=0, pads=False):
+    """Los pasos donde repite el delay de un golpe: [(paso, fuerza)], cada 1/4. Se corta antes de quedar al lado de otro golpe.
+    `pads`: todos suenan a la vez en la pista Drum, así que nadie corta las repeticiones de nadie."""
     res, s, g = [], h["s"] + 4, .7
     mios = {x["s"] for x in hits if x is not h}
-    suyo = min((x["s"] for x in hits if x is not h and x["v"] == h["v"] and x["s"] > h["s"]), default=10**6) if h["v"] in CON_PARCHES else 10**6
+    suyo = min((x["s"] for x in hits if x is not h and x["v"] == h["v"] and x["s"] > h["s"]), default=10**6) if h["v"] in CON_PARCHES and not pads else 10**6
     while h["e"] and fb > 0 and g > .05 and s < L - 1 and s < suyo:
         if s - 1 in mios or s + 1 in mios:
             break
@@ -265,15 +272,17 @@ def repeticiones(h, hits, L, fb, desde=0):
 
 def planear(z, f, fx, previa, puesto):
     """Una vuelta lista para tocar. → {"t": {pulso: [acción]}, "golpes", "puesto" (con qué parche termina cada máquina)}.
-    Acciones: ("nota", voz, grado, fuerza, largo) · ("fx", voz, nota sobre la raíz, fuerza, largo) · ("parche", voz, cuál) · ("vol", voz, 0-1)."""
+    Acciones: ("nota", voz, grado, fuerza, largo) · ("fx", voz, nota sobre la raíz, fuerza, largo) · ("parche", voz, cuál) · ("vol", voz, 0-1) ·
+    ("pad", voz, nota, fuerza, largo)."""
     c = z["c"]
     L, hits, plan, puesto = largo(c), golpes(f, c, fx), {}, dict(puesto)
     # Lo que viene sonando de la vuelta anterior, visto desde esta: sus repeticiones siguen si no chocan.
+    pads = bool(c["pads"]["canal"])
     viejos = [dict(h, s=h["s"] - L) for h in previa or []]
     todos = viejos + hits
     notas = [{"s": h["s"], "v": h["v"], "h": h, "f": 1.0 if h["e"] else .85, "eco": False} for h in hits]
     for h in todos:
-        notas += [{"s": s, "v": h["v"], "h": h, "f": g, "eco": True} for s, g in repeticiones(h, todos, L, c["fb"]) if s >= 0]
+        notas += [{"s": s, "v": h["v"], "h": h, "f": g, "eco": True} for s, g in repeticiones(h, todos, L, c["fb"], pads=pads) if s >= 0]
     for v in VOCES:
         if not z["dest"].get(v):
             continue
@@ -288,6 +297,12 @@ def planear(z, f, fx, previa, puesto):
             else:
                 d = round((1.4 if h["e"] else .7) * PASO)
             n.update(t=t, d=d)
+        if pads:
+            for i, n in enumerate(xs):
+                otra = next((m["t"] for m in xs[i + 1:] if m["h"]["n"] == n["h"]["n"]), 10**6)
+                fuerza = max(1, min(127, round((112 if n["h"]["e"] else 100) * n["f"] * x0["nivel"] / 100)))
+                plan.setdefault(n["t"], []).append(("pad", v, c["pads"]["desde"] + PADS[v] + n["h"]["n"], fuerza, max(2, min(PAD_LARGO * PASO, otra - n["t"] - 1))))
+            continue
         for n, m in zip(xs, xs[1:]):
             n["d"] = max(2, min(n["d"], m["t"] - n["t"] - 1))
         bolsa = z["parches"].get(v) or []
@@ -392,7 +407,12 @@ def preparar(a, eventos, mensajes, autos, pistas, hay_solo, armonia, ton_de, cut
     for x in a.get("conv") or []:
         c, ini, fin = x["c"], x["desde"] * COMPAS, (x["desde"] + x["compases"]) * COMPAS
         dest, parches, hasta, brillo = {}, {}, {}, []
-        for v in VOCES:
+        d = (salida_mc(pistas.values()), c["pads"]["canal"] - 1)
+        libre = c["pads"]["canal"] and not any(p.get("tipo", "notas") != "notas" and (p.get("salida"), p.get("canal", 0) - 1) == d for p in pistas.values())
+        if libre:                                   # (donde ya toca la batería o el looper no se mete)
+            dest, hasta = dict.fromkeys(VOCES, d), dict.fromkeys(VOCES, fin)
+            microfreak.cortar(eventos, d, ini, fin)
+        for v in () if c["pads"]["canal"] else VOCES:
             pid = c["voces"][v]["pista"]
             p = pistas.get(pid) or (_canal(pid) and {"salida": salida_mc(pistas.values()), "canal": _canal(pid), "solo": True})
             if not p or not p.get("salida") or p.get("mute") or (hay_solo and not p.get("solo")) or p.get("tipo", "notas") != "notas":
@@ -594,9 +614,11 @@ class Charla:
             return []
         res, (pc, alturas) = [], z["alturas"][(pos - z["ini"]) // COMPAS]
         for x in st["plan"]["t"].get((pos - z["ini"]) % (largo(z["c"]) * PASO), ()):
-            if x[0] not in ("nota", "fx") or x[1] not in z["dest"] or pos >= z["hasta"][x[1]]:
+            if x[0] not in ("nota", "fx", "pad") or x[1] not in z["dest"] or pos >= z["hasta"][x[1]]:
                 continue
-            if x[0] == "fx":
+            if x[0] == "pad":
+                n = x[2]
+            elif x[0] == "fx":
                 n = x[2] + pc
             else:
                 oct_ = 12 * z["c"]["voces"][x[1]]["oct"]

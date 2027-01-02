@@ -3,10 +3,13 @@
 "use strict";
 const Conversa = (() => {
 const VOZ = {freak: ["MicroFreak", "MF", "#f2b866"], fm1: ["FM-1", "FM", "#e79bff"], mc1: ["MC-101 A", "A", "#b9a6ff"], mc2: ["MC-101 B", "B", "#8fb4ff"]}, MAQ = {freak: () => Freak, fm1: () => Fm1};
+// En una sola pista Drum de la MC-101: los mismos cuatro, cada uno con cuatro pads seguidos (los del set de samples «Yantra»).
+const PAD = {mc1: ["Habla", "H", 0, ["gua", "iau", "oe", "uai"]], fm1: ["Líquido", "L", 4, ["gota", "gota honda", "doble", "burbujas"]], mc2: ["Cristal", "C", 8, ["corto", "gira", "cae", "largo"]], freak: ["Gesto", "G", 12, ["aspira", "derrite", "garganta", "láser"]]};
+const enPads = (c) => !!(c.pads || {}).canal, nom = (c, v, i = 0) => (enPads(c) ? PAD : VOZ)[v][i], orden = (c) => Object.keys(enPads(c) ? PAD : VOZ);
 const FRASES = [["Conversada", "1mc1 4mc2 7fm1 10mc2* 12freak", "0mc2* 6freak*", 4], ["Casi silencio", "10mc1*", "0mc2* 6freak*", 4], ["Apretada", "4mc1 7mc2 10fm1*", "0mc2* 6mc1* 10freak", 2]];
 const lee = (t) => { const r = Array(16).fill(null); for (const x of t.split(" ")) { const m = /^(\d+?)(freak|fm1|mc1|mc2)(\*?)$/.exec(x); r[+m[1]] = {v: m[2], e: !!m[3]}; } return r; };
 const esMc = (p) => ["looper", "kit"].includes(p.tipo) || /mc-?101/i.test(p.salida || "") || (p.mod || {}).maquina === "mc101", notas = () => D.pistas.filter((p) => (p.tipo || "notas") === "notas");
-let brocha = "mc1", fx = null, vivo = null;
+let brocha = "mc1", fx = null, pal = null, vivo = null;
 // La primera vez: cada sonido en su máquina. Si la MC-101 no tiene pistas de sobra, dos canales suyos que nadie usa.
 function nueva_() {
   const mc = notas().filter((p) => esMc(p) && p.id !== "bajo").map((p) => p.id), usa = D.pistas.filter(esMc).map((p) => +p.canal);
@@ -24,14 +27,15 @@ const va = (a) => hacer(a).catch((e) => di(e.message, true));
 async function otra(k) { const c = C(), r = await api("/api/conversacion", {accion: "otra", parte: k, antes: (suenaAqui() || c)[k], suelto: c.suelto}); escribe((x) => { x[k] = r.frase; x.seed = Math.random() * 1e6 | 0; }); }
 function toca(k, i) {
   escribe((c) => {
-    const x = c[k][i], conFx = VOZ[brocha] && (c.bolsas[brocha] || []).length > 1, igual = x && x.v === brocha && (!conFx || (x.fx ?? null) === fx);
-    c[k][i] = igual ? (x.e ? null : Object.assign({}, x, {e: true})) : Object.assign({v: brocha, e: !!(x && x.v === brocha && x.e)}, conFx && fx != null ? {fx} : {});
+    const x = c[k][i], P = enPads(c), conFx = !P && (c.bolsas[brocha] || []).length > 1, igual = x && x.v === brocha && (!conFx || (x.fx ?? null) === fx) && (!P || (x.n ?? null) === pal);
+    c[k][i] = igual ? (x.e ? null : Object.assign({}, x, {e: true})) : Object.assign({v: brocha, e: !!(x && x.v === brocha && x.e)}, conFx && fx != null ? {fx} : {}, P && pal != null ? {n: pal} : {});
   });
 }
 function celda(k, i, x, v, c) {
-  const b = bt(x ? VOZ[x.v][1] : "", () => toca(k, i), {className: "cv-p" + (i % 4 ? "" : " n") + (x ? " on" : "") + (x && x.e ? " eco" : ""), id: `cv-${k}${i}`}), n = x && (c.bolsas[x.v] || []).length > 1 ? ((v && (v.fx || {})[k + i]) ?? x.fx ?? null) : null;
+  const b = bt(x ? nom(c, x.v, 1) : "", () => toca(k, i), {className: "cv-p" + (i % 4 ? "" : " n") + (x ? " on" : "") + (x && x.e ? " eco" : ""), id: `cv-${k}${i}`}), P = enPads(c), n = x && !P && (c.bolsas[x.v] || []).length > 1 ? ((v && (v.fx || {})[k + i]) ?? x.fx ?? null) : null;
   if (x) b.style.setProperty("--k", VOZ[x.v][2]); if (n != null) b.append(el("small", {textContent: (x.fx != null ? "" : "~") + (n + 1)}));
-  b.ariaLabel = `${k === "q" ? "Pregunta" : "Respuesta"}, paso ${i + 1}: ${x ? VOZ[x.v][0] + (x.e ? " con delay" : "") : "vacío"}`; return b;
+  if (x && P && x.n != null) b.append(el("small", {textContent: PAD[x.v][2] + x.n + 1}));
+  b.ariaLabel = `${k === "q" ? "Pregunta" : "Respuesta"}, paso ${i + 1}: ${x ? nom(c, x.v) + (P && x.n != null ? " «" + PAD[x.v][3][x.n] + "»" : "") + (x.e ? " con delay" : "") : "vacío"}`; return b;
 }
 function lineas(c) {
   const v = suenaAqui(), f = v || c, cam_ = new Set((v || {}).cambios || []);
@@ -62,20 +66,31 @@ function maquina_(c, v) {
     ...(MAQ[v] ? bolsa(c, v) : []), t && t.mute ? mut("Su pista está callada (M).") : ""], 1, 60, {libre: true});
   s.style.setProperty("--k", VOZ[v][2]); s.classList.add("cv-m"); return s;
 }
+// Dónde suena: cada uno en su máquina, o todo junto en una pista Drum de la MC-101.
+const usa = (n) => D.pistas.filter((p) => esMc(p) && +p.canal === n);
+function donde(c) {
+  const P = enPads(c), y0 = c.pads || {canal: 0, desde: 36}, ocupado = P && usa(y0.canal).find((p) => (p.tipo || "notas") !== "notas");
+  const libre = () => { for (let n = 1; n < 16; n++) if (!usa(n).length) return n; return 1; }, poner = (k, v) => pon((y) => { y.pads = Object.assign({canal: 0, desde: 36}, y.pads, {[k]: v}); });
+  return tarj("Dónde suena", 390, [el("div", {className: "f ancho"}, [bt("Cada uno en su máquina", () => poner("canal", 0), {sel: !P, id: "cv-maqs"}), bt("Todo en una pista Drum", () => { if (!P) poner("canal", libre()); }, {sel: P, id: "cv-drum", title: "Una sola pista de la MC-101, con un sonido por pad"})]),
+    ...(P ? [el("label", {className: "fi"}, [el("span", {textContent: "Canal en la MC-101"}), el("select", {id: "cv-pcanal", onchange: (ev) => poner("canal", +ev.target.value)}, opc(Array.from({length: 15}, (_, i) => [i + 1, `${i + 1}${usa(i + 1).length ? " · lo usa " + usa(i + 1)[0].nombre : ""}`]), y0.canal))]),
+      el("label", {className: "fi", title: "36 es lo de fábrica en la MC-101"}, [el("span", {textContent: "Nota del pad 1"}), el("input", {type: "number", id: "cv-pdesde", min: 0, max: 112, value: y0.desde, style: {width: "70px"}, onchange: (ev) => poner("desde", Math.max(0, Math.min(112, Math.round(+ev.target.value) || 0)))})]),
+      ...orden(c).map((v) => desliza(`${PAD[v][0]} (${PAD[v][2] + 1}-${PAD[v][2] + 4})`, "n" + v, c.voces[v].nivel, 10, 127, (y, n) => { y.voces[v].nivel = n; }, "")),
+      ocupado ? el("p", {className: "mano", textContent: `No suena: en ese canal ya toca ${ocupado.nombre}. Elige otro.`}) : mut("Carga el set de samples en la tonalidad del tema: un pad no sigue los acordes.")] : [])], 1, 110, {libre: true});
+}
 const desliza = (r, id, v, a, b, fn, u = " %") => { const o = el("output", {textContent: v + u}); return el("label", {className: "fi"}, [el("span", {textContent: r}), el("input", {type: "range", id: "cv-" + id, min: a, max: b, value: v, oninput: (ev) => { o.textContent = ev.target.value + u; }, onchange: (ev) => pon((c) => fn(c, +ev.target.value), id)}), o]); };
 const ops = (r, k, l, c, no = []) => el("div", {className: "fi"}, [el("span", {textContent: r}), el("div", {className: "f ancho"}, l.map(([v, t]) => bt(t, () => pon((y) => { y[k] = v; }), {sel: c[k] === v, id: `cv-${k}-${v}`, disabled: no.includes(v)})))]);
 const mut = (t) => el("span", {className: "mut", textContent: t}), tarj = (...x) => Paneles.piezas.tarj(...x);
 function panel() {
-  estilo(); const s = S(), c = C(), conFx = (c.bolsas[brocha] || []).length > 1; if (fx != null && fx >= (c.bolsas[brocha] || []).length) fx = null;
-  const sordas = Object.keys(VOZ).filter((v) => !c.voces[v].pista && [...c.q, ...c.r].some((x) => x && x.v === v)).map((v) => VOZ[v][0]);
+  estilo(); const s = S(), c = C(), P = enPads(c), conFx = !P && (c.bolsas[brocha] || []).length > 1; if (fx != null && fx >= (c.bolsas[brocha] || []).length) fx = null;
+  const sordas = P ? [] : Object.keys(VOZ).filter((v) => !c.voces[v].pista && [...c.q, ...c.r].some((x) => x && x.v === v)).map((v) => VOZ[v][0]);
   return [el("div", {className: "cab"}, [el("h3", {textContent: `Conversación en ${s.nombre}`}), bt(c.on ? "● Prendida" : "○ Apagada", () => pon((y) => { y.on = !y.on; }), {id: "cv-on", sel: c.on, title: "Mientras conversan, las secuencias de esas pistas callan en esta escena"}), el("span", {className: "mut", id: "cv-est", textContent: estado()}), el("span", {className: "f fin", id: "cv-vivo"}, botones(c))]),
-    el("div", {className: "f cv-pinta"}, [mut("Pintar con"), ...Object.entries(VOZ).map(([v, [n, , k]]) => { const b = bt(n, () => { brocha = v; fx = null; todo(); }, {sel: brocha === v, id: "cv-b" + v}); b.style.setProperty("--k", k); return b; }),
-      conFx ? el("select", {id: "cv-fx", ariaLabel: "Cuál de sus sonidos", style: {width: "auto"}, onchange: (ev) => { fx = ev.target.value === "" ? null : +ev.target.value; }}, opc([["", "Se sortea"], ...c.bolsas[brocha].map((x, i) => [i, `Siempre ${i + 1} · ${x.nombre || "FX"}`])], fx ?? "")) : "", mut("Un toque pone, otro le da delay, otro borra."), el("span", {className: "f fin"}, FRASES.map(([n, q, r, k]) => bt(n, () => escribe((y) => { y.q = lee(q); y.r = lee(r); y.cada = k; }))))]),
+    el("div", {className: "f cv-pinta"}, [mut("Pintar con"), ...orden(c).map((v) => { const k = VOZ[v][2], b = bt(nom(c, v), () => { brocha = v; fx = pal = null; todo(); }, {sel: brocha === v, id: "cv-b" + v}); b.style.setProperty("--k", k); return b; }),
+      conFx ? el("select", {id: "cv-fx", ariaLabel: "Cuál de sus sonidos", style: {width: "auto"}, onchange: (ev) => { fx = ev.target.value === "" ? null : +ev.target.value; }}, opc([["", "Se sortea"], ...c.bolsas[brocha].map((x, i) => [i, `Siempre ${i + 1} · ${x.nombre || "FX"}`])], fx ?? "")) : P ? el("select", {id: "cv-pal", ariaLabel: "Cuál de sus pads", style: {width: "auto"}, onchange: (ev) => { pal = ev.target.value === "" ? null : +ev.target.value; }}, opc([["", "Va cambiando"], ...PAD[brocha][3].map((t, i) => [i, `Pad ${PAD[brocha][2] + i + 1} · ${t}`])], pal ?? "")) : "", mut("Un toque pone, otro le da delay, otro borra."), el("span", {className: "f fin"}, FRASES.map(([n, q, r, k]) => bt(n, () => escribe((y) => { y.q = lee(q); y.r = lee(r); y.cada = k; }))))]),
     el("div", {id: "cv-frase"}, lineas(c)), sordas.length ? el("p", {className: "mano", textContent: `Sin pista, no suena: ${sordas.join(", ")}. Elígela abajo.`}) : "",
     el("div", {className: "cadena"}, [
-      tarj("Cómo conversan", 390, [ops("Se hablan cada", "cada", [[2, "2"], [4, "4"], [8, "8 compases"]], c), ops("La respuesta", "espera", [[0, "Al tiro"], [1, "1 compás después"]], c, c.cada === 2 ? [1] : []), desliza("Aire", "aire", c.aire, 0, 100, (y, n) => { y.aire = n; }), desliza("Feedback", "fb", c.fb, 0, 95, (y, n) => { y.fb = n; }), desliza("Brillo", "brillo", c.brillo, 0, 100, (y, n) => { y.brillo = n; }), ops("Frases nuevas", "suelto", [[false, "Firmes"], [true, "Sueltas"]], c)], 1, 110, {libre: true}),
-      tarj("Mutación en vivo", 390, [ops("Muta cada", "mcada", [[0, "No"], [1, "1"], [2, "2"], [4, "4"], [8, "8 vueltas"]], c), desliza("Cuánto muta", "cuanto", c.cuanto, 0, 100, (y, n) => { y.cuanto = n; }), ops("Sortea FX cada", "scada", [[1, "1"], [2, "2"], [4, "4"], [8, "8 vueltas"]], c)], 1, 110, {libre: true}),
-      ...Object.keys(VOZ).map((v) => maquina_(c, v))])];
+      tarj("Cómo conversan", 390, [ops("Se hablan cada", "cada", [[2, "2"], [4, "4"], [8, "8 compases"]], c), ops("La respuesta", "espera", [[0, "Al tiro"], [1, "1 compás después"]], c, c.cada === 2 ? [1] : []), desliza("Aire", "aire", c.aire, 0, 100, (y, n) => { y.aire = n; }), desliza("Feedback", "fb", c.fb, 0, 95, (y, n) => { y.fb = n; }), P ? "" : desliza("Brillo", "brillo", c.brillo, 0, 100, (y, n) => { y.brillo = n; }), ops("Frases nuevas", "suelto", [[false, "Firmes"], [true, "Sueltas"]], c)], 1, 110, {libre: true}),
+      tarj("Mutación en vivo", 390, [ops("Muta cada", "mcada", [[0, "No"], [1, "1"], [2, "2"], [4, "4"], [8, "8 vueltas"]], c), desliza("Cuánto muta", "cuanto", c.cuanto, 0, 100, (y, n) => { y.cuanto = n; }), P ? "" : ops("Sortea FX cada", "scada", [[1, "1"], [2, "2"], [4, "4"], [8, "8 vueltas"]], c)], 1, 110, {libre: true}),
+      donde(c), ...(P ? [] : Object.keys(VOZ).map((v) => maquina_(c, v)))])];
 }
 // Cada vez que llega el estado del reproductor: la frase que suena de verdad, sin rehacer el panel.
 let visto = "";
