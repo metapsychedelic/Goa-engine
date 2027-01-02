@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 from . import kit_mc, delay_circuit, fx_circuit
-from . import conjunto, guia
+from . import conjunto, conversacion, guia
 from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, microfreak, modulacion, shrub_modulo
 from . import goapsy
 from . import td3
@@ -400,6 +400,7 @@ def _validar(datos, salidas_validas=None):
             "tonica": validar_tonica(datos.get("tonica"), sum(p["compases"] for p in partes) or 128),
             "mezcla": dj.validar(datos, sum(p["compases"] for p in partes) or 128),
             **({"freak_fx": fx_mf} if (fx_mf := microfreak.validar_fx(datos.get("freak_fx"), sum(p["compases"] for p in partes) or 128)) else {}),
+            **({"conv": cv} if (cv := conversacion.validar_zonas(datos.get("conv"), {p["id"] for p in pistas}, sum(p["compases"] for p in partes) or 128)) else {}),
             "energia_suena": bool(datos.get("energia_suena")),   # los temas de antes suenan igual hasta activarla
             "cria": validar_cria(datos.get("cria")),
             # Sin «reposo» guardado (0.237 y antes) pasa al knob FILTER (CC 80, neutro 64).
@@ -2362,6 +2363,8 @@ class Estudio:
         self.historia = collections.deque(maxlen=256)
         self.arreglo = arreglo
         self.activo = bool(arreglo and arreglo.get("activo"))
+        self.charla = conversacion.Charla()      # la conversación de sintes: lo que se decide mientras suena
+        self.conv_zonas = []
         self.pos = 0              # pulso del arreglo que suena ahora
         self.corriendo = False
         self.sonando = []         # [(fin, salida, canal, nota)]
@@ -2389,7 +2392,7 @@ class Estudio:
 
     # El arreglo puede cambiar con el tema sonando: se recompila y lo que suena sigue.
     # Lo que arma `compilar`: se puede armar aparte y cambiar de una vez.
-    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves", "reposos")
+    _COMPILADO = ("eventos", "mensajes", "curvas_mod", "largo", "bend_canales", "dac", "autos", "filtro_claves", "reposos", "conv_zonas")
 
     # Con el mensajero (goa/mensajero.py) los pulsos se preparan antes de que suenen: `pos` va `adelanto` más allá.
     adelanto, t_externo = 0, None
@@ -2857,6 +2860,11 @@ class Estudio:
         self._modula_clips(pistas, hay_solo, eventos, autos)
         if not limpio:
             self._cede_a_transiciones(transiciones, pistas, autos, mensajes)
+        def ton_de():
+            t = a["tema"]
+            return NOTAS.index(t["tonica"]), NOTAS.index(t["tonica"]), _ton(t["tonica"], t["escala"])
+        self.conv_zonas = [] if limpio or (self.escucha or {}).get("solo") or not a.get("conv") else conversacion.preparar(
+            a, eventos, mensajes, autos, pistas, hay_solo, armonia_en, ton_de, self._cutoff)
         self.autos = autos
         self.bend_canales = bend_canales
         self.dac = dac
@@ -2986,6 +2994,11 @@ class Estudio:
                 ultimo = v
             self.curvas_mod[(pid, cc)] = pts
 
+    @staticmethod
+    def _cutoff(pista):
+        from . import obra
+        return obra.cc_filtro(pista)[0]
+
     def _loop(self):
         esc = self.escucha
         if esc and esc.get("loop") and esc.get("pasos"):
@@ -3000,6 +3013,7 @@ class Estudio:
         self.historia.clear()
         self.dac_ult = -1
         self._t_ultimo = None
+        self.charla.partir()
         self.preparar = True      # en el primer pulso: los samples del kit de cada pista de batería
         a = self.arreglo or {}
         lp = self._loop()
@@ -3041,6 +3055,7 @@ class Estudio:
     def soltar(self, enviar):
         enviar = self._al_pad(enviar)
         self._abrir_filtros(enviar)
+        self.charla.soltar(enviar)
         movidos = getattr(self, "mod_movido", {})      # modulación y curvas: a su reposo
         for (salida, canal, cc), v in movidos.items():
             enviar(salida, "control_change", canal, cc, v)
@@ -3072,6 +3087,7 @@ class Estudio:
                     for salida, canal, nota, _vel, dur in eventos:
                         if t + dur > self.pos:
                             vigentes[(salida, canal, nota)] = t + dur
+            vigentes.update(self.charla.vigentes(self.conv_zonas, self.pos))
             quedan = []
             for _fin, salida, canal, nota in self.sonando:
                 fin = vigentes.get((salida, canal, nota))
@@ -3091,6 +3107,7 @@ class Estudio:
             self.cerrar_toma()    # parar cierra la toma (la grabación sigue armada para la próxima)
         self.corriendo = False
         self.soltar(enviar)
+        self.charla.z = None      # detenida: no hay nada sonando que mutar
 
     def tick(self, enviar):
         """Un pulso del reloj (24 por negra)."""
@@ -3134,6 +3151,7 @@ class Estudio:
         if self.grabando:
             r = self.toma_rango
             self.toma_rango = [self.pos, self.pos + 1] if r is None else [min(r[0], self.pos), max(r[1], self.pos + 1)]
+        self.charla.antes(self.conv_zonas, self.pos, enviar)
         for pid, cc, salida, canal, v in self.autos.get(self.pos, ()):
             if self.grabando and self._tocando(pid, cc):
                 continue      # la perilla manda: no pelear con la curva que había
@@ -3151,6 +3169,8 @@ class Estudio:
             if tipo == "program_change":
                 self._patch(enviar, salida, canal, a)
                 continue
+            if tipo in ("freak", "shrub") and self.charla.se_queda(self.conv_zonas, self.pos, lp, salida, canal):
+                continue
             enviar(salida, tipo, canal, a, b)
             if tipo in ("freak", "shrub"):
                 continue
@@ -3162,7 +3182,7 @@ class Estudio:
                     self.filtro_movido.pop((salida, canal, a), None)
                 else:
                     self.filtro_movido[(salida, canal, a)] = abierto
-        for salida, canal, nota, vel, dur in self.eventos.get(self.pos, ()):
+        for salida, canal, nota, vel, dur in [*self.eventos.get(self.pos, ()), *self.charla.notas(self.pos)]:
             # La misma nota que ya suena en esa máquina: se corta antes de volver a tocarla.
             for s in [s for s in self.sonando if s[1:] == (salida, canal, nota)]:
                 enviar(salida, "note_off", canal, nota, 0)
@@ -3243,9 +3263,9 @@ class Estudio:
         baterías, el patch y el valor de cada automatización que valen en este punto."""
         from .bateria import CC_SAMPLE
         for (salida, canal), lista in microfreak.estado_en(self.mensajes, self.pos).items():
-            enviar(salida, "freak", canal, lista, 0)     # la MicroFreak, como tiene que estar en este punto
+            enviar(salida, "freak", canal, self.charla.parche(self.conv_zonas, self.pos, salida, canal, lista), 0)     # la MicroFreak, como tiene que estar en este punto
         for (salida, canal), lista in shrub_modulo.estado_en(self.mensajes, self.pos).items():
-            enviar(salida, "shrub", canal, lista, 0)     # y la FM-1
+            enviar(salida, "shrub", canal, self.charla.parche(self.conv_zonas, self.pos, salida, canal, lista), 0)     # y la FM-1
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)
@@ -3375,4 +3395,5 @@ class Estudio:
                 "grabando": self.grabando, "modo_toma": self.modo_toma, "aprendiendo": self.aprendiendo,
                 "monitor": self.monitor, "rev": (self.arreglo or {}).get("rev", 0),
                 "toma": sum(len(v) for v in self.toma.values()),
-                "escuchando": bool(self.escucha), "escucha_solo": bool((self.escucha or {}).get("solo"))}
+                "escuchando": bool(self.escucha), "escucha_solo": bool((self.escucha or {}).get("solo")),
+                **({"conv": cv} if (cv := self.charla.estado()) else {})}

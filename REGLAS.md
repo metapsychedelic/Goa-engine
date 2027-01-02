@@ -25,6 +25,8 @@ si una prueba pide lo contrario de una regla, la que está mal es la prueba.
 | **Cortar o mover un bloque no cambia sus notas**, ni toca las otras escenas; recortado por la izquierda no vuelve a empezar. Dos secuencias de una máquina nunca suenan a la vez. | `pruebas/bloques.py`, `pruebas/bloques_pantalla.py` |
 | **Los parches de la MicroFreak van siempre con su volumen al máximo** (1-1-2027): la máquina le suena baja. | `pruebas/freak_clasicos.py` |
 | **En la FM-1, la Macro 1 abre el filtro** en todo parche que arma Yantra (1-1-2027), porque el corte muchas veces ya va automatizado. Parte en cero. | `pruebas/shrub.py`, `pruebas/shrub_presets.py` |
+| **Conversación de sintes** (2-1-2027): pocas notas y con aire; nunca dos golpes pegados ni la misma nota dos veces seguidas; delay siempre a 1/4 y ninguna repetición al lado de un golpe. El remate de la pregunta y el primer golpe de la respuesta no se pierden al mutar. | `pruebas/conversacion.py` |
+| **Si no alcanza el tiempo para cambiar de FX, la máquina sigue con un solo sonido** (2-1-2027). Viene apagada. | `pruebas/conversacion.py` |
 
 Oído y aceptado: el ácido de hoy le suena similar al antiguo (29-12-2026).
 Por decidir de oído: Goa ciclo, psytrance octavas, marbles y la energía del bajo en las partes calmas (ver `ESTADO.md`, 0.301.1).

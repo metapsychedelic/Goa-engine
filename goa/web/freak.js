@@ -213,5 +213,5 @@ function panel(p, ctx) {
     grupo("lfo", cs(op("lfoshape", "Forma"), ctl("lforate", "Velocidad"))),
     grupo("matriz", matriz), pie]);
 }
-return {panel, datos, api, seedNueva, fabrica: (tipo) => { const x = D && D.opciones.fabrica.find((y) => y.tipo === tipo); if (!x) return null; const n = copia(x); delete n.id; delete n.fabrica; return n; }, nombreTipo: (k) => (D ? nombreTipo(k) : k)};
+return {panel, datos, api, lista: () => (D ? [...D.opciones.fabrica, ...D.parches] : []), probar, seedNueva, fabrica: (tipo) => { const x = D && D.opciones.fabrica.find((y) => y.tipo === tipo); if (!x) return null; const n = copia(x); delete n.id; delete n.fabrica; return n; }, nombreTipo: (k) => (D ? nombreTipo(k) : k)};
 })();
