@@ -3,6 +3,11 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## Bajo: alturas y entrada (0.317)
+
+- [ ] Bajo → Idea → Alturas → «Hasta dónde sube»: pasar de «Como el estilo» a 4.ª, ♭3 y ♭2 con «Movimiento» alto. ¿Cuál se queda?
+- [ ] Un Goa 90 → Ritmo → «Entra»: «Después del bombo». ¿Respira mejor con el bombo? ¿Debería venir así de fábrica?
+
 ## La FM-1 en «Una pantalla» (0.316)
 
 - [ ] Elegir la secuencia que suena en la FM-1 → página «FM-1». La primera vez, abajo: «Elegir mi banco» (`jaraluca5`).

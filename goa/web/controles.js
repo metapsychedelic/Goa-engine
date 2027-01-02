@@ -96,10 +96,15 @@ function controlBiblioteca(t) {
 const CAPA_ALTA = "goa90_alta";
 const SIN_CONVERSA = ["dub", "sub", "zenon", "goa90_grave"];
 const VELS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 127].map((v) => [v, String(v)]);
-const controlUno = (t) => (!String(t.estilo).startsWith("goa90") ? [] : [["nota_uno", "Nota en el 1", false, [[false, "Como el estilo"], [true, "Con nota en cada bombo"]]],
-  (t.control || {}).nota_uno && ["nota_uno_vel", "Velocidad de la nota en el 1", 90, VELS]].filter(Boolean));
+const ALTOS = [[24, "Como el estilo"], [0, "Nada: solo la raíz"], [1, "♭2 (1 semitono)"], [2, "2.ª (2)"], [3, "♭3 (3)"], [4, "3.ª (4)"], [5, "4.ª (5)"], [6, "♭5 (6)"], [7, "5.ª (7)"], [8, "♭6 (8)"], [9, "6.ª (9)"], [10, "♭7 (10)"], [11, "7.ª (11)"], [12, "Octava (12)"]];
+const EN_BOMBO = (e) => String(e).startsWith("goa90") || e === "dub" || e === "sub";
+const controlAlto = ["alto_max", "Hasta dónde sube", 24, ALTOS];
+const controlUno = (t) => { const c = t.control || {}, goa = String(t.estilo).startsWith("goa90"); return [
+  EN_BOMBO(t.estilo) && ["tras_bombo", "Entra", false, [[false, "En el bombo, como el estilo"], [true, "Después del bombo"]]],
+  goa && !c.tras_bombo && ["nota_uno", "Nota en el 1", false, [[false, "Como el estilo"], [true, "Con nota en cada bombo"]]],
+  goa && !c.tras_bombo && c.nota_uno && ["nota_uno_vel", "Velocidad de la nota en el 1", 90, VELS]].filter(Boolean); };
 function controlSinte(t) {
-  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)];
+  if (motorGen(t) === "bajo") return [LARGO_NOTA, ...(t.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), controlAlto, ...controlConversa(t)];
   const o = E.opciones.secuencia, nombres = (l) => l.map((v) => [v, String(v).replace(/_/g, " ")]);
   if (t.estilo === "goapsy") return [...controlGoapsy(t), VIDA_FRASE];
   if (t.estilo === "acidotd3") return controlAcidoTd3(t);
@@ -224,7 +229,7 @@ const CONTROL_PADS = [["textura", "Textura", "acordes", [["acordes", "Acordes"],
 function filas(fila, r) {
   const t = {pista: fila, estilo: r.estilo, control: r.control || {}}, k = tipoMotor(fila);
   if (k === "secuencia") return r.estilo === "roll" && (r.extra || {}).pasos ? [] : controlSinte(t);
-  if (k === "bajo") return [LARGO_NOTA, ...(r.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), ...controlConversa(t)];
+  if (k === "bajo") return [LARGO_NOTA, ...(r.estilo === "sub" ? [] : [AIRES_BAJO]), ...controlUno(t), controlAlto, ...controlConversa(t)];
   return k === "pads" ? CONTROL_PADS : [];
 }
 function estilos(fila) {
@@ -298,6 +303,6 @@ function otraVoz(b, compases, d, n) {
   b.seeds = elegida.seeds; b.propias = elegida.propias;
   return cuanto > 0;
 }
-return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT,
+return {iniciar: (e, p, v) => { E = e; pintar = p; voces = v; }, tipoMotor, filas, estilos, inicial, ALTOS, INTENCIONES, PERFILES, PAPELES, NOMBRES_ESTILO, RITMOS, BREAKS, CARACTER, REDOBLES, TIPOS_FILL, CONTROL_BEAT,
   SONIDOS, FABRICA, PAPEL_SUELTO, papelDe, ponKit, kit: () => KIT, CIRCUIT, MAQ, GROOVES, beatNuevo, grooveDe, ponEstilo, detalle, ritmoDe, caracterDe, ideaBeat, componer, conMolde, otraVoz, listaDe, psygoa: () => PSYGOA, MODOS, ACENTOS, CAPA_ALTA};
 })();
