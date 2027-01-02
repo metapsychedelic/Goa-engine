@@ -3,6 +3,7 @@
   goa-ports                      lista entradas y salidas
   goa-ports --probar FM-1 2      toca unas notas en la salida "FM-1", canal 2
   goa-ports --escuchar Circuit   muestra lo que llega de la Circuit (Ctrl+C para salir)
+  goa-ports --fm1                prueba en la FM-1 (Shrub) sonidos armados desde cero (canal 4; --canal y --base para otro)
   goa-ports --nano-led           pone el nanoKONTROL2 en LED Mode = External (canal global 1)
   goa-ports --nano-led 2         lo mismo si su canal MIDI global es otro
 """
@@ -35,7 +36,21 @@ def main():
     parser.add_argument("--probar", nargs=2, metavar=("SALIDA", "CANAL"))
     parser.add_argument("--escuchar", metavar="ENTRADA")
     parser.add_argument("--nano-led", nargs="?", const=1, type=int, metavar="CANAL")
+    parser.add_argument("--fm1", action="store_true")
+    parser.add_argument("--salida", default="FM-1")
+    parser.add_argument("--canal", type=int, default=4)
+    parser.add_argument("--base", type=int, default=0, metavar="PRESET", help="el preset de Shrub (1-128) que trae puestos los efectos")
     args = parser.parse_args()
+
+    if args.fm1:
+        from . import shrub_prueba
+        nombre = buscar(mido.get_output_names(), args.salida)
+        if not nombre:
+            print(f"No encuentro una salida que contenga {args.salida!r}.")
+            return
+        with mido.open_output(nombre) as out:
+            shrub_prueba.correr(out, max(1, min(16, args.canal)) - 1, args.base)
+        return
 
     if args.nano_led:
         from . import nano

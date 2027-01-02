@@ -28,9 +28,8 @@ Fecha: 2026-12-19. NRPN = MSB*128 + LSB.
 - Aux (4 campos por slot: aux source, modo, curva del slot, curva del aux):
   NRPN = 298 + 4(s-1) + campo, campo 0..3 (deducido del código del editor, solo slot 1 leído).
 
-## Pendiente
+## Actualización del 1-1-2027
 
-- Profundidad, fase y suavizado de los LFO 1-4 (no leídos todavía).
-- Qué valor (0-16383) corresponde a cada destino y a cada fuente: el editor los pone con menús, no se ve el número.
-  Para el Estudio conviene mandar la CANTIDAD (AMOUNT) y dejar fuente/destino fijos en el preset.
-- Los CC normales (cutoff 74, resonancia 71, etc.) están en la guía del Shrub y en el tooltip de cada perilla.
+- Los demás números están en `goa/shrub.py`. Fuente y destino de los slots 9 a 16, y su tipo en 256 + (s-9) (no 202), ya leídos en el editor.
+- Un valor de lista es su posición repartida entre 0 y 16383: el ítem i de N va en i/(N-1). El orden de las fuentes no es el del menú del editor: está en `FUENTES`.
+- No tienen NRPN: qué efecto va en cada lugar del rack, los nombres de las macros y los dibujos a mano de los LFO.

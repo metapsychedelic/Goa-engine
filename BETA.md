@@ -3,6 +3,12 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## FM-1 con Shrub, desde cero (0.314)
+
+- [ ] `goa-ports --fm1` (en la consola de la Raspberry, con Yantra detenido o sin tocar). ¿Los cuatro sonidos de prueba calzan con lo que dice?
+- [ ] Al azar: 1 lead, 2 psicodélico, 3 morph, 4 ácido, 5 percusión, 6 rise, 7 FX. Con `g` se guardan los buenos.
+- [ ] Con un preset base que tenga los efectos puestos (`--base 128`): ¿suenan delay y reverb?
+
 ## Parches de sintes clásicos en la MicroFreak (0.313)
 
 - [ ] Página MicroFreak → Lead melódico → Librería: «303 diente», «SH-101 lead goa», «Virus lead full-on», «JP-8000 supersaw». ¿Se parecen? ¿Cuál se queda?

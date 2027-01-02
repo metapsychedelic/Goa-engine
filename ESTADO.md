@@ -1,5 +1,11 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.314.0 (solo beta)** — **FM-1 con Shrub: parches armados desde cero, primera prueba.** Pedido del usuario: quiere inventarlos al azar, no variar uno hecho.
+  - `goa/shrub.py` arma el sonido entero (tablas, warps, filtro, envolventes, LFO, 16 conexiones y efectos) y lo manda por NRPN; siete tipos, con seed y aventura. `goa-ports --fm1` (`goa/shrub_prueba.py`) toca cuatro sonidos de prueba y después al azar; los favoritos quedan en `~/fm1_favoritos.json`. `python3 -m pruebas.shrub`.
+  - **Números**: leídos en el editor de Shrub (clic derecho). Steve Duda autorizó al usuario a usarlos y publicarlos, y a mirar su código si hacía falta (1-1-2027). Aquí no hay código de Shrub: no copiarlo.
+  - Medido en el motor del editor web: rangos, orden de las listas, niveles y que los rises suban. **El orden de las listas depende de la versión de Shrub.**
+  - **Límite**: por NRPN no se eligen los efectos del rack. Hace falta un preset base vacío con distorsión, phaser, chorus, delay y reverb puestos (`--base 128`); sin él suena seco.
+  - Falta: confirmar en la máquina y, con lo que elija, el panel en «Una pantalla» como el de la MicroFreak. Nada de lo que sonaba cambia. **Sin probar en la máquina.**
 - **0.313.0 (solo beta)** — **48 parches de la MicroFreak inspirados en los sintes clásicos del goa y el psytrance.** Pedido del usuario.
   - En `goa/freak_clasicos.py` (`python3 -m pruebas.freak_clasicos`), al final de los de fábrica: TB-303, SH-101, SH-5, MS-20, Mono/Poly, OSCar, Pro-One, Minimoog, Odyssey, Nord Lead, Virus, Supernova, JP-8000, Juno-106, Jupiter-8, JD-800, K2000, Wavestation, DX7, Microwave, Rave-O-Lution, VCS3 y System-100.
   - Son aproximaciones originales, no copias de parches. Sin movimiento de Yantra: suenan igual guardados en la máquina.
