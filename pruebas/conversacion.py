@@ -274,6 +274,38 @@ def armonia():
     revisa("el brillo abre el filtro de la MC-101 y al salir vuelve", filtro(90)[0][4] > 110 and len(filtro(90)) >= 2)
 
 
+def en_pads():
+    revisa("los pads vienen apagados, también en lo ya guardado", C.validar(conv())["pads"] == {"canal": 0, "desde": 36})
+    sin = estudio.Estudio(arreglo())
+    c = conv(mcada=1, cada=2, pads={"canal": 5}, voces={}, bolsas={"freak": FX[:3]}, brillo=90)
+    e = estudio.Estudio(arreglo(c))
+    revisa("en una sola pista Drum no toca ninguna otra máquina", (e.eventos, e.mensajes, e.autos) == (sin.eventos, sin.mensajes, sin.autos))
+    suyas = lambda ms: [(k, m) for k, _p, m in ms if (m[0], m[2]) == ("MC-101", 4)]   # noqa: E731
+    e.charla.azar = random.Random(2)
+    e.activo = True
+    e.arreglo["loop"] = {"activo": True, "desde": 0, "hasta": 8}
+    e.start()
+    ms = toca(e, 768 * 4)
+    on = [(k, m[3], m[4]) for k, m in suyas(ms) if m[1] == "note_on" and m[4]]
+    revisa("toda la conversación sale por ese canal, en los 16 pads", {n for _, n, _ in on} <= set(range(36, 52)) and len({n for _, n, _ in on}) >= 12 and {(n - 36) // 4 for _, n, _ in on} == {0, 1, 2, 3}, sorted({n for _, n, _ in on}))
+    pasos = sorted({k // C.PASO for k, _, _ in on})
+    fuertes = sorted({k for k, _, v in on if v >= 85})
+    revisa("sin golpes pegados, y las repeticiones bajan", not any(b - a == C.PASO for a, b in zip(fuertes, fuertes[1:])) and min(v for _, _, v in on) < 60, pasos[:20])
+    e.stop(lambda *m: ms.append((0, 0, m)))
+    revisa("y no queda ningún pad sonando", not colgadas(ms), colgadas(ms))
+    z = estudio.Estudio(arreglo(dict(c, q=C.lee("10a*"), r=C.lee("0m 6k"), mcada=0))).conv_zonas[0]
+    f = C.copia(z["c"])
+    f["q"][10]["n"] = 2
+    p = C.planear(z, f, {}, [], {})
+    revisa("un golpe puede quedar en su pad, y suena entero", p["t"][60][0][:3] == ("pad", "mc1", 38) and sum(p["t"].values(), [])[-1][4] > 48, p["t"])
+    for vel in (0, 1, 15):
+        assert C.validar(conv(pads={"canal": vel, "desde": 999}))["pads"] == {"canal": vel, "desde": 112}
+    a = arreglo(c)
+    a["pistas"].append(dict(a["pistas"][0], id="kit-x", tipo="kit", salida="MC-101", canal=5))
+    k = estudio.Estudio(a)
+    revisa("no se mete en el canal de la batería", not k.conv_zonas, [p for p in k.arreglo["pistas"] if p["id"] == "kit-x"])
+
+
 def toca_con(b):
     e = estudio.Estudio(arreglo(conv(brillo=b)))
     e.start()
@@ -372,6 +404,15 @@ def navegador():
         pg.click("#cv-lr")
         quieto()
         revisa("«Fijar» apaga «Otra» en esa mitad", conv_()["lr"] and pg.is_disabled("#cv-or") and not pg.is_disabled("#cv-oq"))
+        pg.click("#cv-drum")
+        quieto()
+        pg.click("#cv-bmc2")
+        pg.select_option("#cv-pal", "1")
+        pg.click("#cv-q2")
+        quieto()
+        z = ctx.estudio.conv_zonas[0]
+        revisa("«Todo en una pista Drum» deja todo en un canal libre de la MC-101", len(set(z["dest"].values())) == 1 and z["dest"]["freak"][0] == "MC-101" and not pg.query_selector("#cv-pfreak") and conv_()["q"][2] == {"v": "mc2", "e": False, "n": 1}, (z["dest"], conv_()["q"][2]))
+        foto("pads")
         for ancho in (390, 820):
             pg.set_viewport_size({"width": ancho, "height": 844})
             pg.wait_for_timeout(150)
@@ -382,7 +423,7 @@ def navegador():
 
 
 if __name__ == "__main__":
-    for f in (frases, apagada, suena, en_vivo, armonia, navegador):
+    for f in (frases, apagada, suena, en_vivo, armonia, en_pads, navegador):
         f()
     print("\n" + (f"{len(fallas)} FALLAS: " + ", ".join(fallas) if fallas else "Todo bien"))
     sys.exit(bool(fallas))

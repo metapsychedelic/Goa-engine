@@ -1,5 +1,9 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.319.0 (solo beta)** — **Conversación: todo en una sola pista Drum de la MC-101, con samples.** Pedido del usuario: el patrón le gusta, pero ocupaba muchos canales.
+  - Panel → «Dónde suena» → «Todo en una pista Drum» (`conv.pads`: `canal`, 0 = apagado; `desde`, nota del pad 1, 36). Los cuatro sonidos pasan a ser Habla (pads 1-4), Líquido (5-8), Cristal (9-12) y Gesto (13-16). Un golpe queda fijo en un pad o va cambiando. La MicroFreak, la FM-1 y las demás pistas siguen con lo suyo.
+  - Un pad no sigue los acordes: por eso el set de samples viene en las 12 tónicas. No está en el repositorio (se le mandó en un zip, hecho por síntesis). Cada golpe se sostiene hasta 16 pasos para que el sample salga entero. No se mete en un canal donde ya toca la batería o el looper.
+  - **Apagado de fábrica**: las conversaciones ya hechas suenan igual. `python3 -m pruebas.conversacion`. **Sin probar en la MC-101.**
 - **0.318.1 (solo beta)** — **Arreglo: «Después del bombo» corre las notas, no las borra.** El usuario lo oyó en la 0.317.0: borraba la primera de las tres.
   - Las notas que parten en el bombo se corren un paso, hasta el primer hueco del tiempo: «du du dum» pasa de 1-2-3 a 2-3-4, completo y con su acento. El «dum» queda del largo de una semicorchea, para no tapar el bombo siguiente.
   - Los tiempos con cuatro notas (línea 303, dos capas, capa alta y algunos del variado y la mezcla) se corren igual, pero la cuarta no cabe antes del bombo. Cambia los temas que ya usen este control; lo demás suena igual. `python3 -m pruebas.bajo_alturas`. **Sin escuchar en las máquinas.**
