@@ -1,5 +1,11 @@
 # Estado del proyecto (para retomar en un chat nuevo)
 
+- **0.316.0 (solo beta)** — **La FM-1 en «Una pantalla»: página «FM-1» dentro de su pista.** Pedido del usuario: probar los presets directamente en Yantra.
+  - `goa/shrub_modulo.py` (validar, seeds con candados, mutar, librería `shrub_parches.json`, compilar), `goa/salida_shrub.py` (envío) y `goa/web/fm1.js`. `python3 -m pruebas.shrub_modulo`. El parche va en la secuencia (`secs[].shrub` → `clip.shrub`). La página sale sola si la pista va a la FM-1; por el dongle, Sonido → «Suena en la FM-1» (`pista.fm1`).
+  - Manda solo lo que cambia, en su propio hilo, y parte un poco antes para llegar entero al cambio de escena. El mismo parche no se repite en la vuelta del loop, así no pisa lo que se mueve en vivo. Una curva o LFO de Yantra (CC) gana al parche. Una escena sin parche deja la máquina como esté.
+  - **Nivel relativo**: con un parche de Yantra, el CC 7 en 100 es el volumen del parche. Sin eso, volver de un fundido lo dejaba más fuerte.
+  - Tablas propias: se elige el `.shrubbank` desde la página. Preset de base: también ahí.
+  - Medido con el programa completo y máquinas simuladas: las notas siguen igual de parejas. Sin parches puestos, nada cambia en los temas. No está en el Taller ni en el Estudio de siempre, y los rises de la FM-1 todavía no van como bloque en «Cambios». **Sin probar en la máquina.**
 - **0.315.0 (solo beta)** — **FM-1: 47 presets y la Macro 1 abre el filtro.** Pedidos del usuario.
   - **Presets** (`goa/shrub_presets.py`, `python3 -m pruebas.shrub_presets`): desde cero, con los criterios de los de la MicroFreak (303, SH-101, Minimoog, Pro-One, Juno, Jupiter-8, Virus, JP-8000, Solina, coros, DX7…), solo tablas de fábrica. Aproximaciones originales. Volumen medido uno por uno en el motor del editor. En `goa-ports --fm1`: `p` librería, `a` azar, `f` repite abriendo la macro.
   - **Macro 1** (`shrub.macro_filtro`, CC 16): se suma al corte, así convive con el corte automatizado (CC 74). Parte en cero. En el pasabanda abre menos. En los filtros de fase, peine y flanger del azar mueve el color, no abre.

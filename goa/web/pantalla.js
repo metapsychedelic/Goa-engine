@@ -144,7 +144,7 @@ function separar(e = S(), f = U.fila) {
 }
 
 // ---- Cambios, deshacer y guardado ----
-const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec", "freak", "comparte"];
+const CAMPOS = ["nombre", "salida", "canal", "color", "mute", "solo", "nivel", "calla_antes", "fin", "sidechain", "mod", "mezcla_drum", "samples", "papeles", "filas", "slots", "rec", "freak", "fm1", "comparte"];
 let atras = [], adelante = [], ultK = "", ultT = 0, servidor = null;
 const foto = () => JSON.stringify({T, tema: D.tema, pistas: D.pistas, energia_suena: D.energia_suena, fb: D.fb});
 function cambia(fn, k = "", callado) {

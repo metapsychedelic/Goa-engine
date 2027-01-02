@@ -15,13 +15,14 @@ import mido
 
 from .config import ConfigError, cargar, entrada_puerto, salidas
 from .salida_freak import SalidaFreak
+from .salida_shrub import SalidaShrub
 from .ruteo import Ruteo, salidas_ruteadas
 from .control import Control
 from .teclado import Teclado
 from .stomp import Stomp
 from .motor import Motor
 from .web import Contexto, crear_servidor
-from . import calculo, datos_beta, mensajero, microfreak, td3, tiempos
+from . import calculo, datos_beta, mensajero, microfreak, shrub_modulo, td3, tiempos
 from . import patches_circuit
 
 CIERRE_MAXIMO = 8   # segundos para cerrarse ordenado después de SIGTERM (ver al_terminar)
@@ -84,6 +85,7 @@ class Puertos:
         self.avisados = set()
         self.disponibles = []
         self.freak = SalidaFreak(self)               # los parches de la MicroFreak (goa/microfreak.py)
+        self.fm1 = SalidaShrub(self)                 # los de la FM-1 (goa/shrub_modulo.py)
 
     def envio(self, clave):
         candado = self.envios.get(clave)
@@ -136,6 +138,15 @@ class Puertos:
         if tipo == "freak":                 # una lista de parámetros: los manda su propio hilo
             self.freak.poner(nota, clave, canal, bool(velocidad), self.falta())
             return
+        if tipo == "shrub":
+            self.fm1.poner(nota, clave, canal, bool(velocidad), self.falta())
+            return
+        if tipo == "control_change":
+            if nota == 7 and self.fm1.nivela(clave, canal, velocidad, self.falta()):
+                return
+            self.fm1.movio(clave, canal, nota)
+        elif tipo == "program_change":
+            self.fm1.programa(clave, canal, self.falta())
         for t, n, v in self.circuit.traducir(clave, tipo, canal, nota, velocidad):
             for tipo, nota, velocidad in self.td3.traducir(clave, t, canal, n, v):
                 self._mandar(clave, tipo, canal, nota, velocidad)
@@ -197,6 +208,7 @@ class Puertos:
 
     def cerrar(self):
         self.freak.cerrar()
+        self.fm1.cerrar()
         for p in self.abiertos.values():
             p.close()
 
@@ -303,6 +315,7 @@ class PuertosAparte(Puertos):
 
     def cerrar(self):
         self.freak.cerrar()
+        self.fm1.cerrar()
         self.enlace.cerrar()
 
 
@@ -389,6 +402,10 @@ def main():
         puertos.freak.cambiar_via(microfreak.libreria()["ajustes"]["via"])
     except Exception:  # noqa: BLE001 — sin la librería de parches el motor arranca igual
         log.exception("No pude leer la librería de parches de la MicroFreak")
+    try:
+        puertos.fm1.base = shrub_modulo.libreria()["ajustes"]["base"]
+    except Exception:  # noqa: BLE001
+        log.exception("No pude leer la librería de parches de la FM-1")
     servidor = None
     try:
         servidor = crear_servidor(ctx, config["app"]["puerto"])

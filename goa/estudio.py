@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import kit_mc, delay_circuit, fx_circuit
 from . import conjunto, guia
-from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, microfreak, modulacion
+from . import bajo as motor_bajo, beats, filtro_grupal, fin_frase, forma, mezcla as dj, microfreak, modulacion, shrub_modulo
 from . import goapsy
 from . import td3
 from .patches_circuit import Reposo
@@ -283,6 +283,8 @@ def _validar(datos, salidas_validas=None):
         pistas[-1]["mod"] = modulacion.validar(p.get("mod"))
         if p.get("freak"):
             pistas[-1]["freak"] = True      # esta pista suena en la MicroFreak (aunque salga por el dongle)
+        if p.get("fm1"):
+            pistas[-1]["fm1"] = True        # y esta en la FM-1
         if p.get("comparte") and str(p["comparte"]) != pid:
             pistas[-1]["comparte"] = str(p["comparte"])[:24]      # otra secuencia de la misma máquina: tocan por turnos (goa/obra.py)
         if pistas[-1]["tipo"] == "samples":
@@ -334,6 +336,9 @@ def _validar(datos, salidas_validas=None):
         fk = microfreak.validar(c.get("freak"))
         if fk and fk["tipo"] not in microfreak.DE_FX:
             clips[str(cid)[:24]]["freak"] = fk      # su parche de la MicroFreak
+        fm = shrub_modulo.validar(c.get("shrub"))
+        if fm:
+            clips[str(cid)[:24]]["shrub"] = fm      # y el de la FM-1
         gen = c.get("gen")
         if isinstance(gen, dict) and isinstance(gen.get("ajustes"), dict):
             # Con qué se generó (motor y ajustes, con su seed): para rehacerlo igual si cambia la armonía.
@@ -2810,6 +2815,7 @@ class Estudio:
                 return 2, (0, 1, 3, 5, 7, 8, 10)
             return arm[0], tuple(sorted({(n - arm[0]) % 12 for n in arm[2].notas}))
         microfreak.aplicar(dict(a, freak_fx=[]) if limpio else a, eventos, mensajes, pistas, hay_solo, tono_en)
+        shrub_modulo.aplicar(a, mensajes, pistas, hay_solo)
         cc_ci = (getattr(self, "cfg", None) or {}).get("circuit") or {}
         self.filtro_claves = filtro_grupal.aplicar([dict(b, tipo=b["paso"]) for b in bloques_mz if b["tipo"] == "filtro"], mensajes, pistas,
                                                    (cc_ci.get("salida", "Circuit"), int(cc_ci.get("canal_control", 16)) - 1),
@@ -3146,7 +3152,7 @@ class Estudio:
                 self._patch(enviar, salida, canal, a)
                 continue
             enviar(salida, tipo, canal, a, b)
-            if tipo == "freak":
+            if tipo in ("freak", "shrub"):
                 continue
             abierto = getattr(self, "filtro_claves", {}).get((salida, canal, a))
             if tipo == "control_change" and abierto is not None:
@@ -3238,6 +3244,8 @@ class Estudio:
         from .bateria import CC_SAMPLE
         for (salida, canal), lista in microfreak.estado_en(self.mensajes, self.pos).items():
             enviar(salida, "freak", canal, lista, 0)     # la MicroFreak, como tiene que estar en este punto
+        for (salida, canal), lista in shrub_modulo.estado_en(self.mensajes, self.pos).items():
+            enviar(salida, "shrub", canal, lista, 0)     # y la FM-1
         a = self.arreglo or {}
         pistas = a.get("pistas", [])
         hay_solo = any(p.get("solo") for p in pistas)

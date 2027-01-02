@@ -24,7 +24,7 @@ import random
 import threading
 from collections import OrderedDict
 
-from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, microfreak, modulacion
+from . import pareja, beats, calculo, cierres, estudio, fin_frase, goapsy, microfreak, modulacion, shrub_modulo
 
 COMPAS, PASO = 96, 6
 MAX_ESCENAS, MAX_TRAMOS, MAX_ED, MAX_TROZOS = 64, 64, 4000, 128
@@ -150,6 +150,9 @@ def _secuencia(q, largo):
     fk = microfreak.validar(q.get("freak"))
     if fk and fk["tipo"] not in microfreak.DE_FX:    # su sonido en la MicroFreak (goa/microfreak.py)
         res["freak"] = fk
+    fm = shrub_modulo.validar(q.get("shrub"))
+    if fm:                                           # su sonido en la FM-1 (goa/shrub_modulo.py)
+        res["shrub"] = fm
     pj = pareja.validar(q.get("pareja"))
     if pj:                                           # se acomoda a otra secuencia de la escena (goa/pareja.py)
         res["pareja"] = pj
@@ -1404,7 +1407,7 @@ def compilar(obra, arreglo, cfg, foco=None, solo=None):
                 c = {"nombre": f"{pistas[pid]['nombre']} · {e['nombre']}", "motor": pid, "compases": L, "notas": notas, "contexto": ctx, "estilo": estilo, "seed": q["r"]["seed"]}
                 if ctx is not None or f["tipo"] != "bat":
                     c["gen"] = {"motor": pid, "ajustes": {"estilo": estilo, **({"remates": True} if f["tipo"] == "bajo" and remata(q) else {}), **(gestos_bajo(q["r"]) if f["tipo"] == "bajo" else {}), **_de_la_capa(q, f)}}
-                for x in ("mods", "tarjetas", "modula", "freak"):
+                for x in ("mods", "tarjetas", "modula", "freak", "shrub"):
                     if q.get(x):
                         c[x] = q[x]
                 if q["r"]["estilo"] == "goapsy" and fid.startswith("sec"):      # su curva de filtro viaja con el clip
@@ -1802,6 +1805,8 @@ def desde_arreglo(a):
                         src = estudio.aplicar_tarjetas(src, cl["compases"], cl["tarjetas"], cl.get("contexto"))
                     if cl.get("freak") and "freak" not in sec:
                         sec["freak"] = cl["freak"]
+                    if cl.get("shrub") and "shrub" not in sec:
+                        sec["shrub"] = cl["shrub"]
                     if cl.get("modula") and "modula" not in sec:
                         sec["modula"] = cl["modula"]
                     V, x0 = cl["compases"] * COMPAS, r["desde"] * PASO

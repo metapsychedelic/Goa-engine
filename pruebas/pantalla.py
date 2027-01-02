@@ -210,7 +210,7 @@ def main():
             for k in js("[...document.querySelectorAll('[id^=pg-]')].map((x) => x.id)"):
                 pg.click(f"#{k}")
                 quieto()
-                if not pg.locator("#abajo .bl").count():
+                if not pg.locator("#abajo .bl, #abajo .fm").count():      # la FM-1 trae su propio panel
                     revisa(f"página {k} de {f}", False)
             pg.click("#pg-prin" if f == "bat" else "#pg-idea")
         revisa("todas las páginas de cada pista se dibujan", not errores, errores[:3])

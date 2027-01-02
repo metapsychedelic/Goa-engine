@@ -47,8 +47,21 @@ def _parche(datos):
 
 def leer(ruta):
     """[{n: nombre, c: cuadros, db: nivel, u: tipos en que sirve, p: tipos en que el usuario ya la usa}], en el orden de la lista de Shrub."""
-    j = json.loads(Path(ruta).read_text())
-    if j.get("format") != "shrub-bank":
+    return _leer(json.loads(Path(ruta).read_text()))
+
+
+def de_banco(j, ruta=None):
+    """Lo mismo, con el banco ya leído (subido desde la pantalla). Queda guardado."""
+    try:
+        lista = _leer(j)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, struct.error) as e:
+        raise ValueError(f"No pude leer las tablas: {e}") from e
+    (ruta or RUTA).write_text(json.dumps(lista, ensure_ascii=False))
+    return lista
+
+
+def _leer(j):
+    if not isinstance(j, dict) or j.get("format") != "shrub-bank":
         raise ValueError("no es un banco de Shrub (.shrubbank)")
     usa = {}
     for s in j.get("slots") or []:

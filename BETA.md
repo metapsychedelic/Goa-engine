@@ -3,6 +3,14 @@
 Versión 0.186. Todo está probado con el reloj simulado; esta lista es para probarlo con las máquinas.
 Anota lo que falle (qué hiciste, qué esperabas, qué pasó) y seguimos ajustando.
 
+## La FM-1 en «Una pantalla» (0.316)
+
+- [ ] Elegir la secuencia que suena en la FM-1 → página «FM-1». La primera vez, abajo: «Elegir mi banco» (`jaraluca5`).
+- [ ] Con el tema sonando, recorrer los presets con ‹ ›. ¿Cambian al tiro? ¿Se corta o salta algo?
+- [ ] «Abrir filtro»: ¿abre parejo?
+- [ ] Dos escenas con parches distintos: ¿el cambio llega justo en el uno?
+- [ ] Una curva de corte o de Macro 1 encima de un preset: ¿manda la curva?
+
 ## Presets de la FM-1 y macro del filtro (0.315)
 
 - [ ] `goa-ports --fm1`, pasar los cuatro sonidos, y `p`: librería. Enter pasa al siguiente, 1 a 7 cambia de tipo, `g` guarda. ¿Cuáles se quedan? ¿Cuáles sobran?

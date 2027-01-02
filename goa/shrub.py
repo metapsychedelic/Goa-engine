@@ -117,6 +117,8 @@ def valor(k, v, propias=()):
     """El valor de un parámetro, de 0 a 1."""
     if k in LISTAS:
         lista = tablas(propias) if k in ("a_tabla", "b_tabla") else LISTAS[k]
+        if v not in lista:                           # una tabla propia que ya no está cargada: una parecida, no un error
+            v = "BASIC MG" if k in ("a_tabla", "b_tabla") else P[k][1]
         return lista.index(v) / (len(lista) - 1)
     if k in ENTEROS:
         lo, hi = ENTEROS[k]

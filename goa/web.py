@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import obra, tiempos, __version__, actualizar, datos_beta, anclas, calculo, arcos, banco_circuit, exportar, vivo, bateria, beats, libreria_beats, kit_mc, pareja, estudio, mutar, composicion, pads, sampler, perfiles, arranque, biblioteca, formacion, conjunto, copia, mapas, forma, fuentes, generador, generos, goapsy, historia, plantillas, plantillas_estudio, stomp_efectos, roll_seed, vinculo, delay_circuit, fx_circuit
-from . import acidotd3, lector_circuit, microfreak, patches_circuit, td3
+from . import acidotd3, lector_circuit, microfreak, patches_circuit, shrub, shrub_banco, shrub_modulo, td3
 from .config import (MAX_SECUENCIAS, MAX_CLIPS, MAX_PARTES, MOTORES_FABRICA, ConfigError, a_toml, cargar, LISTA_CLIPS, clip_aplicado, clip_de, clip_de_dialogo, clip_de_motor, dialogo_con_clip, con_clip_de_motor, fabrica_motor, fabrica_secuencia, secuencia_nueva, guardar, normalizar, salidas)
 from .motor import Motor
 
@@ -568,6 +568,9 @@ def crear_servidor(ctx, puerto):
                     self.send_header("Content-Length", str(len(datos)))
                     self.end_headers()
                     self.wfile.write(datos)
+            elif self.path.split("?")[0] == "/api/fm1":
+                lib = shrub_modulo.libreria()
+                self._json({"opciones": shrub_modulo.opciones(), "parches": lib["parches"], "ajustes": lib["ajustes"]})
             elif self.path.split("?")[0] == "/api/microfreak":
                 lib = microfreak.libreria()
                 freak = getattr(ctx.puertos, "freak", None)
@@ -727,7 +730,7 @@ def crear_servidor(ctx, puerto):
                     return
                 self._json(dict(datos, ok=True, texto=f"{leidos[0]}: {len(leidos[1])} patches"))
                 return
-            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/obra", "/api/estudio/beats/subir") else MAX_CUERPO):
+            if largo > (MAX_BIBLIOTECA if self.path in ("/api/biblioteca/subir", "/api/estudio", "/api/obra", "/api/estudio/beats/subir", "/api/fm1/tablas") else MAX_CUERPO):
                 self._json({"error": "demasiado grande"}, 413)
                 return
             try:
@@ -840,6 +843,12 @@ def crear_servidor(ctx, puerto):
                 "/api/estudio/idea": self._estudio_idea,
                 "/api/estudio/formacion": self._estudio_formacion,
                 "/api/estudio/juntas": self._estudio_juntas,
+                "/api/fm1/generar": self._fm1_generar,
+                "/api/fm1/probar": self._fm1_probar,
+                "/api/fm1/guardar": self._fm1_guardar,
+                "/api/fm1/borrar": self._fm1_borrar,
+                "/api/fm1/base": self._fm1_base,
+                "/api/fm1/tablas": self._fm1_tablas,
                 "/api/microfreak/generar": self._freak_generar,
                 "/api/microfreak/probar": self._freak_probar,
                 "/api/microfreak/guardar": self._freak_guardar,
@@ -2035,7 +2044,7 @@ def crear_servidor(ctx, puerto):
                         a["pistas"].append({"id": m[0], "nombre": m[1], "salida": m[2], "canal": m[3], "tipo": m[4], "color": estudio.COLORES[len(a["pistas"]) % len(estudio.COLORES)], "nivel": 100})
                         if junto:                            # va justo debajo de la primera, y suena donde ella
                             nueva = a["pistas"].pop()
-                            nueva.update(comparte=junto["id"], salida=junto["salida"], canal=junto["canal"], **{k: junto[k] for k in ("freak",) if junto.get(k)})
+                            nueva.update(comparte=junto["id"], salida=junto["salida"], canal=junto["canal"], **{k: junto[k] for k in ("freak", "fm1") if junto.get(k)})
                             suyas = [i for i, p in enumerate(a["pistas"]) if p["id"] == junto["id"] or p.get("comparte") == junto["id"]]
                             a["pistas"].insert(suyas[-1] + 1, nueva)
             a["pistas"] = [p for p in a["pistas"] if p["id"] not in (datos.get("quitar") or [])]
@@ -2995,6 +3004,60 @@ def crear_servidor(ctx, puerto):
                         e.compilar()
                     activo = e.activo
                 self._json({"ok": True, "activo": activo})
+
+        # --- El módulo de la FM-1 (goa/shrub_modulo.py) ---
+
+        def _fm1_generar(self, datos):
+            """Un parche por seed ({tipo, seed, aventura, patch, candados}) o uno cercano ({mutar: 1-100, patch})."""
+            seed = str(datos.get("seed") or "")[:20] or secrets.token_hex(3).upper()
+            if datos.get("mutar"):
+                p = shrub_modulo.mutar(datos.get("patch"), seed, datos["mutar"])
+            else:
+                candados = [c for c in datos.get("candados") or [] if c in shrub_modulo.GRUPOS] if isinstance(datos.get("candados"), list) else []
+                p = shrub_modulo.generar(str(datos.get("tipo") or "lead"), seed, datos.get("aventura", 50), datos.get("patch"), candados, shrub_banco.elegir(""))
+            self._json({"patch": p})
+
+        def _fm1_probar(self, datos):
+            """Carga el parche al tiro. `forzar`: entero, con el preset de base. `toca`: además una frase corta, si no está sonando el tema."""
+            p = shrub_modulo.validar(datos.get("patch"))
+            if p is None:
+                raise ValueError("Falta el parche")
+            propias = shrub_banco.elegir("")
+            with ctx.candado:
+                a = ctx.estudio.arreglo or {}
+                pista = next((x for x in a.get("pistas", []) if x["id"] == str(datos.get("pista") or "") and x.get("salida")), None)
+                if pista is None:
+                    raise ValueError("Esa pista no tiene máquina")
+                salida, canal, bpm = pista["salida"], int(pista["canal"]) - 1, (a.get("tema") or {}).get("bpm") or 140
+                suena = bool(ctx.estudio.activo and ctx.estudio.corriendo)
+                ctx.motor._enviar_crudo(salida, "shrub", canal, shrub_modulo.lista(p, propias, bpm, pista.get("nivel", 100)), 1 if datos.get("forzar") else 0)
+            if datos.get("toca"):
+                if suena:
+                    raise ValueError("El tema está sonando: escúchalo ahí, o páralo para tocar la prueba")
+                shrub_modulo.tocar(ctx, salida, canal, p["tipo"], bpm)
+            self._json({"ok": True})
+
+        def _fm1_guardar(self, datos):
+            pid = shrub_modulo.guardar(datos.get("patch"), str(datos.get("nombre") or ""), datos.get("fav"), str(datos.get("id") or "") or None)
+            self._json({"ok": True, "id": pid, "parches": shrub_modulo.libreria()["parches"]})
+
+        def _fm1_borrar(self, datos):
+            shrub_modulo.borrar(str(datos.get("id") or ""))
+            self._json({"ok": True, "parches": shrub_modulo.libreria()["parches"]})
+
+        def _fm1_base(self, datos):
+            shrub_modulo.ajustar(datos.get("base"))
+            aj = shrub_modulo.libreria()["ajustes"]
+            fm1 = getattr(ctx.puertos, "fm1", None)
+            if fm1:
+                fm1.base = aj["base"]
+                fm1.olvidar()
+            self._json({"ok": True, "ajustes": aj})
+
+        def _fm1_tablas(self, datos):
+            """Las tablas propias: {banco: lo que dice el .shrubbank} o {quitar: true}. Solo se guardan nombre, nivel y usos."""
+            shrub_banco.elegir("no") if datos.get("quitar") else shrub_banco.de_banco(datos.get("banco"))
+            self._json({"ok": True, "opciones": shrub_modulo.opciones()})
 
         # --- El módulo de la MicroFreak (goa/microfreak.py) ---
 
